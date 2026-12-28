@@ -33,6 +33,8 @@ export interface WholeLayout {
   loose?: boolean;
   /** The names stand beside their card, not under it. */
   beside?: boolean;
+  /** The number of cards stands beside the conclusion: beside it a title would have to break. */
+  countBelow?: boolean;
   /** Title sizes in map units, by level. */
   fonts: readonly [number, number, number];
   /** The third level is put away: its titles would be too small to read. */
@@ -54,6 +56,8 @@ export interface WholeInput {
   /** Where a card stands on the map: a balanced map keeps the cards on their side. */
   at: (id: string) => { x: number; y: number };
   title: (id: string) => string;
+  /** What says in the corner of a card how many cards are in it. */
+  count?: (id: string) => string;
 }
 /** How tall a card is with everything it says, and how tall the names of what is in it are under it (0: nothing in it). */
 export interface Heights {
@@ -98,13 +102,18 @@ const FULL_CARD = 55;
 const NAME_MIN = 17;
 
 /** The heights: every name gets a row; when they get too low the names stand in two columns, and after that they are put away. `namesFit`: the screen is wide enough for that many columns. */
-export function levelRows(tree: LevelTree, height: number, namesFit: (columns: 1 | 2) => boolean = () => true): Rows {
+export function levelRows(
+  tree: LevelTree,
+  height: number,
+  namesFit: (columns: 1 | 2) => boolean = () => true,
+  least: (id: string) => number = () => FULL_CARD
+): Rows {
   const branches = tree.kids(tree.rootId);
   const room = height - LEVEL_TOP - LEVEL_FOOT;
   const gap = 8;
   const fit = (count: (id: string) => number, max: number): number => {
     const total = (row: number): number =>
-      branches.reduce((sum, id) => sum + Math.max(count(id) * row, FULL_CARD), 0) + gap * (branches.length - 1);
+      branches.reduce((sum, id) => sum + Math.max(count(id) * row, least(id)), 0) + gap * (branches.length - 1);
     let row = max;
     while (row > 8 && total(row) > room) row -= 0.5;
     return total(row) <= room ? row : 0;
@@ -117,10 +126,10 @@ export function levelRows(tree: LevelTree, height: number, namesFit: (columns: 1
   const folded = one < 24 && !twoColumns && branches.some(id => kids(id) > 0);
   const row = twoColumns ? two : one;
   const count = folded ? () => 0 : twoColumns ? halves : kids;
-  const least = branches.reduce((sum, id) => sum + Math.max(count(id) * row, FULL_CARD), 0);
+  const taken = branches.reduce((sum, id) => sum + Math.max(count(id) * row, least(id)), 0);
   // Few cards: they get some of the room that is left, first as height and then between them.
-  const spare = Math.max(0, Math.min(41, (room - least) / Math.max(1, branches.length) - gap));
-  const block = (id: string): number => Math.max(count(id) * row, FULL_CARD + Math.min(spare, 29));
+  const spare = Math.max(0, Math.min(41, (room - taken) / Math.max(1, branches.length) - gap));
+  const block = (id: string): number => Math.max(count(id) * row, least(id) + Math.min(spare, 29));
   const between = gap + Math.max(0, spare - 29);
   const total = branches.reduce((sum, id) => sum + block(id), 0) + between * Math.max(0, branches.length - 1);
   const rows = new Map<string, { y: number; h: number }>();
@@ -128,7 +137,7 @@ export function levelRows(tree: LevelTree, height: number, namesFit: (columns: 1
   let top = LEVEL_TOP + Math.max(0, (room - total) / 2);
   for (const id of branches) {
     const tall = block(id);
-    rows.set(id, { y: top + tall / 2, h: Math.min(tall - 3.5, 80) });
+    rows.set(id, { y: top + tall / 2, h: Math.min(tall - 3.5, Math.max(80, least(id) - 3.5)) });
     if (!folded) {
       const names = tree.kids(id);
       const inColumn = twoColumns ? Math.max(1, count(id)) : names.length;
@@ -173,7 +182,40 @@ const HALF = 0.48;
 export const textWidth = (text: string, size: number): number =>
   [...text].reduce((sum, char) => sum + (char.charCodeAt(0) > 0x2e7f ? size : size * 0.58), 0);
 
-function rowsLayout({ tree, direction, width, height, rootHeight, title }: WholeInput): WholeLayout {
+/** The room a card of the first level keeps on its sides, and above, below and between its two texts. */
+const CARD_SIDES = 30;
+const CARD_AROUND = 16;
+const TITLE_FONT = 16;
+const TITLE_LINE = 21.6;
+const SAID_LINE = 19.6;
+/** Room for the number of cards in the corner of a card. */
+export const countRoom = (text: string): number => Math.max(34, textWidth(text, 14) + 8);
+/** On how many lines a title stands: Latin words stay whole, Chinese breaks anywhere. Bold letters are a little wider. */
+export function titleLines(text: string, size: number, room: number): number {
+  let lines = 1,
+    used = 0;
+  for (const part of text.match(/[^\s\u2e80-\uffff]+\s*|[\u2e80-\uffff]\s*|\s+/g) ?? []) {
+    const wide = textWidth(part.trimEnd(), size) * 1.05;
+    if (used && used + wide > room) {
+      lines++;
+      used = 0;
+    }
+    used += textWidth(part, size) * 1.05;
+  }
+  return lines;
+}
+
+function rowsLayout(input: WholeInput): WholeLayout {
+  const made = rowsAt(input, input.width);
+  // A narrow screen: taller cards are drawn smaller to fit its height, and then there is width left over. The columns get it.
+  if (made.zoom >= 1 || input.width >= NARROW) return made;
+  const wider = rowsAt(input, input.width / made.zoom);
+  return { ...wider, zoom: Math.max(SMALLEST, Math.min(wider.zoom, (input.width - 24) / (wider.width + 24))) };
+}
+/** A phone: here the columns are narrower than a title, and titles stand on more than one line. */
+const NARROW = 600;
+
+function rowsAt({ tree, direction, height, rootHeight, title, count }: WholeInput, width: number): WholeLayout {
   // The screen and the number of cards decide how many levels show. A name longer than LEAST_NAME counts as one of that length: it
   // is cut, alone (its card says it whole when pointed at), and never puts the third level away. Where all are shorter, less will do.
   const longest = Math.max(
@@ -190,8 +232,21 @@ function rowsLayout({ tree, direction, width, height, rootHeight, title }: Whole
     const { parts, scale } = columns(count === 2, true);
     return parts[4] * scale * share(count === 2) >= Math.min(longest, LEAST_NAME) + NAME_SIDES;
   };
-  const { rows, second, twoColumns, folded, bottom } = levelRows(tree, height, namesFit);
   const branches = tree.kids(tree.rootId);
+  let made = levelRows(tree, height, namesFit);
+  // How wide the first level gets with these rows, and how tall its titles make it there.
+  const shows = !made.folded && branches.some(id => tree.kids(id).length > 0);
+  const first0 = columns(made.twoColumns, shows);
+  const inCard = first0.parts[2] * first0.scale - CARD_SIDES;
+  const room = (id: string): number => (tree.kids(id).length && count ? countRoom(count(id)) : 0);
+  const countBelow = branches.some(id => !shows && titleLines(title(id), TITLE_FONT, inCard - room(id)) > 1);
+  const least = (id: string): number =>
+    Math.max(
+      FULL_CARD,
+      CARD_AROUND + titleLines(title(id), TITLE_FONT, inCard - (countBelow ? 0 : room(id))) * TITLE_LINE + SAID_LINE
+    );
+  if (countBelow) made = levelRows(tree, height, () => false, least);
+  const { rows, second, twoColumns, folded, bottom } = made;
   const names = !folded && branches.some(id => tree.kids(id).length > 0);
   const { parts, scale } = columns(twoColumns, names);
   const [rootW, gap1, branchW, gap2, nameW] = parts.map(part => part * scale);
@@ -222,13 +277,14 @@ function rowsLayout({ tree, direction, width, height, rootHeight, title }: Whole
       box.x = total - box.x - box.w - pair;
     }
   const row = [...rows].find(([id]) => tree.depth(id) === 2)?.[1].h ?? 30;
-  return close(
-    { boxes, faces, fonts: [20, 16, row < 20 ? 12 : 13.5], folded },
+  const laid = close(
+    { boxes, faces, fonts: [20, TITLE_FONT, row < 20 ? 12 : 13.5], folded },
     width,
     height,
     SMALLEST,
     bottom <= height - LEVEL_FOOT + 1
   );
+  return countBelow ? { ...laid, countBelow } : laid;
 }
 
 // ---- The other six: the map's own arrangement of the levels that are shown ----

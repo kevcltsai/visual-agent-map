@@ -2254,6 +2254,25 @@ export const en = {
   "ui.ai_exchanges": "AI exchanges",
   "ui.add_diagrams_after_research": "Add diagrams after research",
   "ui.record_ai_exchanges": "Record AI exchanges",
+  "ui.record_out": "Move VAM's data out of the notes",
+  "ui.record_out_intro_0":
+    "This changes {0} notes: the properties only VAM uses and the links to parent and child cards go, and this map's Map.md keeps them instead. Your text, your summaries and your own properties stay as they are.",
+  "ui.record_out_start": "Move out",
+  "ui.record_out_done_0": "VAM's data is out of {0} notes.",
+  "ui.record_out_lost":
+    'Afterwards the graph view no longer joins parent and child cards, a note has no link back to its parent, and tables made from those properties are empty. The undo steps of this map end here. If you open this map on another computer too, update VAM there first. To go back, press "Put VAM\'s data back in the notes" in the same menu.',
+  "ui.record_back": "Put VAM's data back in the notes",
+  "ui.record_back_intro_0":
+    "This writes VAM's properties and the links to parent and child cards back into {0} notes, as they were before. What you wrote since stays. The undo steps of this map end here.",
+  "ui.record_back_start": "Put back",
+  "ui.record_back_done_0": "VAM's data is back in {0} notes.",
+  "ui.record_left_0":
+    "These notes stay as they are, because their properties cannot be read, an older VAM made them, or their files are missing: {0}",
+  "ui.record_busy": "AI is still working on this map. Wait until it is done or stop it, then try again.",
+  "ui.record_not_kept":
+    "The backup could not be saved, so no note was changed. Check that the disk has room, then try again.",
+  "ui.record_not_written":
+    "A note could not be written. Nothing is lost: Map.md still has all of VAM's data. Try again.",
   "ui.when_enabled_the_20_most_recent_full_requests_and_raw_replie":
     "When enabled, the 1,000 most recent full requests and raw replies are saved in this Vault's plugin folder. They may contain private notes. View and clear them in the debug log.",
   "ui.up_to_20_exchanges_are_stored_in_this_vault_s_plugin_folder":
@@ -2973,6 +2992,10 @@ export const en = {
   "share.viewer_sources_0": "Sources ({0})",
   "share.viewer_enlarge_image": "Enlarge image",
   "share.viewer_all_cards": "All cards",
+  "share.viewer_page_bar": "Turn pages",
+  "share.viewer_page_before": "Previous",
+  "share.viewer_page_up": "Up",
+  "share.viewer_page_after": "Next",
   "share.media_video_0": "Video: {0}",
   "share.media_audio_0": "Audio: {0}",
   "share.media_embed_0": "Embedded content: {0}",
@@ -5371,6 +5394,8 @@ export const en = {
   "ui.maphelp_part_text_text": "Loose words on the map that are not a card. You add it yourself too.",
   "ui.maphelp_part_tab": "Tab",
   "ui.maphelp_part_tab_text": "The bookmark beside a tree: the same content in another tone. You add it yourself too.",
+  "ui.maphelp_part_own_0_1":
+    'A card\'s note keeps your text, its relations, its sources and a few properties that tell VAM which card it is. Notes of older maps also hold data only VAM uses. To take it out, press "{0}" at the top right, then "{1}".',
   "ui.maphelp_slot_topic": "topic",
   "ui.maphelp_slot_name": "new name",
   "ui.maphelp_slot_card": "which card",

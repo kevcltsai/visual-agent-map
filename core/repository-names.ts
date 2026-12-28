@@ -43,3 +43,8 @@ export function linkAlias(title: string, fallback: string): string {
     .trim();
   return alias || fallback;
 }
+
+/** Folder name of a map, used as the link alias when the map title has nothing usable in it. */
+export function aliasFallback(mapPath: string): string {
+  return mapPath.split("/").at(-2) || mapPath;
+}

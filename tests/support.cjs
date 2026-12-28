@@ -27,11 +27,13 @@ const missingBuild = ['main.js', 'experiences/sharing/viewer-bundle.generated.ts
 if (missingBuild.length) throw new Error(`${missingBuild.join(' and ')} not built: run node scripts/build-bundle.mjs (or npm run build) first.`);
 // A clock of minutes that the program leaves running (what was read of another vault is kept for ten) must not hold the test run that long.
 const patient = (...args) => { const timer = setTimeout(...args); if (args[1] >= 300_000) timer.unref?.(); return timer; };
+/** A test loads the repository and the view as two programs; Obsidian has one. With VAM_TEST_OWN_DATA they share the register of card stores. */
+const sharedStores = code => (process.env.VAM_TEST_OWN_DATA ? code.replace(/^(\s*)(var|const) stores = .*new WeakMap\(\);/m, '$1$2 stores = process.vamCardStores ??= new WeakMap();') : code);
 function load(entry, overrides = {}, windowValues = {}, buildOptions = {}) {
   if (overrides.obsidian && !overrides.obsidian.Component) overrides = { ...overrides, obsidian: { ...overrides.obsidian, Component: class {} } };
   if (overrides.obsidian && !overrides.obsidian.addIcon) overrides = { ...overrides, obsidian: { ...overrides.obsidian, addIcon() {} } };
   if (overrides.obsidian && !overrides.obsidian.MarkdownRenderChild) overrides = { ...overrides, obsidian: { ...overrides.obsidian, MarkdownRenderChild: class {} } };
-  const code = buildSync({ entryPoints: [path.join(root, entry)], external: ['obsidian', 'node:*'], ...buildOptions }).outputFiles[0].text;
+  const code = sharedStores(buildSync({ entryPoints: [path.join(root, entry)], external: ['obsidian', 'node:*'], ...buildOptions }).outputFiles[0].text);
   const module = { exports: {} };
   vm.runInNewContext(code, { get activeWindow() { return windowValues.activeWindow; }, get activeDocument() { return windowValues.activeDocument ?? windowValues.document; }, module, exports: module.exports, require: name => overrides[name] || require(name), console, TextDecoder, TextEncoder, btoa, Blob, URL, Event, crypto: require('node:crypto').webcrypto, performance: require('node:perf_hooks').performance, process, AbortController, navigator: windowValues.navigator, CSS: windowValues.CSS, Node: windowValues.Node, document: windowValues.document, createSvg: windowValues.createSvg, createEl: windowValues.createEl, createDiv: windowValues.createDiv, createSpan: windowValues.createSpan, Option: class { constructor(text, value) { this.tag = 'option'; this.text = text; this.value = value; this.cls = ''; this.children = []; this.attrs = {}; } }, HTMLInputElement: class {}, HTMLTextAreaElement: class {}, HTMLSelectElement: class {}, window: { setTimeout: patient, clearTimeout, ...windowValues } });
   // The view reaches the running set, stop registry and pending suggestions only through plugin.topicRuns (04c): a plugin double gets a TopicRuns over its own fields.
@@ -198,7 +200,7 @@ function fixture(language = 'zh-TW', options = {}) {
     createFolder: async p => { if (files.has(p)) throw new Error(`Folder already exists: ${p}`); const folder = new TFolder(p); files.set(p, folder); attach(folder); return folder; },
     create: async (p, content) => { assert.equal(files.has(p), false); const file = new TFile(p); files.set(p, file); contents.set(p, content); attach(file); return file; },
     readBinary: async file => contents.get(file.path), createBinary: async (p, content) => { assert.equal(files.has(p), false); const file = new TFile(p); files.set(p, file); contents.set(p, content); attach(file); return file; },
-    process: async (file, change) => { const was = contents.get(file.path), now = change(was); mapWords.before(file.path); contents.set(file.path, now); mapWords.wrote(file.path, was, now); },
+    process: async (file, change) => { const was = contents.get(file.path), now = change(was); mapWords.before(file.path); contents.set(file.path, now); mapWords.wrote(file.path, was, now); return now; },
     // Like Vault.append: it does not throw for a handle whose file is gone (trashed), it writes the path again as a new file holding only `data`.
     append: async (file, data) => { if (!files.has(file.path)) { files.set(file.path, file); contents.set(file.path, ''); attach(file); } contents.set(file.path, (contents.get(file.path) ?? '') + data); },
     // Moves without touching any link, like Obsidian's Vault.rename.
@@ -219,7 +221,41 @@ function fixture(language = 'zh-TW', options = {}) {
   }, metadataCache: { on: () => ({}), get fileCache() { return Object.fromEntries(Array.from(files.values()).filter(file => file instanceof TFile).map(file => [file.path, { mtime: file.stat.mtime, size: file.stat.size }])); }, getFileCache: file => { const text = contents.get(file.path) || ''; const block = text.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1]; return { frontmatter: block ? obsidian.parseYaml(block) : {} }; }, getFirstLinkpathDest: link => { const key = link.replace(/\.md$/, ''); return Array.from(files.values()).find(file => file instanceof TFile && (file.basename === key || file.path.replace(/\.md$/, '') === key)) || null; } }, fileManager: { renameFile: async (item, target) => renameTree(item.path, target), trashFile: async item => { trashed.push(item.path); } } };
   // Opt-in link index: resolvedLinks is computed from the current text (frontmatter and body wikilinks), like Obsidian's.
   if (options.linkIndex) Object.defineProperty(app.metadataCache, 'resolvedLinks', { configurable: true, get: () => { const index = {}; for (const [path, text] of contents) { if (!(files.get(path) instanceof TFile) || !path.endsWith('.md')) continue; for (const match of String(text).matchAll(/!?\[\[([^\]|#\n]+)/g)) { const dest = app.metadataCache.getFirstLinkpathDest(match[1].trim()); if (!dest) continue; index[path] ||= {}; index[path][dest.path] = (index[path][dest.path] || 0) + 1; } } return index; } });
-  return { app, contents, files, trashed, repo: new (options.Repository ?? Repository)(app, { ...DEFAULT_SETTINGS, language }) };
+  const made = { app, contents, files, trashed, repo: new (options.Repository ?? Repository)(app, { ...DEFAULT_SETTINGS, language }) };
+  return process.env.VAM_TEST_OWN_DATA ? ownDataFixture(made) : made;
+}
+/**
+ * With VAM_TEST_OWN_DATA=1 every map of `fixture()` keeps its own data (core/card-store.ts), and `contents` gives a note as VAM reads it:
+ * any test of cards then says whether a place reads or writes a note past the store.
+ */
+function ownDataFixture({ app, contents, ...made }) {
+  const { keepingCardData, withCardBlock, withoutCardBlock } = load('core/card-data.ts', { obsidian });
+  const { cards } = made.repo;
+  const isMap = text => typeof text === 'string' && /^visual-agent-map:/m.test(text) && /```agent-map\s/.test(text);
+  const kept = (path, text) => (isMap(text) ? withCardBlock(keepingCardData(contents.get(path) ?? '', text)) : text);
+  // What a write leaves out on purpose (core/card-props.ts, DROPPED_PROPS) is left out here too, so before and after compare.
+  const read = (path, text) => (typeof text !== 'string' || !path.endsWith('.md') ? text : isMap(text) ? withoutCardBlock(text) : cards.joined(path, text));
+  const { create } = app.vault;
+  app.vault.create = async (path, text) => { const file = await create(path, kept(path, text)); cards.touch(path); return file; };
+  const under = path => [...contents.keys()].filter(key => key === path || key.startsWith(`${path}/`));
+  for (const [owner, name] of [[app.vault, 'rename'], [app.fileManager, 'renameFile']]) {
+    const move = owner[name];
+    owner[name] = async (item, to) => { const from = item.path, moved = under(from); await move(item, to); for (const path of moved) cards.renamed(path, to + path.slice(from.length)); };
+  }
+  const entries = function* () { for (const [path, text] of contents) yield [path, read(path, text)]; };
+  const shown = new Proxy(contents, { get(map, key) {
+    if (key === 'get') return path => read(path, map.get(path));
+    if (key === 'set') return (path, text) => { map.set(path, kept(path, text)); cards.touch(path); return shown; };
+    if (key === 'delete') return path => { cards.touch(path); return map.delete(path); };
+    if (key === 'raw') return map;
+    if (key === 'entries' || key === Symbol.iterator) return entries;
+    if (key === 'values') return function* () { for (const [, text] of entries()) yield text; };
+    if (key === 'forEach') return visit => { for (const [path, text] of entries()) visit(text, path, shown); };
+    const value = Reflect.get(map, key, map);
+    return typeof value === 'function' ? value.bind(map) : value;
+  } });
+  cards.start();
+  return { app, contents: shown, ...made };
 }
 async function topicNote(repo, title = '題目', model = 'model-a', id = 'map-a') {
   const mapDoc = { id, title: id, version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };

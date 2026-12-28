@@ -102,3 +102,20 @@ test('a renamed map keeps its copies; a map gone for a month loses them, one tha
   await start(181, both); assert.equal(adapter.files.size, 3);
   await start(183, both); assert.equal(adapter.files.size, 1);
 });
+
+test('the last copy with the data of the cards stays while newer ones have none, is found for the map, and goes along with a new name', async () => {
+  const { withCardBlock } = load('core/card-data.ts', { obsidian: require('./support.cjs').obsidian });
+  const { holdsCards } = load('core/whole-map.ts', { obsidian: require('./support.cjs').obsidian });
+  const adapter = disk(); let time = 1000;
+  const start = async () => { const spares = new MapSpares(adapter, 'plugin/map-spares', isWholeMap, () => time++, holdsCards); await spares.load(); return spares; };
+  const titled = title => fileOf(mapOf({ title })), full = withCardBlock(titled('有資料')).replace('agent-map-cards 1\n', 'agent-map-cards 1\n{"id":"n1","props":{"status":" idea"}}\n');
+  let spares = await start();
+  assert.equal(await spares.findCards(PATH), null);
+  await spares.save(PATH, full, look(1));
+  for (let i = 2; i < 6; i++) { await spares.save(PATH, titled(`舊格式 ${i}`), look(i)); spares = await start(); }
+  assert.equal((await spares.findCards(PATH)).content, full);
+  assert.equal((await spares.find(PATH)).content, titled('舊格式 5'), 'a damaged map still gets its newest copy');
+  assert.equal([...adapter.files.keys()].filter(name => name.endsWith('.json')).length, 3);
+  await spares.moved(PATH, 'VAM/Topics/Coffee/Map.md'); spares = await start();
+  assert.equal(await spares.findCards(PATH), null); assert.equal((await spares.findCards('VAM/Topics/Coffee/Map.md')).content, full);
+});

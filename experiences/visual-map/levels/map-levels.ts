@@ -87,10 +87,6 @@ export class MapLevels extends LevelView {
   override ids(): Iterable<string> {
     return new Set([...super.ids(), ...(this.front?.ids() ?? [])]);
   }
-  override shownNow(): ReturnType<LevelView["shownNow"]> {
-    // An exported page opens with the picture and its ring.
-    return { ...super.shownNow(), ...(this.front ? { card: null } : {}) };
-  }
   override cardOf(el: Element | null): string | undefined {
     return this.front ? this.front.cardOf(el) : super.cardOf(el);
   }
@@ -164,6 +160,19 @@ export class MapLevels extends LevelView {
   }
   override escape(): boolean {
     return this.front ? this.front.escape() : super.escape();
+  }
+  override choose(to: Parameters<LevelView["choose"]>[0]): void {
+    if (this.front) this.front.choose(to);
+    else super.choose(to);
+  }
+  override pageBeside(by: 1 | -1): string | null {
+    return this.front ? this.front.pageBeside(by) : super.pageBeside(by);
+  }
+  override turn(by: 1 | -1): boolean {
+    return this.front ? this.front.turn(by) : super.turn(by);
+  }
+  override upward(whole = false): boolean {
+    return this.front ? this.front.upward(whole) : super.upward(whole);
   }
   override frameAll(whole = false, foot = 0): boolean {
     if (this.front) this.leavePicture();

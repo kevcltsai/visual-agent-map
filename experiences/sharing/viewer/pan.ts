@@ -12,7 +12,13 @@ export interface PanHost {
 /** A press on a card opens it: it is a drag from this distance on. */
 const DRAG = 3;
 
-export function setupPan({ viewport, moveBy, zoomBy, tapped }: PanHost): { held(): boolean } {
+export interface Pan {
+  held(): boolean;
+  /** This finger moves something else now. */
+  release(pointerId: number): void;
+}
+
+export function setupPan({ viewport, moveBy, zoomBy, tapped }: PanHost): Pan {
   const pointers = new Map<number, Point>();
   /** Where a press on a card that is read began, until it is a drag. */
   const pressed = new Map<number, Point>();
@@ -29,10 +35,18 @@ export function setupPan({ viewport, moveBy, zoomBy, tapped }: PanHost): { held(
     viewport.setPointerCapture(id);
     viewport.classList.add("is-panning");
   };
+  // The browser made the whole page larger (two fingers on a text): on the map its own fingers have to be able to make it small again,
+  // or the reader stays in there.
+  const eye = window.visualViewport;
+  const enlarged = (): boolean => !!eye && eye.scale > 1.02;
+  eye?.addEventListener("resize", () => viewport.classList.toggle("is-page-enlarged", enlarged()));
   viewport.addEventListener("pointerdown", event => {
+    if (event.pointerType === "touch" && enlarged()) return;
     const target = event.target as Element;
     // While the whole map is read its cards stay where they are and fill most of the screen: a drag that starts on one pans too.
-    const read = !!target.closest(".vam-level-tree .vam-level-card") && !target.closest("button, a");
+    // A finger moves the map wherever it lands, also on a card that can be moved: there it has to rest first (main.ts, pressCard).
+    const card = event.pointerType === "touch" ? ".vam-node" : ".vam-level-tree .vam-level-card";
+    const read = !!target.closest(card) && (event.pointerType === "touch" || !target.closest("button, a"));
     if ((!read && target.closest(".vam-node, button")) || (event.pointerType === "mouse" && event.button !== 0)) return;
     const at = { x: event.clientX, y: event.clientY };
     pointers.set(event.pointerId, at);
@@ -104,5 +118,11 @@ export function setupPan({ viewport, moveBy, zoomBy, tapped }: PanHost): { held(
     },
     { passive: false }
   );
-  return { held: () => pointers.size > 0 };
+  return {
+    held: () => pointers.size > 0,
+    release: id => {
+      pointers.delete(id);
+      pressed.delete(id);
+    }
+  };
 }

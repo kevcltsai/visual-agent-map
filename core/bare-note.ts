@@ -7,6 +7,7 @@ import type { NoteHeadings, NoteLanguage } from "../i18n";
 import { upgradeLegacyAimText } from "./legacy-names";
 import { isPlaceholder } from "./note-placeholder";
 import { plainSourceHash, plainTextHash, readPlain } from "./plain-language/note-store";
+import { hasOwnStamp } from "./card-props";
 import { frontmatter } from "./repository-frontmatter";
 import {
   decodeCalloutSections,
@@ -99,7 +100,7 @@ export function bareNote(
     "answer-first",
     book ? "vam-book" : "info"
   );
-  return `---\n${stringifyYaml(fm)}---\n${localizeHeadings(withReferenceLinks(bare, fm, language), writtenHeadingSet(content, headings))}`;
+  return `---\n${stringifyYaml(fm)}---\n${localizeHeadings(withReferenceLinks(bare, fm, language, hasOwnStamp(frontmatter(content)) ? "" : body), writtenHeadingSet(content, headings))}`;
 }
 
 const words = (content: string): string =>

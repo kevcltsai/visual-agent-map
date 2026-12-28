@@ -3,13 +3,15 @@ import { isNoteBackupPath } from "../../core/blocks/block-files";
 import { matchesAiHash, summaryOwner } from "../../core/detail-ai-hash";
 import { errorMessage } from "../../core/error-message";
 import { repairTags } from "../../core/note-tags";
+import { cardVault } from "../../core/card-vault";
 
 /**
  * Goes once through the cards written before VAM kept its `#` from becoming tags, and gives those a backslash. Only cards that show a
  * tag in their text are opened; each is saved as an earlier version first, and what a reader sees stays the same. Null: all done; else why not.
  */
 export async function repairNoteTags(plugin: VisualAgentMapPlugin, stopped: () => boolean): Promise<string | null> {
-  const { vault, metadataCache } = plugin.app;
+  const { metadataCache } = plugin.app;
+  const vault = cardVault(plugin.app);
   let failed: string | null = null;
   // A tag the user has in a note that is no card is one of their own: the AI may only have kept it.
   const own = new Set<string>();

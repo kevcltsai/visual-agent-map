@@ -1,6 +1,7 @@
 import { abortError as aborted } from "../../core/abort";
 import { mapPool, NOTE_READS } from "../../core/map-pool";
 import { legacyNoteWithoutManaged } from "../../core/legacy-ai-card";
+import { mapCards, readCardData, readNoteText, withoutCardBlock, type CardProps } from "../../core/card-data";
 import { isMapFile, noteAuthor } from "../../core/note-author";
 import {
   AUTHOR_ORDER,
@@ -87,6 +88,52 @@ interface Candidate {
   note: MeasuredNote;
 }
 
+/** The map files of a folder that is read, each opened once: who wrote a card stands in its map, not in the note. */
+class FolderMaps {
+  private static readonly of = new WeakMap<ExternalListing, FolderMaps>();
+  static in(listing: ExternalListing): FolderMaps {
+    const maps = this.of.get(listing) ?? new FolderMaps(listing);
+    this.of.set(listing, maps);
+    return maps;
+  }
+  private readonly files: ReadonlyMap<string, ExternalFile>;
+  private readonly cards = new Map<string, Promise<ReadonlyMap<string, CardProps>>>();
+  private constructor(private readonly listing: ExternalListing) {
+    const maps = listing.files.filter(file => /(?:^|\/)Map\.md$/.test(file.relative));
+    this.files = new Map(maps.map(file => [file.relative, file]));
+  }
+
+  /** The note of a card joined with what its map keeps of it (core/card-store.ts). Without its map here, nobody knows who wrote it. */
+  async joined(content: string, note: ExternalFile): Promise<string> {
+    if (!/^agent-map-node:/m.test(content)) return content;
+    // <map folder>/Notes/<card>.md, or Unassigned/ or Archive/ beside it.
+    const map = this.files.get([...note.relative.split("/").slice(0, -2), "Map.md"].join("/"));
+    if (!map) return content;
+    const cards = this.cards.get(map.relative) ?? this.read(map);
+    this.cards.set(map.relative, cards);
+    try {
+      const props = (await cards).get(note.relative.split("/").slice(-2).join("/"));
+      return props ? readNoteText(content, props) : content;
+    } catch {
+      return content;
+    }
+  }
+
+  private async read(map: ExternalFile): Promise<ReadonlyMap<string, CardProps>> {
+    try {
+      const text = await readExternalFile(map.absolute, this.listing.real);
+      const { cards } = readCardData(text);
+      // By the place of the note, as in this vault: its own `node-id` may be another card's. The folder read may lie anywhere in its vault.
+      const at = (path: string): string => path.split("/").slice(-2).join("/");
+      return new Map(
+        mapCards(text).nodes.flatMap(({ id, path }) => (cards.has(id) ? [[at(path), cards.get(id)!]] : []))
+      );
+    } catch {
+      return new Map();
+    }
+  }
+}
+
 /** One note's text, ready for a request: no managed parts and no path of this computer. A note that cannot be read is undefined. */
 async function noteText(
   file: ExternalFile,
@@ -95,7 +142,8 @@ async function noteText(
 ): Promise<string | undefined> {
   if (signal.aborted) throw aborted();
   try {
-    const content = await readExternalFile(file.absolute, listing.real);
+    const stored = await readExternalFile(file.absolute, listing.real);
+    const content = isMapFile(stored) ? withoutCardBlock(stored) : await FolderMaps.in(listing).joined(stored, file);
     const own = [source.path, cleanExternalInput(source.path), listing.real, ...roots];
     return scrubExternalPaths(legacyNoteWithoutManaged(content), own);
   } catch (error) {

@@ -70,7 +70,7 @@ const command = id => `(() => { const { callback, checkCallback } = plugin.comma
 const setting = name => `(() => { const seen = new Set(), find = value => { if (!value || typeof value !== "object" || value instanceof Node || seen.has(value)) return null; seen.add(value); if (value.name === ${JSON.stringify(name)} && value.render) return value; for (const inside of Object.values(value)) { const hit = find(inside); if (hit) return hit; } return null; }; const row = new page.names.Setting(document.body.createDiv()); find(plugin.tab.getSettingDefinitions()).render(row); (row.settingEl ?? row.el).querySelector("button,.clickable-icon").click(); })()`;
 const WINDOWS = [
   ["做圖文書", command("book-pipeline")], ["完整的 Prompt", command("preview-full-prompt")], ["打開舊版", command("open-old-version")], ["匯入大綱", command("import-outline")],
-  ["建立問題樹", command("build-analysis-tree")], ["鍵盤快捷鍵", command("map-keyboard-shortcuts")], ["分享", command("share-map")], ["卡片大綱", command("open-topic-outline")],
+  ["建立問題樹", command("build-analysis-tree")], ["鍵盤快捷鍵", command("map-keyboard-shortcuts")], ["分享", command("share-map")], ["把 VAM 的紀錄移出筆記", command("record-out")], ["卡片大綱", command("open-topic-outline")],
   ["切換心智圖", ["心智圖選單", "切換心智圖"]], ["研究這棵樹", ["更多樹的操作", ["淺研究文字＋圖表＋網頁上的圖", "快速研究文字＋圖表＋網頁上的圖"]]], ["筆記風格", ["〔議題的標題〕", "筆記風格…"], "right"], ["卡片設定", ["〔議題的標題〕", "卡片設定…"], "right"],
   ["沒用到的圖片", command("maintenance"), { row: "找出沒用到的圖" }], ["除錯紀錄", command("maintenance"), { row: "開啟 AI 提示監看器" }], ["回報問題", setting("還是連不上？")], ["我的風格", setting("我的風格")]
 ];
@@ -84,9 +84,11 @@ async function walkThrough({ page, note, look, opens, windows }) {
   /** Where to press what has one of these names, if the mouse can reach it. */
   const find = names => evaluate(`(() => { for (const name of ${JSON.stringify([names].flat())}) for (const element of [...document.querySelectorAll('body *')].reverse()) { if (![element.getAttribute('aria-label'), element.textContent.trim()].includes(name)) continue; const box = element.getBoundingClientRect(), x = box.left + Math.min(24, box.width / 2), y = box.top + box.height / 2, top = document.elementFromPoint(x, y); if (top && getComputedStyle(element).visibility !== 'hidden' && (element.contains(top) || top.contains(element))) return [x, y]; } return null; })()`);
   const go = async (names, how) => { const at = await find(names); if (at) await press(...at, how); return !!at; };
-  const again = async () => { await send("Page.reload"); await page.start(); };
+  const again = async settings => { await send("Page.reload"); await page.start(settings); };
+  // The legend closed: by itself it opens 0.6 s after the map stood still, so a slow machine would list it here and a fast one not.
+  const noteWhole = async name => { await again({ legendSeen: 1000 }); await note(`${name}：整張圖`); await again(); };
   if (look === "圖片展開") {
-    await note("圖片展開：整張圖");
+    await noteWhole("圖片展開");
     if (await go("〔有下層的部位〕", { button: "right" })) await note("圖片展開：卡片的右鍵選單", ".menu");
     await again();
     // Its own switch; an ordinary tree has none here.
@@ -109,7 +111,8 @@ async function walkThrough({ page, note, look, opens, windows }) {
     await evaluate("window.wrong = []; window.addEventListener('error', event => wrong.push(event.message)); 0");
   }
   if (look !== "編輯") {
-    await note(`${look}：整張圖`);
+    if (look === EXPORTED) await note(`${look}：整張圖`);
+    else await noteWhole(look);
     if (await go("〔議題的標題〕")) await note(`${look}：打開有下層的卡`);
     if (await go("〔末端卡的標題〕")) await note(`${look}：打開沒有下層的卡`);
     if (look === "閱讀" && (await go(["更多卡片動作"]))) await note("閱讀：卡片的 ⋯", ".menu");
@@ -140,7 +143,7 @@ async function walkThrough({ page, note, look, opens, windows }) {
     }
     return;
   }
-  await note("編輯：整張圖");
+  await noteWhole("編輯");
   if (await go("〔議題的標題〕", { button: "right" })) await note("編輯：卡片的右鍵選單", ".menu");
   await again();
   await press(1500, 700, { button: "right" }); await note("編輯：空白處的右鍵選單", ".menu");

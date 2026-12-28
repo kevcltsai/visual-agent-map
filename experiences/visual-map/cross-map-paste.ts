@@ -727,7 +727,7 @@ export class CrossMapPaste {
     };
     return {
       snapshot: async () => {
-        for (const node of branch) texts.set(node.path, await this.app.vault.read(repo.file(node.path)));
+        for (const node of branch) texts.set(node.path, await repo.app.vault.read(repo.file(node.path)));
       },
       restore: async () => {
         for (const [path, text] of texts) {

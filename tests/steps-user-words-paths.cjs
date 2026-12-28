@@ -313,7 +313,7 @@ test('every write of a note is known, with who speaks in it', () => {
   // The same for a write of the file itself, in every folder of the screens.
   const files = {}, all = `${folder}/..`;
   for (const file of fs.readdirSync(all, { recursive: true }).filter(name => name.endsWith('.ts'))) {
-    const count = [...fs.readFileSync(`${all}/${file}`, 'utf8').matchAll(/\b(?:vault\.process|notes\.write)\(/g)].length;
+    const count = [...fs.readFileSync(`${all}/${file}`, 'utf8').matchAll(/\b(?:vault\.process|cards\.writeFile|cardVault\([\w.]+\)\.process|notes\.write)\(/g)].length;
     if (count) files[file.replace(/^.*[\\/]/, '').slice(0, -3)] = count;
   }
   assert.deepEqual(files, FILE_WRITES, 'a new write of a note file: say whose words it writes, then count it in FILE_WRITES');

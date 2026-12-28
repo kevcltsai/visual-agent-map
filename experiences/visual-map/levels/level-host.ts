@@ -106,6 +106,8 @@ export interface LevelViewHost {
   pictureOf?(node: MapNode): LevelPicture | null;
   /** Calls back with the path of a note whose picture may be another one now. */
   watchPictures?(changed: (path: string) => void): void;
+  /** A card was drawn for reading, before it is scrolled to where it was left. */
+  drawnPage?(page: HTMLElement): void;
   /** Marks the cards a research just finished. */
   light(session: Pick<MapSession, "map" | "notes">, faces: ReadonlyMap<string, HTMLElement>): void;
   /** Tells the user in a short notice. */

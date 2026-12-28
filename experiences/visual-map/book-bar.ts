@@ -39,6 +39,7 @@ import {
   parseBookPlanSourceRows
 } from "../../core/book-pipeline/plan-text";
 import type VisualAgentMapPlugin from "../../main";
+import { cardVault } from "../../core/card-vault";
 
 /** What the picture-book bar needs from the map view. */
 export interface BookBarHost {
@@ -538,7 +539,12 @@ export class BookBar {
   private async fillPlanSources(body: HTMLElement): Promise<void> {
     const root = this.session.map ? bookScopeRoot(this.session.map) : undefined;
     const file = root ? this.app.vault.getAbstractFileByPath(root.path) : null;
-    const text = file instanceof TFile ? await this.app.vault.cachedRead(file).catch(() => "") : "";
+    const text =
+      file instanceof TFile
+        ? await cardVault(this.app)
+            .cachedRead(file)
+            .catch(() => "")
+        : "";
     const rows = parseBookPlanSourceRows(parseBookPlanSourceLines(text));
     if (!body.isConnected) return;
     if (!rows.length) {

@@ -57,7 +57,9 @@ export class PicturePane {
     page.addClass("is-picture");
     page.style.paddingInline = `${shown.aside + SIDE}px`;
     const ratio = at.image.w > 0 && at.image.h > 0 ? at.image.w / at.image.h : 1;
-    const room = { w: page.clientWidth - 2 * (shown.aside + SIDE), h: page.clientHeight };
+    // On a phone the exported page is as high as its cards (sharing/viewer/page-scroll.ts): the picture still goes by the canvas.
+    const canvas = page.parentElement?.querySelector(".vam-viewport")?.clientHeight || page.clientHeight;
+    const room = { w: page.clientWidth - 2 * (shown.aside + SIDE), h: Math.min(page.clientHeight, canvas) };
     const most = shown.thin
       ? { w: room.w, h: room.h * OVER_SHARE }
       : { w: room.w * (ratio > 1 ? WIDE_SHARE : TALL_SHARE), h: room.h - OVER - FOOT };

@@ -19,6 +19,7 @@ import {
 import { RewriteUndo } from "./book-rewrite-undo";
 import { justDoneOf } from "./just-done";
 import type { MapSession } from "./session/map-session";
+import { cardVault } from "../../core/card-vault";
 
 export interface BookChapterReviewHost {
   app: App;
@@ -121,7 +122,9 @@ export class BookChapterReview {
     const node = map.nodes.find(item => item.id === id);
     const file = node ? this.host.app.vault.getAbstractFileByPath(node.path) : null;
     if (!node || !(file instanceof TFile)) return;
-    const text = await this.host.app.vault.read(file).catch(() => null);
+    const text = await cardVault(this.host.app)
+      .read(file)
+      .catch(() => null);
     if (!current()) return;
     const note = await this.host.plugin.repo.readNote(node.path).catch(() => null);
     if (!current() || this.host.session.map !== map || text === null || !note) return;

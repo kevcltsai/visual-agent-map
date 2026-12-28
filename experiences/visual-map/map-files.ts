@@ -1,4 +1,5 @@
 import { type MapChatPanel } from "./map-chat";
+import { type MapActionsMenu } from "./map-actions-menu";
 import { type MapSession } from "./session/map-session";
 import { type MapQueue } from "./map-queue";
 import { type UiParts } from "./ui-parts";
@@ -215,6 +216,13 @@ export class MapFiles {
         }
       ])
     );
+  }
+  /** What the header's menu does with the files of maps. */
+  upkeep(): Pick<MapActionsMenu, "record" | "repair"> {
+    return {
+      record: this.plugin.ownData?.menuEntry(this.path, this.map) ?? null,
+      repair: () => this.mapQueue.enqueue(() => this.repairMissingTopic())
+    };
   }
   async repairMissingTopic(): Promise<void> {
     const broken = await this.plugin.repo.brokenTopics();

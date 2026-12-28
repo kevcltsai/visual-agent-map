@@ -13,6 +13,7 @@ import type { MapSession } from "./session/map-session";
 import type { ChatTurnState } from "./chat-turn-state";
 import type { ChatPicture } from "./chat-picture";
 import type { ChatRequest } from "./chat-request";
+import { cardVault } from "../../core/card-vault";
 
 /**
  * Frontmatter keys that only stamp when a note was last written. Any write sets `updated` anew, the undo of a later step too
@@ -155,7 +156,7 @@ export class ChatUndo {
     for (const node of map.nodes)
       if (noteIds.has(node.id)) {
         const file = this.app.vault.getAbstractFileByPath(node.path);
-        const text = file instanceof TFile ? await this.app.vault.read(file) : null;
+        const text = file instanceof TFile ? await cardVault(this.app).read(file) : null;
         notes.push([node.id, text === null ? null : comparableNoteText(text)]);
         if (file instanceof TFile && text !== null) snapshots?.set(file, text);
       }

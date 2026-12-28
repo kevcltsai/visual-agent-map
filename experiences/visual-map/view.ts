@@ -2421,7 +2421,7 @@ export class VisualAgentMapView extends ItemView {
       focus: () => this.branchFocusView.setFocusMode(true),
       analysis: () => this.openAnalysisBuild(),
       organize: () => this.mapQueue.enqueue(() => this.looseNotes.openOrganizer()),
-      repair: () => this.mapQueue.enqueue(() => this.mapFiles.repairMissingTopic()),
+      ...this.mapFiles.upkeep(),
       shortcuts: () => this.openKeyboardShortcuts(),
       ...(!this.map && this.plugin.feedback?.available ? { feedback: () => this.plugin.feedback.report() } : {})
     });

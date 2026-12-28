@@ -1,6 +1,7 @@
 // Every way that writes the map file is listed here, with what it does to the cards. The words of the user on a bracket, a frame or a
 // text block were forgotten on one way after the other (PRs 950 and 951 the same morning), because nobody had the list. A new
 // write fails here until it says which; one that moves or removes cards names a scene below, which plays it on a map with such words.
+// core/card-store.ts writes the file too, but only what the map keeps of its cards, never a card.
 // The scenes do not look for the words themselves: the guard of every fixture (support-map-words.cjs) does.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -13,6 +14,7 @@ const root = path.resolve(__dirname, '..');
 const MAP = 'experiences/visual-map/';
 /** `scene`: cards move or leave. `adds`: only new cards. `same`: no card comes, goes or gets another parent. `back`: gives an earlier map back. `door`: passes on the change of its caller. */
 const WAYS = {
+  'core/own-data.ts': ['same: what the map keeps of its cards', 'same: a note', 'same: the page around the map', 'same: a note'],
   'core/repository-folder-moves.ts': ['same: paths'],
   [`${MAP}book-note-jobs.ts`]: ['same: the state of the book'],
   [`${MAP}book-pipeline-run.ts`]: ['same: the state of the book', 'same: the state of the book', 'same: the state of the book', 'same: the state of the book', 'same: the state of the book'],
@@ -28,6 +30,7 @@ const WAYS = {
   [`${MAP}cross-map-paste.ts`]: ['adds: the pasted cards', 'scene: cut into another map', 'adds: a card from a list'],
   [`${MAP}follow-name.ts`]: ['same: paths'],
   [`${MAP}image-drop.ts`]: ['same: the viewport'],
+  [`${MAP}map-copy/copy-map.ts`]: ['same: a note of a copy that was cut off'],
   [`${MAP}map-transaction.ts`]: ['door: commit', 'back: a commit that failed', 'back: undo and redo'],
   [`${MAP}map-write.ts`]: ['same: what is on the screen', 'door: changeStored', 'same: places of cards', 'same: places of cards', 'door: mapChange', 'door: notes in one step'],
   [`${MAP}merge-flow.ts`]: ['scene: merge into a new card', 'scene: merge into the card above'],
@@ -79,7 +82,7 @@ function writes() {
     if (entry.isDirectory()) { if (!entry.name.startsWith('.') && !skipped.has(entry.name)) look(at); continue; }
     if (!/\.ts$/.test(at) || /\.d\.ts$|generated/.test(at)) continue;
     const code = fs.readFileSync(path.join(root, at), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-    const count = [...code.matchAll(/\.(editMap|updateMap|saveMap)\??\.?\(/g)].length;
+    const count = [...code.matchAll(/(?:\.(?:editMap|updateMap|saveMap)|\bcards\.writeFile)\??\.?\(/g)].length;
     if (count) found[at] = count;
   } };
   look('.');

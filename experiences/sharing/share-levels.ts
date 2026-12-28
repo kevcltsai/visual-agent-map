@@ -15,7 +15,7 @@ import { t } from "../../i18n";
 import { plainWikilinks } from "./share-build";
 import type { ShareLevels, SharePart, SharePayload, SharePictureTone, ShareReading } from "./share-format";
 
-/** Where the reader of the map stood when the file was made. */
+/** How the map was being read when the file was made. The card that was open is left out: a file always opens at the whole map. */
 export interface LevelsShown {
   /** 「閱讀」 was on the screen, not 「編輯」. */
   shown: boolean;
@@ -23,8 +23,6 @@ export interface LevelsShown {
   tabs: boolean;
   /** The third level was folded. */
   two: boolean;
-  /** The card that was open. */
-  card: string | null;
 }
 
 const partOf = ({ text, at }: CardPart): SharePart =>
@@ -178,7 +176,6 @@ export function withLevels(
       ...(levels.shown ? { shown: true as const } : {}),
       ...(levels.tabs ? { tabs: true as const } : {}),
       ...(levels.two ? { two: true as const } : {}),
-      ...(levels.card && nodes.some(({ id }) => id === levels.card) ? { card: levels.card } : {}),
       ...endNames(nodes.flatMap(({ detailHtml }) => detailHtml ?? [])),
       ...(ofPictures.length ? { pictureTones: ofPictures } : {})
     }

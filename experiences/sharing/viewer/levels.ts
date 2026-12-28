@@ -15,6 +15,7 @@ import { createPictureReading } from "./picture-reading";
 import { createLevelTexts, type LevelTexts, type LevelTextsHost } from "./level-texts";
 import { createViewerElement } from "./dom";
 import { addObsidianHelpers } from "./obsidian-dom";
+import { createPageScroll } from "./page-scroll";
 
 /** The lines and areas as the page drew them last, by the cards they join. */
 export interface DrawnLines {
@@ -68,6 +69,8 @@ export interface LevelsPort extends LevelTextsHost {
   select(id: string): void;
   /** A card is being read, or none any more. */
   reading(on: boolean): void;
+  /** Another page is on the screen. */
+  turned(): void;
   /** Goes to a card this view does not show. */
   goTo(id: string): void;
   /** Nothing else on the page has the keyboard. */
@@ -75,7 +78,23 @@ export interface LevelsPort extends LevelTextsHost {
 }
 export interface Levels extends Pick<
   MapLevels,
-  "settle" | "hideCards" | "open" | "escape" | "frameAll" | "tookAll" | "boxes" | "holds" | "keepCamera" | "thirdLevel"
+  | "settle"
+  | "hideCards"
+  | "open"
+  | "escape"
+  | "frameAll"
+  | "tookAll"
+  | "boxes"
+  | "holds"
+  | "keepCamera"
+  | "thirdLevel"
+  | "back"
+  | "choose"
+  | "place"
+  | "restore"
+  | "pageBeside"
+  | "turn"
+  | "upward"
 > {
   readonly showing: boolean;
   readonly reading: boolean;
@@ -138,6 +157,7 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
   } as unknown as ReturnType<LevelViewHost["mapCanvas"]>;
   const pictures = createPictureReading(told.pictureTones, port, textsOf);
   const nothing = new Set<string>();
+  const scroll = createPageScroll(port.viewport);
   const host: LevelViewHost = {
     readOnly: true,
     session: () => ({ map, notes: new Map(), path: "" }),
@@ -163,7 +183,14 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
     showAll: () => port.showAll(),
     render: () => port.render(),
     select: ({ id }) => port.select(id),
-    reading: on => port.reading(on),
+    drawnPage: page => {
+      scroll.drawn(page);
+      port.turned();
+    },
+    reading: on => {
+      if (!on) scroll.leave();
+      port.reading(on);
+    },
     markdown: (text, into, id) => (view.pictureId ? pictures.texts()! : texts!).draw(text, into, id),
     linkTarget: href => (href.startsWith("#vam-node-") ? href.slice("#vam-node-".length) : undefined),
     openLink: href => port.goTo(href.slice("#vam-node-".length)),
@@ -215,7 +242,6 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
     reportFailure: () => undefined
   };
   const view = new MapLevels(host);
-  let first = told.card;
   return {
     settle: () => view.settle(),
     hideCards: () => view.hideCards(),
@@ -227,6 +253,13 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
     holds: id => view.holds(id),
     keepCamera: camera => view.keepCamera(camera),
     thirdLevel: () => view.thirdLevel(),
+    back: whole => view.back(whole),
+    choose: to => view.choose(to),
+    place: () => view.place(),
+    restore: place => view.restore(place),
+    pageBeside: by => view.pageBeside(by),
+    turn: by => view.turn(by),
+    upward: () => view.upward(),
     get showing() {
       return view.showing;
     },
@@ -246,13 +279,7 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
           refConnectorEls: port.lines.refs
         }
       }),
-    paint: () => {
-      view.paint();
-      // The page opens as the map stood: also with the card that was open.
-      const card = first;
-      first = undefined;
-      if (card) view.open(card, false);
-    }
+    paint: () => view.paint()
   };
 }
 

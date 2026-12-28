@@ -1,4 +1,5 @@
 // What moves or fades on the cards of 逐層看, apart from what they say.
+import type { LevelTree } from "./level-tree";
 
 /** Moving from one place to the next, in ms; nothing moves afterwards. */
 const MOVE_MS = 150;
@@ -6,7 +7,7 @@ const MOVE_MS = 150;
 export const placesOf = (faces: ReadonlyMap<string, HTMLElement>): Map<string, DOMRect> =>
   new Map([...faces].map(([id, face]) => [id, face.getBoundingClientRect()]));
 /** One short move from where the cards stood, then everything stands still. */
-export function slide(
+function slide(
   faces: ReadonlyArray<readonly [string, HTMLElement]>,
   before: ReadonlyMap<string, DOMRect>,
   zoom: number
@@ -23,6 +24,40 @@ export function slide(
       duration: MOVE_MS,
       easing: "ease-out"
     });
+  }
+}
+/** Between the map and a card only the card itself moves, unless the map runs to the right. */
+export function slideBetween(
+  faces: ReadonlyMap<string, HTMLElement>,
+  before: ReadonlyMap<string, DOMRect>,
+  now: { at: string | null; was: string | null; tree?: LevelTree; direction?: string; zoom: number }
+): void {
+  const { at, was, tree, direction } = now;
+  const inside = at !== null && was !== null && before.has(at) && before.has(was);
+  const moves = [...faces].filter(
+    ([key]) => tree?.has(key) && (inside || direction === "right" || key === (at ?? was))
+  );
+  slide(moves, before, at ? 1 : now.zoom);
+}
+/** How long a drawing rests before the next one. */
+const REST_MS = 600;
+/** The first change shows at once. Hundreds of covers can come or go together, and each drawing is of the whole map. */
+export class Rested {
+  private rests = false;
+  private owed = false;
+  constructor(
+    private readonly draw: () => void,
+    private readonly there: () => boolean
+  ) {}
+  ask(): void {
+    if (this.rests) return void (this.owed = true);
+    this.owed = false;
+    this.rests = true;
+    this.draw();
+    window.setTimeout(() => {
+      this.rests = false;
+      if (this.owed && this.there()) this.ask();
+    }, REST_MS);
   }
 }
 /** Points longer than their card fade out at the end instead of stopping in the middle of a line; a picture can make them longer later. */

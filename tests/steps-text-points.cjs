@@ -99,6 +99,16 @@ test('the question counts every card that gets points and every call, also the c
   assert.ok(more.tokens > alone.tokens);
 });
 
+test('the AI answered but nothing of it can be used: it says so, not that no card needs points', async () => {
+  const h = await built({ a: CHAPTER }, { reply: prompt => ({ cards: cardsOf(prompt).map(c => ({ id: c.id, points: ['It costs 12 dollars', 'It took 73 years', 'Only 5 remain', 'It weighs 8 kilos'] })) }) });
+  const before = await h.note('a');
+  await h.view.conclude.wholeMapPoints(); h.asked[0].go(); await h.settled();
+  assert.equal((await h.note('a')).summary, before.summary);
+  const said = h.notices.map(String).join(' ');
+  assert.match(said, /unchanged; run it again/);
+  assert.doesNotMatch(said, /No cards? need/i);
+});
+
 test('its text was changed after: read again; the user wrote the points or the sentence: left alone', async () => {
   const h = await built({ a: CHAPTER });
   await h.view.conclude.wholeMapPoints(); h.asked[0].go(); await h.settled();

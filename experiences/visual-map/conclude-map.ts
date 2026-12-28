@@ -201,7 +201,8 @@ export class ConcludeMap {
     const say = {
       none: t("ui.quick_points_none"),
       started: (count: number) => t("ui.quick_points_started_0", count),
-      done: (count: number) => t("ui.quick_points_done_0", count)
+      done: (count: number) => t("ui.quick_points_done_0", count),
+      nothing: t("ui.quick_points_nothing")
     };
     const run = (count: number, scope: PointsScope) =>
       this.whole(this.points, count, "ui.command_quick_points", say, scope);
@@ -222,7 +223,7 @@ export class ConcludeMap {
     writer: ParentConclusions | QuickPoints,
     count: number,
     label: TranslationKey,
-    say: { none: string; started: (count: number) => string; done: (count: number) => string },
+    say: { none: string; started: (count: number) => string; done: (count: number) => string; nothing?: string },
     scope: PointsScope = "new"
   ): Promise<void> {
     if (!count) {
@@ -240,7 +241,7 @@ export class ConcludeMap {
         const { written, error, stopped }: ConcludeResult = await writer.run({ model, label: t(label) }, scope);
         if (!same()) return;
         if (!error && !stopped) this.finished(label);
-        if (written || !(error || stopped)) new Notice(written ? say.done(written) : say.none);
+        if (written || !(error || stopped)) new Notice(written ? say.done(written) : (say.nothing ?? say.none));
         if (error) {
           logErrorNotice(error);
           new Notice(unfinished(label, error), 12000);

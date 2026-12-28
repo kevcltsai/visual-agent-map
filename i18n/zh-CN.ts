@@ -5222,6 +5222,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.quick_points_ask_go": "开始读",
   "ui.quick_points_ask_0_1_2_3":
     "要替 {0} 张卡片各写三句重点，其中 {1} 张有正文，AI 会先读完再写：问 AI {2} 次，约 {3} 万 token（估算值，不是上限）。正文不会改，写完按一次撤销就全部还原。",
+  "ui.quick_points_nothing": "AI 有回答，但没写出能用的重点，卡片没有改。要再试，就再执行一次。",
   "ui.saved_card_0": "已另存为新卡：{0}",
   "ui.saved_card_failed_0": "新卡没有存成：{0}",
   "ui.saved_chat_0": "对话已存成笔记：{0}",

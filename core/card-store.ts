@@ -213,6 +213,7 @@ export class CardStore {
       return text;
     }
     let result = "";
+    let written: string | undefined;
     let undo: CardChange | undefined;
     try {
       await this.process(file, raw => {
@@ -228,10 +229,13 @@ export class CardStore {
         const { note, props } = splitNote(result);
         undo = changeOf(props, before);
         this.note(card, changeOf(before, props));
+        written = note;
         return note;
       });
     } catch (error) {
-      if (undo) this.note(card, undo);
+      // An error after the file was written: what left the note is still on its way to the map.
+      const stands = undo && (await this.app.vault.read(file).catch(() => null)) === written;
+      if (undo && !stands) this.note(card, undo);
       throw error;
     }
     // Also when this write changes none: an earlier one may have reached its note only.
@@ -399,7 +403,7 @@ export class CardStore {
   /** The note stays after all: what was to take it away did not work. */
   stays(item: { path: string }): void {
     this.eachFile(
-      this.notesUnder(item.path).map(path => [path]),
+      [item.path, ...this.notesUnder(item.path)].map(path => [path]),
       file => this.left.delete(file)
     );
   }
@@ -435,6 +439,15 @@ export class CardStore {
         continue;
       }
       const content = await this.app.vault.cachedRead(file);
+      if (mapIdOf(content) === undefined) {
+        // Nobody can tell its cards: as they were, or as the copy has them, only to be read from.
+        const known = this.maps.get(path);
+        const spare = known ? null : await this.spare?.(path);
+        if (spare) this.load(path, spare);
+        const map = this.maps.get(path);
+        if (map) this.maps.set(path, { ...map, readOnly: true });
+        continue;
+      }
       this.load(path, readCardData(content).state === "whole" ? content : await this.withSpare(path, content));
     }
   }
@@ -461,7 +474,9 @@ export class CardStore {
   private readonly damaged = new Map<string, Map<string, CardProps>>();
 
   private load(path: string, content: string): void {
-    const before = this.maps.get(path)?.ids;
+    const known = this.maps.get(path);
+    // Of a file that was gone or could not be read, nobody knows which cards it had.
+    const before = known?.readOnly ? undefined : known?.ids;
     this.forget(path);
     const { state, cards, round } = readCardData(content);
     if (state === "none") return;

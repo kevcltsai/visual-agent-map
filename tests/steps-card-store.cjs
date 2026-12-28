@@ -214,3 +214,20 @@ test('a card changed in an open editor: the editor gets its text without the pro
   s.change(s.notes[0], shown); await new Promise(done => setTimeout(done, 20));
   const note = await restart(s).readNote(s.notes[0]); assert.equal(note.status, 'error'); assert.match(note.detail, /對話改的/);
 });
+
+test('an error after the note was written: what left it still reaches the map', async () => {
+  const s = await setup(), { process } = s.app.vault;
+  s.app.vault.process = async (file, change) => { const text = await process(file, change); if (file.path === s.notes[0]) throw new Error('late'); return text; };
+  await assert.rejects(s.repo.updateNote(s.notes[0], { visualMode: 'on' }), /late/); s.app.vault.process = process;
+  assert.equal((await s.repo.readNote(s.notes[0])).status, 'completed');
+  await s.repo.updateViewport(s.path, { x: 3, y: 0, zoom: 1 }); assert.equal((await restart(s).readNote(s.notes[0])).status, 'completed');
+});
+
+test('a map file nobody can read: its cards read as before, also after a restart when there is a copy, and nothing is written into it', async () => {
+  const s = await setup(); await s.repo.updateNote(s.notes[0], { visualMode: 'on' });
+  const was = without(await s.repo.readNote(s.notes[0])), good = s.contents.get(s.path), broken = good.slice(0, good.indexOf('"nodes"'));
+  s.change(s.path, broken); assert.deepEqual(without(await s.repo.readNote(s.notes[0])), was);
+  const again = restart(s); again.cards.spare = async () => good; assert.deepEqual(without(await again.readNote(s.notes[0])), was);
+  await again.updateNote(s.notes[0], { lastError: 'x', status: 'error' }); assert.match(s.contents.get(s.notes[0]), PROGRAM); assert.equal(s.contents.get(s.path), broken);
+  s.contents.set(s.path, good); again.cards.touch(s.path); assert.equal((await again.readNote(s.notes[0])).lastError, 'x');
+});

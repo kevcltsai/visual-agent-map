@@ -366,11 +366,11 @@ test('a rename that fails after a note was written again: the map has its old na
 test('stopped after the note and before the map: a summary the user typed into the file is still theirs', async () => {
   const { summaryOwner } = load('core/detail-ai-hash.ts', { obsidian });
   // One the AI wrote and the user changed in the file; one typed where there never was a summary.
-  for (const [at, edit] of [[0, text => text.replace(/AI 的摘要/g, '我改過的摘要。')], [1, text => text.replace(/^summary: .*$/m, 'summary: 我直接打的。').replace(/(## 目前摘要\n+)[^\n]+/, '$1我直接打的。')]]) {
+  for (const patch of [{ visualMode: 'on' }, { status: 'running' }]) for (const [at, edit] of [[0, text => text.replace(/AI 的摘要/g, '我改過的摘要。')], [1, text => text.replace(/^summary: .*$/m, 'summary: 我直接打的。').replace(/(## 目前摘要\n+)[^\n]+/, '$1我直接打的。')]]) {
     const s = await setup(), note = s.notes[at], { process } = s.app.vault; s.contents.set(note, edit(s.contents.get(note)));
     assert.equal(summaryOwner(await s.repo.readNote(note)), 'user');
     s.app.vault.process = async (file, change) => { if (file.path === s.path) throw new Error('stopped'); return process(file, change); };
-    await assert.rejects(s.repo.updateNote(note, { visualMode: 'on' }), /stopped/); s.app.vault.process = process;
+    await assert.rejects(s.repo.updateNote(note, patch), /stopped/); s.app.vault.process = process;
     assert.doesNotMatch(s.contents.get(note), /^status:/m); assert.equal(summaryOwner(await restart(s).readNote(note)), 'user', s.contents.get(note));
     await s.repo.updateNote(note, { visualMode: 'off' }); assert.equal(summaryOwner(await restart(s).readNote(note)), 'user');
   }
@@ -391,4 +391,10 @@ test('a card that gets a note without a record of its own reads none of the firs
   const s = await setup(); await cleaned(s); const other = s.notes[0].replace('卡 0', '另一篇');
   await s.app.vault.create(other, '---\nagent-map-node: true\nnode-id: x\n---\n# 另一篇\n\n我的字。\n');
   await s.repo.updateMap(s.path, map => { map.nodes[0].path = other; }); assert.equal((await s.repo.readNote(other)).detailAiHash, ''); assert.equal((await s.repo.readNote(other)).status, 'idea');
+});
+
+test('a write that gives a note its properties again returns what is read right after it', async () => {
+  const s = await setup(); await cleaned(s); s.change(s.notes[0], '# 卡 0\n\n一句。\n');
+  const text = await s.repo.app.vault.process(s.repo.file(s.notes[0]), now => `---\nagent-map-node: true\nstatus: idea\n---\n${now}`);
+  assert.equal(await s.repo.app.vault.read(s.repo.file(s.notes[0])), text);
 });

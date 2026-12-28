@@ -233,7 +233,11 @@ export class CardStore {
           }
           if (result === now) return raw;
           // The user took the properties out, or a file without them arrived first: the map's line is all there is of them.
-          if (!canSplit(raw) || !canSplit(result)) return result;
+          if (!canSplit(raw) || !canSplit(result)) {
+            const whole = result;
+            result = readNoteText(whole, this.propsFor(card, whole));
+            return whole;
+          }
           const { note, props } = splitNote(result);
           undo = changeOf(props, before);
           this.queue(card, changeOf(before, props));
@@ -260,7 +264,7 @@ export class CardStore {
   }
   /** What a write of `text` leaves behind, for who compares with it later; `was` is the text it was made from. */
   settled(path: string, text: string, was?: string): string {
-    return this.cardAt(path) && text !== was ? settledNote(withUsersSummary(path, text), was) : text;
+    return this.cardAt(path) && text !== was ? settledNote(withUsersSummary(path, text, was), was) : text;
   }
 
   /** Has `change` wait for the next write of the map file. */

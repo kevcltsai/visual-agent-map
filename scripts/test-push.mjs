@@ -1,14 +1,17 @@
 // npm run test:push: the test files the feature-branch pre-push runs (.githooks/pre-push -> verify:push), so that most failures stop here
-// and not in CI. The full suite runs in CI.
+// and not in CI. The full suite runs in CI. After these come, as far as time allows, the tests that belong to what the branch changes and the ones that were
+// red in its last CI run (scripts/related-tests.mjs).
 // Listed here: the files that take at most about 2 s, plus the slower ones that kept failing in CI. Measured 2026-12-17 on the 144 red CI runs since
 // 2026-12-01 whose failing test file is known: this list and map-chat.cjs hold a failing file of 120 (the 72 files before: 55).
 // 2026-12-22: 15 more files that failed in CI on 3 or more commits in the 7 days before and take at most about 9 s alone.
 // Too slow to list: tests/suites/topic-chat.cjs, steps-book-pipeline-view.cjs, steps-research-proof-wiring.cjs, sharing-viewer*.cjs and the other heavy ones; CI covers them.
 import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WATCHED } from "./break-tests.mjs";
-import { changedFiles } from "./test-affected.mjs";
+import { lastRed, readTests, relatedTests, runUntil } from "./related-tests.mjs";
+import { changedFiles, listTestFiles } from "./test-affected.mjs";
 import { guardRun } from "./test-guard.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -293,6 +296,7 @@ export const files = [
   "tests/suites/partial-structured.cjs",
   "tests/suites/prompt-presets.cjs",
   "tests/suites/references.cjs",
+  "tests/suites/related-tests.cjs",
   "tests/suites/research-progress.cjs",
   "tests/suites/samples-and-workspace.cjs",
   "tests/suites/settings-and-models.cjs",
@@ -306,16 +310,31 @@ export const files = [
   "tests/suites/workspace-folders.cjs",
 ];
 
-// Files that failed in CI more than once but take too long for every push: seconds alone, as `--add` measured them. CI covers them.
+// Files that take too long for every push: seconds alone, as `--add` measured them (2026-12-28: those above 20 s). They run when they belong to the change
+// and there is time for them; CI covers them.
 export const ciOnly = {
   "tests/html-parity.mjs": 11,
+  "tests/steps-book-pipeline-run.cjs": 67,
   "tests/steps-book-pipeline-view.cjs": 23,
+  "tests/steps-card-research.cjs": 46,
+  "tests/steps-detail-user-text.cjs": 25,
+  "tests/steps-layout-direction.cjs": 23,
+  "tests/steps-layout-local.cjs": 32,
   "tests/steps-map-chat-image-view.cjs": 12,
+  "tests/steps-own-data.cjs": 40,
+  "tests/steps-picture-reading.cjs": 100,
   "tests/steps-research-cross-proof.cjs": 75,
+  "tests/steps-research-image.cjs": 50,
   "tests/steps-research-proof-wiring.cjs": 52,
   "tests/steps-screen-contrast.cjs": 230,
   "tests/steps-screen-cover.cjs": 45,
   "tests/steps-screens.cjs": 45,
+  "tests/steps-share-levels.cjs": 28,
+  "tests/steps-share-phone.cjs": 93,
+  "tests/suites/sharing-viewer-2.cjs": 34,
+  "tests/suites/sharing-viewer-3.cjs": 47,
+  "tests/suites/sharing-viewer-4.cjs": 130,
+  "tests/suites/sharing-viewer-5.cjs": 96,
   "tests/suites/sharing-viewer.cjs": 52,
   "tests/suites/topic-chat.cjs": 99,
   "tests/test-vault.mjs": 17,
@@ -324,6 +343,10 @@ export const ciOnly = {
 // map-chat.cjs failed most often but takes about a minute alone: it runs when the branch changes a chat file or the suite itself.
 export const chatSuite = "tests/suites/map-chat.cjs";
 export const filesFor = changed => (changed.some(file => file === chatSuite || (file.includes("chat") && !file.startsWith("tests/"))) ? [chatSuite, ...files] : files);
+
+// The whole push check has to fit in the 10 minutes a push may take. Before the tests come lint, format and build (about 2 minutes), after them sometimes
+// break-tests (1 minute); the tests of the list take about 3. So the extra ones stop 5.5 minutes after the first test began.
+export const TESTS_END_MS = 330_000;
 
 // `--add <test file>`: times the file and records it in this script, in `files` when it takes at most MAX_SECONDS alone, else in `ciOnly`.
 export const MAX_SECONDS = 10;
@@ -350,10 +373,19 @@ function add(file) {
 if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === "--add") add(process.argv[3]);
 else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   guardRun();
+  const startedAt = Date.now();
   // The dot reporter prints one character per test and the details of the failures only.
-  const changed = changedFiles(root, "origin/main");
-  const run = spawnSync(process.execPath, ["--test", "--test-concurrency=4", "--test-reporter=dot", ...filesFor(changed)], { cwd: root, stdio: "inherit" });
-  if (run.status !== 0 || !changed.some(file => WATCHED.includes(file))) process.exit(run.status ?? 1);
+  const changed = changedFiles(root, "origin/main"), always = filesFor(changed), all = listTestFiles(root);
+  const red = await lastRed(root, spawnSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: root, encoding: "utf8" }).stdout.trim());
+  const run = spawnSync(process.execPath, ["--test", "--test-concurrency=4", "--test-reporter=dot", ...always], { cwd: root, stdio: "inherit" });
+  if (run.status !== 0) process.exit(run.status ?? 1);
+  const related = relatedTests(changed, readTests(root, all.filter(file => existsSync(join(root, file)))));
+  const extra = [...new Set([...red.filter(file => all.includes(file)), ...related])].filter(file => !always.includes(file));
+  const { ran, failed, left } = await runUntil(extra, { root, until: startedAt + TESTS_END_MS, seconds: ciOnly });
+  for (const { file, out } of failed) process.stdout.write(`\n${file} failed:\n${out}\n`);
+  process.stdout.write(`\ntest-push: ${ran} more test file(s) that belong to this change or were red in its last CI run, ${failed.length} failed.${left.length ? ` No time for ${left.length}; CI runs them: ${left.slice(0, 5).join(", ")}${left.length > 5 ? ", ..." : ""}` : ""}\n`);
+  if (failed.length) process.exit(1);
+  if (!changed.some(file => WATCHED.includes(file))) process.exit(0);
   // The checks of the marks on the screen changed: do they still notice a broken program? (about a minute)
   process.exit(spawnSync(process.execPath, ["scripts/break-tests.mjs"], { cwd: root, stdio: "inherit" }).status ?? 1);
 }

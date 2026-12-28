@@ -1,0 +1,59 @@
+// The push check also runs the tests that belong to what a branch changes, and those that were red in its last CI run (scripts/related-tests.mjs).
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { test, root } = require('../support.cjs');
+const { pathToFileURL } = require('node:url');
+const mod = name => import(pathToFileURL(path.join(root, 'scripts', name)));
+
+test('push check: the tests that name a changed file run, the closest first', async () => {
+  const { relatedTests } = await mod('related-tests.mjs');
+  const sources = new Map(Object.entries({
+    'tests/steps-a.cjs': "bundle(\"export * from './visual-map/guide/guide'\")",
+    'tests/steps-b.cjs': "fs.readFileSync(path.join(root, 'experiences', 'visual-map', 'view.ts'))",
+    'tests/steps-c.cjs': "require('./support-figures.cjs'); read('visual-map/view')",
+    'tests/steps-d.cjs': "const review = 'preview.ts and a guide to maps'; // main.js",
+    'tests/steps-e.cjs': 'nothing',
+  }));
+  assert.deepEqual(relatedTests(['experiences/visual-map/view.ts', 'experiences/visual-map/guide/guide.ts'], sources), ['tests/steps-a.cjs', 'tests/steps-b.cjs', 'tests/steps-c.cjs'], 'one that names a file few others name comes first');
+  assert.deepEqual(relatedTests(['tests/support-figures.cjs'], sources), ['tests/steps-c.cjs'], 'a changed helper of the tests');
+  assert.deepEqual(relatedTests(['experiences/visual-map/guide/guide.ts', 'tests/steps-e.cjs'], sources), ['tests/steps-e.cjs', 'tests/steps-a.cjs'], 'a changed test comes first');
+  assert.deepEqual(relatedTests(['main.js', 'docs/x.md', 'core/new.ts', 'tests/gone.cjs'], sources), [], 'a built file, one no test names, a removed one');
+});
+
+test('push check: extra tests stop in time, and what did not run is said and never counts as passed', async () => {
+  const { runUntil } = await mod('related-tests.mjs');
+  let clock = 0;
+  const run = async (_root, file, rest) => { const takes = file === 'long' ? 90 : 20; clock += Math.min(takes, rest); return { file, out: 'why', failed: file === 'red', stopped: takes > rest }; };
+  const result = await runUntil(['a', 'red', 'slow', 'long', 'late'], { root, until: 100, seconds: { slow: 0.08 }, workers: 1, run, now: () => clock });
+  assert.deepEqual(result.failed.map(item => item.file), ['red']);
+  assert.equal(result.ran, 2);
+  assert.deepEqual(result.left, ['slow', 'long', 'late'], 'one that no longer fits, one stopped half-way, one that never began');
+});
+
+test('push check: a real test file that fails is found, one that is stopped is not called failed', async () => {
+  const { runUntil } = await mod('related-tests.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-related-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'good.cjs'), "require('node:test')('good', () => {});");
+    fs.writeFileSync(path.join(dir, 'bad.cjs'), "require('node:test')('bad one', () => { throw new Error('broken here'); });");
+    fs.writeFileSync(path.join(dir, 'hangs.cjs'), "require('node:test')('hangs', () => new Promise(() => setInterval(() => {}, 1000)));");
+    const both = await runUntil(['good.cjs', 'bad.cjs'], { root: dir, until: Date.now() + 60000, workers: 2 });
+    assert.equal(both.ran, 2);
+    assert.match(both.failed.map(item => item.out).join(), /broken here/);
+    const stopped = await runUntil(['hangs.cjs'], { root: dir, until: Date.now() + 1500, workers: 1 });
+    assert.deepEqual(stopped, { ran: 0, failed: [], left: ['hangs.cjs'] });
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('push check: the red tests of the last finished CI run of this branch; none after a green one or without GitHub', async () => {
+  const { lastRed } = await mod('related-tests.mjs');
+  const asked = [], filesOf = async id => { asked.push(id); return { files: ['tests/steps-red.cjs'] }; };
+  const runs = (...list) => async () => JSON.stringify({ workflow_runs: list.map(([id, status, conclusion]) => ({ id, status, conclusion })) });
+  assert.deepEqual(await lastRed(root, 'b', { api: runs([4, 'in_progress', null], [3, 'completed', 'cancelled'], [2, 'completed', 'failure'], [1, 'completed', 'success']), filesOf }), ['tests/steps-red.cjs']);
+  assert.deepEqual(asked, [2]);
+  assert.deepEqual(await lastRed(root, 'b', { api: runs([2, 'completed', 'success'], [1, 'completed', 'failure']), filesOf }), []);
+  assert.deepEqual(await lastRed(root, 'HEAD', { api: () => { throw new Error('not asked'); }, filesOf }), [], 'merge-pr checks a commit without a branch');
+  assert.deepEqual(await lastRed(root, 'b', { api: async () => { throw new Error('no network'); }, filesOf }), [], 'a push does not depend on GitHub answering');
+});

@@ -35,7 +35,13 @@ import {
   TRANSLATE_RETRIES,
   type TranslateItem
 } from "./share-translate-plan";
-import { prepareMermaidTranslation, type MermaidPrepared } from "./share-translate-mermaid";
+import {
+  drawableMermaidLabel,
+  isSafeMermaidLabel,
+  prepareMermaidTranslation,
+  type MermaidPrepared
+} from "./share-translate-mermaid";
+import { ATTACHMENT_HREF_PREFIX, NODE_LINK_HREF_PREFIX } from "./share-node-links";
 import { placeholdersMatch, PLACEHOLDER_OPEN, type SegmentExtraction } from "./share-translate-segments";
 import {
   canonicalChildren,
@@ -182,6 +188,8 @@ interface Prepared {
   bodyTexts: string[];
   fieldTexts: string[];
   labelTexts: string[];
+  /** Labels that stand somewhere without quotes, where fewer signs are safe. */
+  bareLabels: ReadonlySet<string>;
 }
 interface Group {
   kind: "body" | "field" | "label";
@@ -202,6 +210,7 @@ function prepareSource(
   const fieldTexts: string[] = [source.title];
   const body: string[] = [];
   const labels: string[] = [];
+  const bareLabels = new Set<string>();
   const nodes: PreparedNode[] = source.nodes.map(input => {
     for (const text of [input.title, input.summary, input.reason]) if (text?.trim()) fieldTexts.push(text);
     const prepared: PreparedNode = { input, root: null, extraction: null, svgs: [], plans: [] };
@@ -218,7 +227,9 @@ function prepareSource(
         if (diagram.svgIndex < 0 || diagram.svgIndex >= prepared.svgs.length) continue;
         const plan = prepareMermaidTranslation(diagram.source);
         prepared.plans[diagram.svgIndex] = plan;
-        if (plan.ok) labels.push(...plan.labels);
+        if (!plan.ok) continue;
+        labels.push(...plan.labels);
+        plan.labels.forEach((text, index) => plan.quoted[index] || bareLabels.add(text));
       }
     return prepared;
   });
@@ -226,7 +237,8 @@ function prepareSource(
     nodes,
     bodyTexts: unique(body),
     fieldTexts: unique(fieldTexts.filter(text => text.trim())),
-    labelTexts: unique(labels)
+    labelTexts: unique(labels),
+    bareLabels
   };
 }
 
@@ -250,7 +262,7 @@ function groupsFor(
     const pending: TranslateItem[] = [];
     for (const text of texts) {
       const cached = cache.get(mapId, language, model, segmentHash(text));
-      if (cached !== undefined) {
+      if (cached !== undefined && validate(text, cached)) {
         group.results.set(text, cached);
         hits++;
       } else pending.push({ id: String(pending.length + 1), text });
@@ -260,7 +272,9 @@ function groupsFor(
   };
   const plainField = (source: string, translated: string): boolean =>
     !!translated.trim() && !translated.includes(PLACEHOLDER_OPEN) && source.trim().length > 0;
-  const label = (_source: string, translated: string): boolean => !!translated.trim() && !/[\r\n]/.test(translated);
+  // The same test the drawing makes, so a label it would leave out is asked again and then counted, not lost in silence.
+  const label = (text: string, translated: string): boolean =>
+    translated === text || isSafeMermaidLabel(translated, !prepared.bareLabels.has(text));
   const groups = [
     make("body", shareTranslateStep, prepared.bodyTexts, placeholdersMatch, TRANSLATE_BATCH_CHARS),
     make("field", shareTranslateStep, prepared.fieldTexts, plainField, TRANSLATE_FIELD_BATCH_CHARS),
@@ -276,6 +290,31 @@ async function runPool(tasks: ReadonlyArray<() => Promise<void>>, limit: number,
   };
   await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));
 }
+
+/** Whether a drawing shows any word: one of numbers only has nothing to translate, so nothing of it stayed behind. */
+const showsWords = (node: Node): boolean =>
+  node.nodeType === 3
+    ? /\p{L}/u.test(node.nodeValue ?? "")
+    : (node as Element).localName !== "style" && Array.from(node.childNodes).some(showsWords);
+
+/** What Obsidian's sanitizer adds to every link. */
+const SANITIZER_LINK_ATTRIBUTES = [
+  ["target", "_blank"],
+  ["rel", "noopener nofollow"]
+] as const;
+/**
+ * Takes those two off the links that stay inside the file (to another card, to an attachment). The exporter makes these
+ * after its own sanitize, so they never carry them, and getting them now is no change to what the note says.
+ */
+const dropSanitizerLinkAttributes = (root: Element): void => {
+  for (const element of Array.from(root.children)) {
+    const href = element.getAttribute("href") ?? "";
+    if (href.startsWith(NODE_LINK_HREF_PREFIX) || href.startsWith(ATTACHMENT_HREF_PREFIX))
+      for (const [name, added] of SANITIZER_LINK_ATTRIBUTES)
+        if (element.getAttribute(name) === added) element.removeAttribute(name);
+    dropSanitizerLinkAttributes(element);
+  }
+};
 
 const flatten = (text: string): string => text.replace(/\s*[\r\n]+\s*/g, " ").trim();
 
@@ -388,7 +427,11 @@ export class ShareTranslateService {
             const output = await send(group, remaining);
             const byId = new Map(output.segments.map(item => [item.id, item.text]));
             remaining = remaining.filter(item => {
-              const translated = byId.get(item.id);
+              const answer = byId.get(item.id);
+              const translated =
+                answer !== undefined && group.kind === "label"
+                  ? drawableMermaidLabel(answer.trim(), !prepared.bareLabels.has(item.text))
+                  : answer;
               if (translated === undefined || !group.validate(item.text, translated)) return true;
               const value = group.kind === "field" ? translated.trim() : translated;
               group.results.set(item.text, value);
@@ -440,6 +483,7 @@ export class ShareTranslateService {
       const reference = dom.parse(dom.serialize(root));
       const copy = dom.parse(dom.serialize(root));
       dom.sanitize(copy);
+      dropSanitizerLinkAttributes(copy);
       return canonicalChildren(copy) === canonicalChildren(reference);
     };
     for (const node of prepared.nodes) {
@@ -484,7 +528,7 @@ export class ShareTranslateService {
               }
             }
           }
-          if (!replaced && plan !== undefined) diagramsKept++;
+          if (!replaced && plan && (plan.ok || plan.reason !== "no-labels" || showsWords(original))) diagramsKept++;
           diagrams.push(stored);
         }
         if (diagrams.some(item => item !== null)) compact.detailDiagrams = diagrams;
@@ -512,8 +556,12 @@ export class ShareTranslateService {
     }
     const top: ShareMapTranslation = { title: field(source.title, true) ?? source.title };
 
-    const totalSegments = body.texts.length + fields.texts.length;
-    const failedSegments = body.failed.size + fields.failed.size;
+    // The words in diagrams count too: a drawing with one of its five labels translated is not a finished one.
+    const totalSegments = groups.reduce((sum, group) => sum + group.texts.length, 0);
+    const failedSegments = groups.reduce((sum, group) => sum + group.failed.size, 0);
+    const nothingTranslated =
+      body.texts.length + fields.texts.length > 0 &&
+      body.failed.size + fields.failed.size === body.texts.length + fields.texts.length;
     const base = {
       language,
       model,
@@ -533,12 +581,11 @@ export class ShareTranslateService {
     );
     if (localRefs > 0 && !leakCategories.includes("wikilink")) leakCategories.push("wikilink");
     if (leakCategories.length) return { ...base, status: "blocked", leakCategories };
-    const status: ShareLanguageStatus =
-      totalSegments > 0 && failedSegments === totalSegments
-        ? "failed"
-        : isIncomplete(failedSegments, totalSegments) || fallbackNodes > 0
-          ? "incomplete"
-          : "complete";
+    const status: ShareLanguageStatus = nothingTranslated
+      ? "failed"
+      : isIncomplete(failedSegments, totalSegments) || fallbackNodes > 0
+        ? "incomplete"
+        : "complete";
     return { ...base, status, leakCategories: [], top, nodes };
   }
 }

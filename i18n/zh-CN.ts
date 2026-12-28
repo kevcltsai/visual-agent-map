@@ -2894,7 +2894,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "share.translate_cancel": "取消翻译",
   "share.translate_stopped": "已取消翻译，没有保存任何文件。已翻好的部分会留着，下次不用重翻。",
   "share.translate_failed_0": "翻译中止：{0}没有保存任何文件。",
-  "share.translate_done": "翻译完成，请按“保存文件…”选择存放位置。",
+  "share.translate_done": "翻译结束，还没保存。先看上面写的，再按“保存文件…”。",
   "share.translate_results": "翻译结果",
   "share.translate_status_complete": "完成",
   "share.translate_status_incomplete_0_1": "不完整：{1} 段中有 {0} 段保留原文",

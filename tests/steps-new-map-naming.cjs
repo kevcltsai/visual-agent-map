@@ -15,13 +15,13 @@ test('21 names: first "Untitled mind map", then " 1", " 2" (gaps are reused, oth
 
 test('21 names: only a placeholder name (any interface language, optional number) counts as "never named"', () => {
   const is = title => names.isPlaceholderMapTitle(title, names.PLACEHOLDER_MAP_NAMES);
-  for (const title of ['Untitled mind map', 'Untitled mind map 3', '未命名心智圖', '未命名心智圖 1', '未命名心智图 2']) assert.equal(is(title), true, title);
+  for (const title of ['Untitled mind map', 'Untitled mind map 3', '未命名心智圖', '未命名心智圖 1', '未命名心智图 2', 'New mind map', '新的心智圖', '新的心智图']) assert.equal(is(title), true, title);
   for (const title of ['Phone design', 'Untitled mind map x', 'Untitled mind map 1 2', '未命名心智圖X', '']) assert.equal(is(title), false, title);
 });
 
-test('21 names: the placeholder list matches ui.untitled_mind_map in every language', () => {
+test('21 names: the placeholder list matches the names VAM gives a map by itself, in every language', () => {
   const { en } = load('i18n/en.ts'), tw = load('i18n/zh-TW.ts')['zhTW'] ?? Object.values(load('i18n/zh-TW.ts'))[0], cn = Object.values(load('i18n/zh-CN.ts'))[0];
-  assert.deepEqual([...names.PLACEHOLDER_MAP_NAMES].sort(), [en['ui.untitled_mind_map'], tw['ui.untitled_mind_map'], cn['ui.untitled_mind_map']].sort());
+  assert.deepEqual([...names.PLACEHOLDER_MAP_NAMES].sort(), [en, tw, cn].flatMap(words => [words['ui.untitled_mind_map'], words['ui.new_mind_map_from_sample']]).sort());
 });
 
 function makeView({ existing = [], title = 'Untitled mind map' } = {}) {

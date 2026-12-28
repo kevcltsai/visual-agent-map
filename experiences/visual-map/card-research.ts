@@ -405,7 +405,7 @@ export class CardResearchRun {
         return notStarted(t("ui.writeback_backup_failed"));
       }
       if (!options.pipeline && (context.updateMode ?? "merge") !== "fresh")
-        unsure = await readUnsure(note, path, options);
+        unsure = await readUnsure(note, path, options, context.updateMode ?? "merge");
       await repo.updateNote(path, { status: "running" }, { keepUpdated: true });
       await options.onStarted?.();
       raw = await snapshotRaw(original, path, options);

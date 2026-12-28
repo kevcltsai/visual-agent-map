@@ -22,8 +22,15 @@ export function isPlaceholderMapTitle(title: string, placeholders: readonly stri
   });
 }
 
-/** The placeholder map name in every interface language (the values of `ui.untitled_mind_map`): a map that still has one was never named by the user. */
-export const PLACEHOLDER_MAP_NAMES: readonly string[] = ["Untitled mind map", "未命名心智圖", "未命名心智图"];
+/** The names VAM gives a map by itself, in every interface language (`ui.untitled_mind_map`; `ui.new_mind_map_from_sample` for the first one): a map that still has one was never named by the user. */
+export const PLACEHOLDER_MAP_NAMES: readonly string[] = [
+  "Untitled mind map",
+  "未命名心智圖",
+  "未命名心智图",
+  "New mind map",
+  "新的心智圖",
+  "新的心智图"
+];
 
 /** The default name of a new topic card in every interface language (the values of `ui.new_topic`). */
 export const PLACEHOLDER_TOPIC_NAMES: readonly string[] = ["New card", "新卡片", "New topic", "新議題", "新议题"];

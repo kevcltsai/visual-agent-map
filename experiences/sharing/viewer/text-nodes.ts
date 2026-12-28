@@ -30,6 +30,7 @@ export function drawTextBlocks(
     const el = make("div", block.classes);
     el.setAttribute("role", "note");
     if (block.width !== null) el.style.width = block.width;
+    el.style.setProperty("--vam-grow", String(block.grow));
     el.append(make("div", "vam-text-node-body", block.source.text));
     el.style.left = block.left;
     el.style.top = block.top;

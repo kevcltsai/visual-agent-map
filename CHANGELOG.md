@@ -27,6 +27,7 @@
 - On a map with several trees, sharing the whole map always makes a mind map under the map's own name. To share a picture book as a book, pick its tree.
 - Cutting or copying a branch now takes its summary brackets, frames and text blocks along, to another map and within the same one. Before, a cut to another map lost the words on a bracket without saying so. A bracket cannot stand over top cards: when you paste without a card selected, VAM names the brackets that did not come along, and after a cut their words stay on the old map as a text block. Undo puts both maps back.
 - The words on a summary bracket are no longer lost when its cards are moved by the AI chat or a suggestion, merged, taken out into a map of their own, or left behind by the card above them. The bracket goes along when its cards end up together under one card; otherwise its words stay as a text block and VAM says which bracket it was. Frames and text blocks on merged cards now hold the merged card.
+- VAM's program file is about a quarter smaller and under 5 MB again, so Obsidian Sync's Standard plan can sync it.
 - Earlier versions of notes no longer pile up: VAM keeps them until you close Obsidian, then deletes them. One you linked to, bookmarked or put in a canvas stays. While Obsidian is open you read them as before with "Open the earlier version" on a card, now with a list of all its versions, or with the new command "Open an earlier version of a note…". VAM never deleted the ones you already have; it asks you once on each computer whether to delete or keep them. When you delete a tab, a copy of its notes now goes to the trash.
 - Earlier versions of notes no longer fill Obsidian's search, quick switcher, tag list and link suggestions: they are now in a folder Obsidian does not show. The ones you have are moved there once after the update, except with Obsidian Sync connected, which does not sync such folders.
 - A "#" in a sentence the AI writes no longer becomes a tag, such as `#12：…` or `#N`. When the AI chat rewrites a note, one that looks like a tag of yours, such as `#ideas`, stays one. In older cards VAM takes out, once, those with a number or a letter and a full-width mark, and those in text only the AI wrote, unless you use that tag in a note of your own. What you read stays the same, and until you close Obsidian you can open each note as it was before.
@@ -125,7 +126,20 @@
 - When AI moves a card to another branch, the cards there and in the branch it left stay as you arranged them: the place it left closes up, and only cards in its way make room. Before, whole branches were arranged again.
 - Moving a card out of a summary bracket no longer throws other cards far across the map.
 - More ways to start a mind map, on the opening screen: "Start from a picture" and "Break into small ideas" are back beside the four that were there. "More ways to start" opens four more: think a decision through, use your own picture, import an outline, and import an OPML or FreeMind file. A press only fills in a sentence or opens a window; nothing is sent to AI until you send it.
-- VAM's program file is about a quarter smaller and under 5 MB again, so Obsidian Sync's Standard plan can sync it.
+- The map no longer moves by itself when you click, Cmd/Ctrl-click or right-click a card. The card's buttons find a free place beside it instead, and never lie over the map's own buttons; only moving with the keyboard takes the view along.
+- "Edit", "Read" and the other buttons on the map can always be pressed: after "Show all", in a small window and after zooming, no card buttons, legend or status bar lie over them.
+- With the whole map in view, the words on frames, brackets and text blocks grow like the card titles, as far as they have room. An exported page does the same.
+- The words on a bracket are no longer covered by the bookmarks at the edge of a tree.
+- Brackets are drawn in every arrangement: in radial, timeline and fishbone too, on the side where they cover the least. Where a brace would also take in other cards, a line goes from its words to each card it is about instead. An exported page shows them as well.
+- The comparison table in the AI chat fits the width of the chat: with many columns each card stands on its own, its values below its name.
+- A comparison saved as a new card says on the card which cards and what is compared, and its title counts them when there are more than three.
+- Taking the map name the AI suggests now says so under the reply.
+- The very first map gets a name from the AI too, as every new map does.
+- With only Claude Code installed, the chat shows Claude Sonnet as soon as it is found, not only after your first message.
+- "Find in your other maps with AI" says where it looks. The line about locking a card says that questions from another map do not see it.
+- Combining a card's subcards into it again keeps the earlier version of a text only AI wrote too, as the windows say: "Open the earlier version" finds it until you close Obsidian. Before, only undo brought it back.
+- A card's AI menu says how long quick research and full research of that card take, and that full research checks its web pages again.
+- On an empty map the zoom buttons are greyed out, since they have nothing to do there.
 
 ## [0.40.0] - 2026-12-25
 

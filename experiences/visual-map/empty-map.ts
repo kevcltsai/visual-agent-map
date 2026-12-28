@@ -128,3 +128,9 @@ export class EmptyMap {
     this.fillEmptyMap(box);
   }
 }
+
+/** A map with nothing on it has nothing to bring nearer or to show: its zoom buttons rest (the usage button does not). */
+export function restZoomButtons(controls: HTMLElement): void {
+  const buttons = controls.querySelectorAll<HTMLButtonElement>(":scope > button:not(.vam-usage-button)");
+  for (const button of Array.from(buttons)) button.disabled = true;
+}

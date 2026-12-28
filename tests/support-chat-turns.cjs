@@ -186,7 +186,7 @@ async function turnWorld(start = STEAK) {
 }
 
 /** The line under a reply that wrote cards and also started AI work. */
-const NOT_UNDOABLE = 'Undo takes back this reply’s changes and stops the AI work it started that is still running (research, expand, integrate, merge, picture search). What that work has written already stays and has its own undo steps. Once it writes to these cards, this reply can no longer be undone.';
+const NOT_UNDOABLE = 'Undo takes back this reply’s changes and stops the AI work it started that is still running (research, expand, synthesize, merge, picture search). What that work has written already stays and has its own undo steps. Once it writes to these cards, this reply can no longer be undone.';
 // The two below take a world of this file as well as a whole view of the old harness (tests/suites/map-chat.cjs).
 const partsOf = h => h.view ? { turns: h.view.chatTurns, map: h.view.map } : h;
 /** What the AI is told of the cards right now, every card in full (selected) unless `full` is false: only a change after this is stale. */

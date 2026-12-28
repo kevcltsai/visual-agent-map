@@ -1018,7 +1018,7 @@ integrationTest('map chat (requirement change D-2026-12-02): the research row na
   h.view.map.aiMode = 'quick';
   assert.equal(h.view.chatTurns.replyLater.chatActionLabel(research('')), 'Start a full research of the selected cards' + sfx, 'an old stored map value changes nothing');
   const expand = h.view.chatTurns.replyLater.chatActionLabel({ kind: 'run_map_action', action: 'expand', nodeIds: [h.ids.a, h.ids.b], title: '', goal: '', direction: '' });
-  assert.equal(expand, 'Expand subcards for 2 cards' + sfx); assert.equal(/suggest/i.test(expand), false);
+  assert.equal(expand, 'Add new subcards to 2 cards with AI' + sfx); assert.equal(/suggest/i.test(expand), false);
 });
 
 integrationTest('map chat: research on named topics selects exactly those first', async () => {
@@ -2892,7 +2892,7 @@ integrationTest('B16 map: open_map while other AI work runs on this map opens it
   assert.equal(h.view.cardRuns.startingTasks.has(h.ids.a), true, 'the running work is not dropped');
   assert.equal(chat.transcript().at(-1).text, 'Opening it.');
   const line = chat.transcript().at(-1).lines[0];
-  assert.equal(line.status, 'done'); assert.match(line.text, /This map still has AI running; opened “Coffee industry” in a new tab/);
+  assert.equal(line.status, 'done'); assert.match(line.text, /This map still has AI running; opened “Coffee industry” in a new Obsidian tab/);
 });
 
 integrationTest('B1 view operations: collapse, expand, auto layout and focus each write one result line; collapse and expand are saved in Map.md', async () => {
@@ -2900,7 +2900,7 @@ integrationTest('B1 view operations: collapse, expand, auto layout and focus eac
   h.view.history.push({ undo: async () => {}, redo: async () => {}, label: 'earlier' });
   const lines = await apply(h, [{ kind: 'collapse_topic', nodeId: h.ids.a }, { kind: 'auto_layout' }, { kind: 'focus_topic', nodeId: h.ids.b }, { kind: 'expand_topic', nodeId: h.ids.a }, { kind: 'collapse_topic', nodeId: h.ids.c }]);
   eq(lines.map(l => l.status), ['done', 'done', 'done', 'done', 'skipped'], JSON.stringify(lines));
-  assert.match(lines[0].text, /Collapse “Body”/); assert.match(lines[1].text, /Arrange the whole map/); assert.match(lines[2].text, /Move the view to “Mind”/); assert.match(lines[3].text, /Expand “Body”/); assert.match(lines[4].text, /no subcards/);
+  assert.match(lines[0].text, /Collapse “Body”/); assert.match(lines[1].text, /Arrange the whole map/); assert.match(lines[2].text, /Move the view to “Mind”/); assert.match(lines[3].text, /Open the collapsed cards under “Body”/); assert.match(lines[4].text, /no subcards/);
   eq(h.focused, [h.ids.b]);
   assert.equal(h.control.nested, 0); assert.equal(h.view.history.undoEntry.label, 'AI chat reply', 'the reply is one undo step (chat 04)');
   await apply(h, [{ kind: 'collapse_topic', nodeId: h.ids.a }]);
@@ -3771,7 +3771,7 @@ integrationTest('B1 ui: a cancelled plan keeps the focus in the field and the ca
 
 integrationTest('B1 ui: result lines name their status in words; done lines fold behind View details however few; skipped and failed lines stay shown and the closing "cannot be undone" line is always last', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open(); chat.begin('q');
-  chat.finish('r', [{ status: 'done', text: 'Done: A' }, { status: 'skipped', text: 'Skipped: B (the card is no longer on the map)' }, { status: 'failed', text: 'Failed: C (boom)' }, { status: 'done', text: 'Undo takes back this reply’s changes and stops the AI work it started that is still running (research, expand, integrate, merge, picture search). What that work has written already stays and has its own undo steps. Once it writes to these cards, this reply can no longer be undone.' }]);
+  chat.finish('r', [{ status: 'done', text: 'Done: A' }, { status: 'skipped', text: 'Skipped: B (the card is no longer on the map)' }, { status: 'failed', text: 'Failed: C (boom)' }, { status: 'done', text: 'Undo takes back this reply’s changes and stops the AI work it started that is still running (research, expand, synthesize, merge, picture search). What that work has written already stays and has its own undo steps. Once it writes to these cards, this reply can no longer be undone.' }]);
   const lines = findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-line')); eq(lines.map(l => l.text.split(':')[0].split(' ')[0]), ['Skipped', 'Failed', 'Undo'], 'the done line is folded; skipped, failed and the closing note are shown'); assert.ok(hasClass(lines.at(-1), 'is-note'));
   assert.equal(findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-lines-toggle')).length, 1);
   openDetails(chat.logEl); eq(findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-line')).map(l => l.text.split(':')[0].split(' ')[0]), ['Done', 'Skipped', 'Failed', 'Undo'], 'the line opens onto the done line, above the exceptions; the closing note stays last');
@@ -3793,10 +3793,10 @@ integrationTest('B1 ui: the auto-layout line is a note: it is neither spoken in 
 });
 integrationTest('B1 ui: done result lines fold into a count however many; the toggle shows them all and back; the closing line stays last; focus stays on the toggle', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open(); chat.begin('q');
-  const lines = [...Array.from({ length: 18 }, (_, i) => ({ status: 'done', text: `Done: card ${i}` })), { status: 'skipped', text: 'Skipped: x (y)' }, { status: 'skipped', text: 'Skipped: z (w)' }, { status: 'failed', text: 'Failed: q (r)' }, { status: 'done', text: 'Undo takes back this reply’s changes and stops the AI work it started that is still running (research, expand, integrate, merge, picture search). What that work has written already stays and has its own undo steps. Once it writes to these cards, this reply can no longer be undone.' }];
+  const lines = [...Array.from({ length: 18 }, (_, i) => ({ status: 'done', text: `Done: card ${i}` })), { status: 'skipped', text: 'Skipped: x (y)' }, { status: 'skipped', text: 'Skipped: z (w)' }, { status: 'failed', text: 'Failed: q (r)' }, { status: 'done', text: 'Undo takes back this reply’s changes and stops the AI work it started that is still running (research, expand, synthesize, merge, picture search). What that work has written already stays and has its own undo steps. Once it writes to these cards, this reply can no longer be undone.' }];
   chat.finish('r', lines);
   const text = () => visibleText(find(chat.logEl, i => hasClass(i, 'vam-map-chat-lines'))); const shown = () => findAll(chat.logEl, i => hasClass(i, 'vam-map-chat-line'));
-  assert.match(visibleText(find(chat.logEl, i => hasClass(i, 'vam-map-chat-lines-counts'))), /18 done/); eq(shown().map(l => l.text.split(':')[0].split(' ')[0]), ['Skipped', 'Skipped', 'Failed', 'Undo'], 'folded: failed and skipped lines and the closing line stay shown'); eq(shown().slice(-1).map(l => l.text), ['Undo takes back this reply’s changes and stops the AI work it started that is still running (research, expand, integrate, merge, picture search). What that work has written already stays and has its own undo steps. Once it writes to these cards, this reply can no longer be undone.'], 'the closing line is last');
+  assert.match(visibleText(find(chat.logEl, i => hasClass(i, 'vam-map-chat-lines-counts'))), /18 done/); eq(shown().map(l => l.text.split(':')[0].split(' ')[0]), ['Skipped', 'Skipped', 'Failed', 'Undo'], 'folded: failed and skipped lines and the closing line stay shown'); eq(shown().slice(-1).map(l => l.text), ['Undo takes back this reply’s changes and stops the AI work it started that is still running (research, expand, synthesize, merge, picture search). What that work has written already stays and has its own undo steps. Once it writes to these cards, this reply can no longer be undone.'], 'the closing line is last');
   let toggle = find(chat.logEl, i => hasClass(i, 'vam-map-chat-lines-toggle')); assert.match(visibleText(toggle), /Partly done/); assert.equal(toggle.attrs['aria-expanded'], 'false'); toggle.click();
   assert.equal(shown().length, 22); assert.ok(hasClass(shown().at(-1), 'is-note'), 'still last'); toggle = find(chat.logEl, i => hasClass(i, 'vam-map-chat-lines-toggle')); assert.equal(toggle.attrs['aria-expanded'], 'true'); assert.equal(h.page.doc.activeElement, toggle);
   toggle.click(); assert.equal(shown().length, 4);
@@ -5012,7 +5012,7 @@ integrationTest('E2-tx B1: undo on the held tab after the batch flush adopts the
   eq(lines.filter(l => l.status === 'done').length, 8, JSON.stringify(lines));
   assert.ok(seen.some(e => e.view === 'B' && e.syncHold > 0 && e.syncPending && !e.batch), `B was held: ${JSON.stringify(seen)}`);
   assert.equal((h.control.modals ?? []).length, 0, 'no conflict window');
-  assert.equal(h.notices.filter(n => /Another tab's reply changed this map/.test(n)).length, 1, `one Notice: ${JSON.stringify(h.notices)}`);
+  assert.equal(h.notices.filter(n => /Another Obsidian tab's reply changed this map/.test(n)).length, 1, `one Notice: ${JSON.stringify(h.notices)}`);
   assert.equal(B.history.canUndo, false); assert.equal(B.map.nodes.length, 12, 'B shows the stored map (4 + 8)');
   assert.equal((await h.repo.readMap(MAP)).nodes.length, 12, 'Map.md keeps the 8 new cards');
 });
@@ -6710,7 +6710,7 @@ integrationTest('MS-03: result rows end with the current model label, whatever a
   const label = (action, extra) => h.view.chatTurns.replyLater.chatActionLabel(ms03Act(action, extra.ids ?? [], extra.fields));
   h.plugin.settings.cliModel = 'claude:opus';
   await ms03Old(h, 'a', 'gpt-x');
-  assert.equal(label('expand', { ids: [h.ids.a, h.ids.b] }), 'Expand subcards for 2 cards (label(claude:opus))');
+  assert.equal(label('expand', { ids: [h.ids.a, h.ids.b] }), 'Add new subcards to 2 cards with AI (label(claude:opus))');
   assert.match(label('research_standard', { ids: [h.ids.a] }), / \(label\(claude:opus\)\)$/);
   assert.match(label('find_images', { ids: [h.ids.a], fields: { direction: 'x' } }), /^Start looking for pictures for “Body” \(label\(claude:sonnet\)\)$/, 'the picture search model');
   assert.match(label('synthesize', { ids: [h.ids.a, h.ids.b] }), / \(label\(claude:opus\)\)$/);
@@ -9201,7 +9201,7 @@ test('P4 end: every way a continuation ends has its own sentence under the last 
     ['research_not_started', REMAINING, ['A batch is already running'], 'The research did not start, so it did not go on. Reason: A batch is already running. To go on, say “continue”.', '研究沒有開始，所以沒有接著做。原因：A batch is already running。要繼續就說「繼續」。'],
     ['research_not_started', REMAINING, undefined, 'The research did not start, so it did not go on. To go on, say “continue”.', '研究沒有開始，所以沒有接著做。要繼續就說「繼續」。'],
     ['wait_timeout', REMAINING, undefined, 'The research has not finished after 30 minutes, so it does not go on. The research is still running. When it is done, say "continue" to go on.', '研究超過 30 分鐘還沒結束，先不接著做。研究還在跑。等它做完，說「繼續」就會接著做。'],
-    ['other_background_work', REMAINING, undefined, 'This round started an integration, merge or prioritizing, and it does not go on by itself after that. Left to do: Fill in the review skills. When it is done, say "continue" to go on.', '這一輪開始了整合、合併或分級，完成後不會自動接著做。剩下：Fill in the review skills。等它做完，說「繼續」就會接著做。'],
+    ['other_background_work', REMAINING, undefined, 'This round started a synthesis, merge or prioritizing, and it does not go on by itself after that. Left to do: Fill in the review skills. When it is done, say "continue" to go on.', '這一輪開始了整合、合併或分級，完成後不會自動接著做。剩下：Fill in the review skills。等它做完，說「繼續」就會接著做。'],
     ['not_ready', REMAINING, undefined, 'The AI is not ready to use, so it stops here. Left to do: Fill in the review skills. Check it under "AI connection" in the settings, then say "continue".', 'AI 還不能用，先停在這裡。剩下：Fill in the review skills。請到設定的「AI 連線」檢查，好了再說「繼續」。'],
     ['plan_cancelled', REMAINING, undefined, 'The plan was cancelled, so the automatic continuation ends here. Left to do: Fill in the review skills. To go on, say “continue”.', '計畫已取消，自動接續到此結束。剩下：Fill in the review skills。要繼續就說「繼續」。']
   ];
@@ -9304,15 +9304,15 @@ test('P6 F1/F2: a failed expansion is not a basis and replaces its start line; a
   const mod = loadPanelModule(); const { expandFailureLine, setUiLanguage } = mod;
   const left = f.panel.settleExpandFailure(start, null, expandFailureLine('Biology', 'simulated'));
   assert.equal(left, null); eq(basisOf(f.parts.log()), [], 'no basis for work that built nothing');
-  eq(f.panel.transcript().at(-1).lines.map(l => l.text), ['Failed: Expand “Biology” (simulated)'], 'the failure replaces the start line, no "done" left');
+  eq(f.panel.transcript().at(-1).lines.map(l => l.text), ['Failed: Add new subcards to “Biology” with AI (simulated)'], 'the failure replaces the start line, no "done" left');
   const g = panelFixture(); g.panel.setOpen(true); g.panel.begin('expand'); const both = expandBasisOf(cards);
   g.panel.finish('Started.', [{ status: 'done', text: 'Done: expand subtopics for 2 topics', basis: both }]);
   const rest = g.panel.settleExpandFailure(both, expandBasisOf(cards.slice(1)), expandFailureLine('Biology', 'simulated'));
   eq(rest, expandBasisOf(cards.slice(1))); eq(g.panel.transcript().at(-1).lines[0].basis, rest);
   eq(g.panel.transcript().at(-1).lines.map(l => l.status), ['done', 'failed']);
   setUiLanguage('zh-TW'); const failure = expandFailureLine('高中生物必修課', '模擬失敗'); setUiLanguage('en');
-  assert.equal(failure.text, '失敗：展開「高中生物必修課」（模擬失敗）'); assert.equal(failure.status, 'failed');
-  assert.equal(expandFailureLine('Biology', 'x').text, 'Failed: Expand “Biology” (x)');
+  assert.equal(failure.text, '失敗：用 AI 為「高中生物必修課」長出新的子卡片（模擬失敗）'); assert.equal(failure.status, 'failed');
+  assert.equal(expandFailureLine('Biology', 'x').text, 'Failed: Add new subcards to “Biology” with AI (x)');
 });
 
 test('P6 F3: the wait label is written only when its text changes; the seconds still tick', () => {
@@ -9362,7 +9362,7 @@ integrationTest('R3 M6: a round that starts an integration ends the chain when m
   chainReplies(h, say('Integrating Body.', [ms03Act('synthesize', [h.ids.a])], 'Then rate the cards'));
   h.type('integrate and go on'); await h.view.chatTurns.control.sendMapChat(); await chainEnded(spy);
   eq(spy.reasons(), ['other_background_work']); assert.equal(h.control.requests.length, 1, 'no second round'); assert.equal(h.view.chatTurns.chain.current, null);
-  const note = noteOf({ parts: { log: () => chat.logEl } }); eq(note.length, 1); assert.match(note[0], /started an integration, merge or prioritizing/); assert.match(note[0], /Then rate the cards/);
+  const note = noteOf({ parts: { log: () => chat.logEl } }); eq(note.length, 1); assert.match(note[0], /started a synthesis, merge or prioritizing/); assert.match(note[0], /Then rate the cards/);
 });
 integrationTest('R3 B1: a first round whose context carried research text asks before deleting; its own reason, not "automatic continuation"; without research text the delete goes at once', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open();
@@ -9467,7 +9467,7 @@ integrationTest('R4 M1: the expansion fails while a later action of the reply is
   const screen = chat.transcript().at(-1).lines.map(l => [l.status, l.text]);
   const { restoreConversation } = load('core/map-chat-records.ts'); const lines = recordLines(h, recordFiles(h)[0]);
   assert.ok(screen.length >= 2, 'the reply has more than one line'); assert.ok(screen.some(l => l[0] === 'failed'), 'the failure is on the screen');
-  assert.equal(screen.filter(l => l[0] === 'done' && /^(Done: Expand|完成：展開)/.test(l[1])).length, 0, 'finish did not paint the expansion back as started');
+  assert.equal(screen.filter(l => l[0] === 'done' && /^(Done: Add new subcards|完成：用 AI 為)/.test(l[1])).length, 0, 'finish did not paint the expansion back as started');
   const endAt = lines.findIndex(l => l.type === 'turn_end');
   assert.ok(!lines.slice(0, endAt).some(l => l.type === 'lines'), 'no lines record ahead of turn_end');
   eq(lines[endAt].lines.map(l => [l.status, l.text]), screen, 'turn_end carries the same lines as the screen');
@@ -9575,7 +9575,7 @@ integrationTest('R5 M-1: an expansion fails while an applied plan is still being
   const keep = l => !/^N\d+$|N\d+/.test(l.text);
   const screen = chat.transcript().at(-1).lines.filter(keep).map(l => [l.status, l.text]);
   assert.ok(screen.some(l => l[0] === 'failed'), 'the failure is on the screen');
-  assert.equal(screen.filter(l => l[0] === 'done' && /^(Done: Expand|完成：展開)/.test(l[1])).length, 0, 'the start line is not painted back as started');
+  assert.equal(screen.filter(l => l[0] === 'done' && /^(Done: Add new subcards|完成：用 AI 為)/.test(l[1])).length, 0, 'the start line is not painted back as started');
   const lines = recordLines(h, recordFiles(h)[0]); const planLine = lines.filter(l => l.type === 'plan').at(-1);
   eq(planLine.lines.filter(keep).map(l => [l.status, l.text]), screen, 'the record shows the screen');
   const { restoreConversation } = load('core/map-chat-records.ts');
@@ -9953,7 +9953,7 @@ test('chat layout: a stopped turn with done lines reads Stopped on its task line
 
 test('chat layout: results fold only the done lines into the counts and View details; failed, skipped, stopped and the closing notes are always shown', () => {
   const f = panelFixture(); f.panel.setOpen(true); f.panel.begin('q');
-  const note = 'Undo takes back this reply’s changes and stops the AI work it started that is still running (research, expand, integrate, merge, picture search). What that work has written already stays and has its own undo steps. Once it writes to these cards, this reply can no longer be undone.';
+  const note = 'Undo takes back this reply’s changes and stops the AI work it started that is still running (research, expand, synthesize, merge, picture search). What that work has written already stays and has its own undo steps. Once it writes to these cards, this reply can no longer be undone.';
   f.panel.finish('r', [{ status: 'done', text: 'Done: A' }, { status: 'done', text: 'Done: B' }, { status: 'done', text: 'Done: C' }, { status: 'failed', text: 'Failed: Q (boom)' }, { status: 'skipped', text: 'Skipped: S (gone)' }, { status: 'done', text: note }]);
   const shown = () => findAll(f.panel.logEl, i => hasClass(i, 'vam-map-chat-line')); const lines = () => f.panel.logEl;
   eq(shown().map(l => l.text), ['Failed: Q (boom)', 'Skipped: S (gone)', note], 'the failure, the skip and the note are not hidden by default');
@@ -12067,7 +12067,7 @@ integrationTest('final question (owner flow): message 1 builds the final card an
   assert.equal(planCard(h).length, 1, 'message 2: exactly one plan');
   const planText = visibleText(planCard(h)[0]);
   // The two trees' top cards already have an answer: they are not rewritten on their own. Only the final card, whose brief the user changed, is redone.
-  assert.match(planText, /Integrate again: Which district should the cafe open in\?/, 'the plan lists the final card'); assert.doesNotMatch(planText, /Integrate again: .*(Cost tree|Area tree)/, 'answered upper cards are not listed');
+  assert.match(planText, /Synthesize again: Which district should the cafe open in\?/, 'the plan lists the final card'); assert.doesNotMatch(planText, /Synthesize again: .*(Cost tree|Area tree)/, 'answered upper cards are not listed');
   planButton(h, 'apply').click();
   await until(() => runs.length === 2); eq([...runs[1].ids].sort(), [...leafIds].sort(), 'all three leaves are researched again');
   for (const id of runs[1].ids) await h.repo.updateNote(h.view.map.nodes.find(n => n.id === id).path, { detail: `researched again ${id}`, status: 'completed' });
@@ -12124,7 +12124,7 @@ integrationTest('final question (research once): the answer is still "To check" 
   chainReplies(h, say('Researching again.', [researchAct({ nodeIds: leaves })], ''), againReply(ids), againReply(ids));
   h.type('Research them again.'); await h.view.chatTurns.control.sendMapChat();
   // The cards above already have an answer: the plan (it still starts the research) does not offer to integrate them again.
-  await until(() => chat.pendingPlan() !== null); assert.doesNotMatch(visibleText(planCard(h)[0]), /Integrate again/); planButton(h, 'apply').click();
+  await until(() => chat.pendingPlan() !== null); assert.doesNotMatch(visibleText(planCard(h)[0]), /Synthesize again/); planButton(h, 'apply').click();
   await until(() => runs.length === 2); await settleLeaves(); const before = synth.length; settleRun(runs[1]);
   await until(() => h.view.chatTurns.chain.current === null && !chat.isBusy && !h.view.chatTurns.conversation.applying);
   eq(synth.length, before, 'message 2: no card above is integrated again');
@@ -12324,7 +12324,7 @@ const writtenTitles = synth => synth.map(s => s.title.startsWith('Integrated') ?
 integrationTest('roll-up consent: the plan row lists the cards that will be integrated again; a rejected plan authorises nothing', async () => {
   const w = await rollupWorld(); await w.ask();
   assert.equal(planCard(w.h).length, 1);
-  assert.match(visibleText(planCard(w.h)[0]), /Integrate again: Body, Sleep/);
+  assert.match(visibleText(planCard(w.h)[0]), /Synthesize again: Body, Sleep/);
   const run = w.h.view.chatTurns.chain.current; eq([...run.rollupAllowed], [], 'nothing agreed to before Apply');
   planButton(w.h, 'cancel').click(); await tick();
   eq([...run.rollupAllowed], [], 'a rejected plan frees nothing'); assert.equal(w.runs.length, 0, 'the research did not start'); eq(w.synth, []);
@@ -12381,7 +12381,7 @@ integrationTest('roll-up consent: a link the reply itself adds counts for the pr
   const w = await rollupWorld();
   chainReplies(w.h, say('Researching REM and linking it.', [researchAct({ nodeIds: [w.h.ids.c] }), { kind: 'add_relation', fromId: w.h.ids.c, toId: w.h.ids.b, relationKind: 'supports' }], ''));
   w.h.type('Research REM'); await w.h.view.chatTurns.control.sendMapChat(); await until(() => w.chat.pendingPlan() !== null);
-  assert.match(visibleText(planCard(w.h)[0]), /Integrate again: Body, Sleep/); assert.doesNotMatch(visibleText(planCard(w.h)[0]), /Integrate again: .*Mind/);
+  assert.match(visibleText(planCard(w.h)[0]), /Synthesize again: Body, Sleep/); assert.doesNotMatch(visibleText(planCard(w.h)[0]), /Synthesize again: .*Mind/);
   planButton(w.h, 'apply').click(); await until(() => w.runs.length === 1);
   await w.finish(w.runs[0]); await until(() => w.h.view.chatTurns.chain.current === null && w.synth.length >= 2);
   eq(writtenTitles(w.synth), ['Body', 'Sleep'], 'Mind already has an answer: the link it gains does not rewrite it');

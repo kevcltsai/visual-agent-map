@@ -830,7 +830,7 @@ integrationTest('direct synthesis write: Undo restores the parent note verbatim,
   await f.view.history.redo().redo();
   assert.equal((await f.repo.readNote(f.parent.path)).summary, 'Draft summary');
   await f.repo.updateNote(f.parent.path, { summary: 'Edited after the write' });
-  await assert.rejects(f.view.history.undo().undo(), /Integration was not saved/i);
+  await assert.rejects(f.view.history.undo().undo(), /Synthesis was not saved/i);
   assert.equal((await f.repo.readNote(f.parent.path)).summary, 'Edited after the write');
 });
 integrationTest('direct synthesis write: Undo is verbatim when the parent already carried format issues', async () => {

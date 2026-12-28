@@ -46,7 +46,7 @@ import {
 } from "./canvas-items";
 import { ringMembers } from "./image-ring";
 import { TEXT_NODE_WIDTH } from "./text-node-layer";
-import { summaryTextBox } from "./summary-bracket-geometry";
+import { bracketTextBox } from "./summary-text-box";
 import { computeTidy } from "./layout-preview";
 import { cardsOverlapAny } from "../../map-layout";
 import type VisualAgentMapPlugin from "../../main";
@@ -217,14 +217,31 @@ export class MapCamera {
     if (zoom !== this.toolsZoom) {
       this.toolsZoom = zoom;
       // The open row was fitted at the old zoom: its max-width and shift would linger.
-      const selected = this.selection?.state.selected;
-      const card = selected ? this.mapCanvas.cardEls?.get(selected) : undefined;
-      if (card) this.cardToolbar.alignCardTools(card);
+      this.fitOpenTools();
       this.host.levels().zoomed();
-    }
+    } else this.fitToolsSoon();
     // Small enough that a name would only crowd the lines: the stylesheet hides every relation label on this attribute.
     if (zoom < RELATION_LABEL_MIN_ZOOM) this.mapCanvas.stageEl.setAttribute("data-relation-labels", "hidden");
     else this.mapCanvas.stageEl.removeAttribute("data-relation-labels");
+  }
+  /** The selected card's tool row takes the place that is free now. */
+  private fitOpenTools(): void {
+    const selected = this.selection?.state.selected;
+    const card = selected ? this.mapCanvas.cardEls?.get(selected) : undefined;
+    if (card?.isConnected) this.cardToolbar.alignCardTools(card);
+  }
+  private toolsTimer: number | null = null;
+  /**
+   * A pan carries the row along: over 「閱讀｜編輯」, or under a bar in a corner. Once the map rests it is fitted anew, as after a
+   * zoom; while it moves nothing is measured.
+   */
+  private fitToolsSoon(): void {
+    if (!this.selection?.state.selected) return;
+    if (this.toolsTimer !== null) window.clearTimeout(this.toolsTimer);
+    this.toolsTimer = window.setTimeout(() => {
+      this.toolsTimer = null;
+      this.canvasHold.holdCanvas(() => this.fitOpenTools())();
+    }, 120);
   }
   saveViewport(): void {
     // The user moved the view while the notes were read: the final render must not clear the toolbar and shift it again.
@@ -526,12 +543,8 @@ export class MapCamera {
     if (!only) boxes.push(...(this.map.canvasItems ?? []).flatMap(item => this.freeText(item)));
     // Summary bracket text (summary-bracket decision #9): it sits beyond the brace tip and would be clipped otherwise.
     for (const el of only ? [] : this.mapCanvas.summaryEls.values()) {
-      const text = el.querySelector<HTMLElement>(".vam-summary-text");
-      const side = (["right", "left", "down", "up"] as const).find(each => el.hasClass(`is-side-${each}`));
-      if (!text || !side) continue;
-      const label = { x: parseFloat(text.style.left), y: parseFloat(text.style.top) };
-      if (!Number.isFinite(label.x) || !Number.isFinite(label.y)) continue;
-      boxes.push(summaryTextBox(side, label, text.offsetWidth, text.offsetHeight));
+      const box = bracketTextBox(el);
+      if (box) boxes.push(box);
     }
     const minX = Math.min(...boxes.map(b => b.x)),
       maxX = Math.max(...boxes.map(b => b.x + b.w));

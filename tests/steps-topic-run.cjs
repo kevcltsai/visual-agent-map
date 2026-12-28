@@ -1433,6 +1433,19 @@ test('research and integration: a summary of an unknown writer is replaced only 
   }
 });
 
+test('research and integration: a text AI wrote alone is kept as an earlier version too before it is written over', async () => {
+  for (const kind of ['research', 'integrateChildren']) {
+    const f = files(true);
+    const detail = 'AI wrote this.', { detailAiHash } = S.load('core/detail-ai-hash.ts', { obsidian: S.obsidian });
+    const notes = { 'A.md': fakeNote({ detail, detailAiHash: detailAiHash(detail), previewInitialized: true }) };
+    const h = kind === 'research' ? researchRuns({ notes }) : integrateRuns({ notes });
+    const run = await h.runs.start('A.md', kind, kind === 'research' ? h.options({ runOnce: { model: 'm1' }, ...f.hooks }) : h.opts(f.hooks));
+    await run?.finished;
+    assert.deepEqual(f.log, [['A.md', 'RAW A.md']], kind);
+    assert.notEqual(h.store.get('A.md').detail, detail, kind);
+  }
+});
+
 test('research and integration: no backup, no write', async () => {
   for (const kind of ['research', 'integrateChildren']) {
     const f = files(false);

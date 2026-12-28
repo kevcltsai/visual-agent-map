@@ -11,6 +11,7 @@ import { INTEGRATION_DEPTHS, integrationCalls, subtreeStats, type IntegrationDep
 import { keepsFullResearch } from "../../core/card-depth";
 import { oneTimeMediaFrom } from "../../core/one-time-media";
 import { topicChatSuggestion, type TopicChatButtonKind } from "./topic-chat";
+import { minutesText, type ResearchDepth } from "./research-pick";
 import type { TopicChatEntry } from "./topic-chat-run";
 import type { TopicSteerEntry } from "./topic-chat-steer";
 import type { TopicChatWindowHost } from "./topic-chat-window";
@@ -78,7 +79,13 @@ export class CardAi {
     const busy = this.host.chat()?.isBusy ? t("ui.ai_running_ai") : null;
     const note = this.host.session().notes.get(node.id);
     const final = context.isFinalQuestionId(node.id) ? t("ui.topic_chat_final_question_no_research") : null;
-    const hints = researchDepthHints(this.host.plugin().settings);
+    const { settings } = this.host.plugin();
+    const hints = researchDepthHints(settings);
+    // The minutes were measured with the web on; without it nothing is known.
+    const takes = (depth: ResearchDepth) =>
+      settings.webResearch === false
+        ? ""
+        : `${depth === "full" ? ` · ${t("ui.research_pick_checked")}` : ""} · ${minutesText(depth, 1, settings)}`;
     return [
       {
         kind: "expand",
@@ -91,7 +98,7 @@ export class CardAi {
         kind: "research",
         quick: true,
         title: t("ui.card_menu_brief_research"),
-        note: hints.quick,
+        note: hints.quick + takes("quick"),
         icon: "scan-text",
         // The rule of the right-click's 快速研究: a short note never replaces a full research.
         off: final ?? (keepsFullResearch(note) ? t("ui.card_action_off_deeper") : busy)
@@ -99,7 +106,7 @@ export class CardAi {
       {
         kind: "research",
         title: t("ui.research_all_notes"),
-        note: hints.full,
+        note: hints.full + takes("full"),
         icon: "flask-conical",
         off: final ?? busy
       },

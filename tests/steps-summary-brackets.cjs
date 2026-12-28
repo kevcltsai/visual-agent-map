@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load } = require('./support-replay.cjs');
 const { summaryBracket } = load('experiences/visual-map/summary-brackets.ts');
-const { bracketShape, avoidBracketObstacles } = load('experiences/visual-map/summary-bracket-geometry.ts');
+const { bracketShape, freeBracketShape, avoidBracketObstacles } = load('experiences/visual-map/summary-bracket-geometry.ts');
 
 const plain = value => JSON.parse(JSON.stringify(value));
 const card = (x, y) => ({ x, y, w: 280, h: 100 });
@@ -33,6 +33,24 @@ test('the text steps out past a card that is not part of the run, never past its
   assert.ok(describe(['a', 'b'], 'Both', cards).out.label.x > shape.label.x);
   const kids = new Map([...KIDS, ['b', [{ id: 'far' }]]]);
   assert.equal(describe(['a', 'b'], 'Both', cards, kids).out.label.x, bracketShape('right', [cards.a, cards.far]).label.x);
+});
+
+test('lines to scattered cards start where the words stand in the end, also once a card pushed them out, and run behind no other card', () => {
+  // A row above and a row below, as in a fishbone; a and c above and b below are meant.
+  const cards = { a: card(0, 0), x: card(150, 400), b: card(450, 400), c: card(700, 0), y: card(800, 400) };
+  const draw = more => {
+    const all = { ...cards, ...more };
+    return plain(summaryBracket(['a', 'b', 'c'], 'Both', new Map(), Object.keys(all), id => all[id] ?? null, (run, others) => ({ ok: true, ...freeBracketShape(run.all, others, run.own) })));
+  };
+  const free = draw({});
+  assert.notEqual(free.side, 'down', 'from below the lines to the upper cards would run behind the lower one');
+  const pushed = draw({ up: card(420, -130), down: card(420, 520), left: card(-330, 200), right: card(1010, 200) });
+  assert.notDeepEqual(pushed.label, draw({}).label);
+  for (const { side, label, path } of [free, pushed]) {
+    const starts = [...path.matchAll(/M ([-\d.]+) ([-\d.]+)/g)].map(([, x, y]) => [Number(x), Number(y)]);
+    assert.equal(starts.length, 3);
+    for (const [x, y] of starts) assert.ok(Math.hypot(x - label.x, y - label.y) <= 4, `${side}: ${x},${y} beside ${JSON.stringify(label)}`);
+  }
 });
 
 test('a folded card of the run is left out; a run with no card drawn has no bracket', () => {

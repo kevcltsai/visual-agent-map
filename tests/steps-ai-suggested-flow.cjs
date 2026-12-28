@@ -661,7 +661,8 @@ test('rewrite counterexample: the same batch research without rewrite still merg
   const note = await h.read();
   assert.ok(note.detail.includes(translate('en', 'note.kept_from_earlier_version')), note.detail);
   assert.ok(note.detail.includes('> The plane is 60 degrees.'), note.detail);
-  assert.equal(h.backups.length, 0);
+  // Every window says the earlier version is kept, a merge writes over the text too (B70).
+  assert.equal(h.backups.length, 1); assert.ok(h.backups[0].content.includes('The plane is 60 degrees.'));
 });
 test('looked up again: a sentence the user had looked up again may go, without a notice; every other dropped line is still put back', async () => {
   const h = await harness(); h.backups = [];

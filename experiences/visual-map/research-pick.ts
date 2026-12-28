@@ -36,6 +36,13 @@ const MINUTES = { quick: { alone: 1.2, more: 0.07 }, full: { alone: 6, more: 0.3
 export const researchMinutes = (depth: ResearchDepth, count: number): number =>
   Math.max(1, Math.round(MINUTES[depth].alone + (count - 1) * MINUTES[depth].more));
 
+/** How long this many cards take, in the words every place that offers both depths uses. */
+export const minutesText = (depth: ResearchDepth, count: number, settings: Partial<QuickSettings>): string =>
+  t(
+    depth === "quick" && quickExtras(settings) ? "ui.research_pick_minutes_least_0" : "ui.research_pick_minutes_0",
+    researchMinutes(depth, count)
+  );
+
 /** One card of the list 全部研究 opens. */
 export interface ResearchPickCard {
   id: string;
@@ -487,15 +494,7 @@ export class ResearchPickModal extends Modal {
         const lines = box.disabled
           ? [t("ui.research_pick_full_only")]
           : count && web
-            ? [
-                tokensText(depth, count, web, settings),
-                t(
-                  depth === "quick" && quickExtras(settings)
-                    ? "ui.research_pick_minutes_least_0"
-                    : "ui.research_pick_minutes_0",
-                  researchMinutes(depth, count)
-                )
-              ]
+            ? [tokensText(depth, count, web, settings), minutesText(depth, count, settings)]
             : [];
         takes.empty();
         for (const line of lines) takes.createDiv({ text: line });

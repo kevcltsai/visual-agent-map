@@ -13,6 +13,8 @@ import { relationPairKey } from "./relation-editor";
 import { edgeBoxReader } from "./tree-edge-rules";
 import { partLineData, partLinePoint, treeLines, type TreeLine } from "./tree-lines";
 import type { PlainTabBar } from "./plain-tab-bar";
+import { bracketsOfTrees } from "./summary-text-box";
+import type { SummaryItem } from "./canvas-items";
 import { TREE_KIND_KEY, ZONE_PAD, zoneNeighbours, zoneRects, zoneTrees, type Zone, type ZoneTree } from "./tree-zones";
 import { fishboneSpinePathData, type RelationBox } from "./relation-geometry";
 import { parentIdsForNode, type MapNode } from "../../map-model";
@@ -190,9 +192,18 @@ export class EdgeLayer {
       zoneRects(
         trees,
         id => rects.get(id),
-        ids => zoneNeighbours(rects, ids)
+        ids => zoneNeighbours(rects, ids),
+        this.bracketsNow()
       )
     );
+  }
+  /** Where the words of each tree's summary brackets stand now. */
+  bracketsNow(): ReturnType<typeof bracketsOfTrees> {
+    const items = new Map((this.map?.canvasItems ?? []).map(item => [item.id, item]));
+    return bracketsOfTrees(this.mapCanvas.summaryEls.values(), id => {
+      const item = items.get(id);
+      return item?.kind === "summary" ? (item as SummaryItem).parentId : undefined;
+    });
   }
   /** The areas as last drawn: what a dragged grip is measured against. */
   private zonesNow: readonly Zone[] = [];

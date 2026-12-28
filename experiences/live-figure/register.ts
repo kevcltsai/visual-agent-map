@@ -1,6 +1,6 @@
 import { ViewPlugin, type EditorView } from "@codemirror/view";
 import { editorInfoField, MarkdownRenderChild, setIcon, type App, type Plugin, type TFile } from "obsidian";
-import { figureBeside } from "../../core/live-figure-files";
+import { figureBeside, LIVE_FIGURES } from "../../core/live-figure-files";
 import { t } from "../../i18n";
 import { isCardText } from "../markdown-context/social-video-cards";
 import { keepFigureFilesTogether } from "./companions";
@@ -95,6 +95,7 @@ function watchFigures(app: App, root: HTMLElement, path: () => string | undefine
 
 /** Pictures that can be tried out, wherever the note of a card is read: in the note, in the editor and in 閱讀 on the map. */
 export function registerLiveFigures(plugin: Plugin): void {
+  if (!LIVE_FIGURES) return;
   const { app } = plugin;
   // A renamed picture is drawn at once, its code follows a moment later.
   keepFigureFilesTogether(plugin, () => lookers.forEach(look => look()));

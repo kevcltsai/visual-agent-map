@@ -70,7 +70,7 @@ function surfaces() {
 }
 test('every way to export a page is measured here', () => {
   // The map page and the illustrated book (its three kinds, below); each brings its own colours. A figure that can be tried (frame.ts) is
-  // an empty sheet with one picture on it, drawn by its own code: what VAM puts around it is on the screen 閱讀：動手試一張圖; the picture is not measured here.
+  // an empty sheet with one picture on it, drawn by its own code: what VAM puts around it is on the screen 閱讀：動手試一張圖, which is only there while LIVE_FIGURES is on; the picture is not measured here.
   assert.deepEqual(surfaces().pages, ['experiences/live-figure/frame.ts', 'experiences/sharing/ebook/ebook.css', 'experiences/sharing/share-html.ts', 'experiences/sharing/share-html.ts', 'experiences/sharing/viewer/viewer.css', 'styles.css'],
     'a new page or stylesheet: measure it in this file in both themes, then write it here');
 });

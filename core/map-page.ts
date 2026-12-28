@@ -86,16 +86,19 @@ function ownLines(list: readonly string[], maps: readonly Named[]): (line: strin
       : shown(nameOf(target)) === name && folders.has(target.slice(0, target.lastIndexOf("/") + 1));
     return own ? name : undefined;
   };
-  const linked = list.map(linkOf);
-  // The program writes a name without a link for each card it cannot link: more cards of that name than links to them.
-  const unlinked = (name: string): boolean => {
-    const cards = maps.map(map => map.nodes.filter(node => shown(nameOf(node.path)) === name).length);
-    return Math.max(...cards) > linked.filter(other => other === name).length;
+  const count = (names: readonly (string | undefined)[]): Map<string | undefined, number> => {
+    const times = new Map<string | undefined, number>();
+    for (const name of names) times.set(name, (times.get(name) ?? 0) + 1);
+    return times;
   };
+  const links = count(list.map(linkOf));
+  const cards = maps.map(map => count(map.nodes.map(node => shown(nameOf(node.path)))));
+  // The program writes a name without a link for each card it cannot link: more cards of that name than links to them.
+  const unlinked = (name: string): boolean => cards.some(times => (times.get(name) ?? 0) > (links.get(name) ?? 0));
   return line => {
     const item = read(line);
     if (!item) return false;
-    return item.target === undefined ? names.has(item.name) && unlinked(item.name) : linkOf(line) !== undefined;
+    return item.target === undefined ? unlinked(item.name) : linkOf(line) !== undefined;
   };
 }
 

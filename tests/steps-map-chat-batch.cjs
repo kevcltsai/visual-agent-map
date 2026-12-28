@@ -726,32 +726,46 @@ test('answer: another answer that nobody checked says what changed and can be lo
   shown.panel.refreshBatch(shown.panel.attachBatch({ ...batchOf(1, 1), answers: message.batch.answers }));
   assert.ok(dom.texts(shown.panel.logEl).join('|').includes(t('ui.map_chat_look_unchecked_0_1', '1.5 萬', '1.6 萬')));
 });
-test('answer: a quick research says its sources were not checked, and one press checks them with a full research', async () => {
+/** The check of a card as the chat sees it (note-check-view.ts), and what was started. */
+const checking = instance => {
+  const seen = { started: [], check: undefined, rest: false, rests: [] };
+  instance.noteCheckState = { start: (id, rest) => { seen.started.push(id); seen.rests.push(rest); return true; }, hasRest: () => seen.rest, ofAnswer: () => seen.check, render() {}, moved() {} };
+  return seen;
+};
+test('answer: a quick research says its sources were not checked, and one press only checks them: no research starts', async () => {
   const notes = { n1: { summary: 'About 700 by taxi.', detail: 'A taxi costs 700.' } };
   const { instance, message, start, starts } = await answered({ notes });
   message.batch.request = { ...message.batch.request, researchDepth: 'fast' };
   await settle(start, [done(1)]);
   assert.equal(message.batch.answers[0].unproved, 'quick');
+  const seen = checking(instance);
+  const actions = instance.chatTurns.research.batchActions();
   const shown = makePanel();
-  shown.panel.refreshBatch(shown.panel.attachBatch({ ...batchOf(1, 1), answers: message.batch.answers }));
-  const text = dom.texts(shown.panel.logEl).join('|');
-  assert.ok(text.includes(t('ui.map_chat_unproved_quick')) && text.includes(t('ui.map_chat_unproved_check')), text);
-  instance.chat.refreshBatch = () => {};
-  instance.runAvailability.modeOptions = () => ({ researchMode: 'research', researchDepth: 'normal' });
-  await begun(instance.chatTurns.research.lookUpAgain(message, 'n1'));
-  assert.equal(starts[1].request.researchDepth, 'normal');
-  assert.equal('settled' in starts[1].request, false, 'a full research');
-  // The proofread did not run: the answer is as unchecked as before.
-  await settle(starts[1], [done(1, { proof: { ...PROOF, skipped: { phase: 'proof', reason: 'timeout' } } })]);
-  assert.deepEqual([message.batch.answers[0].unproved, message.batch.answers[0].outcome.kind], ['unchecked', 'unchecked']);
-  const again = makePanel();
-  again.panel.refreshBatch(again.panel.attachBatch({ ...batchOf(1, 1), answers: message.batch.answers }));
-  const said = dom.texts(again.panel.logEl).join('|');
-  assert.ok(said.includes(t('ui.map_chat_look_unchecked')) && said.includes(t('ui.map_chat_unproved_check')), said);
-  assert.equal(said.includes(t('ui.map_chat_unproved_quick')), false, 'said once');
-  await begun(instance.chatTurns.research.lookUpAgain(message, 'n1'));
-  await settle(starts[2], [done(1, { proof: { ...PROOF, unverified: 0 } })]);
-  assert.deepEqual(plain(message.batch.answers[0]), { id: 'n1', title: 'Topic 1', text: 'About 700 by taxi.', outcome: { kind: 'backed' } });
+  Object.assign(shown.panel.host, actions);
+  shown.panel.handOffFocus = press => press();
+  const row = () => dom.texts(shown.panel.logEl).join('|');
+  const reply = shown.panel.attachBatch({ ...batchOf(1, 1), answers: message.batch.answers });
+  shown.panel.refreshBatch(reply);
+  assert.ok(row().includes(t('ui.map_chat_unproved_quick')) && row().includes(t('ui.map_chat_unproved_check')), row());
+  dom.find(shown.panel.logEl, el => el.tag === 'button' && el.text === t('ui.map_chat_unproved_check')).fire('click', {});
+  assert.deepEqual([seen.started, starts.length], [['n1'], 1], 'the card is checked, nothing is researched again');
+  seen.rest = true;
+  actions.checkSources(message, 'n1');
+  assert.deepEqual(seen.rests, [false, true], 'a check that stopped halfway goes on where it was');
+  seen.started.length = 1;
+  // What it comes to stands in the place of the warning.
+  seen.check = { text: t('ui.note_check_running'), running: true, whole: false, otherText: false };
+  shown.panel.refreshBatch(reply);
+  assert.ok(row().includes(t('ui.note_check_running')) && !row().includes(t('ui.map_chat_unproved_check')) && !row().includes(t('ui.map_chat_unproved_quick')), row());
+  let opened = 0;
+  seen.check = { text: t('ui.note_check_done_0', 2), running: false, whole: true, otherText: true, open: () => opened++ };
+  shown.panel.refreshBatch(reply);
+  assert.ok(row().includes(t('ui.note_check_done_0', 2)) && row().includes(t('ui.note_check_other_text')) && !row().includes(t('ui.map_chat_unproved_check')), row());
+  dom.find(shown.panel.logEl, el => el.tag === 'button' && el.text === t('ui.note_check_see')).fire('click', {});
+  assert.equal(opened, 1);
+  seen.check = { text: 'x', running: false, whole: false, otherText: false };
+  shown.panel.refreshBatch(reply);
+  assert.ok(row().includes(t('ui.map_chat_unproved_check')), 'not finished: it can be pressed again');
 });
 test('answer: a quick research the user had proofread is told as a full one: checked, or that no source could be opened', async () => {
   const run = async proof => {
@@ -773,14 +787,13 @@ test('answer: with web research off the chat says nothing was looked up, and whe
   shown.panel.refreshBatch(shown.panel.attachBatch({ ...batchOf(1, 1), answers: message.batch.answers }));
   const text = dom.texts(shown.panel.logEl).join('|');
   assert.ok(text.includes(t('ui.map_chat_unproved_offline')) && text.includes(t('ui.map_chat_unproved_check')), text);
-  // Still off: a check would only answer from memory again.
   instance.chat.refreshBatch = () => {};
-  await begun(instance.chatTurns.research.lookUpAgain(message, 'n1'));
-  assert.deepEqual([starts.length, message.batch.answers[0].unproved, message.batch.answers[0].looking], [1, 'offline', undefined]);
+  const seen = checking(instance);
+  const { checkSources } = instance.chatTurns.research.batchActions();
   // The card is gone: nothing is left to check, and the button goes away.
   instance.map.nodes = instance.map.nodes.filter(node => node.id !== 'n1');
-  await begun(instance.chatTurns.research.lookUpAgain(message, 'n1'));
-  assert.equal('unproved' in message.batch.answers[0], false);
+  checkSources(message, 'n1');
+  assert.deepEqual([starts.length, seen.started, 'unproved' in message.batch.answers[0]], [1, [], false]);
 });
 test('answer: a card researched again outside the chat is told under the old answer, with the state of the new research', async () => {
   const notes = { n1: { summary: 'About 700 by taxi.', detail: 'A taxi costs 700.' }, n2: {} };
@@ -819,8 +832,8 @@ test('answer: two answers about one card: the look-up again tells its own result
   const older = message;
   const newer = { lines: [], batch: { ...batchOf(1, 0), request: { ...message.batch.request, researchDepth: 'fast', model: 'worn-out', batchModel: 'worn-out' } } };
   await begun(instance.chatTurns.research.rerunChatBatch(newer));
-  await settle(starts[1], [done(1)]);
-  assert.equal(newer.batch.answers[0].unproved, 'quick');
+  await settle(starts[1], [done(1, { proof: { ...PROOF, open: ['A taxi costs 700.'] } })]);
+  assert.deepEqual(plain(newer.batch.answers[0].open), ['A taxi costs 700.']);
   chat.transcript = () => [{ ...older }, { ...newer }];
   await begun(instance.chatTurns.research.lookUpAgain(newer, 'n1'));
   assert.equal(starts[2].request.model, undefined);
@@ -829,7 +842,7 @@ test('answer: two answers about one card: the look-up again tells its own result
   // As the batch does: the earlier answers first, then the outcome.
   instance.chatTurns.research.cardsResearched(topics, false, false);
   await settle(starts[2], topics);
-  assert.deepEqual(plain(newer.batch.answers[0]), { id: 'n1', title: 'Topic 1', text: 'About 700 by taxi.', outcome: { kind: 'unchecked' }, unproved: 'unchecked' });
+  assert.deepEqual(plain(newer.batch.answers[0]), { id: 'n1', title: 'Topic 1', text: 'About 700 by taxi.', open: ['A taxi costs 700.'], outcome: { kind: 'unchecked' } });
   // The error arrives as the sentence the run already made of it.
   const { plainFailure } = load('ai/plain-error.ts');
   let run = 3;

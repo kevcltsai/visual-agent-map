@@ -1,3 +1,4 @@
+import type { NoteCheckHere } from "./note-check-view";
 import type { ChatView } from "./chat-view";
 import { TFile, type App, type Editor } from "obsidian";
 import { findAnnotatedImage } from "./canvas-items";
@@ -199,6 +200,8 @@ export interface ChatTurnShow {
   >;
   /** Moves the conversation between the opening screen and its window. */
   relocate(): void;
+  /** 核對 of an answer's card, and what it came to. */
+  noteCheck(): Pick<NoteCheckHere, "start" | "ofAnswer" | "hasRest">;
   notice(text: string): void;
   /** A send that broke in a way no turn reports. */
   failed(error: unknown): void;
@@ -221,6 +224,8 @@ export type ChatTurnControls = Required<
     | "rerunBatch"
     | "skipOpen"
     | "lookUpAgain"
+    | "checkSources"
+    | "sourceCheck"
     | "imageMode"
     | "improvePrompt"
     | "replyUndoState"
@@ -441,6 +446,7 @@ export class ChatTurns {
       chatUndo: () => this.undo,
       selection: () => show.selection(),
       chat: () => show.panel(),
+      noteCheck: () => show.noteCheck(),
       closed,
       startMultiResearch: (...args) => host.ai.work.startMultiResearch(...args)
     });

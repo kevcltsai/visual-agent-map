@@ -170,7 +170,7 @@ const measure = (text: string, guard: AiFixGuard): number | undefined =>
  * `text` without the sentence at `[at, end)` and the program's note after it. A line or list item that held nothing else goes too, a table
  * cell becomes a dash. Undefined when something would be left hanging: a heading, or bold and quotation marks around nothing.
  */
-function withoutSentence(text: string, at: number, end: number): string | undefined {
+export function withoutSentence(text: string, at: number, end: number): string | undefined {
   const from = text.lastIndexOf("\n", at - 1) + 1;
   const lineEnd = text.indexOf("\n", end);
   const to = lineEnd < 0 ? text.length : lineEnd;

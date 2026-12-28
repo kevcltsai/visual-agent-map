@@ -1,4 +1,5 @@
 import { tellWhatStops, worksOnlyHere } from "./closed-with-work";
+import { followChecks, NoteCheckHere } from "./note-check-view";
 import { MapQueue } from "./map-queue";
 import { TopicProperties } from "./topic-properties";
 import { UiParts } from "./ui-parts";
@@ -835,6 +836,7 @@ export class VisualAgentMapView extends ItemView {
     this.closed = true;
     this.bookStart.bookStartModal?.close();
     this.bookStart.bookStartModal = null;
+    followChecks(this.plugin);
     this.chapterReview.drop();
     this.levels.stop();
     this.guide.dispose();
@@ -1064,6 +1066,23 @@ export class VisualAgentMapView extends ItemView {
       canvasNodes: () => this.keyboardNav.canvasNodes(),
       transform: () => this.mapCamera.transform(),
       openModal: modal => this.uiParts.openMapModal(modal)
+    }));
+  }
+  private noteCheckState?: NoteCheckHere;
+  /** 核對 in this view (note-check-view.ts). */
+  get noteCheck(): NoteCheckHere {
+    return (this.noteCheckState ??= new NoteCheckHere({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      runAvailability: () => this.runAvailability,
+      cardRuns: () => this.cardRuns,
+      uiParts: () => this.uiParts,
+      noteRecord: () => this.noteRecord,
+      historyTravel: () => this.historyTravel,
+      mapQueue: () => this.mapQueue,
+      researchPaint: () => this.researchPaint,
+      chat: () => this.chat,
+      owner: () => this
     }));
   }
   private relatedJumpsState?: RelatedJumps;
@@ -1708,6 +1727,7 @@ export class VisualAgentMapView extends ItemView {
       this.imageAnchors.hiddenAnchors.clear();
     }
     this.session.open(path, map);
+    followChecks(this.plugin); // A 核對 of the map that left goes on in a Notice; the one of this map comes back to its header.
     this.selection.exitMultiSelect("openMap");
     if (!this.session.resumeHistory()) this.crossMapPaste.restoreCrossProxies();
     this.noteLoading.endNoteLoad();
@@ -3420,7 +3440,8 @@ export class VisualAgentMapView extends ItemView {
       chat: () => this.chat,
       chatTurns: () => this.chatTurns,
       uiParts: () => this.uiParts,
-      hoverPreview: () => this.hoverPreview
+      hoverPreview: () => this.hoverPreview,
+      noteCheck: () => this.noteCheck
     }));
   }
   /** What the topic chat run needs of this view; every port reads the view when called (tests patch it). */
@@ -3889,6 +3910,7 @@ export class VisualAgentMapView extends ItemView {
         highlight: () => this.chatHighlight,
         picture: () => this.chatPicture,
         relocate: () => this.chatWindow.relocateMapChat(),
+        noteCheck: () => this.noteCheck,
         notice: text => {
           new Notice(text);
         },
@@ -4749,30 +4771,4 @@ export class VisualAgentMapView extends ItemView {
       nodeById: id => this.cardPaintPass.mapNodeById(id)
     }));
   }
-}
-
-/** Loads a book picture the way the card will (a real image load with no referrer, not an HTTP status); 8 s limit.
- * Needs no map view: an annotation or the editor menu re-finds a picture from a chapter note alone. */
-export function probeBookImage(
-  url: string,
-  signal: AbortSignal
-): Promise<{ ok: true } | { ok: false; reason: string }> {
-  return new Promise(resolve => {
-    const probe = createEl("img");
-    probe.referrerPolicy = "no-referrer";
-    const finish = (result: { ok: true } | { ok: false; reason: string }): void => {
-      window.clearTimeout(timer);
-      signal.removeEventListener("abort", onAbort);
-      probe.onload = probe.onerror = null;
-      if (!result.ok) probe.src = "";
-      resolve(result);
-    };
-    const onAbort = (): void => finish({ ok: false, reason: "aborted" });
-    const timer = window.setTimeout(() => finish({ ok: false, reason: "timeout" }), 8_000);
-    probe.onload = () => finish(probe.naturalWidth > 0 ? { ok: true } : { ok: false, reason: "empty" });
-    probe.onerror = () => finish({ ok: false, reason: "load_failed" });
-    if (signal.aborted) return onAbort();
-    signal.addEventListener("abort", onAbort, { once: true });
-    probe.src = url;
-  });
 }

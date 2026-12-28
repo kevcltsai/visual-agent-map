@@ -9,7 +9,7 @@ const dom = require('./support-dom.cjs');
 const base = 'experiences/visual-map/levels';
 const outline = replay.load(`${base}/text-outline.ts`);
 const { LevelTree } = replay.load(`${base}/level-tree.ts`);
-const { saidLayout, shortName, textWidth } = replay.load(`${base}/whole-layout.ts`);
+const { saidLayout, textWidth } = replay.load(`${base}/whole-layout.ts`);
 const { flowColumns, flowLayout, leavesRoom, looseLayout, looseWidth, noWider, placeSmall, smallCards, topicSize, WIDEST } = replay.load(`${base}/flow-layout.ts`);
 const { inColumn } = replay.load(`${base}/tree-column.ts`);
 const { MapWords, readWords } = replay.load(`${base}/card-words.ts`);
@@ -131,13 +131,6 @@ test('the conclusion is not read twice: a text that opens with it, and one that 
   assert.equal(outline.withoutRepeat('先分清楚，再判斷。\n![[a.png]]\n\n因為…', '先分清楚，再判斷'), '![[a.png]]\n\n因為…', 'the picture right below it stays');
   for (const text of ['## 為什麼\n先分清楚', '別的話。\n![[a.png]]', '別的話。\n\n先分清楚', '先分清楚，因為…']) assert.equal(outline.withoutRepeat(text, '先分清楚'), text);
   assert.equal(outline.saysMore('![[a.png]]\n先分清楚', '先分清楚'), true, 'a picture is more');
-});
-
-test('a long name stands for itself by what comes before its colon; without one it stays whole', () => {
-  assert.equal(shortName('邊際報酬遞減：加人為什麼越來越沒用'), '邊際報酬遞減');
-  assert.equal(shortName('定義：有理由'), '定義：有理由');
-  const long = '開一家小型文青咖啡廳要準備多少錢';
-  assert.equal(shortName(long), long);
 });
 
 const besides = (texts, title = '一張卡') => { const notes = texts.map(readWords); return plain(new MapWords(notes).beside(notes[0], title)).map(({ text }) => text); };

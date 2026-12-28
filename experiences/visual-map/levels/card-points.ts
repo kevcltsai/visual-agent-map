@@ -1,11 +1,12 @@
-// The points on the right of a card, at every depth of it: a card's own points where it has them, else what its text says, one sentence
-// to a line. Until 2026-12-28 a card showed the names of the sections there, or a whole paragraph; neither can be taken in at a glance.
+// The points on the right of a card, at every depth of it: its own points, else the conclusion its text starts from. A text is never cut
+// into sentences to fill the place: a chapter begins with a story, so what stood first was what said least (the owner, 2026-12-28:
+// 「右邊在看圖文書的重點 太瑣碎了吧」). A card without points shows the names of the sections of its text there (`parts`, card-words.ts).
 // Nothing of a text is left out here without a word: how many points stay out of sight is counted where they are drawn (point-list.ts).
 // Pure text, no DOM.
 import { sentenceWithList } from "../../../core/deep-summary";
 import { saysNothingNew } from "../../../core/detail-ai-hash";
 import { isPlaceholder } from "../../../core/note-placeholder";
-import { endPart, knownName, opensWithConclusion, tidyText } from "./text-outline";
+import { conclusionOf, endPart, knownName, opensWithConclusion, tidyText } from "./text-outline";
 
 const HEADING = /^(#{1,6})\s+(.+?)\s*#*\s*$/;
 const LIST = /^(\s*)(?:[-*+•・‧]\s+|[•・]|\d+[.)]\s+|\d+、(?!\s*\d)\s*|[①-⑳]\s*)(?:\[.\]\s+)?(.+)/;
@@ -253,25 +254,40 @@ function sectionsOf(detail: string): Array<{ name: string; text: string }> {
   }
   return out;
 }
-/** What the text of a card says: all of it when it is one part, else first one thing of each part by its name, then the others. */
+/** A text that says no more than this is taken in at a glance: it stands there as it is. */
+const FEW = 3;
+/**
+ * What of the text of a card can stand as its points: its conclusion, without what the sentence of the card says already; else all of a
+ * text that is one list, or that says no more than three things. Any other text has no points: [].
+ */
 function pointsOfText(detail: string, line: string): string[] {
+  const conclusion = conclusionOf(detail);
+  if (conclusion) {
+    const said = letters(plain(line));
+    const pieces = unsaid(conclusion, line);
+    const more = pieces.filter(({ text }) => !said.includes(letters(text)));
+    if (more.length) return textsOf(more);
+  }
   const parts = sectionsOf(detail)
     .map(({ name, text }) => ({ name, pieces: unsaid(text, line) }))
     .filter(({ pieces }) => pieces.length);
-  if (parts.length < 2) return textsOf(parts[0]?.pieces ?? []);
-  const said = parts.map(({ name, pieces }) => {
-    if (!name) return textsOf(pieces);
-    const han = HAN.test(name);
-    const lead = /[？?！!：:]$/.test(name) ? name : name + (han ? "：" : ":");
-    const [first, ...rest] = textsOf([{ text: lead, listed: true, leads: true }, ...pieces]);
-    const named = first === lead ? rest : [first, ...rest];
-    return named.map(point => (point.startsWith(lead) ? point : `${lead}${han ? "" : " "}${point}`));
-  });
-  return once([...said.map(([first]) => first), ...said.flatMap(([, ...rest]) => rest)]);
+  if (parts.length === 1 && !parts[0].name && parts[0].pieces.every(({ listed }) => listed))
+    return textsOf(parts[0].pieces);
+  if (parts.reduce((sum, { pieces }) => sum + pieces.length, 0) > FEW) return [];
+  return once(
+    parts.flatMap(({ name, pieces }) => {
+      if (!name || parts.length < 2) return textsOf(pieces);
+      const han = HAN.test(name);
+      const lead = /[？?！!：:]$/.test(name) ? name : name + (han ? "：" : ":");
+      const [first, ...rest] = textsOf([{ text: lead, listed: true, leads: true }, ...pieces]);
+      const named = first === lead ? rest : [first, ...rest];
+      return named.map(point => (point.startsWith(lead) ? point : `${lead}${han ? "" : " "}${point}`));
+    })
+  );
 }
 
 /**
- * The points of a card: the list under its sentence, else what its preview says, else what its text says. `over`: they stand over the text
+ * The points of a card: the list under its sentence, else what its preview says, else its conclusion (pointsOfText). `over`: they stand over the text
  * its page shows too, because that does not have them itself.
  */
 export function pointsOf(

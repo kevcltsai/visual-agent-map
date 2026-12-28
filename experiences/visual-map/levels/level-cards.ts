@@ -125,7 +125,7 @@ export class LevelCards {
       below,
       bullets,
       ...(over ? { over } : {}),
-      parts: below.length ? [] : this.template.beside(this.wordsOf(id, note?.detail ?? ""), this.titleOf(id)),
+      parts: this.template.beside(this.wordsOf(id, note?.detail ?? ""), this.titleOf(id)),
       trust: trustLevel(note),
       depth: cardDepth(note),
       markers: note?.markers ?? [],

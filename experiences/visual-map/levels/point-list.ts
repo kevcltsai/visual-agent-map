@@ -1,12 +1,13 @@
 // The points of a card as a list, wherever they stand: on a card of a group, beside a card of the whole map, over its text.
+import type { CardPart } from "./card-words";
 import { t } from "./level-words";
 
-/** On a card of a group each point is whole. */
+/** Points beside a card: more than three are not taken in at a glance (the owner chose this, 2026-12-28). */
 // Cut: says ui.level_points_more_0
-export const MOST_ON_CARD = 5;
-/** Beside a card of the whole map each has one line, and the list no more lines than the names of sections had there. */
+export const MOST_POINTS = 3;
+/** Names of sections beside a card of a group, which has the room for the outline of a chapter. */
 // Cut: says ui.level_points_more_0
-export const MOST_ON_MAP = 3;
+export const MOST_NAMES = 7;
 
 /** `press`: what a point leads to; without it the card around the list answers. */
 export function drawPoints(
@@ -16,8 +17,7 @@ export function drawPoints(
   press?: (event: MouseEvent, point: string) => void
 ): HTMLElement {
   const list = into.createEl("ul", { cls: "vam-point-list" });
-  // One more line costs as much as saying that there is one.
-  const shown = points.length <= most + 1 ? points : points.slice(0, most);
+  const shown = points.slice(0, most);
   for (const point of shown) {
     const item = list.createEl("li", { attr: { dir: "auto" } });
     if (press) button(item, point, event => press(event, point)).title = point;
@@ -31,6 +31,16 @@ export function drawPoints(
     else item.setText(said);
   }
   return list;
+}
+/** A card without points: the names of the sections of its text, a line each. A press opens the text there. */
+export function drawPartList(
+  into: HTMLElement,
+  parts: readonly CardPart[],
+  most: number,
+  press: (event: MouseEvent, at: string) => void
+): HTMLElement {
+  const atOf = new Map(parts.map(({ text, at }) => [text, at]));
+  return drawPoints(into, [...atOf.keys()], most, (event, name) => press(event, atOf.get(name)!));
 }
 function button(into: HTMLElement, text: string, press: (event: MouseEvent) => void): HTMLElement {
   const el = into.createEl("button", { text, attr: { type: "button" } });

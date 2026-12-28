@@ -74,10 +74,50 @@ test('points come out as they were written: nothing changed, nothing lost, no so
   const said = Object.fromEntries(WRITTEN.map(([name, text, , line]) => [name, plain(pointsOf(line ?? 'X', text, '').points)]));
   assert.deepEqual(said, Object.fromEntries(WRITTEN.map(([name, , want]) => [name, want])));
 });
-test('a text with several parts and no preview has every part among its points, by its name', () => {
+// The first chapter of the owner's own book (「右邊在看圖文書的重點 太瑣碎了吧」, 2026-12-28), shortened: each part begins with a story.
+const CHAPTER = `你在購車網站上比較兩款車。一款出事時會先保護行人。另一款會先保護你。
+
+![[車.png]]
+
+## 按下購買之前
+
+下面是一個綠色按鈕。你的手停在上面。
+
+> 問卷裡，多數人支持救多數人。
+
+## 市場替我們選了
+
+每一筆訂單都是一票。沒有人投票，結果卻出來了。
+
+## 誰沒有出現在訂單上
+
+行人沒有參加買賣。
+
+## 來源
+
+- https://a.b/c`;
+test('a chapter is not cut into sentences for the place on the right: without points of its own it shows the names of its parts', () => {
   const { pointsOf } = points();
-  const text = '## 背景\n\n人少吃一餐。很多人試。\n\n### 起源\n\n很早。\n\n## 效果\n\n瘦 8 公斤。\n\n## 誰不適合？\n\n- 孕婦\n- 兒童\n\n## 怎麼做\n\n- 16/8：一天只在 8 小時內吃，其他時間只喝水\n- 5:2：一週兩天少吃，其他五天照常吃三餐\n\n## 參考資料\n\n- https://a.b/c';
-  assert.deepEqual(plain(pointsOf('X', '', text)), { points: ['背景：人少吃一餐', '效果：瘦 8 公斤', '誰不適合？孕婦、兒童', '怎麼做：16/8：一天只在 8 小時內吃，其他時間只喝水', '背景：很多人試', '背景：很早', '怎麼做：5:2：一週兩天少吃，其他五天照常吃三餐'], over: false });
+  assert.deepEqual(plain(pointsOf('市場替我們選出保護車主的車。', '', CHAPTER)), { points: [], over: false });
+  const kid = cardOf({ summary: '市場替我們選出保護車主的車。', detail: CHAPTER });
+  const [place] = all(page(cardOf({ summary: 'Top.' }), { kids: [kid] }), 'vam-read-inside');
+  assert.deepEqual(all(place, 'vam-point-list')[0].children.map(words), ['按下購買之前', '市場替我們選了', '誰沒有出現在訂單上']);
+  const written = cardOf({ summary: '市場替我們選出保護車主的車。\n\n- 出事前就寫好先保護誰\n- 後果由行人承擔\n- 立法強制，買的人可能更少', detail: CHAPTER });
+  assert.deepEqual(plain(written.bullets), ['出事前就寫好先保護誰', '後果由行人承擔', '立法強制，買的人可能更少'], 'points of its own come first');
+});
+test('a researched text is told by its conclusion, never by its sources and limits, and not by what the sentence beside it says', () => {
+  const { pointsOf } = points();
+  const text = `### 關鍵知識\n\n很多背景。還有一段。再一段。又一段。\n\n### 核心結論\n\n- ${LINE}\n- 規則簡單，比較容易做到[^1]\n- 孕婦和吃降血糖藥的人先問醫生\n- 長期還不清楚（[NEJM](https://a.b/c)）\n\n#### 差在哪\n\n- 差在有沒有少吃\n\n### 證據與來源\n\n現有資料不足。`;
+  assert.deepEqual(plain(pointsOf(LINE, '', text).points), ['規則簡單，比較容易做到', '孕婦和吃降血糖藥的人先問醫生', '長期還不清楚', '差在有沒有少吃']);
+  const [list] = all(page(cardOf({ summary: 'Top.' }), { kids: [cardOf({ summary: LINE, detail: text })] }), 'vam-point-list');
+  assert.equal(list.children.length, 4, 'three points, and one line for what is left');
+  assert.match(words(list.children[3]), /1/);
+});
+test('what someone wrote as a list, or in a line or two, stands there as it is', () => {
+  const { pointsOf } = points();
+  assert.deepEqual(plain(pointsOf('X', '', '- 水\n- 黑咖啡\n- 茶\n- 咖啡\n- 湯').points), ['水', '黑咖啡', '茶', '咖啡', '湯']);
+  assert.deepEqual(plain(pointsOf('X', '', '我想先試兩週。中午才吃。').points), ['我想先試兩週', '中午才吃']);
+  assert.deepEqual(plain(pointsOf('X', '', '## 背景\n\n人少吃一餐。\n\n## 效果\n\n瘦 8 公斤。').points), ['背景：人少吃一餐', '效果：瘦 8 公斤']);
 });
 
 const cardOf = note => {
@@ -101,10 +141,11 @@ test('a researched card in a group shows its points as a list on the right, and 
   const rows = all(list, 'vam-point-list')[0].children;
   assert.deepEqual(rows.map(row => row.tag), ['li', 'li', 'li', 'li']);
   assert.match(words(list), /8\.0 公斤/);
+  assert.match(words(rows[3]), /1/, 'three points, then how many more');
   const many = { ...kid, bullets: Array.from({ length: 9 }, (_, i) => `Point ${i + 1}`) };
   const shown = all(page(cardOf({ summary: 'Top.' }), { kids: [many] }), 'vam-point-list')[0].children;
-  assert.equal(shown.length, 6);
-  assert.match(words(shown[5]), /4/, 'four more: never left out without a word');
+  assert.equal(shown.length, 4);
+  assert.match(words(shown[3]), /6/, 'six more: never left out without a word');
 });
 
 test('a card with cards below it keeps their names, and its points have the place on the right', () => {

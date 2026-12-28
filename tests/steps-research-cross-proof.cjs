@@ -199,7 +199,7 @@ test('3: the parent is fixed too; one fix of several is undone and redone alone'
   h.view.noteRecord.recordNoteWrite = (path, before, after, label, ...rest) => { steps.push([path, label]); return record(path, before, after, label, ...rest); };
   await h.start(); await h.done();
   const fixes = steps.slice(3);
-  assert.deepEqual(fixes.map(item => item[1]), Array(3).fill('Proofread fixes'));
+  assert.deepEqual(fixes.map(item => item[1]), Array(3).fill('Fixes from checking sources'));
   assert.equal(fixes.filter(item => item[0] === h.root.path).length, 2);
   // Undo and redo are writes: only the time of the last change differs.
   const texts = async () => (await h.files()).map(text => text.replace(/^updated: .*$/m, ''));

@@ -709,7 +709,7 @@ test('right-click on one card: the few actions used most, Remove, then More with
   for (const gone of ['Research this card', 'This card', 'Select subcards', 'Picture book', 'Collapse subcards']) assert.ok(!leaf.includes(gone), `${gone} is not in a leaf card's menu`);
   assert.ok(more('branch').includes('Collapse subcards'), 'a card with subtopics offers Collapse');
   node('branch').collapsed = true;
-  assert.ok(more('branch').includes('Expand subcards'), 'a folded card offers Expand');
+  assert.ok(more('branch').includes('Open collapsed subcards'), 'a folded card offers Expand');
   let tab = 0; h.view.cardMenu.openNoteInTab = () => tab++;
   const open = menuTitles(h, m => h.view.cardMenu.addCardMenuActions(m, node('leaf'))).find(i => i.title === 'Open note');
   open.run({ metaKey: true }); assert.equal(tab, 1, 'Cmd-click on Open note opens a new tab');

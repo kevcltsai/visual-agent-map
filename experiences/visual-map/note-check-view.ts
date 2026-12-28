@@ -37,19 +37,21 @@ const REASONS: Partial<Record<NonNullable<NoteCheck["why"]>, TranslationKey>> = 
   budget: "ui.note_check_why_budget",
   too_long: "ui.note_check_why_too_long"
 };
+const whyWords = ({ card, gone, why }: NoteCheck): string =>
+  t(
+    gone
+      ? card.plain
+        ? "ui.note_check_why_gone_note"
+        : "ui.note_check_why_gone"
+      : ((why && REASONS[why]) ?? "ui.note_check_why_failed")
+  );
 /** What became of a check, in one sentence. */
 export function checkWords(check: NoteCheck): string {
   if (check.running) return t("ui.note_check_running");
   if (check.why || check.gone) {
     // Whoever pressed Stop knows why.
     if (check.why === "stopped" && !check.items.length) return t("ui.note_check_unfinished_none");
-    const why = t(
-      check.gone
-        ? check.card.plain
-          ? "ui.note_check_why_gone_note"
-          : "ui.note_check_why_gone"
-        : ((check.why && REASONS[check.why]) ?? "ui.note_check_why_failed")
-    );
+    const why = whyWords(check);
     return t(check.items.length ? "ui.note_check_unfinished_0" : "ui.note_check_unfinished_none_0", why);
   }
   const open = openIn(check);
@@ -78,7 +80,14 @@ export function batchWords(desk: CheckDesk, batch: CheckBatch): string {
     return sum + (check ? openIn(check) : 0);
   }, 0);
   const left = openCards(desk, batch).size;
-  if (left) return t("ui.note_check_many_part_0_1", left, open);
+  if (left) {
+    // Whoever pressed Stop knows why.
+    const why = batch.cards
+      .map(({ id }) => checks.of(id))
+      .find(check => check?.gone || (check?.why ?? "stopped") !== "stopped");
+    if (why) return t("ui.note_check_many_part_why_0_1_2", left, open, whyWords(why));
+    return t("ui.note_check_many_part_0_1", left, open);
+  }
   return open ? t("ui.note_check_many_done_0_1", count, open) : t("ui.note_check_many_clean_0", count);
 }
 /** Whether something of a batch can be looked at. */
@@ -408,9 +417,9 @@ export class NoteCheckHere {
     if (off !== null) return void new Notice(off);
     if (!this.host.plugin().bookAiBlocked()) this.desk.startPicked(this.cardOf(node), pick);
   }
-  /** Why no selection of cards can be checked now, or null. */
-  offMany(): TranslationKey | null {
-    if (this.host.plugin().settings.webResearch === false) return "ui.research_needs_web";
+  /** Why several cards cannot be checked now, or null. */
+  private offMany(): TranslationKey | null {
+    if (this.webOff()) return "ui.research_needs_web";
     const { map } = this.host.session();
     return map && this.desk.batches.of(map.id)?.running ? "ui.note_check_many_off_running" : null;
   }
@@ -418,10 +427,15 @@ export class NoteCheckHere {
   startMany(ids: readonly string[]): void {
     const [only, ...others] = ids;
     if (!others.length) return void (only && this.start(only));
+    const off = this.offMany();
+    if (off) return void new Notice(t(off));
     const plugin = this.host.plugin();
     const { desk } = this;
     const nodes = ids.flatMap(id => this.node(id) ?? []);
-    const cards = nodes.map(node => ({ card: this.cardOf(node), off: this.off(node) }));
+    // Those that are left out first: why is what the user has to see.
+    const cards = nodes
+      .map(node => ({ card: this.cardOf(node), off: this.off(node) }))
+      .sort((a, b) => Number(a.off === null) - Number(b.off === null));
     this.host.uiParts().openMapModal(
       new CheckManyModal(plugin.app, cards, ready => {
         if (ready.length === 1) return void this.start(ready[0].id);
@@ -432,10 +446,11 @@ export class NoteCheckHere {
       })
     );
   }
-  /** What the selection bar calls. */
+  private webOff = (): boolean => this.host.plugin().settings.webResearch === false;
+  /** What the selection bar calls. That a check is going on it says on a press: the bar is not drawn anew when one ends. */
   readonly cardActions: Pick<CardActionHost, "multiCheck" | "multiCheckOff"> = {
     multiCheck: ids => this.startMany(ids),
-    multiCheckOff: () => this.offMany()
+    multiCheckOff: () => (this.webOff() ? "ui.research_needs_web" : null)
   };
   private restOfBatch(mapId: string): void {
     const plugin = this.host.plugin();

@@ -72,6 +72,8 @@ export class NoteCheckModal extends Modal {
   private unwatch: (() => void) | null = null;
   /** The step of the last press here, while it is the newest. */
   private step: Action | undefined;
+  /** The card it changed. */
+  private stepOf = "";
   private busy = false;
   /** A button here changes the text. */
   private changes = false;
@@ -99,6 +101,7 @@ export class NoteCheckModal extends Modal {
   /** Shows a card; its note may have changed since the check. */
   private look(id: string, press = false): void {
     this.id = id;
+    this.checks.look(id);
     void this.checks.refresh(id).then(() => {
       if (this.id !== id) return;
       this.draw();
@@ -397,6 +400,7 @@ export class NoteCheckModal extends Modal {
       | "ui.note_check_remove"
       | "ui.note_check_unmark"
       | "ui.note_check_fix_all"
+      | "ui.note_check_fix_all_card"
       | "ui.note_check_fix_some_0",
     items: readonly CheckItem[],
     action: CheckAction
@@ -412,10 +416,11 @@ export class NoteCheckModal extends Modal {
     if (this.busy) return;
     this.busy = true;
     const before = this.actions.newest();
+    const { id } = this;
     let answer: Awaited<ReturnType<NoteChecks["press"]>> = "failed";
     try {
       answer = await this.checks.press(
-        this.id,
+        id,
         items.map(item => item.id),
         action,
         this.actions.press
@@ -424,7 +429,10 @@ export class NoteCheckModal extends Modal {
       this.busy = false;
     }
     const step = this.actions.newest();
-    if (answer === "written") this.step = step === before ? undefined : step;
+    if (answer === "written") {
+      this.step = step === before ? undefined : step;
+      this.stepOf = id;
+    }
     this.draw(items[0]?.id);
     this.status?.setText(
       answer === "written"
@@ -452,6 +460,8 @@ export class NoteCheckModal extends Modal {
       foot.createEl("button", { text: t("ui.undo"), attr: { type: "button" } }).addEventListener("click", () => {
         this.step = undefined;
         this.actions.undo(step, async () => {
+          // The user sees what comes back, also when another card is shown now.
+          this.id = this.stepOf;
           await this.checks.refresh(this.id);
           this.draw();
         });
@@ -468,9 +478,8 @@ export class NoteCheckModal extends Modal {
     const ready = wrong.filter(item => this.checks.can(check, item, "fix"));
     if (ready.length > 1) {
       const all = ready.length === wrong.length;
-      this.button(foot, check, all ? "ui.note_check_fix_all" : "ui.note_check_fix_some_0", ready, "fix").addClass(
-        "mod-cta"
-      );
+      const every = many ? "ui.note_check_fix_all_card" : "ui.note_check_fix_all";
+      this.button(foot, check, all ? every : "ui.note_check_fix_some_0", ready, "fix").addClass("mod-cta");
     }
     if (!check.locked && (this.changes || step)) status.setText(t("ui.note_check_undo_hint"));
   }

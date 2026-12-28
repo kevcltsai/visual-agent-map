@@ -21,7 +21,7 @@ function world() {
   };
   const batches = new NoteCheckBatches(checks, () => log.told++, check => !!check.why || check.left.length > 0);
   const end = async (id, how) => { open.get(id)(how); await settled(); };
-  return { batches, checks, open, log, end, batch: () => batches.of('m'), all: async how => { while (open.size) await end([...open.keys()][0], how); } };
+  return { batches, checks, results, open, log, end, batch: () => batches.of('m'), all: async how => { while (open.size) await end([...open.keys()][0], how); } };
 }
 
 test('three at a time until all are through; then nothing is left and the last one tells of the end', async () => {
@@ -82,4 +82,18 @@ test('Obsidian closes: nothing more is started', async () => {
   await w.all();
   await run;
   assert.deepEqual([w.log.started.length, w.batches.all().length], [3, 0]);
+});
+test('checked before, then stopped at once: opening the old result does not make it a finished one, and the rest checks the whole card', async () => {
+  const w = world(), run = w.batches.start(cardsOf(1)), old = { card: { id: 'c0' }, items: [{ id: '1' }], left: [] };
+  await settled();
+  await w.end('c0', { why: 'stopped', previous: old });
+  await run;
+  w.results.set('c0', old);
+  assert.equal(w.batches.left(w.batch()).length, 1);
+  w.log.started.length = 0;
+  const rest = w.batches.rest('m');
+  await settled();
+  await w.all();
+  await rest;
+  assert.deepEqual([plain(w.log.started), w.batches.left(w.batch()).length], [[['c0', false]], 0]);
 });

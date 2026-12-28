@@ -3098,8 +3098,8 @@ summary.vam-check-kind { width: fit-content; cursor: pointer; }
 .vam-check-cards { display: flex; flex-direction: column; gap: 4px; max-height: 100%; overflow-y: auto; padding-inline-end: 8px; border-inline-end: 1px solid var(--background-modifier-border); }
 .vam-check-cards details { margin-top: 6px; }
 .vam-check-cards summary { padding: 4px 8px; color: var(--text-muted); font-size: var(--font-ui-small); cursor: pointer; }
-.vam-check-cards .vam-check-card { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; height: auto; min-height: var(--input-height); padding: 6px 8px; border: 0; border-radius: var(--radius-s); background: transparent; box-shadow: none; color: var(--text-normal); text-align: start; white-space: normal; overflow-wrap: anywhere; line-height: 1.4; }
-.vam-check-cards small { color: var(--text-muted); }
+.vam-check-cards .vam-check-card { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; height: auto; min-height: var(--input-height); padding: 6px 8px; border: 0; border-radius: var(--radius-s); background: transparent; box-shadow: none; color: var(--text-normal); text-align: start; white-space: normal; overflow-wrap: anywhere; font-size: var(--font-ui-medium); font-weight: normal; line-height: 1.4; }
+.vam-check-cards small { color: var(--text-muted); font-size: var(--font-ui-smaller); }
 .vam-check-cards button.vam-check-card { cursor: pointer; }
 .vam-check-cards button.vam-check-card:hover { background: var(--background-modifier-hover); }
 .vam-check-cards button.vam-check-card[aria-current="true"] { background: var(--background-modifier-hover); font-weight: var(--font-semibold); }

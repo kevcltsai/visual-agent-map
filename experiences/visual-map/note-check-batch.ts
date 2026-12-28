@@ -14,6 +14,8 @@ export interface CheckBatch {
   waiting: CheckedCard[];
   /** Being compared now, by id. */
   now: Set<string>;
+  /** What its last check of a card came to, by id. */
+  ended: Map<string, NoteCheck>;
   running: boolean;
   /** The user put its line away. */
   seen: boolean;
@@ -45,7 +47,11 @@ export class NoteCheckBatches {
     return batch.cards.filter(card => {
       if (batch.waiting.includes(card)) return true;
       const check = this.checks.of(card.id);
-      return !!check && this.hasRest(check);
+      if (!check) return false;
+      if (this.hasRest(check)) return true;
+      // It came to nothing, and the result before it was opened: that one is the check of the card again.
+      const ended = batch.ended.get(card.id);
+      return !!ended && ended.previous === check && this.hasRest(ended);
     });
   }
   /** How many are through or have ended early. */
@@ -64,6 +70,7 @@ export class NoteCheckBatches {
       cards: [...cards],
       waiting: [],
       now: new Set<string>(),
+      ended: new Map<string, NoteCheck>(),
       running: false,
       seen: false
     };
@@ -75,7 +82,11 @@ export class NoteCheckBatches {
     const batch = this.batches.get(mapId);
     if (!batch || batch.running) return;
     const left = this.left(batch);
-    if (left.length) await this.run(batch, left, new Set(left.filter(card => !batch.waiting.includes(card))));
+    const begun = left.filter(card => {
+      const check = this.checks.of(card.id);
+      return !batch.waiting.includes(card) && !!check && this.hasRest(check);
+    });
+    if (left.length) await this.run(batch, left, new Set(begun));
   }
   private async run(batch: CheckBatch, cards: readonly CheckedCard[], begun: ReadonlySet<CheckedCard>): Promise<void> {
     Object.assign(batch, { waiting: [...cards], running: true, seen: false });
@@ -89,6 +100,7 @@ export class NoteCheckBatches {
         batch.now.add(card.id);
         const check = await this.checks.start(card, begun.has(card));
         batch.now.delete(card.id);
+        if (check) batch.ended.set(card.id, check);
         failures = check?.why === "failed" || check?.why === "timeout" ? failures + 1 : 0;
         if (check?.why === "budget" || failures >= FAILURES) batch.running = false;
         this.told(batch);

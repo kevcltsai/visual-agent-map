@@ -169,7 +169,7 @@ async function walkThrough({ page, note, look, opens, windows }) {
   await again();
   await evaluate(`(() => { ${two}
     for (const [at, card] of cards.entries()) noteCheck.checks.checks.set(card.id, { card, running: false, items: [{ id: "1", state: at ? "match" : "unfound", text: card.raw, places: [{ part: 1, raw: card.raw, core: card.raw }], pages: [], searched: true }], left: [], language: "zh-TW", seen: false, locked: false, high: false, texts: { summary: "", detail: "", preview: "" } });
-    noteCheck.desk.batches.batches.set(map.id, { mapId: map.id, mapPath: path, cards, waiting: [], now: new Set(), running: false, seen: false });
+    noteCheck.desk.batches.batches.set(map.id, { mapId: map.id, mapPath: path, cards, waiting: [], now: new Set(), ended: new Map(), running: false, seen: false });
     noteCheck.openBatch();
   })()`); await note("好幾張卡的核對結果", ".modal");
   await again();

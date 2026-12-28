@@ -71,11 +71,11 @@ export function readRefs(value: ShareRefPayload[] | undefined, byId: ReadonlyMap
 export interface ViewerSummary {
   id: string;
   members: string[];
-  side: BracketSide;
+  side: BracketSide | "free";
   text: string;
 }
-const sideOf = (value: unknown): BracketSide | null =>
-  value === "right" || value === "left" || value === "down" || value === "up" ? value : null;
+const sideOf = (value: unknown): ViewerSummary["side"] | null =>
+  value === "free" || value === "right" || value === "left" || value === "down" || value === "up" ? value : null;
 
 /** Summary brackets (summary-bracket): plain text and one SVG path per bracket; the run is the payload's member list. */
 export function readSummaries(

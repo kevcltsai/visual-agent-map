@@ -2,6 +2,7 @@
 import { CARD_WIDTH } from "../../../map-graph";
 import { bottomInsetFromRects, fitViewport, NAME_ROOM, type MapViewport } from "../../visual-map/viewport-inset";
 import { SWITCH_MIN_ZOOM, TOOLS_MIN_ZOOM } from "../../visual-map/zoom-tier";
+import { bracketTextBox } from "../../visual-map/summary-text-box";
 import type { ViewerText } from "./text-data";
 
 interface Box {
@@ -75,20 +76,8 @@ function drawnBounds(drawn: Drawn): { minX: number; minY: number; maxX: number; 
   }
   // Bracket text sits beyond the brace tip (summary-bracket decision #9); the side's CSS transform is applied by hand.
   for (const el of levels ? [] : Array.from(summaryLayer.querySelectorAll<HTMLElement>(".vam-summary"))) {
-    const text = el.querySelector<HTMLElement>(".vam-summary-text");
-    if (!text) continue;
-    const x = parseFloat(text.style.left),
-      y = parseFloat(text.style.top),
-      w = text.offsetWidth,
-      h = text.offsetHeight;
-    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-    const left = el.classList.contains("is-side-left")
-      ? x - w
-      : el.classList.contains("is-side-down") || el.classList.contains("is-side-up")
-        ? x - w / 2
-        : x;
-    const top = el.classList.contains("is-side-up") ? y - h : el.classList.contains("is-side-down") ? y : y - h / 2;
-    add(left, top, w, h);
+    const box = bracketTextBox(el);
+    if (box) add(box.x, box.y, box.w, box.h);
   }
   return minX === Infinity ? null : { minX, minY, maxX, maxY };
 }

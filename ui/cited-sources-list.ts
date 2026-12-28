@@ -181,7 +181,10 @@ export class CitedSourcesList {
     const { panel } = this;
     if (!panel) return;
     const end = Math.min(this.listTop(), panel.scrollHeight - panel.clientHeight);
-    this.head.toggleClass("is-there", panel.scrollTop >= end - 1);
+    const there = panel.scrollTop >= end - 1;
+    this.head.toggleClass("is-there", there);
+    // Its list is in sight already: a heading, nothing to press.
+    this.headButton.setAttr("aria-disabled", String(there));
   }
 
   private draw(): void {

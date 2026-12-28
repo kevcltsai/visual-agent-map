@@ -19,6 +19,7 @@ import {
 } from "./canvas-items";
 import { bracketGeometry, type BracketRect, type BracketResult } from "./summary-bracket-geometry";
 import { summaryBracket } from "./summary-brackets";
+import { setBracketRoom, setRoom } from "./text-blocks";
 import { childIndex } from "../../map-graph";
 import { boxOf, MapCanvas } from "./map-canvas";
 import { MapLayout } from "./map-layout";
@@ -148,6 +149,7 @@ export class Summaries {
       el.style.width = `${box.w}px`;
       el.style.height = `${box.h}px`;
       const chip = el.createSpan({ cls: "vam-boundary-label", text: label });
+      setRoom(chip, label, box.w - 28);
       if (!label) chip.addClass("is-empty");
       if (this.labelEdit?.id === boundary.id) this.paintLabelField(el, chip, boundary);
       el.addEventListener("focus", () => el.addClass("is-selected"));
@@ -213,8 +215,8 @@ export class Summaries {
     };
     // A root is nobody's child, also not of a hand-written card whose id is empty.
     const kids = childIndex(map.nodes.filter(node => node.parentId));
-    return summaryBracket(range, text, kids, this.mapCanvas.cardEls.keys(), rectOf, run =>
-      bracketGeometry(this.mapLayout.directionOf(map, range[0]), run.all, rectOf(parentId), run.own)
+    return summaryBracket(range, text, kids, this.mapCanvas.cardEls.keys(), rectOf, (run, others) =>
+      bracketGeometry(this.mapLayout.directionOf(map, range[0]), run.all, rectOf(parentId), run.own, others)
     );
   }
   /** Whether these topics can be bracketed now; a refusal carries the i18n key that says why (shown, announced, and the button's title). */
@@ -339,6 +341,7 @@ export class Summaries {
       const label = el.createDiv({ cls: "vam-summary-text", text: summary.text });
       label.style.left = `${geometry.label.x}px`;
       label.style.top = `${geometry.label.y}px`;
+      setBracketRoom(label, summary.text, geometry);
       this.mapCanvas.summaryEls.set(summary.id, el);
       el.addEventListener("focus", () => el.addClass("is-selected"));
       el.addEventListener("blur", () => el.removeClass("is-selected"));

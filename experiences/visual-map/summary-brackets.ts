@@ -2,6 +2,7 @@
 // It touches no DOM and no Obsidian. `summaries.ts` turns it into the map's elements, `sharing/viewer/brackets.ts` into the page's.
 import {
   avoidBracketObstacles,
+  bracketLeads,
   type BracketGeometry,
   type BracketRect,
   type BracketResult
@@ -50,11 +51,8 @@ const LINE_HEIGHT = 18;
 function bracketTextAt(
   { side, label }: Pick<BracketGeometry, "side" | "label">,
   text: string,
-  run: BracketRun,
-  drawn: Iterable<string>,
-  rectOf: (id: string) => BracketRect | null
+  others: readonly BracketRect[]
 ): { x: number; y: number } {
-  const others = [...drawn].flatMap(id => (run.topics.has(id) ? [] : (rectOf(id) ?? [])));
   const lines = wrapText(text, TEXT_WIDTH - TEXT_PADDING).length || 1;
   return avoidBracketObstacles(side, label, { w: TEXT_WIDTH, h: lines * LINE_HEIGHT + 4 }, others);
 }
@@ -67,11 +65,15 @@ export function summaryBracket(
   kids: ReadonlyMap<string, readonly { id: string }[]>,
   drawn: Iterable<string>,
   rectOf: (id: string) => BracketRect | null,
-  shape: (run: BracketRun) => BracketResult
+  shape: (run: BracketRun, others: readonly BracketRect[]) => BracketResult
 ): BracketResult | null {
   const run = bracketRun(range, kids, rectOf);
   if (!run.all.length) return null;
-  const bracket = shape(run);
+  const others = [...drawn].flatMap(id => (run.topics.has(id) ? [] : (rectOf(id) ?? [])));
+  const bracket = shape(run, others);
   if (!bracket.ok || text === undefined) return bracket;
-  return { ...bracket, label: bracketTextAt(bracket, text, run, drawn, rectOf) };
+  const label = bracketTextAt(bracket, text, others);
+  // The words may have stepped out past other cards: their lines start where they stand now.
+  const { side, leadsTo, path } = bracket;
+  return { ...bracket, label, path: leadsTo ? bracketLeads(side, label, leadsTo) : path };
 }

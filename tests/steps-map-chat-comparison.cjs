@@ -364,6 +364,20 @@ test('F08b save: one click makes exactly one new top-level card with the table a
   assert.equal(h.view.history.undoEntry, undefined, 'and it was the only step');
 });
 
+test('the saved comparison says on its card which cards and what is compared; more than three names are counted in its title', async () => {
+  const h = await harness();
+  await h.view.mapWrite.hydrate();
+  const read = async rows => {
+    const { nodeId } = await h.view.comparisons.save({ attributes: [{ name: 'Fee' }, { name: 'Discount' }], rows }, anchorOf(h));
+    const note = await h.repo.readNote((await h.saved()).nodes.find(n => n.id === nodeId).path);
+    return [note.title, note.summary];
+  };
+  const rows = ['a', 'b', 'c', 'root'].map(key => row(h.ids[key], '1', '2'));
+  const titles = rows.map(each => h.view.notes.get(each.nodeId).title);
+  assert.deepEqual(await read(rows.slice(0, 2)), [`Comparison: ${titles.slice(0, 2).join(', ')}`, `${titles.slice(0, 2).join(', ')}: compared by Fee, Discount`]);
+  assert.deepEqual(await read(rows), [`Comparison: ${titles.slice(0, 3).join(', ')} and others (4 in all)`, `${titles.join(', ')}: compared by Fee, Discount`]);
+});
+
 test('F08b save: the originals notes are byte-identical before and after (with and without undo)', async () => {
   const h = await harness();
   await h.view.mapWrite.hydrate();
@@ -512,17 +526,17 @@ test('F08a-x header: a unit that already holds parentheses is not wrapped in a s
   assert.ok(md.split('\n')[0].includes('價格 · US\\$（總價）'), md);
 });
 
-test('F08a-x css: the table is not forced to its container width, cells keep words whole, and the wrapper scrolls sideways', () => {
+test('F08a-x css: the table keeps to the width of the chat, words stay whole, and one with many columns stands card by card instead of scrolling sideways', () => {
   const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'styles.css'), 'utf8');
   const rule = sel => (css.match(new RegExp(`^${sel.replace(/[.]/g, '\\.')}\\s*\\{([^}]*)\\}`, 'm')) || [])[1] || '';
   assert.match(rule('.vam-map-chat-comparison-scroll'), /overflow-x:\s*auto/);
   const table = rule('.vam-map-chat-comparison-table');
-  assert.match(table, /width:\s*max-content/);
-  assert.match(table, /min-width:\s*100%/);
+  assert.match(table, /width:\s*100%/);
   const cells = rule('.vam-map-chat-comparison-table th, .vam-map-chat-comparison-table td');
   assert.doesNotMatch(cells, /overflow-wrap:\s*anywhere/);
-  assert.match(cells, /overflow-wrap:\s*normal/);
-  assert.match(cells, /word-break:\s*keep-all/);
+  assert.match(cells, /overflow-wrap:\s*break-word/);
+  for (const [name, width] of [['is-some', 480], ['is-many', 900]])
+    assert.match(css, new RegExp(`@container \\(max-width: ${width}px\\) \\{ \\.vam-map-chat-comparison-table\\.${name} [^\\n]*display: block[^\\n]*attr\\(data-label\\)`));
   assert.match(cells, /min-width:\s*\d+(px|em|ch)/);
 });
 

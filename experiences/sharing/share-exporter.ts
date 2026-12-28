@@ -19,6 +19,7 @@ import { encodeShareImage } from "./share-picture";
 import type { MapTones } from "../visual-map/plain-texts";
 import { carriedTones, renderTones, shareTones } from "./share-tones";
 import { onlyPicturesOf, previewCovers, PREVIEW_COVER_EDGE, previewMarkdown, type PreviewCover } from "./share-preview";
+import { MERMAID_UNIT, watchDrawnDiagrams } from "./share-drawn-diagrams";
 import { applyNodeLinks } from "./share-node-links";
 import { replaceMediaWithLinks } from "./share-media";
 import {
@@ -278,7 +279,6 @@ const IMAGE_MIME: Record<string, string> = {
   bmp: "image/bmp",
   avif: "image/avif"
 };
-const MERMAID_UNIT = ".mermaid-wrapper, .mermaid";
 
 /** Pictures converted at the same time; more would hold that many decoded pictures in memory. */
 const IMAGES_AT_ONCE = 3;
@@ -727,11 +727,15 @@ export class ShareExporter {
     // Not anchored to the line start: a fence inside a callout, quote or list item starts with `>` or a list marker.
     const hasDiagram = /(`{3,}|~{3,})[ \t]*mermaid\b/i.test(cleaned.markdown);
     const capture = hasDiagram ? await captureMermaidSources() : { sources: new Map<string, string>(), restore() {} };
+    const drawn = hasDiagram ? watchDrawnDiagrams(host) : null;
     try {
       await MarkdownRenderer.render(this.app, cleaned.markdown, host, "", child);
       assertCurrent(ticket);
       await this.settleMermaid(host, ticket);
-      const finished = this.finish(host, capture.sources);
+      const finished = this.finish(
+        host,
+        (unit, svg) => drawn?.sourceOf(unit) ?? capture.sources.get(svg.getAttribute("id") ?? "") ?? ""
+      );
       const used = new Set(assetNamesInHtml(finished.html));
       return {
         html: finished.html,
@@ -745,6 +749,7 @@ export class ShareExporter {
         mermaidBlocked: finished.blocked
       };
     } finally {
+      drawn?.stop();
       capture.restore();
       this.component.removeChild(child);
       host.remove();
@@ -790,7 +795,7 @@ export class ShareExporter {
   /** Mermaid out, sanitize, scrub, mermaid back in. See share-dom.ts for why the diagrams take this detour. */
   private finish(
     host: HTMLElement,
-    sources: ReadonlyMap<string, string>
+    sourceOf: (unit: Element, svg: Element) => string
   ): {
     html: string;
     undrawn: number;
@@ -815,7 +820,7 @@ export class ShareExporter {
         const copy = svg.cloneNode(true) as SVGSVGElement;
         if (scrubMermaidSvg(copy)) {
           diagrams.push(copy);
-          diagramSources.push(sources.get(copy.getAttribute("id") ?? "") ?? "");
+          diagramSources.push(sourceOf(unit, copy));
           const slot = createDiv();
           slot.className = "vam-mermaid-slot";
           unit.replaceWith(slot);

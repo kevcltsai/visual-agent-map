@@ -517,6 +517,36 @@ test('share translate service: every language runs the gates; a vault path, mode
   assert.equal(t.languages[0].status, 'blocked');
 });
 
+test('share translate mermaid: signs a drawing reads as its own become wide ones, so an ordinary label is not lost', async () => {
+  const drawable = mermaid.drawableMermaidLabel;
+  assert.equal(drawable('Save 15%', false), 'Save 15％');
+  assert.equal(drawable('Food & drink (hot); #1', false), 'Food ＆ drink （hot）； ＃1');
+  assert.equal(drawable('Food & drink (15%)', true), 'Food ＆ drink (15%)', 'between quotes only the one that is refused there');
+  assert.equal(drawable('Line<br/>two', false), 'Line<br/>two');
+  for (const bad of ['a &lt;b', 'a #quot; b', 'End] --> C[x', '<img src=x onerror=alert(1)>', 'javascript:alert(1)'])
+    for (const quoted of [true, false]) {
+      const out = drawable(bad, quoted);
+      if (bad !== 'End] --> C[x' || !quoted) assert.equal(mermaid.isSafeMermaidLabel(out, quoted), false, bad);
+    }
+  const drawn = [];
+  const { result } = await serviceEntry('<p>Text here</p><svg id="m"><text>省 15%</text></svg>', {
+    transform: text => (text === '省錢' ? 'Save 15%' : `L:${text}`),
+    extra: { diagrams: [{ svgIndex: 0, source: 'flowchart TD\n  A[省錢] --> B[吃喝]' }] },
+    options: { renderMermaid: async source => { drawn.push(source); return null; } }
+  });
+  assert.match(drawn[0], /A\[Save 15％\]/);
+  assert.equal(result.failedSegments, 0);
+});
+
+test('share translate service: a drawing of numbers only has nothing to translate and is not reported as left behind', async () => {
+  const kept = async text => {
+    const source = baseSource([{ id: 'a', title: 'A', summary: 'S', detailHtml: `<p>Text</p><svg id="m"><style>.box{fill:red}</style><text>${text}</text></svg>`, diagrams: [{ svgIndex: 0, source: 'flowchart TD\n  1[2] --> 3[4]' }] }]);
+    return (await new ShareTranslateService(fakeRunner().run).translate(source, ['ja'], baseOptions({ renderMermaid: async () => null }))).languages[0].diagramsKept;
+  };
+  assert.equal(await kept('12%'), 0);
+  assert.equal(await kept('Label nobody could cut out'), 1);
+});
+
 test('share translate service: hostile replies become text, the cleaned tree gains no element and no link', async () => {
   const source = baseSource([{ id: 'a', title: 'A', summary: 'S', detailHtml: fixture('rich.html') }]);
   const { run } = fakeRunner({ transform: text => (text.includes('⟦') ? text.replace(/[^⟦⟧\/\d]+/g, m => (m.trim() ? '<script>x</script><a href="obsidian://x">q</a> ' : m)) : `<a href="obsidian://x">${text}</a>`) });
@@ -781,6 +811,26 @@ test('share translate compact: each note is read once when a translated file is 
   const kept = run([{ id: 'a', detailHtml: original }], diagrams);
   assert.deepEqual(plain(kept.pieces[0].piece.nodes.a), plain(diagrams));
   assert.equal(kept.rebuilt.ja.a, original);
+});
+
+test('share translate service: a note that links to another card or a file is translated, though the sanitizer adds target and rel to every link', async () => {
+  // Obsidian 1.16 adds these two to every link; the links inside the file are made after the export's own sanitize and lack them.
+  const obsidian = (extra = {}) => html.makeDom({ sanitize: root => {
+    const walk = el => {
+      if (el.getAttribute('href')) for (const [name, value] of Object.entries({ target: '_blank', rel: 'noopener nofollow', ...extra })) el.setAttribute(name, value);
+      el.children.forEach(walk);
+    };
+    root.children.forEach(walk);
+  } });
+  const detailHtml = '<p>See also <a class="vam-node-link" href="#vam-node-n007">the rent card</a> today.</p><p>And <a class="vam-attachment-card" href="#vam-attachment-f1">the file here</a> too.</p>';
+  const { result, entry } = await serviceEntry(detailHtml, { options: { dom: obsidian() } });
+  assert.equal(result.fallbackNodes, 0);
+  assert.equal(result.status, 'complete');
+  assert.ok(Array.isArray(entry.detailSegments), 'the note itself is translated');
+  assert.ok(!/target=|rel=/.test(shown(detailHtml, entry)), 'nothing of it reaches the file');
+  // Anything else the sanitizer does to such a link still sends the note back to its original text.
+  assert.equal((await serviceEntry(detailHtml, { options: { dom: obsidian({ target: '_top' }) } })).result.fallbackNodes, 1);
+  assert.equal((await serviceEntry(detailHtml, { options: { dom: obsidian({ title: 'x' }) } })).result.fallbackNodes, 1);
 });
 
 test('share translate compact: when the sanitizer changes the rebuilt text the note keeps its original text and is counted', async () => {

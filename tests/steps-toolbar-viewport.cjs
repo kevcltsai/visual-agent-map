@@ -588,6 +588,17 @@ test('the empty-map hint ignores pointer events but its Topic button receives th
   assert.match(rule('.vam-empty'), /pointer-events: none/);
   assert.match(rule('.vam-empty button'), /pointer-events: auto/);
 });
+// B62: +, - and Show all did nothing on a map with nothing on it, and looked as if they would.
+test('on a map with nothing on it the zoom buttons rest and the usage button does not', () => {
+  const { restZoomButtons } = load('experiences/visual-map/empty-map.ts', { obsidian });
+  const buttons = [{ disabled: false }, { disabled: false }, { disabled: false }], asked = [];
+  restZoomButtons({ querySelectorAll: name => (asked.push(name), buttons) });
+  assert.deepEqual(buttons.map(button => button.disabled), [true, true, true]);
+  assert.deepEqual(asked, [':scope > button:not(.vam-usage-button)']);
+  const render = read('experiences/visual-map/view.ts');
+  const show = render.indexOf('t("ui.show_all")'), rest = render.indexOf('if (!this.map.nodes.length && !this.map.canvasItems?.length) restZoomButtons(zoom);');
+  assert.ok(show > 0 && rest > show && rest < render.indexOf('this.layoutControls.renderLayoutButton(zoom'), 'after the three zoom buttons, before 排版');
+});
 
 
 test('the selection bar joins names with the localized list separator and reads each name direction-aware', () => {
@@ -959,6 +970,27 @@ test('side tool row on the right clears the "+" button (14 card units) at low an
   assert.equal(spot.side, 'right');
   assert.equal(spot.rect.left, card.right + 14 * 0.5 + 4);
 });
+test('chooseCardToolsSpot still: with a card that runs out of sight on any side, the row lies whole in sight and clear of the bars, and no pan is asked', () => {
+  const visible = { left: 0, right: 1000, top: 0, bottom: 700 }, size = { width: 220, height: 34 };
+  const controls = [{ left: 0, right: 700, top: 0, bottom: 50 }, { left: 600, right: 1000, top: 650, bottom: 700 }];
+  const jammed = [
+    { left: 300, right: 600, top: -900, bottom: 1600 }, { left: 300, right: 600, top: -200, bottom: 690 }, { left: 300, right: 600, top: 40, bottom: 1200 },
+    { left: -100, right: 1100, top: -100, bottom: 800 }, { left: 620, right: 960, top: 300, bottom: 1500 }
+  ];
+  for (const card of jammed) {
+    const right = Math.min(card.right - 10, 992), row = { left: right - size.width, right };
+    const others = [{ left: card.left - 500, right: card.left - 6, top: -900, bottom: 1600 }, { left: card.right + 6, right: card.right + 500, top: -900, bottom: 1600 }];
+    const spot = inset.chooseCardToolsSpot({ card, row, size, others, controls, visible, still: true, title: { left: card.left, right: card.right, top: card.top, bottom: card.top + 40 } });
+    const { rect } = spot, name = JSON.stringify(card);
+    assert.ok(rect.left >= 0 && rect.right <= 1000 && rect.top >= 0 && rect.bottom <= 700, `in sight ${name} ${JSON.stringify(rect)}`);
+    assert.ok(!controls.some(control => inset.rectsIntersect(rect, control)), `clear of the bars ${name}`);
+    assert.deepEqual({ ...spot.pan }, { dx: 0, dy: 0 }, `no pan ${name}`);
+    assert.ok(spot.side === 'top' || spot.side === 'bottom', name);
+    const drawn = spot.side === 'top' ? card.top + 6 + spot.inset : card.bottom - 6 - spot.inset;
+    assert.equal(drawn, spot.side === 'top' ? rect.bottom : rect.top, `the inset the stylesheet gets puts it there ${name}`);
+  }
+});
+
 test('chooseCardToolsSpot: a card in the top-left corner pans clear of the canvas toolbar; a free card is not moved', () => {
   const visible = { left: 0, right: 1400, top: 0, bottom: 900 };
   const controls = [{ left: 12, top: 12, right: 330, bottom: 52 }];
@@ -1110,8 +1142,8 @@ test('selection bar (B09): an action that cannot run keeps its button (aria-disa
 });
 
 // F13b: Show all with a card selected whose tool row can only sit beside it (docked chat, canvas 640 wide at left 384).
-function fitWithToolsFixture() {
-  const { view } = makeView();
+function fitWithToolsFixture(clock) {
+  const { view } = makeView(clock);
   const canvas = { left: 384, top: 126, right: 1024, bottom: 800 };
   const nodes = [{ id: 'c1', x: 0, y: 0 }, { id: 'c2', x: 0, y: 180 }, { id: 'c3', x: 0, y: 360 }, { id: 'c0', x: -360, y: 180 }]
     .map(n => ({ ...n, path: n.id + '.md', parentId: null }));
@@ -1400,4 +1432,46 @@ test('the tools of a selected card keep off 「逐層看／摘要全開」 besid
   assert.notEqual(placed([{ getBoundingClientRect: () => tight }]), free);
   // One that is away has no size and changes nothing.
   assert.equal(placed([{ getBoundingClientRect: () => ({ left: 0, top: 0, right: 0, bottom: 0 }) }]), free);
+});
+
+// B20: a pan carried the open row over 「閱讀｜編輯」 or under the bars in the corners, and nothing fitted it again.
+test('a pan fits the selected card\'s tool row anew once the map rests, and never moves the map again for it', () => {
+  const timers = new Map();
+  let next = 0, fitted = 0;
+  const { view, canvas } = fitWithToolsFixture({ setTimeout: fn => (timers.set(++next, fn), next), clearTimeout: id => timers.delete(id) });
+  view.map.viewport = { x: 200, y: 200, zoom: 1 };
+  view.mapCamera.transform();
+  timers.clear();
+  const align = view.cardToolbar.alignCardTools;
+  view.cardToolbar.alignCardTools = function (card) { fitted++; return align.call(this, card); };
+  for (let i = 0; i < 20; i++) {
+    view.map.viewport = { ...view.map.viewport, x: canvas.right - canvas.left - 40 - i };
+    view.mapCamera.transform();
+  }
+  assert.equal(fitted, 0, 'nothing is measured while the map moves');
+  const rested = { ...view.map.viewport };
+  for (const run of [...timers.values()]) run();
+  assert.equal(fitted, 1);
+  assert.deepEqual({ ...view.map.viewport }, rested);
+});
+test('chooseCardToolsSpot still: a card that shows little more than its edge beside or behind a bar has its row on the free side of that bar', () => {
+  const visible = { left: 72, right: 960, top: 125, bottom: 700 }, size = { width: 225, height: 36 };
+  // Measured boxes: their sides are no own properties, like those of a DOMRect.
+  const box = (left, top, right, bottom) => Object.create({ left, top, right, bottom });
+  const bars = [box(84, 629, 213, 663), box(683, 621, 988, 663), box(940, 675, 1000, 700)];
+  for (const [card, title] of [[box(132, 667, 314, 731), 'behind the help buttons'], [box(780, 667, 962, 731), 'behind the zoom bar'], [box(910, 667, 1092, 731), 'behind the zoom bar and half out of sight']]) {
+    const row = { left: card.right - 6 - size.width, right: card.right - 6 };
+    const { rect, pan } = inset.chooseCardToolsSpot({ card, row, size, others: [], controls: bars, visible, still: true });
+    assert.ok(!bars.some(bar => inset.rectsIntersect(rect, bar)), `${title} ${JSON.stringify(rect)}`);
+    assert.ok(rect.top >= visible.top && rect.bottom <= visible.bottom, title);
+    assert.deepEqual({ ...pan }, { dx: 0, dy: 0 });
+  }
+});
+test('every bar over the canvas is one a tool row and the keyboard keep clear of, also the help buttons and the bar of Obsidian', () => {
+  const { view } = makeView();
+  const at = (left, top) => ({ getBoundingClientRect: () => ({ left, top, right: left + 100, bottom: top + 30 }) });
+  const found = { '.vam-zoom-controls': at(800, 600), '.vam-map-legend': at(10, 600) };
+  view.contentEl = { querySelector: name => found[name] ?? null, ownerDocument: { querySelector: name => (name === '.status-bar' ? at(900, 670) : null) } };
+  view.containerEl = undefined;
+  assert.deepEqual(Array.from(view.keyboardNav.floatingControlRects(), rect => rect.left).sort((a, b) => a - b), [10, 800, 900]);
 });

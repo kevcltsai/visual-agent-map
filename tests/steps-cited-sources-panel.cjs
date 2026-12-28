@@ -134,3 +134,16 @@ test('a very long list is all there after a moment', async () => {
   assert.equal(l.cls('vam-cited-row').length, 300);
   l.it.dispose();
 });
+
+test('the heading is a button only while its list is further down', () => {
+  const l = list([row('1')]);
+  const [head] = l.cls('vam-cited-head-button');
+  Object.assign(l.it.body, { offsetTop: 500 });
+  Object.assign(l.it.head, { offsetHeight: 36 });
+  Object.assign(l.panel, { scrollTop: 0, scrollHeight: 900, clientHeight: 400 });
+  l.it.paintArrow();
+  assert.equal(head.getAttribute('aria-disabled'), 'false');
+  Object.assign(l.panel, { scrollHeight: 400 });
+  l.it.paintArrow();
+  assert.equal(head.getAttribute('aria-disabled'), 'true', 'nothing would move');
+});

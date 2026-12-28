@@ -213,15 +213,9 @@ export class CardDragDrop {
       const edit = this.cardDrop.cardDropEdit(node.id, { ...position }, position.x + card.offsetWidth / 2);
       this.mapQueue.enqueueDrop(this.canvasHold.holdCanvas(() => this.mapWrite.mapChange(edit)));
     } else if (e.metaKey || e.ctrlKey) {
-      // The press is over: a completed selection may pan, even when the press hold's own timer has not run yet.
-      this.canvasHold.pressHoldsCanvas = false;
-      this.canvasHold.holdClickPan(node.id, e);
       // "Click A, then Cmd+click B" selects both; two or more picked cards is topic selection (the module decides).
       this.applySelectionChange(this.selection.cmdClick(node.id, { canMultiSelect: this.canSelectTopics() }));
     } else {
-      this.canvasHold.pressHoldsCanvas = false;
-      // The tool-row pan waits for the gesture to end: a second click landing now must still hit the title, not the row.
-      this.canvasHold.holdClickPan(node.id, e);
       this.applySelectionChange(this.selection.click(node.id));
       if (this.noteLoading.notesLoading()) return;
       if (this.plugin.detailsShown()) this.openDetails(node, "follow");

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Share a map with translations in one press: you choose where the file goes first, then AI translates and the file is saved there by itself. It waits for you only when part of the text was not translated, a language failed or was blocked, and then goes to the place you already chose. Before, you had to come back after the translation and press save again.
+- Translating a shared map also translates its diagrams again. Since Obsidian 1.15 every diagram kept its original labels. State diagrams, and the axes and quadrants of a quadrant chart, still keep theirs.
+- Translating a shared map also translates the notes that link to another card or to a file. Before, such a note kept its original text and the language always showed as incomplete.
 - A picture with cards around it looks right again when it has no topic card of its own (maps made before pictures had one): the cards stay around the picture, joined to its points by their lines, without a grey area, a "Knowledge tree" name or tabs on each of them. Read no longer piles them on top of the picture, and also keeps the lines from a picture to the cards of an ordinary tree. The exported page shows the same. Nothing in your maps was changed or lost.
 - A map can hold several picture books. Press "Picture book" and VAM asks which book tree you mean; with a card of one selected it knows. Each keeps its own progress, and one you put aside opens again as you left it. Before, a second book tree meant no picture book at all, and the message told you to join all trees into one.
 - Give up a picture book while it waits for you, without stopping it first. Words you wrote on a bracket over its chapters stay on the map as a text block; before, they were gone with the chapters.
@@ -127,6 +130,20 @@
 - When AI moves a card to another branch, the cards there and in the branch it left stay as you arranged them: the place it left closes up, and only cards in its way make room. Before, whole branches were arranged again.
 - Moving a card out of a summary bracket no longer throws other cards far across the map.
 - More ways to start a mind map, on the opening screen: "Start from a picture" and "Break into small ideas" are back beside the four that were there. "More ways to start" opens four more: think a decision through, use your own picture, import an outline, and import an OPML or FreeMind file. A press only fills in a sentence or opens a window; nothing is sent to AI until you send it.
+- The map no longer moves by itself when you click, Cmd/Ctrl-click or right-click a card. The card's buttons find a free place beside it instead, and never lie over the map's own buttons; only moving with the keyboard takes the view along.
+- "Edit", "Read" and the other buttons on the map can always be pressed: after "Show all", in a small window and after zooming, no card buttons, legend or status bar lie over them.
+- With the whole map in view, the words on frames, brackets and text blocks grow like the card titles, as far as they have room. An exported page does the same.
+- The words on a bracket are no longer covered by the bookmarks at the edge of a tree.
+- Brackets are drawn in every arrangement: in radial, timeline and fishbone too, on the side where they cover the least. Where a brace would also take in other cards, a line goes from its words to each card it is about instead. An exported page shows them as well.
+- The comparison table in the AI chat fits the width of the chat: with many columns each card stands on its own, its values below its name.
+- A comparison saved as a new card says on the card which cards and what is compared, and its title counts them when there are more than three.
+- Taking the map name the AI suggests now says so under the reply.
+- The very first map gets a name from the AI too, as every new map does.
+- With only Claude Code installed, the chat shows Claude Sonnet as soon as it is found, not only after your first message.
+- "Find in your other maps with AI" says where it looks. The line about locking a card says that questions from another map do not see it.
+- Combining a card's subcards into it again keeps the earlier version of a text only AI wrote too, as the windows say: "Open the earlier version" finds it until you close Obsidian. Before, only undo brought it back.
+- A card's AI menu says how long quick research and full research of that card take, and that full research checks its web pages again.
+- On an empty map the zoom buttons are greyed out, since they have nothing to do there.
 
 ## [0.40.0] - 2026-12-25
 

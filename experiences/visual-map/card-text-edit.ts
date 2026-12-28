@@ -442,8 +442,6 @@ export class CardTextEdit {
     const note = this.notes.get(node.id);
     // A tab shows the same tree: its titles are changed in the original.
     if (!note || !this.cardTextEditable() || this.inlineName || this.host.treeProof().plain.refuses([node.id])) return;
-    // The field opens where the user is looking: a click's held tool-row pan must not move it away.
-    this.canvasHold.clickPan?.stop();
     this.suspendInlineSummary?.();
     this.inlineSummary = null;
     this.inlineName = {
@@ -473,7 +471,6 @@ export class CardTextEdit {
   startCardSummaryEdit(node: MapNode, caret: number | null = null): void {
     const note = this.notes.get(node.id);
     if (!note || !this.cardTextEditable() || this.inlineSummary || this.inlineName) return;
-    this.canvasHold.clickPan?.stop();
     const tab = this.host.treeProof().tabSummary(node);
     const original = tab?.text ?? (isPlaceholder(note.summary) ? "" : note.summary);
     this.inlineSummary = { id: node.id, draft: original, original, caret, tab };

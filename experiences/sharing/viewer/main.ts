@@ -42,7 +42,8 @@ import { CLIP_PARTS, styleData } from "../../visual-map/card-face";
 import { takePlaces, type Spot } from "./take-places";
 import { createAnchors } from "./anchors";
 import { applyCamera, wholeCamera } from "./bounds";
-import { drawBrackets } from "./brackets";
+import { bracketWords, drawBrackets } from "./brackets";
+import { setRoom } from "../../visual-map/text-blocks";
 import { createLevels, noLines, type Levels } from "./levels";
 import { setupPan } from "./pan";
 import { cardInView, createTones, nearestMiddle } from "./tones";
@@ -644,11 +645,9 @@ export function startViewer(doc: Document): void {
       el.dataset.itemId = frame.id;
       el.setAttribute("role", "group");
       el.setAttribute("aria-label", frame.label ? fill(ui.frameNamed, frame.label) : ui.frameLabel);
-      el.style.left = `${Math.round(rect.x)}px`;
-      el.style.top = `${Math.round(rect.y)}px`;
-      el.style.width = `${Math.round(rect.w)}px`;
-      el.style.height = `${Math.round(rect.h)}px`;
-      if (frame.label) el.append(make("span", "vam-boundary-label", frame.label));
+      const place = { left: rect.x, top: rect.y, width: rect.w, height: rect.h };
+      for (const [side, at] of Object.entries(place)) el.style.setProperty(side, `${Math.round(at)}px`);
+      if (frame.label) el.append(setRoom(make("span", "vam-boundary-label", frame.label), frame.label, rect.w - 28));
       layer.append(el);
     }
   }
@@ -661,7 +660,8 @@ export function startViewer(doc: Document): void {
     const around = zoneRects(
       areas,
       id => rects.get(id),
-      ids => zoneNeighbours(rects, ids)
+      ids => zoneNeighbours(rects, ids),
+      bracketWords(summaryLayer, summaries)
     );
     const zones = levels?.zones(around) ?? around;
     drawTreeAreas(doc, zonesEl, lines.zones, zones, ui.treeKindNames);
@@ -674,6 +674,7 @@ export function startViewer(doc: Document): void {
     edgeFrame = null;
     edgeGeneration++;
     edges.replaceChildren();
+    drawBrackets(summaryLayer, summaries, { doc, make, cards, kids: graphChildren, rectOf: rectOfEl });
     drawZones();
     drawFrames();
     const related = new Set(relations.flatMap(({ from, to }) => [`${from}\n${to}`, `${to}\n${from}`]));
@@ -702,7 +703,6 @@ export function startViewer(doc: Document): void {
     });
     for (const shape of treeLineShapes(doc, described, lines)) edges.append(shape);
     drawRelations(boxFor);
-    drawBrackets(summaryLayer, summaries, { doc, make, cards, kids: graphChildren, rectOf: rectOfEl });
     syncRelations();
     levels?.afterLines();
   }

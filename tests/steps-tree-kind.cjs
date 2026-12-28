@@ -146,6 +146,16 @@ test('P1 a lone unmarked root, a picture\'s topic and a tree with no drawn card 
   assert.deepEqual(S.plain(zones.zoneTrees([zn('u', null, { treeKind: 'future-kind' }), zn('u1', 'u')]).map(t => t.kind)), ['knowledge']);
 });
 
+test('the words of a summary bracket belong to the tree\'s area, so the bookmarks beside it cover none of them', () => {
+  const trees = zones.zoneTrees([zn('k'), zn('k1', 'k'), zn('q'), zn('q1', 'q')]);
+  const table = { k: { x: 0, y: 0, w: 100, h: 40 }, k1: { x: 200, y: 0, w: 100, h: 40 }, q: { x: 0, y: 900, w: 100, h: 40 }, q1: { x: 200, y: 900, w: 100, h: 40 } };
+  const words = { x: 340, y: -60, w: 180, h: 70 };
+  const [k, q] = zones.zoneRects(trees, rects(table), () => [], ids => (ids.includes('k') ? [words] : []));
+  assert.ok(k.rect.x + k.rect.w >= words.x + words.w && k.rect.y <= words.y);
+  assert.equal(k.rect.x, -16, 'the other sides stay');
+  assert.equal(q.rect.w, 300 + 32, 'the other tree stays');
+});
+
 test('P1 the padding stops short of another tree\'s card', () => {
   const trees = zones.zoneTrees([zn('k'), zn('k1', 'k')]);
   const own = { k: { x: 0, y: 0, w: 100, h: 40 }, k1: { x: 0, y: 100, w: 100, h: 40 } };

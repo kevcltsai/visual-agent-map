@@ -28,11 +28,32 @@ test('A4 geometry: one snapshot per arrangement, text on the outside', () => {
   assert.equal(left.side, 'left');
 });
 
-test('A4 geometry: a balanced run over both halves is refused; radial, timeline and fishbone are not drawn; nothing usable is empty', () => {
+test('A4 geometry: a balanced run over both halves is refused; an arrangement VAM does not know is not drawn; nothing usable is empty', () => {
   assert.deepEqual(plain(geometry.bracketGeometry('balanced', [rect(500, 0), rect(-400, 150)], PARENT)), { ok: false, reason: 'cross-side' });
-  for (const direction of ['radial', 'timeline', 'fishbone']) assert.deepEqual(plain(geometry.bracketGeometry(direction, RUN, PARENT)), { ok: false, reason: 'unsupported' });
+  assert.deepEqual(plain(geometry.bracketGeometry('spiral', RUN, PARENT)), { ok: false, reason: 'unsupported' });
   assert.deepEqual(plain(geometry.bracketGeometry('right', [], PARENT)), { ok: false, reason: 'empty' });
   assert.deepEqual(plain(geometry.bracketGeometry('right', [{ x: NaN, y: 0, w: 1, h: 1 }], PARENT)), { ok: false, reason: 'empty' });
+});
+
+test('radial, timeline and fishbone: the bracket is drawn beside its own cards, on the side where it covers no other card', () => {
+  const beside = { right: rect(1190, 200), left: rect(210, 200), down: rect(700, 210 + BOX.h), up: rect(700, 190 - BOX.h) };
+  const stacked = [rect(700, 100), rect(700, 200), rect(700, 300)], row = [rect(400, 200), rect(700, 200), rect(1000, 200)];
+  for (const direction of ['radial', 'timeline', 'fishbone']) {
+    for (const [run, own, sides] of [[RUN, stacked, ['right', 'left']], [row, row, ['down', 'up']]])
+      for (const free of sides) {
+        const others = sides.flatMap(side => (side === free ? [] : [beside[side]]));
+        const drawn = geometry.bracketGeometry(direction, run, PARENT, own, others);
+        assert.deepEqual([drawn.ok, drawn.side, drawn.path.split('M').length], [true, free, 2], `${direction}: one brace along its cards`);
+      }
+    // In turn above and below the line of a fishbone: a brace under them would stand under a card that is not meant.
+    const above = [rect(400, 100), rect(1000, 100)], below = rect(700, 400), foreign = rect(1000, 400);
+    const lines = geometry.bracketGeometry(direction, [...above, below], PARENT, [...above, below], [foreign]).path.match(/L [-\d.]+ [-\d.]+/g).map(end => end.slice(2).split(' ').map(Number));
+    assert.equal(lines.length, 3, 'a line to each card');
+    lines.forEach(([x, y], i) => {
+      const card = [...above, below][i];
+      assert.ok(x >= card.x && x <= card.x + card.w && y >= card.y && y <= card.y + card.h, `line ${i} ends at its card`);
+    });
+  }
 });
 
 async function harness({ direction, build, boxes } = {}) {
@@ -118,7 +139,7 @@ test('render: the range covers the cards between the first and last member; no b
   assert.match(path, / 1194 400$/, 'ends at Gamma (bottom 400): Beta, in between, is framed with its child');
 });
 
-test('render: a folded parent hides the bracket and keeps the data; each arrangement puts it on its side; later arrangements are not drawn but kept', async () => {
+test('render: a folded parent hides the bracket and keeps the data; each arrangement puts it on its side; radial, timeline and fishbone draw it too', async () => {
   const h = await harness({ build: ids => [{ id: 's1', kind: 'summary', parentId: ids.root, members: [ids.b, ids.c], text: 'x' }] });
   h.view.map.nodes[0].collapsed = true;
   h.view.render();
@@ -133,8 +154,7 @@ test('render: a folded parent hides the bracket and keeps the data; each arrange
   for (const direction of ['radial', 'timeline', 'fishbone']) {
     h.view.map.layout = { direction };
     h.view.render();
-    assert.equal(h.el('s1'), undefined, `${direction} is not drawn`);
-    assert.equal(plain(h.view.map.canvasItems).length, 1, `${direction} keeps the data`);
+    assert.ok(['right', 'left', 'down', 'up'].some(side => h.el('s1')?.hasClass(`is-side-${side}`)), `${direction} is drawn`);
   }
 });
 
@@ -198,7 +218,7 @@ test('Critical Path: a repaint while typing keeps the draft; members that vanish
   assert.deepEqual(await h.onDisk(), []);
 });
 
-test('A3 refusals: not adjacent, across parents, the root, a balanced run over both halves, and a later arrangement are explained and write nothing', async () => {
+test('A3 refusals: not adjacent, across parents, the root, and a balanced run over both halves are explained and write nothing', async () => {
   const h = await harness();
   const refuse = async (ids, text) => {
     h.notices.length = 0;
@@ -214,8 +234,6 @@ test('A3 refusals: not adjacent, across parents, the root, a balanced run over b
   await refuse([h.ids.b1, h.ids.c], 'Select cards under the same parent card.');
   await refuse([h.ids.root], 'The top-level card cannot be bracketed; select its subcards.');
   await refuse([], 'Select the cards to bracket first.');
-  h.view.map.layout = { direction: 'radial' };
-  await refuse([h.ids.b], 'This arrangement does not support summary brackets yet.');
   const moved = await harness({ direction: 'balanced' });
   Object.assign(moved.layout, { [moved.ids.c]: [-400, 300], [moved.ids.d]: [-400, 450] });
   moved.view.render();
@@ -411,13 +429,11 @@ test('F2 fit: the text box of a bracket follows the side transform, and fit coun
   const view = read('experiences/visual-map/view.ts');
   const camera = read('experiences/visual-map/map-camera.ts');
   const fit = camera.slice(camera.indexOf('  fit(): void {'));
-  assert.ok(fit.includes('summaryTextBox(') && fit.includes('this.mapCanvas.summaryEls'));
+  assert.ok(fit.includes('bracketTextBox(') && fit.includes('this.mapCanvas.summaryEls'));
   const viewer = read('experiences/sharing/viewer/main.ts');
   const viewerFit = viewer.slice(viewer.indexOf('function fit(least?: number): void'), viewer.indexOf('function openView('));
   const bounds = read('experiences/sharing/viewer/bounds.ts');
-  assert.ok(viewerFit.startsWith('function fit(') && viewerFit.includes('wholeCamera(') && bounds.includes('drawnBounds(drawn)') && bounds.includes('.vam-summary-text') && bounds.includes('is-side-left'));
-  // The page reads the drawn text's box itself; it takes only the bracket's shape from the map's geometry (the import has several names, on one line or more).
-  assert.ok(!/summaryTextBox/.test(viewer + bounds));
+  assert.ok(viewerFit.startsWith('function fit(') && viewerFit.includes('wholeCamera(') && bounds.includes('drawnBounds(drawn)') && bounds.includes('bracketTextBox('));
 });
 
 // bug bash A #26: the bracket text steps outward past cards that are not part of the run; layout and braces stay as they were.

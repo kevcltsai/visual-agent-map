@@ -1,6 +1,8 @@
 import type { MapNode } from "../../../map-graph";
-import { bracketShape, type BracketRect } from "../../visual-map/summary-bracket-geometry";
+import { bracketShape, freeBracketShape, type BracketRect } from "../../visual-map/summary-bracket-geometry";
 import { summaryBracket } from "../../visual-map/summary-brackets";
+import { bracketsOfTrees } from "../../visual-map/summary-text-box";
+import { setBracketRoom } from "../../visual-map/text-blocks";
 import type { Make } from "./legend";
 import type { readSummaries } from "./text-data";
 
@@ -25,12 +27,12 @@ export function drawBrackets(
     return card ? rectOf(card) : null;
   };
   for (const summary of summaries) {
-    const brace = summaryBracket(summary.members, summary.text, kids, cards.keys(), rectOfCard, run => ({
+    const brace = summaryBracket(summary.members, summary.text, kids, cards.keys(), rectOfCard, (run, others) => ({
       ok: true,
-      ...bracketShape(summary.side, run.all)
+      ...(summary.side === "free" ? freeBracketShape(run.all, others, run.own) : bracketShape(summary.side, run.all))
     }));
     if (!brace?.ok) continue;
-    const el = make("div", `vam-summary is-side-${summary.side}`);
+    const el = make("div", `vam-summary is-side-${brace.side}`);
     el.dataset.id = summary.id;
     el.dataset.itemId = summary.id;
     el.setAttribute("role", "note");
@@ -46,7 +48,14 @@ export function drawBrackets(
     label.textContent = summary.text;
     label.style.left = `${brace.label.x}px`;
     label.style.top = `${brace.label.y}px`;
+    setBracketRoom(label, summary.text, brace);
     el.append(label);
     layer.append(el);
   }
+}
+
+/** Where the words of the drawn brackets stand, by tree (zoneRects): so the brackets are drawn before the areas. */
+export function bracketWords(layer: HTMLElement, summaries: ReturnType<typeof readSummaries>) {
+  const cardOf = new Map(summaries.map(summary => [summary.id, summary.members[0]]));
+  return bracketsOfTrees(Array.from(layer.querySelectorAll<HTMLElement>(".vam-summary")), id => cardOf.get(id));
 }

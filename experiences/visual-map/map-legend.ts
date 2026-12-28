@@ -243,6 +243,8 @@ export class MapLegend {
     const zoom = this.canvas?.querySelector(".vam-zoom-controls");
     if (!this.root || !zoom || this.openDrawn) return;
     this.root.toggleClass("is-low", screenRect(this.root).right + 8 <= screenRect(zoom).left);
+    // The gesture hint starts where these buttons end: their width follows the language.
+    this.canvas?.style?.setProperty?.("--vam-legend-end", `${this.root.offsetLeft + this.root.offsetWidth}px`);
     this.guide()?.soon();
   }
   private drawPanel(root: HTMLElement): void {

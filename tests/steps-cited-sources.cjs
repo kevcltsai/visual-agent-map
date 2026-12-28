@@ -145,3 +145,11 @@ test('search: title, site or card, traditional and simplified alike', () => {
   assert.equal(found('').length, rows.length);
   assert.deepEqual(found('沒有這個'), []);
 });
+
+test('the line under the pages of a quick research is known by every name that research ever had, so it is taken out of old notes too', () => {
+  const { takeSearchedPages } = load('core/steps/task/searched-pages.ts');
+  const { translateNote } = load('i18n.ts');
+  const now = ['zh-TW', 'zh-CN', 'en'].map(locale => translateNote(locale, 'note.searched_pages_explained'));
+  const before = ['快速研究沒有拿這些網頁核對內文，所以分不出哪句話出自哪一頁。要逐項核對，請做「完整研究」。', '快速研究没有拿这些网页核对内文，所以分不出哪句话出自哪一页。要逐项核对，请做“完整研究”。'];
+  for (const line of [...now, ...before]) assert.equal(takeSearchedPages(`甲。\n\n#### 搜尋到的網頁\n\n${line}\n\n- [乙](https://a.tw/1)`).detail.trim(), '甲。', line);
+});

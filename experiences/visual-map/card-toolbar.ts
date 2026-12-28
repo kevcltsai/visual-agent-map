@@ -217,6 +217,7 @@ export class CardToolbar {
       avoid: [edge, fold, ...tags, ...switches].filter(
         rect => !!rect && rect.right > rect.left && rect.bottom > rect.top
       ) as DOMRect[],
+      still: this.host.canvasHold().canvasHeld(),
       title: titleBox && titleBox.right > titleBox.left && titleBox.bottom > titleBox.top ? titleBox : undefined
     });
     // Panning moves every card alike, so the side and inset chosen here stay right. In memory only, like keyboard navigation.

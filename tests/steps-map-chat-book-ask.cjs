@@ -364,6 +364,28 @@ test('05: a model the owner chose is never overwritten', () => {
   assert.equal(Choices.modelChosenExplicitly({ cliModel: 'claude:sonnet' }), true);
 });
 
+test('the model that will run is shown as soon as the tool is found: only Claude Code there and no model chosen', async () => {
+  const rig = settings => {
+    const states = { codex: 'idle', claude: 'idle' }, told = [], saved = [];
+    const plugin = {
+      settings, saveSettings: async () => saved.push(1), rereadAllViews() {}, currentModelListeners: new Set([() => told.push('menu')]),
+      modelDiscovery: { refresh: async id => ({ status: (states[id] = plugin.found[id]), models: [] }), state: id => ({ status: states[id] }) }
+    };
+    const look = async (codex, claude) => {
+      plugin.found = { codex, claude }; told.length = saved.length = 0;
+      await Promise.all([Choices.refreshModelDiscovery(plugin, 'claude'), Choices.refreshModelDiscovery(plugin, 'codex')]);
+      return [Choices.currentModelChoice(plugin).model, told.length > 0];
+    };
+    return { look, saved };
+  };
+  const settings = { cliModel: FALLBACK }, one = rig(settings);
+  assert.deepEqual(await one.look('missing', 'ready'), ['claude:sonnet', true]);
+  assert.deepEqual([settings.cliModel, one.saved.length], [FALLBACK, 0], 'looking saves no model: the settings may be shared with a computer that has Codex');
+  assert.deepEqual(await one.look('ready', 'ready'), [FALLBACK, true], 'Codex installed afterwards is used again');
+  assert.deepEqual(await rig({ cliModel: FALLBACK }).look('missing', 'missing'), [FALLBACK, false]);
+  assert.deepEqual(await rig({ cliModel: FALLBACK, cliModelChosen: true }).look('missing', 'ready'), [FALLBACK, false], 'a chosen model stays');
+});
+
 test('05: both entries run the same check, and the Claude switch is not a choice', () => {
   const choices = read('experiences/visual-map/model-choices.ts');
   assert.match(choices, /settings\.cliModelChosen = true/);

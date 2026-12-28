@@ -2730,12 +2730,17 @@ integrationTest('card AI menu: the rows say what AI can do and why one is off; �
   h.chat.clearDraft();
   h.pick('a', 'research'); h.select('b');
   assert.equal(h.strip().hidden, true, 'an untouched sentence goes with its card'); assert.equal(h.chat.draft, '');
-  // Both rows say what they give, in the words of the 全部研究 menu.
+  // Both rows say what they give, in the words of the 全部研究 menu, that 完整研究 checks its pages again, and how long one card takes, in the words of its list (B78): "at
+  // least" once something was turned on that takes longer, nothing without the web, where it was never measured.
   const settings = h.plugin.settings; const kept = { ...settings };
   // 快速研究 gives the pictures of the pages it finds while it may go online, and names what the user turned on for it.
   for (const [web, images, quick, full] of [[true, false, ['_pictures'], ''], [true, true, ['_pictures', '_find_images'], ''], [false, true, ['_offline'], '_offline']]) {
+    const takes = (key, minutes) => web ? ` · ${t(key, minutes)}` : '';
     settings.webResearch = web; settings.quickFindImages = images;
-    assert.deepEqual(plain(h.ai.rows(h.node('a')).slice(1, 3).map(row => row.note)), [quick.map(part => t(`ui.research_hint_quick${part}`)).join(''), t(`ui.research_hint_full${full}`)]);
+    assert.deepEqual(plain(h.ai.rows(h.node('a')).slice(1, 3).map(row => row.note)), [
+      quick.map(part => t(`ui.research_hint_quick${part}`)).join('') + takes(images ? 'ui.research_pick_minutes_least_0' : 'ui.research_pick_minutes_0', 1),
+      t(`ui.research_hint_full${full}`) + (web ? ` · ${t('ui.research_pick_checked')}` : '') + takes('ui.research_pick_minutes_0', 6)
+    ]);
   }
   Object.assign(settings, { webResearch: kept.webResearch, quickFindImages: kept.quickFindImages });
   assert.equal(h.chat.draft, '');

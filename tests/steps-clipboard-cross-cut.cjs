@@ -687,7 +687,7 @@ test('B01 a card that follows a text block still follows it after the paste', as
   assert.equal((await h.repo.readMap(MAP_B)).nodes.find(n => n.id === q.id).afterTextId, text.id);
 });
 
-test('B01 a map whose arrangement draws no brackets: the bracket is kept there and VAM says so', async () => {
+test('B01 a fishbone draws brackets too: the bracket comes along and there is nothing to say', async () => {
   const h = await harness();
   await withMarks(h);
   await h.repo.updateMap(MAP_B, map => { map.layout = { direction: 'fishbone' }; });
@@ -695,8 +695,7 @@ test('B01 a map whose arrangement draws no brackets: the bracket is kept there a
   await cutAndPaste(h);
   assert.deepEqual(h.errors, []);
   assert.deepEqual(kindOf(await itemsOn(h, MAP_B), 'summary').map(item => item.text), [WORDS]);
-  assert.equal(h.notices.length, 1, JSON.stringify(h.notices));
-  assert.ok(h.notices[0].includes(WORDS) && /Layout/.test(h.notices[0]));
+  assert.deepEqual(h.notices, []);
 });
 
 /** Cut in map A and pasted in map A again, under `target` or as a tree. */

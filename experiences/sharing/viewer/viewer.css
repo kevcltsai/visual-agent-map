@@ -331,6 +331,7 @@ a.vam-node-link { cursor: pointer; }
 
 /* On a phone the page itself scrolls while a card is read (page-scroll.ts); the map stays behind, unseen and out of reach. */
 .vam-page-bar { display: none; }
+.vam-wide { display: contents; }
 html.vam-card-page, html.vam-card-page body { height: auto; overflow: visible; }
 .vam-card-page .vam-app { height: auto; min-height: 100vh; }
 @supports (min-height: 100svh) { .vam-card-page .vam-app { min-height: 100svh; } }
@@ -370,7 +371,7 @@ html.vam-card-page { --vam-page-foot: env(safe-area-inset-bottom, 0px); --vam-pa
   .vam-zoom-controls { gap: 0; padding: 2px; }
   .vam-zoom-controls > :is(button, .vam-zoom-value), .vam-toolbar > button { min-width: 44px; height: 44px; }
   .vam-toolbar .vam-language, .vam-toolbar .vam-install { height: 44px; }
-  .vam-toolbar .vam-install { background: color-mix(in srgb, var(--interactive-accent) 78%, black); }
+  .vam-install { background: color-mix(in srgb, var(--interactive-accent) 78%, black); }
   .vam-map-legend .vam-legend-button { height: 44px; padding-inline: 8px; }
   .vam-map-legend .vam-legend-close { min-width: 44px; height: 44px; margin-block: -6px 0; }
   /* Clear of the notch and of the line at the foot of the screen. */
@@ -380,6 +381,9 @@ html.vam-card-page { --vam-page-foot: env(safe-area-inset-bottom, 0px); --vam-pa
   .vam-canvas .vam-map-legend.is-open { bottom: max(72px + var(--vam-status-clearance), 60px + env(safe-area-inset-bottom, 0px)); }
   .vam-layout-menu button { min-height: 44px; }
   .vam-outline-item { min-height: 44px; padding-block: 0; }
+  .vam-read-scale-item, .vam-subtopics button { min-height: 44px; }
+  .vam-view .vam-node-tools button { position: relative; overflow: visible; }
+  .vam-view .vam-node-tools button::after { content: ""; position: absolute; inset: -9px -1px; }
   .vam-outline-twist { position: relative; }
   .vam-outline-twist::before { content: ""; position: absolute; inset: -14px -8px -14px -14px; }
   .vam-inspector-heading button, .vam-inspector-heading .vam-read-scale { min-width: 44px; height: 44px; }
@@ -394,12 +398,25 @@ html.vam-card-page { --vam-page-foot: env(safe-area-inset-bottom, 0px); --vam-pa
   .vam-view .is-flow .vam-read-path button:not(.vam-related-back, .vam-read-pick-list) { line-height: 32px; }
   .vam-view .vam-read-next { gap: 12px 8px; margin-top: 12px; }
   .vam-view .vam-read-next button { position: relative; min-height: 32px; overflow: visible; overflow-wrap: anywhere; }
+  .vam-view .vam-level-switch .vam-level-pick button::after { inset-block: -9px; }
+  .vam-wide { display: block; max-width: 100%; overflow-x: auto; }
+  .vam-hover-markdown .callout-title-inner { color: color-mix(in srgb, currentColor 45%, var(--text-normal)); }
   /* Columns stay wide enough for words; a finger moves the table sideways. */
   .vam-view .vam-read-paper table { display: block; width: fit-content; max-width: 100%; overflow-x: auto; }
   .vam-view .vam-read-paper :is(th, td) { min-width: 5em; overflow-wrap: break-word; }
   .vam-view :is(.vam-level-pick, .vam-read-next) button::after { content: ""; position: absolute; inset: -7px -2px; }
   .vam-view .vam-node { user-select: none; -webkit-touch-callout: none; }
   .vam-view .vam-level-read .vam-node { user-select: text; -webkit-touch-callout: default; }
+}
+
+/* On its side a phone has no foot to spare: the contents lie over the page, and the license stands beside the legend instead of over the text. */
+@media (max-height: 480px) {
+  :root { --vam-status-clearance: 0px; }
+  .vam-outline { position: absolute; left: 0; top: 0; bottom: 0; z-index: 6; width: min(85vw, 360px); box-shadow: var(--shadow-l); }
+  #vam-license-notice:not(.is-static) { inset: auto auto max(12px, env(safe-area-inset-bottom, 0px)) calc(82px + max(8px, env(safe-area-inset-left, 0px))); z-index: 5; font-size: 12px; }
+  .vam-card-page #vam-license-notice:not(.is-static) { bottom: calc(6px + var(--vam-page-foot)); }
+  #vam-license-notice:not(.is-static) details:not([open]) summary { display: flex; align-items: center; box-sizing: border-box; height: 44px; padding: 0 10px; border-color: var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); color: var(--text-muted); opacity: 1; }
+  .vam-card-page #vam-license-notice:not(.is-static) details:not([open]) summary { border-color: transparent; background: transparent; }
 }
 
 /* Reading page of an illustrated book: one scrolling column, contents in a drawer (phone) or a side column (wide). */

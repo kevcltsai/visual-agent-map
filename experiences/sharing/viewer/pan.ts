@@ -46,7 +46,7 @@ export function setupPan({ viewport, moveBy, zoomBy, tapped }: PanHost): Pan {
     // While the whole map is read its cards stay where they are and fill most of the screen: a drag that starts on one pans too.
     // A finger moves the map wherever it lands, also on a card that can be moved: there it has to rest first (main.ts, dragCard).
     const card = event.pointerType === "touch" ? ".vam-node" : ".vam-level-tree .vam-level-card";
-    const read = !!target.closest(card) && !target.closest("button, a");
+    const read = !!target.closest(card) && (event.pointerType === "touch" || !target.closest("button, a"));
     if ((!read && target.closest(".vam-node, button")) || (event.pointerType === "mouse" && event.button !== 0)) return;
     const at = { x: event.clientX, y: event.clientY };
     pointers.set(event.pointerId, at);

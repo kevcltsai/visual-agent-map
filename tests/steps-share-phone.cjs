@@ -14,6 +14,8 @@ const PHONES = {
 };
 const LONG = Array.from({ length: 25 }, (_, i) => `<p>Paragraph ${i} of a long note, with words enough for two lines on a phone.</p>`).join('');
 const TABLE = `<table><tr>${Array.from({ length: 9 }, (_, i) => `<th>Column ${i}</th>`).join('')}</tr><tr>${'<td>a-long-value</td>'.repeat(9)}</tr></table>`;
+const DIAGRAM = `<svg class="pele pele-flowchart" viewBox="0 0 900 200" width="900" height="200" style="height: auto"><rect width="900" height="200" fill="none" stroke="currentColor"></rect></svg>`;
+const CALLOUTS = ['failure', 'success', 'warning'].map(kind => `<div class="callout" data-callout="${kind}"><div class="callout-title"><div class="callout-title-inner">Said ${kind}</div></div><div class="callout-content"><p>It is so.</p></div></div>`).join('');
 const PICTURE = '<p><img src="vam-asset:wide" alt="A wide picture"></p>';
 
 /** Opens the page on that phone, with a finger: `swipe`, `tap`, what is read and where it is scrolled to. */
@@ -21,7 +23,7 @@ const onPhone = (t, phone, levels, drive) =>
   withChrome(t, 'vam-share-phone-', async (chrome, directory) => {
     const data = { ...payload(), treeAreas: true, levels, assets: { wide: pngDataUri(1600, 500, [60, 60, 180]) } };
     data.nodes = data.nodes.map(item => {
-      const body = item.id === 'heat' ? `<h2>First</h2>${TABLE}${PICTURE}${LONG}<h2>Second</h2>${LONG}<p>The last words.</p>` : `<p>What ${item.id} is about.</p>${LONG}`;
+      const body = item.id === 'heat' ? `<h2>First</h2>${TABLE}${PICTURE}${CALLOUTS}${DIAGRAM}${LONG}<h2>Second</h2>${LONG}<p>The last words.</p>` : `<p>What ${item.id} is about.</p>${LONG}`;
       return { ...item, detailHtml: body, reading: { ...item.reading, text: true, ...(item.id === 'heat' ? { parts: ['First', 'Second'] } : {}) } };
     });
     await dumpDomLight(chrome, directory, await pageOf(directory, data), 60000, async send => {
@@ -75,11 +77,12 @@ const WRONG = safe => `(() => {
   const wrong = [], safe = ${JSON.stringify({ left: 0, right: 0, bottom: 0, ...safe })}, name = el => (el.getAttribute('aria-label') || el.textContent || el.className).trim().slice(0, 40);
   const shown = el => { const r = el.getBoundingClientRect(), s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && +s.opacity > 0 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; };
   if (document.documentElement.scrollWidth > innerWidth) wrong.push('wider than the screen: ' + document.documentElement.scrollWidth);
-  const menu = document.querySelector('.vam-outline'), over = innerWidth <= 600 && !menu.hidden;
+  const menu = document.querySelector('.vam-outline'), over = !menu.hidden;
   const reach = (el, x, y, dx, dy) => { let n = 0; while (n < 60) { const hit = document.elementFromPoint(x + dx * (n + 1), y + dy * (n + 1)); if (!hit || !(el.contains(hit) || hit === el)) break; n++; } return n; };
   for (const el of document.querySelectorAll('button, select, a[href], summary, [role=treeitem]')) {
-    if (!shown(el) || el.closest('.vam-stage, .vam-read-body, .vam-read-paper') || el.disabled) continue;
+    if (!shown(el) || el.closest('.vam-stage :not(.vam-node-tools, .vam-node-tools *, .vam-level-pick, .vam-level-pick *), .vam-read-body, .vam-read-paper') || el.disabled) continue;
     if (over && !el.closest('.vam-outline, .vam-toolbar')) continue;
+    if (el.closest('.vam-outline') && el.getBoundingClientRect().top < document.querySelector('.vam-toolbar').getBoundingClientRect().bottom) continue;
     const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, top = document.elementFromPoint(x, y);
     if (!top || !el.contains(top)) continue;
     const high = 1 + reach(el, x, y, 0, 1) + reach(el, x, y, 0, -1), wide = 1 + reach(el, x, y, 1, 0) + reach(el, x, y, -1, 0);
@@ -115,19 +118,30 @@ for (const [name, phone] of Object.entries(PHONES))
         await tap(`document.querySelector('.vam-legend-close')`);
         await tap(`document.querySelectorAll('.vam-read-pick button')[1]`);
         await clear(`its text with a wide table and a wide picture, ${scheme}`);
+        const wide = await evaluate(`[...document.querySelectorAll('.vam-read-paper table, .vam-read-paper svg.pele')].map(el => { const box = el.closest('.vam-wide') ?? el, page = document.querySelector('.vam-read-paper').getBoundingClientRect(); return [box.getBoundingClientRect().right <= page.right, box.scrollWidth > box.clientWidth, ['auto', 'scroll'].includes(getComputedStyle(box).overflowX)]; })`);
+        assert.ok(wide.length > 1 && wide.every(([inside, more, slides]) => inside && (!more || slides)), `${name}: what is wider than the page slides in a box of its own: ${JSON.stringify(wide)}`);
+        await evaluate(`document.querySelectorAll('.callout')[1].scrollIntoView({ block: 'center' })`);
+        await clear(`its marked paragraphs, ${scheme}`);
+        await tap(`document.querySelector('.vam-toolbar button')`);
+        assert.ok(await evaluate(`(() => { const row = [...document.querySelectorAll('.vam-outline [role=treeitem]')].find(el => el.getBoundingClientRect().top > 70), r = row.getBoundingClientRect(); return row.contains(document.elementFromPoint(r.left + 90, r.top + 20)); })()`), `${name}: the contents lie over the page`);
+        await back();
+        assert.deepEqual([await evaluate(`document.querySelector('.vam-outline').hidden`), !!(await at()).title], [true, true], `${name}: back closes the contents and nothing else`);
         await evaluate('scrollTo(0, 1e6)');
         await clear(`the end of it, ${scheme}`);
         while ((await at()).title) await tap(bar('up'));
         await tap(`document.querySelector('.vam-toolbar button')`);
         await clear(`the contents, ${scheme}`);
-        if (phone.width <= 600) await back();
-        else await tap(`document.querySelector('.vam-toolbar button')`);
+        await evaluate(`document.querySelector('.vam-outline').scrollTo(0, 1e6)`);
+        await clear(`the foot of the contents, ${scheme}`);
+        await back();
       }
       await tap(`document.querySelectorAll('.vam-level-pick button')[1]`);
       await clear('all cards');
       await evaluate(`document.querySelector('.vam-node[data-node-id="heat"]').click()`);
       await pause(400);
       await clear('a note over the map');
+      await back();
+      assert.deepEqual(await evaluate(`[document.querySelector('.vam-inspector').hidden, document.querySelectorAll('.vam-level-pick button')[1].getAttribute('aria-pressed')]`), [true, 'true'], `${name}: back closes the note and nothing else`);
     }));
 
 for (const levels of [{ shown: true }, { shown: true, tabs: true }])

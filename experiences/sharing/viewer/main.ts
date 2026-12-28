@@ -106,6 +106,8 @@ const FINGER_STILL = 8;
 /** A phone held on its side. */
 const LOW_QUERY = "(max-height: 480px)";
 const isNarrow = (): boolean => window.matchMedia(NARROW_QUERY).matches;
+/** On a phone, either way it is held, the contents lie over the page and going back closes what was opened. */
+const isPhone = (): boolean => isNarrow() || window.matchMedia(LOW_QUERY).matches;
 
 export function startViewer(doc: Document): void {
   const baseUi = uiFrom(readJson(doc, "vam-ui"));
@@ -1284,6 +1286,7 @@ export function startViewer(doc: Document): void {
   /** A mouse drags a card at once. A finger moves the map, as on every map; resting on a card first it takes the card. */
   function pressCard(event: PointerEvent, node: MapNode, card: HTMLElement): void {
     if (event.pointerType !== "touch") return dragCard(event, node, card);
+    if ((event.target as Element).closest("button")) return;
     const { clientX: x, clientY: y } = event;
     const off = (): void => {
       window.clearTimeout(rests);
@@ -1442,7 +1445,7 @@ export function startViewer(doc: Document): void {
     reading?.onResize();
     if (isNarrow() !== wasNarrow) {
       wasNarrow = isNarrow();
-      setOutlineOpen(wasNarrow ? false : outlineWanted(), false);
+      setOutlineOpen(isPhone() ? false : outlineWanted(), false);
       applyPhoneChrome();
     }
   });
@@ -1506,6 +1509,12 @@ export function startViewer(doc: Document): void {
     if (typeof item.detailHtml !== "string" || !item.detailHtml.trim()) return false;
     if (item.compact) fillTranslatedDetail(doc, container, item.detailHtml, item.compact, assets, ui);
     else fillDetail(doc, container, item.detailHtml, assets, ui);
+    // A diagram wider than a phone slides sideways in a box of its own (viewer.css); elsewhere the box is not there.
+    for (const diagram of Array.from(container.querySelectorAll("svg.pele, svg[aria-roledescription]"))) {
+      const box = make("div", "vam-wide");
+      diagram.replaceWith(box);
+      box.append(diagram);
+    }
     return true;
   }
   const preview = createHoverPreview({
@@ -1670,7 +1679,7 @@ export function startViewer(doc: Document): void {
   doc.addEventListener("pointerdown", event => {
     if (!menu.hidden && !zoomBar.contains(event.target as Node)) closeMenu(false);
     const target = event.target as Node;
-    if (isNarrow() && !outline.hidden && !outline.contains(target) && !outlineToggle.contains(target))
+    if (isPhone() && !outline.hidden && !outline.contains(target) && !outlineToggle.contains(target))
       setOutlineOpen(false, false);
   });
   doc.addEventListener("keydown", event => {
@@ -1680,7 +1689,7 @@ export function startViewer(doc: Document): void {
       return;
     }
     if (!menu.hidden) closeMenu(true);
-    else if (isNarrow() && !outline.hidden) {
+    else if (isPhone() && !outline.hidden) {
       setOutlineOpen(false, false);
       outlineToggle.focus();
     } else if (levels?.escape()) {
@@ -1771,8 +1780,7 @@ export function startViewer(doc: Document): void {
   /** The license notice sits in its corner; the reading page carries it at the end of the book instead. */
   function placeLicense(target: HTMLElement | null): void {
     if (!license) return;
-    // On a phone held on its side it would stand on the text: there it is at the foot of the outline too.
-    const home = target ?? phoneFooter ?? (low.matches ? outline : null);
+    const home = target ?? phoneFooter;
     if (home) home.append(license);
     else app!.after(license);
     license.classList.toggle("is-static", home !== null);
@@ -1780,8 +1788,6 @@ export function startViewer(doc: Document): void {
   // Phone width: one bar row only. The read-only line, the install link and the license move to the foot of the outline drawer,
   // and a Close button joins the bar while a topic is open. Wide screens keep the original places (nothing of this exists there).
   let phoneFooter: HTMLElement | null = null;
-  const low = window.matchMedia(LOW_QUERY);
-  low.addEventListener("change", () => mode === "map" && placeLicense(null));
   let barClose: HTMLButtonElement | null = null;
   function syncBarClose(): void {
     if (barClose) barClose.hidden = inspector.hidden;
@@ -1943,7 +1949,7 @@ export function startViewer(doc: Document): void {
     workspace.classList.toggle("has-outline", open);
     outlineToggle.setAttribute("aria-expanded", String(open));
     // Phone width treats the outline as a drawer that is always shut at first: it never reads or writes the remembered state.
-    if (remember && !isNarrow()) storageSet(OUTLINE_OPEN_KEY, open ? "1" : "0");
+    if (remember && !isPhone()) storageSet(OUTLINE_OPEN_KEY, open ? "1" : "0");
     history?.changed();
   }
   const visibleOutline = (): MapNode[] => outlineOrder.filter(node => !outlineRows.get(node.id)?.hidden);
@@ -2003,7 +2009,7 @@ export function startViewer(doc: Document): void {
     const node = byId.get(id);
     if (!node) return;
     if (levels?.open(id)) {
-      if (isNarrow()) setOutlineOpen(false, false);
+      if (isPhone()) setOutlineOpen(false, false);
       return;
     }
     const reopened = openAncestors(id);
@@ -2014,7 +2020,7 @@ export function startViewer(doc: Document): void {
     else markSelected();
     refreshOutline();
     revealCurrentRow();
-    if (isNarrow()) setOutlineOpen(false, false);
+    if (isPhone()) setOutlineOpen(false, false);
     cards.get(id)?.focus({ preventScroll: true });
   }
   function outlineKey(event: KeyboardEvent, node: MapNode): void {
@@ -2120,7 +2126,7 @@ export function startViewer(doc: Document): void {
   // ---- first view: the saved map, zoomed to show all
   applyText();
   buildOutline();
-  setOutlineOpen(isNarrow() ? false : outlineWanted(), false);
+  setOutlineOpen(isPhone() ? false : outlineWanted(), false);
   // The map as it was saved: cards and pictures where the file puts them, folds as saved. No arrangement and no folding on open;
   // an arrangement runs only when the reader folds, unfolds or picks "Auto layout".
   levels = createLevels(data.levels, String(data.source?.mapId ?? "map"), {
@@ -2190,7 +2196,6 @@ export function startViewer(doc: Document): void {
   openView();
   levels?.paint();
   applyPhoneChrome();
-  if (!phoneFooter && low.matches && mode === "map") placeLicense(null);
   // What lies over the map on a phone is a place of its own; on a wide screen the note and the contents stand beside it.
   const NOTE = "note:",
     CARD = "card:",
@@ -2201,8 +2206,8 @@ export function startViewer(doc: Document): void {
   if (levels)
     history = createPageHistory(window, {
       here: () => {
-        if (isNarrow() && !outline.hidden) return MENU;
-        if (isNarrow() && !inspector.hidden && selected) return NOTE + selected;
+        if (isPhone() && !outline.hidden) return MENU;
+        if (isPhone() && !inspector.hidden && selected) return NOTE + selected;
         const page = levels?.place();
         return page ? (page.show === "text" ? TEXT : CARD) + page.id : levels?.showing ? "" : ALL;
       },
@@ -2212,7 +2217,7 @@ export function startViewer(doc: Document): void {
         if (!levels) return;
         const id = place.slice(place.indexOf(":") + 1);
         const text = place.startsWith(TEXT);
-        if (isNarrow()) setOutlineOpen(place === MENU, false);
+        if (isPhone()) setOutlineOpen(place === MENU, false);
         if (place === MENU) return;
         if (place.startsWith(NOTE)) return select(id);
         if (!inspector.hidden) closeInspector();

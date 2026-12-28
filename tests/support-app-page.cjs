@@ -18,9 +18,9 @@ function writePage(directory, { files, settings, map, from = root, theme = 'ligh
   fs.writeFileSync(page, `<!doctype html><meta charset="utf-8"><style>${css}</style><style>${fs.readFileSync(path.join(from, 'styles.css'), 'utf8')}</style><body class="theme-${theme}"><script>${inline(fs.readFileSync(path.join(__dirname, 'app-page/obsidian.js'), 'utf8'))}</script><script>${inline(start)}</script><script>window.MAIN=${inline(JSON.stringify(main))};window.GIVEN=${inline(JSON.stringify({ files, settings, map, diagrams }))}</script></body>`);
   return pathToFileURL(page).href;
 }
-/** `given.theme`: light or dark, `given.height`: of the window, `given.sharp`: pixels of the screen for one of the page. Opens the map in the plugin and gives `drive` the page: `evaluate`, real mouse and keys, and `quiet`, which waits until nothing changes any more. */
+/** `given.before(send)`: what the page needs before it loads, `given.limit`: how long it may take, `given.theme`: light or dark, `given.height`: of the window, `given.sharp`: pixels of the screen for one of the page. Opens the map in the plugin and gives `drive` the page: `evaluate`, real mouse and keys, and `quiet`, which waits until nothing changes any more. */
 async function onAppPage(chrome, directory, given, drive) {
-  return dumpDomLight(chrome, directory, writePage(directory, given), 120000, async send => {
+  return dumpDomLight(chrome, directory, writePage(directory, given), given.limit ?? 120000, async send => {
     const evaluate = async expression => {
       const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
       if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
@@ -35,6 +35,7 @@ async function onAppPage(chrome, directory, given, drive) {
     // Wide enough that no bar folds its buttons away.
     await send('Emulation.setDeviceMetricsOverride', { width: 1700, height: given.height ?? 1200, deviceScaleFactor: given.sharp ?? 1, mobile: false });
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: given.theme ?? 'light' }] });
+    if (given.before) { await given.before(send); await send('Page.reload'); }
     const start = async () => { while (!(await evaluate('typeof startApp === "function" && !!window.GIVEN && !window.app').catch(() => false))) await new Promise(done => setTimeout(done, 50)); await evaluate('startApp(GIVEN)'); await quiet(); };
     /** Leaves the app for a page made by it, as a file of its own. */
     const openHtml = async html => {

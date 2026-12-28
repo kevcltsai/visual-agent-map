@@ -7,7 +7,7 @@
 // tests/fixtures/color/not-opened.json. A new window or a new way to export must be added: the program finds them in the code.
 const { fs, path, test, assert, root, findChrome, bookPage, variantFile, ebSettle, ebWalk, load, execFileSync } = require('./support-sharing-viewer.cjs');
 const { inventoryVault } = require('./support-inventory-map.cjs');
-const { tooFaint } = require('./support-contrast.cjs');
+const { drawBlocks, tooFaint } = require('./support-contrast.cjs');
 
 const KNOWN = path.join(root, 'tests/fixtures/color/too-faint.json');
 const diagrams = () => JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/sharing/obsidian-diagrams.json'), 'utf8'));
@@ -73,10 +73,14 @@ test('every way to export a page is measured here', () => {
     'a new page or stylesheet: measure it in this file in both themes, then write it here');
 });
 
-test('every screen can be read in the light and in the dark theme', { timeout: 600000 }, async t => {
+test('every screen can be read in the light and in the dark theme', { timeout: 900000 }, async t => {
   const chrome = chromeOr(t); if (!chrome) return;
   const { listScreens } = await import('../scripts/screens.mjs'), all = collector(), opened = new Set();
-  await Promise.all(Object.keys(THEMES).map(theme => listScreens({ chrome, theme, sharp: 2, look: async page => { for (const name of (await page.evaluate('window.OPENED')) ?? []) opened.add(name); all.add(theme, '畫面', await tooFaint(page)); } })));
+  // One theme after the other: both at once are too much for a CI machine.
+  for (const theme of Object.keys(THEMES)) await listScreens({
+    chrome, theme, sharp: 2, limit: 400000, before: drawBlocks,
+    look: async page => { for (const name of (await page.evaluate('window.OPENED')) ?? []) opened.add(name); all.add(theme, '畫面', await tooFaint(page)); }
+  });
   for (const theme of Object.values(THEMES)) assert.ok(all.seen[`${theme} | 畫面`].count > 1500, `${theme}: only ${all.seen[`${theme} | 畫面`].count} things were measured`);
   for (const theme of Object.values(THEMES)) for (const kind of ['字', '線']) assert.ok(all.seen[`${theme} | 畫面`].kinds.has(kind), `${theme}: no ${kind} was measured on the screens`);
   const later = JSON.parse(fs.readFileSync(NOT_OPENED, 'utf8')), never = surfaces().windows.filter(name => !opened.has(name));
@@ -85,7 +89,7 @@ test('every screen can be read in the light and in the dark theme', { timeout: 6
   verdict(all.worst, '畫面');
 });
 
-test('every kind of diagram can be read on the exported page in both themes', { timeout: 600000 }, async t => {
+test('every kind of diagram can be read on the exported page in both themes', { timeout: 900000 }, async t => {
   const chrome = chromeOr(t); if (!chrome) return;
   const { listScreens } = await import('../scripts/screens.mjs'), all = collector(), given = diagrams(), { files } = await inventoryVault();
   const note = Object.keys(files).find(name => name.includes('〔末端卡的標題〕'));
@@ -93,7 +97,7 @@ test('every kind of diagram can be read on the exported page in both themes', { 
   for (const theme of Object.keys(THEMES)) {
     let drawn = 0;
     await listScreens({
-      chrome, theme, sharp: 2, height: 9000, only: '匯出的網頁', files, diagrams: given,
+      chrome, theme, sharp: 2, limit: 400000, before: drawBlocks, height: 9000, only: '匯出的網頁', files, diagrams: given,
       look: async page => {
         const count = await page.evaluate("document.querySelectorAll('svg.pele').length");
         if (!count) return;
@@ -119,7 +123,7 @@ function charts() {
     { type: 'board', rows: '4', cols: '4', shade: 'checker', cells: [{ row: 1, col: 1, label: '王' }, { row: 4, col: 4, cut: true }], pairs: [{ a: [2, 1], b: [2, 2], label: '一對' }] }
   ].map(spec => { const parsed = parseFigure(JSON.stringify(spec)); assert.ok(parsed.ok, JSON.stringify(parsed)); return `<div class="vam-figure">${draw(layoutFigure(parsed.spec))}</div>`; });
 }
-test('every page of the illustrated book can be read in both themes, with its charts and diagrams', { timeout: 600000 }, async t => {
+test('every page of the illustrated book can be read in both themes, with its charts and diagrams', { timeout: 900000 }, async t => {
   if (!chromeOr(t)) return;
   const all = collector(), given = Object.entries(diagrams()), book = variantFile('contrast', data => {
     const heat = data.nodes.find(node => node.id === 'heat');
@@ -128,7 +132,7 @@ test('every page of the illustrated book can be read in both themes, with its ch
   for (const kind of [null, 'figures', 'atlas']) await Promise.all(Object.keys(THEMES).map(theme => bookPage(t, `contrast-${kind}-${theme}`, ['--ebook', ...(kind ? ['--kind', kind] : [])], 900, 2400, async ({ evaluate, key, send, reload, shot }) => {
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
     await send('Emulation.setDeviceMetricsOverride', { width: 900, height: 2400, deviceScaleFactor: 2, mobile: false });
-    await reload();
+    await drawBlocks(send); await reload();
     // The picture atlas has a reader of its own.
     const start = kind === 'atlas' ? '.at .at-turn' : '.eb-book', next = "document.querySelectorAll('.at .at-turn')[1]";
     for (let i = 0; i < 300 && !(await evaluate(`!!document.querySelector('${start}')`)); i++) await new Promise(done => setTimeout(done, 100));
@@ -153,7 +157,7 @@ test('every page of the illustrated book can be read in both themes, with its ch
 test('the measure itself sees a line, an arrow and a word that went dark on dark, and lets good ones pass', { timeout: 60000 }, async t => {
   if (!chromeOr(t)) return;
   const svg = diagrams().flowchart;
-  const look = style => bookPage(t, 'contrast-self', ['--ebook'], 900, 900, async ({ send }) => tooFaint({ send }), undefined, () => `<!doctype html><meta charset="utf-8"><body style="background:#1e1e1e;color:#ddd;${style}"><p style="color:#222">暗的字</p><p>亮的字</p>${svg}</body>`);
+  const look = style => bookPage(t, 'contrast-self', ['--ebook'], 900, 900, async ({ send, reload }) => { await drawBlocks(send); await reload(); return tooFaint({ send }); }, undefined, () => `<!doctype html><meta charset="utf-8"><body style="background:#1e1e1e;color:#ddd;${style}"><p style="color:#222">暗的字</p><p>亮的字</p>${svg}</body>`);
   const bad = await look(''), good = await look('--pele-bg:#1e1e1e;--pele-fg:#ddd;--pele-line:#ddd;--pele-accent:#ddd;--pele-muted:#ddd;--pele-surface:#1e1e1e;--pele-border:#ddd');
   for (const kind of ['字', '線', '箭頭']) assert.ok(bad.faint.some(one => one.kind === kind && one.ratio < 1.3), `${kind}: ${JSON.stringify(bad.faint)}`);
   assert.deepEqual(good.faint.map(({ name }) => name), ['p「暗的字」']);

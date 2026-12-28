@@ -2,7 +2,19 @@
 // without the texts, one without the lines. What differs between them is the text or the line, whatever style, theme filter, opacity or
 // drawing library made its colour. The owner, 2026-12-28: the arrows of a diagram were black on black in an exported page, because the
 // newer Obsidian leaves the colours of a diagram to the page, and only diagrams of an older one had ever been measured, never the page.
+const fs = require('node:fs');
+const path = require('node:path');
 const zlib = require('node:zlib');
+
+/**
+ * From the next page on, every letter is a block of its colour: a machine without Chinese letters (CI) draws none, and a thin letter is
+ * fainter on one machine than on another. tests/fixtures/color/blocks.ttf holds one block for all letters and a wide one for Chinese.
+ */
+async function drawBlocks(send) {
+  const css = `@font-face{font-family:Blocks;src:url(data:font/ttf;base64,${fs.readFileSync(path.join(__dirname, 'fixtures/color/blocks.ttf')).toString('base64')})} *,*::before,*::after{font-family:Blocks!important}`;
+  await send('Page.enable'); await send('Page.setBypassCSP', { enabled: true });
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `new MutationObserver((_, watch) => { if (!document.head) return; watch.disconnect(); const style = document.createElement('style'); style.textContent = ${JSON.stringify(css)}; document.head.append(style); }).observe(document, { childList: true, subtree: true })` });
+}
 
 /** The pixels of a PNG as Chrome writes it (8 bits, not interlaced): `at(x, y)` gives [r, g, b]. */
 function pixelsOf(png) {
@@ -103,16 +115,22 @@ const HIDE = {
 };
 
 /** What on the page is too faint to read, `[{ kind, name, ratio, needs }]`, and how many things were measured. */
-async function tooFaint({ send }) {
+async function tooFaint({ send }, tries = 5) {
   const evaluate = async expression => { const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text); return result.value; };
   const still = '*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}';
   const set = css => evaluate(`(async () => { let style = document.getElementById('contrast-off'); if (!style) { style = document.head.appendChild(document.createElement('style')); style.id = 'contrast-off'; } style.textContent = ${JSON.stringify(css)}; await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))); })()`);
   await set(still);
+  await evaluate('document.fonts.ready.then(() => 0)');
   const things = await evaluate(`(${readable})()`), scale = await evaluate('devicePixelRatio');
   const take = async css => { await set(still + css); return pixelsOf(Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64')); };
   const drawn = await take(''), empty = { 字: await take(HIDE.text), 線: await take(HIDE.lines), 圖形: things.some(({ kind }) => kind === '圖形') ? await take(HIDE.shapes) : null };
   empty.箭頭 = things.some(({ kind }) => kind === '箭頭') ? await take(HIDE.heads) : null;
+  // Something came or went between the pictures: they can not be compared.
+  await set(still);
+  const same = JSON.stringify(await evaluate(`(${readable})()`)) === JSON.stringify(things);
   await evaluate("document.getElementById('contrast-off').remove()");
+  if (!same && tries > 1) { await new Promise(done => setTimeout(done, 500)); return tooFaint({ send }, tries - 1); }
+  if (!same) throw new Error('the page does not come to rest, so it can not be measured');
   const measure = ({ kind, boxes }) => {
     const ratios = boxes.map(box => {
       const [left, top, right, bottom] = box.map(value => Math.round(value * scale)); let most = 1;
@@ -124,4 +142,4 @@ async function tooFaint({ send }) {
   };
   return { count: things.length, kinds: [...new Set(things.map(({ kind }) => kind))], faint: things.map(thing => ({ ...thing, ratio: Math.round(measure(thing) * 100) / 100 })).filter(({ ratio, needs }) => ratio < needs).map(({ kind, name, ratio, needs }) => ({ kind, name, ratio, needs })) };
 }
-module.exports = { pixelsOf, ratioOf, tooFaint };
+module.exports = { drawBlocks, pixelsOf, ratioOf, tooFaint };

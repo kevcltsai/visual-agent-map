@@ -142,6 +142,7 @@
 - Combining a card's subcards into it again keeps the earlier version of a text only AI wrote too, as the windows say: "Open the earlier version" finds it until you close Obsidian. Before, only undo brought it back.
 - A card's AI menu says how long quick research and full research of that card take, and that full research checks its web pages again.
 - On an empty map the zoom buttons are greyed out, since they have nothing to do there.
+- In Chinese the two kinds of research have clearer names: 淺研究 (was 快速研究) and 深度研究 (was 完整研究). What they do is the same, and the AI chat still understands the old names.
 
 ## [0.40.0] - 2026-12-25
 

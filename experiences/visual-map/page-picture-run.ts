@@ -7,7 +7,7 @@ import {
 } from "../../core/argument-map/source-proof";
 import { imageMarkdown, noteImageLink } from "../../core/image-candidates";
 import { imageKey, imageKeysIn, pictureLinksIn } from "../../core/image-keys";
-import { pagePicturesText, picturesOfPage, type PagePicture } from "../../core/page-pictures";
+import { pagePicturesText, picturesForSlots, picturesOfPage, type PagePicture } from "../../core/page-pictures";
 import { MAX_PICTURE_SLOTS, placePictures } from "../../core/picture-slots";
 import { readPage } from "../../core/steps/research-proof/sources";
 import { fencedLines } from "../../ai/markdown-blocks";
@@ -42,11 +42,30 @@ export async function withPagePictures(
   if (!ports || !context.switches?.briefPictures || context.researchDepth !== "fast") return lookup;
   // Only an address the search itself returned, never one read out of its text.
   const returned = new Set(searchedUrlsFromEvents(fetchableSearches(lookup.webEvents)).map(webUrlKey));
-  const pages = (lookup.searchedPages ?? [])
-    .map(page => page.url)
-    .filter(url => url.startsWith("https://") && returned.has(webUrlKey(url)) && allowedUrl(url))
-    .slice(0, PAGES);
-  if (!pages.length) return lookup;
+  const pictures = await picturesOn(
+    (lookup.searchedPages ?? []).map(page => page.url).filter(url => returned.has(webUrlKey(url))),
+    ports,
+    signal,
+    waitMs
+  );
+  if (!pictures.length) return lookup;
+  return {
+    ...lookup,
+    text: `${lookup.text}\n\n${pagePicturesText(pictures, context.outputLanguage ?? language)}`,
+    pagePictures: pictures
+  };
+}
+
+/** The pictures the first pages of `urls` show, read by the program; a page that cannot be read brings none. */
+async function picturesOn(
+  urls: readonly string[],
+  ports: Pick<PagePicturePorts, "pageFetch">,
+  signal: AbortSignal,
+  waitMs: number
+): Promise<PagePicture[]> {
+  // Cut: inside, only fewer pictures to choose from; every page stays listed in the note.
+  const pages = urls.filter(url => url.startsWith("https://") && allowedUrl(url)).slice(0, PAGES);
+  if (!pages.length) return [];
   const own = new AbortController();
   const stop = (): void => own.abort();
   signal.addEventListener("abort", stop, { once: true });
@@ -76,20 +95,34 @@ export async function withPagePictures(
       })
     );
     const seen = new Set<string>();
-    const pictures = read.flat().filter(picture => {
+    return read.flat().filter(picture => {
       const key = imageKey(picture.url);
       return !seen.has(key) && !!seen.add(key);
     });
-    if (!pictures.length) return lookup;
-    return {
-      ...lookup,
-      text: `${lookup.text}\n\n${pagePicturesText(pictures, context.outputLanguage ?? language)}`,
-      pagePictures: pictures
-    };
   } finally {
     signal.removeEventListener("abort", stop);
     own.abort();
   }
+}
+
+/**
+ * A 淺研究 that looked up and wrote in one call: the writer said where a picture belongs and what it must show, and the program looks for
+ * it on the pages the note cites, by the words the page has beside each picture (no model call). Nothing that fits: no picture.
+ */
+export async function placeCitedPictures(
+  result: AiResult,
+  context: TaskContext,
+  ports: { proof?: Pick<PagePicturePorts, "pageFetch">; pictures?: Pick<PagePicturePorts, "probe"> },
+  signal: AbortSignal,
+  waitMs = WAIT_MS
+): Promise<AiResult> {
+  const slots = result.pictureSlots;
+  // Asked for by this step alone: a slot left here would start a picture search.
+  delete result.pictureSlots;
+  if (!slots?.length || !result.citedPages?.length || !ports.proof || !ports.pictures) return result;
+  const pictures = await picturesOn(result.citedPages, ports.proof, signal, waitMs);
+  result.chosenPictures = picturesForSlots(slots, pictures);
+  return placeChosenPictures(result, pictures, context, ports.pictures, signal);
 }
 
 /** The text without this picture where it stands on a line of its own, and without the link to the same page right under it. */

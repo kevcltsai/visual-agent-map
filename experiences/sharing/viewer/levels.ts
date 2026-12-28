@@ -63,6 +63,8 @@ export interface LevelsPort extends LevelTextsHost {
   select(id: string): void;
   /** A card is being read, or none any more. */
   reading(on: boolean): void;
+  /** Another page is on the screen. */
+  turned(): void;
   /** Goes to a card this view does not show. */
   goTo(id: string): void;
   /** Nothing else on the page has the keyboard. */
@@ -70,7 +72,22 @@ export interface LevelsPort extends LevelTextsHost {
 }
 export interface Levels extends Pick<
   LevelView,
-  "settle" | "hideCards" | "open" | "escape" | "frameAll" | "tookAll" | "boxes" | "holds" | "keepCamera" | "thirdLevel"
+  | "settle"
+  | "hideCards"
+  | "open"
+  | "escape"
+  | "frameAll"
+  | "tookAll"
+  | "boxes"
+  | "holds"
+  | "keepCamera"
+  | "thirdLevel"
+  | "back"
+  | "choose"
+  | "place"
+  | "pageBeside"
+  | "turn"
+  | "upward"
 > {
   readonly showing: boolean;
   readonly reading: boolean;
@@ -154,7 +171,10 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
     showAll: () => port.showAll(),
     render: () => port.render(),
     select: ({ id }) => port.select(id),
-    drawnPage: scroll.drawn,
+    drawnPage: page => {
+      scroll.drawn(page);
+      port.turned();
+    },
     reading: on => {
       if (!on) scroll.leave();
       port.reading(on);
@@ -221,6 +241,12 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
     holds: id => view.holds(id),
     keepCamera: camera => view.keepCamera(camera),
     thirdLevel: () => view.thirdLevel(),
+    back: whole => view.back(whole),
+    choose: to => view.choose(to),
+    place: () => view.place(),
+    pageBeside: by => view.pageBeside(by),
+    turn: by => view.turn(by),
+    upward: () => view.upward(),
     get showing() {
       return view.showing;
     },

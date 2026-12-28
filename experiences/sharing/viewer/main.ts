@@ -52,6 +52,8 @@ import { carryFolded, drawnCovered, placesWhole, pushRevealed, rememberPlaces, w
 import { createHoverPreview } from "./hover-preview";
 import { ICONS } from "./icons";
 import { createLegend } from "./legend";
+import { createPageBar } from "./page-bar";
+import { createPageHistory, type PageHistory } from "./page-history";
 import { lightRelations, linkShapes, pictureLinks, treeLineShapes, type DrawnRelation } from "./map-lines";
 import { firstIn, headTags, holdHeights, markTrust, openPosition, refCard, speak, drawTreeAreas } from "./map-look";
 import { fill, readJson, readUiExtras, uiFrom } from "./ui-text";
@@ -98,6 +100,11 @@ function storageSet(key: string, value: string): void {
   }
 }
 
+/** How long a finger rests on a card to take it along, and how far it may slip meanwhile. */
+const FINGER_RESTS = 400;
+const FINGER_STILL = 8;
+/** A phone held on its side. */
+const LOW_QUERY = "(max-height: 480px)";
 const isNarrow = (): boolean => window.matchMedia(NARROW_QUERY).matches;
 
 export function startViewer(doc: Document): void {
@@ -462,7 +469,17 @@ export function startViewer(doc: Document): void {
   menu.hidden = true;
   zoomBar.append(menu);
   const legend = createLegend({ doc, make, ui: () => ui, canvas });
+  const pageBar = createPageBar({
+    make,
+    ui: () => ui,
+    icon: (into, name) => into.append(icon(name)),
+    has: by => !!levels?.pageBeside(by),
+    turn: by => levels?.turn(by),
+    up: () => levels?.upward()
+  });
   overlay.append(hint, legend.root, zoomBar);
+  /** The browser's own way back, through what was opened on this page. */
+  let history: PageHistory | null = null;
   const inspector = make("aside", "vam-inspector");
   inspector.hidden = true;
   const outline = make("nav", "vam-outline");
@@ -945,7 +962,7 @@ export function startViewer(doc: Document): void {
           relayout(node.id);
         }
       });
-      card.addEventListener("pointerdown", event => dragCard(event, node, card));
+      card.addEventListener("pointerdown", event => pressCard(event, node, card));
       const aim = (id: string | null): void => {
         hovered = id;
         syncRelations();
@@ -1264,6 +1281,27 @@ export function startViewer(doc: Document): void {
     }
   }
   /** Moves one card for this visit only; nothing is saved and Auto layout puts it back. */
+  /** A mouse drags a card at once. A finger moves the map, as on every map; resting on a card first it takes the card. */
+  function pressCard(event: PointerEvent, node: MapNode, card: HTMLElement): void {
+    if (event.pointerType !== "touch") return dragCard(event, node, card);
+    const { clientX: x, clientY: y } = event;
+    const off = (): void => {
+      window.clearTimeout(rests);
+      viewport.removeEventListener("pointermove", moved, true);
+      for (const end of ["pointerup", "pointercancel"]) viewport.removeEventListener(end, off, true);
+    };
+    const moved = (e: PointerEvent): void => {
+      if (e.pointerId !== event.pointerId || Math.hypot(e.clientX - x, e.clientY - y) > FINGER_STILL) off();
+    };
+    const rests = window.setTimeout(() => {
+      off();
+      pan.release(event.pointerId);
+      card.classList.add("is-dragging");
+      dragCard(event, node, card);
+    }, FINGER_RESTS);
+    viewport.addEventListener("pointermove", moved, true);
+    for (const end of ["pointerup", "pointercancel"]) viewport.addEventListener(end, off, true);
+  }
   function dragCard(event: PointerEvent, node: MapNode, card: HTMLElement): void {
     if (event.button !== 0 || !event.isPrimary || (event.target as Element).closest("button")) return;
     // As on the map: the cards of a tab stand where the tab puts them.
@@ -1444,6 +1482,7 @@ export function startViewer(doc: Document): void {
     inspector.replaceChildren();
     applyPanelWidth();
     refreshOutline();
+    history?.changed();
   }
   // A link from one note to another card of this map (share-node-links.ts): never follows the address; goes to the card only when the file has it.
   workspace.addEventListener("click", event => {
@@ -1552,6 +1591,7 @@ export function startViewer(doc: Document): void {
     inspector.scrollTop = 0;
     refreshOutline();
     revealCurrentRow();
+    history?.changed();
   }
 
   // ---- layout menu
@@ -1692,6 +1732,7 @@ export function startViewer(doc: Document): void {
     resizer.setAttribute("aria-label", ui.resizePanel);
     buildMenu();
     legend.draw();
+    pageBar.draw();
     translateNote.textContent = translationLine();
     translateNote.hidden = !isTranslated();
     updateReadButton();
@@ -1730,7 +1771,8 @@ export function startViewer(doc: Document): void {
   /** The license notice sits in its corner; the reading page carries it at the end of the book instead. */
   function placeLicense(target: HTMLElement | null): void {
     if (!license) return;
-    const home = target ?? phoneFooter;
+    // On a phone held on its side it would stand on the text: there it is at the foot of the outline too.
+    const home = target ?? phoneFooter ?? (low.matches ? outline : null);
     if (home) home.append(license);
     else app!.after(license);
     license.classList.toggle("is-static", home !== null);
@@ -1738,6 +1780,8 @@ export function startViewer(doc: Document): void {
   // Phone width: one bar row only. The read-only line, the install link and the license move to the foot of the outline drawer,
   // and a Close button joins the bar while a topic is open. Wide screens keep the original places (nothing of this exists there).
   let phoneFooter: HTMLElement | null = null;
+  const low = window.matchMedia(LOW_QUERY);
+  low.addEventListener("change", () => mode === "map" && placeLicense(null));
   let barClose: HTMLButtonElement | null = null;
   function syncBarClose(): void {
     if (barClose) barClose.hidden = inspector.hidden;
@@ -1900,6 +1944,7 @@ export function startViewer(doc: Document): void {
     outlineToggle.setAttribute("aria-expanded", String(open));
     // Phone width treats the outline as a drawer that is always shut at first: it never reads or writes the remembered state.
     if (remember && !isNarrow()) storageSet(OUTLINE_OPEN_KEY, open ? "1" : "0");
+    history?.changed();
   }
   const visibleOutline = (): MapNode[] => outlineOrder.filter(node => !outlineRows.get(node.id)?.hidden);
   function refreshOutline(): void {
@@ -2110,7 +2155,10 @@ export function startViewer(doc: Document): void {
     transform,
     showAll,
     drawZones,
-    render: redraw,
+    render: () => {
+      redraw();
+      history?.changed();
+    },
     select: id => {
       preview.close();
       if (!inspector.hidden) closeInspector();
@@ -2119,7 +2167,14 @@ export function startViewer(doc: Document): void {
       refreshOutline();
       revealCurrentRow();
     },
-    reading: on => legend.stepBack(on),
+    reading: on => {
+      legend.stepBack(on);
+      history?.changed();
+    },
+    turned: () => {
+      pageBar.draw();
+      history?.changed();
+    },
     goTo,
     keysAreLoose: () => mode === "map" && doc.activeElement === doc.body
   });
@@ -2135,6 +2190,41 @@ export function startViewer(doc: Document): void {
   openView();
   levels?.paint();
   applyPhoneChrome();
+  if (!phoneFooter && low.matches && mode === "map") placeLicense(null);
+  // What lies over the map on a phone is a place of its own; on a wide screen the note and the contents stand beside it.
+  const NOTE = "note:",
+    CARD = "card:",
+    TEXT = "text:",
+    MENU = "menu",
+    ALL = "all";
+  if (levels) legend.root.after(pageBar.root);
+  if (levels)
+    history = createPageHistory(window, {
+      here: () => {
+        if (isNarrow() && !outline.hidden) return MENU;
+        if (isNarrow() && !inspector.hidden && selected) return NOTE + selected;
+        const page = levels?.place();
+        return page ? (page.show === "text" ? TEXT : CARD) + page.id : levels?.showing ? "" : ALL;
+      },
+      lies: place => place === MENU || place.startsWith(NOTE),
+      passing: place => place === MENU,
+      go: place => {
+        if (!levels) return;
+        const id = place.slice(place.indexOf(":") + 1);
+        const text = place.startsWith(TEXT);
+        if (isNarrow()) setOutlineOpen(place === MENU, false);
+        if (place === MENU) return;
+        if (place.startsWith(NOTE)) return select(id);
+        if (!inspector.hidden) closeInspector();
+        if (place === ALL) {
+          if (levels.showing) levels.choose("all");
+          return;
+        }
+        if (!levels.showing) levels.choose("levels");
+        if (place) levels.open(id, true, { back: true, text, group: !text });
+        else levels.back(true);
+      }
+    });
   // The address names a chapter: a "read" book opens on it, and so does a "map" book (the link asked for that chapter, and the
   // map stays one tap away). With no usable hash a "read" book opens on its cover (the stored place is offered there) and a
   // "map" book on the map.

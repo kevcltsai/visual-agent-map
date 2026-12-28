@@ -1160,6 +1160,35 @@ export class LevelView {
     });
     return true;
   }
+  /** Every page that is read, in the order of the map: the cards of a tree from its topic down, or with groups those, or the texts alone. */
+  private pages(): string[] {
+    const { flows, readsText } = this;
+    return [...this.trees].flatMap(([rootId, { tree }]) => {
+      const under = (id: string): string[] => [id, ...tree.reads(id).flatMap(under)];
+      if (flows && !readsText) return [rootId, ...tree.reads(rootId)].filter(id => tree.there(id).length);
+      return flows ? under(rootId).filter(id => this.cards.of(id).own) : under(rootId);
+    });
+  }
+  /** The page before the one being read, or after it; null at either end. */
+  pageBeside(by: 1 | -1): string | null {
+    const pages = this.pages();
+    const at = this.at === null ? -1 : pages.indexOf(this.at);
+    return at < 0 ? null : (pages[at + by] ?? null);
+  }
+  /** Turns to it: at its top, whatever was read there before. */
+  turn(by: 1 | -1): boolean {
+    const next = this.pageBeside(by);
+    if (!next) return false;
+    for (const part of ["page", "text", "kids"]) this.scrolls.tops.delete(`${next}|${part}`);
+    return this.open(next, true, { fresh: true, ...(this.readsText ? { text: true } : { group: true }) });
+  }
+  /** One level up: from a text to its group, from a card to the one above it or the whole map. */
+  upward(): void {
+    if (!this.reading) return;
+    const to = this.readsText ? this.way.back(this.treeOf(this.at!), this.at!) : null;
+    if (to) this.open(this.at!, true, { back: true, to });
+    else this.up();
+  }
   private onReadingKey(event: KeyboardEvent, tree: LevelTree): void {
     if (!this.at || event.isComposing) return;
     // Alt and an arrow moves a card among its siblings on the map. Here nothing would show it: back is what it means while reading.
@@ -1381,7 +1410,7 @@ export class LevelView {
     this.map.viewport = putBack(anchor, first, this.map.viewport, id => this.topOf(id));
     this.host.transform();
   }
-  private choose(view: "levels" | "all"): void {
+  choose(view: "levels" | "all"): void {
     const plugin = this.host.plugin();
     plugin.settings.mapView = view;
     this.was = this.here ?? this.was;

@@ -5605,7 +5605,8 @@ export const en = {
   "ui.closed_with_work_reopen": "Open it again",
   "ui.picture_ring": "Picture and cards",
   "ui.points_unchecked": "Unresearched cards: points not looked up",
-  "ui.points_unchecked_why":
+  "ui.points_unchecked_why": "The AI wrote these points from what it knows, without going online. A few can be wrong.",
+  "ui.points_unchecked_why_map":
     "The AI wrote these points from what it knows, without going online. A few can be wrong. To have a card looked up, run Quick research on it.",
   "ui.points_unchecked_close": "Don't show this on this map again"
 } as const;

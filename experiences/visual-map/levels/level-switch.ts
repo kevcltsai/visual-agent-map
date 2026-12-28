@@ -28,7 +28,7 @@ export class LevelSwitch {
   constructor(
     private readonly host: Pick<
       LevelViewHost,
-      "session" | "plugin" | "mapCanvas" | "edgeLayer" | "suspended" | "cardToolbar" | "page"
+      "session" | "plugin" | "mapCanvas" | "edgeLayer" | "suspended" | "cardToolbar" | "page" | "readOnly"
     >,
     /** Which cards have points the AI wrote without looking anything up. */
     private readonly cards: Pick<CardSource, "unchecked">,
@@ -128,7 +128,11 @@ export class LevelSwitch {
   }
   /** One for the whole map, however many cards have points nobody looked up: it is about the points, not about a card. */
   private drawUnchecked(bar: HTMLElement): void {
-    const mark = bar.createSpan({ cls: "vam-points-unchecked", attr: { title: t("ui.points_unchecked_why") } });
+    // Who reads the exported page has no research to run.
+    const mark = bar.createSpan({
+      cls: "vam-points-unchecked",
+      attr: { title: this.host.readOnly ? t("ui.points_unchecked_why") : t("ui.points_unchecked_why_map") }
+    });
     mark.createSpan({ text: t("ui.points_unchecked") });
     const close = mark.createEl("button", {
       text: "✕",

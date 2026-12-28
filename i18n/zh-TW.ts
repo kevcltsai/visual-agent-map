@@ -5197,6 +5197,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.closed_with_work_reopen": "重新打開",
   "ui.picture_ring": "圖片展開",
   "ui.points_unchecked": "還沒研究的卡，重點 AI 沒查過",
-  "ui.points_unchecked_why": "這些重點是 AI 用已有的知識寫的，沒有上網，少數可能有錯。要查過的，對那張卡做「淺研究」。",
+  "ui.points_unchecked_why": "這些重點是 AI 用已有的知識寫的，沒有上網，少數可能有錯。",
+  "ui.points_unchecked_why_map":
+    "這些重點是 AI 用已有的知識寫的，沒有上網，少數可能有錯。要查過的，對那張卡做「淺研究」。",
   "ui.points_unchecked_close": "這張圖不再顯示"
 };

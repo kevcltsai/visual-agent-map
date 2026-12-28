@@ -1334,8 +1334,8 @@ test('ebook golden: the mind-map share of the fixture is byte-identical to the o
       return crypto.createHash('sha256').update(text).digest('hex');
     };
     // Re-taken when the style and the program left the hash, for the two names of the tone tabs for the four texts of a picture's points and for the words of the reading view in the interface text (the last ones: that nobody looked the points up; those of a picture read beside its cards, and of the bar that turns pages on a phone); what it holds is the page round them, the interface text and the payload.
-    assert.equal(hashOf([]), 'd72d1277b5599e2f31c53e554ed3c5039f3159f5dd1d25a41a3b0fa07d3b44f2');
-    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), '100ea8f462fb51bdee23808c50ad176b8ee2cad44747dff69f95c57a8ec137ad');
+    assert.equal(hashOf([]), 'cba8cc9120270f57f62ad3e717d6a5c83ddd1b97682698bc6586c51ae3396494');
+    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), 'a6b927b33dc1ffd050e3ef2dc394a4fdfa15e50f43f27925fc52932c22a2516c');
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 

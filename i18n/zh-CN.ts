@@ -5196,6 +5196,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.closed_with_work_reopen": "重新打开",
   "ui.picture_ring": "图片展开",
   "ui.points_unchecked": "还没研究的卡，重点 AI 没查过",
-  "ui.points_unchecked_why": "这些重点是 AI 用已有的知识写的，没有上网，少数可能有错。要查过的，对那张卡做“浅研究”。",
+  "ui.points_unchecked_why": "这些重点是 AI 用已有的知识写的，没有上网，少数可能有错。",
+  "ui.points_unchecked_why_map":
+    "这些重点是 AI 用已有的知识写的，没有上网，少数可能有错。要查过的，对那张卡做“浅研究”。",
   "ui.points_unchecked_close": "这张图不再显示"
 };

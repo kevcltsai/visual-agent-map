@@ -15,7 +15,7 @@ const { LEVEL_WORDS } = load('experiences/sharing/share-viewer-ui.ts');
 
 test('every word the shared reading code can put on a page is in the file, or never comes up there', () => {
   // Editing, AI, plans that wait for a yes, suggested and related cards: none of these is in an exported page.
-  const never = ['card_tool_more', 'level_drawn_in_all', 'level_fold_wait', 'map_chat_ghost_label', 'related_cards', 'run_left_again', 'suggested_cards'];
+  const never = ['card_tool_more', 'level_drawn_in_all', 'level_fold_wait', 'map_chat_ghost_label', 'points_unchecked_why_map', 'related_cards', 'run_left_again', 'suggested_cards'];
   const shared = /assert\.deepEqual\(inputs, \[([^\]]*)\]\)/.exec(read('tests/suites/sharing-viewer.cjs'))[1].match(/experiences\/visual-map\/levels\/[^']+/g);
   assert.ok(shared.length > 10, 'the list of what the page is built from');
   const said = new Set(shared.flatMap(file => [...read(file).matchAll(/"ui\.(level_\w+|picture_\w+|anchor_\w+|list_\w+|related_\w+|suggested_\w+|run_\w+|card_\w+|map_chat_\w+|points_\w+)"/g)].map(([, key]) => key)));

@@ -1,14 +1,17 @@
-// The points on the right of a card, at every depth of it: a card's own points where it has them, else what its text says, one sentence
-// to a line. Until 2026-12-28 a card showed the names of the sections there, or a whole paragraph; neither can be taken in at a glance.
+// The points on the right of a card, at every depth of it: its own points, else the conclusion its text starts from. A text is never cut
+// into sentences to fill the place: a chapter begins with a story, so what stood first was what said least (the owner, 2026-12-28:
+// 「右邊在看圖文書的重點 太瑣碎了吧」). A card without points shows the names of the sections of its text there (`parts`, card-words.ts).
 // Nothing of a text is left out here without a word: how many points stay out of sight is counted where they are drawn (point-list.ts).
 // Pure text, no DOM.
 import { sentenceWithList } from "../../../core/deep-summary";
 import { saysNothingNew } from "../../../core/detail-ai-hash";
 import { isPlaceholder } from "../../../core/note-placeholder";
-import { endPart, knownName, opensWithConclusion, tidyText } from "./text-outline";
+import { conclusionOf, endPart, knownName, opensWithConclusion, tidyText } from "./text-outline";
 
 const HEADING = /^(#{1,6})\s+(.+?)\s*#*\s*$/;
 const LIST = /^(\s*)(?:[-*+•・‧]\s+|[•・]|\d+[.)]\s+|\d+、(?!\s*\d)\s*|[①-⑳]\s*)(?:\[.\]\s+)?(.+)/;
+const NAME = /^\s*\*\*(?:(?!\*\*).)*[^*。！？.!?：:]\*\*\s*$/;
+const LABEL = /^\s*\*\*(?:(?!\*\*).)+(?:\*\*\s*[：:]|[：:]\s*\*\*)\s*\S/;
 const HAN = /\p{Script=Han}/u;
 /** Letters and numbers alone: "+8%" and "-8%" are not the same point, so this only looks up a sentence in another. */
 const letters = (text: string): string => text.replace(/[^\p{L}\p{N}]+/gu, "").toLowerCase();
@@ -172,7 +175,8 @@ function read(markdown: string): Piece[] {
       line
         .replace(/\t/g, "    ")
         .replace(/^\s{0,3}(?:>\s?)+/, "")
-        .replace(/^\[![\w-]+\][+-]?\s*/, "")
+        // The title of a box is a name; a long one is what the box says.
+        .replace(/^\[![\w-]+\][+-]?\s*(?:.{1,12}$)?/, "")
     )
     // A page a footnote stands for.
     .filter(line => !/^\s*\[\^[^\]]+\]:/.test(line));
@@ -187,7 +191,8 @@ function read(markdown: string): Piece[] {
     const indent = found ? found[1].length : /^\s*/.exec(line)![0].length;
     if (item && indent > item.indent + (found ? 1 : 0)) return void item.words.push(plain(found ? found[2] : line));
     endItem();
-    if (HEADING.test(line) || /^\s*(?:[-*_]\s*){3,}$/.test(line)) return;
+    // A line that is bold from end to end and is no sentence is the name of what follows, as a heading is.
+    if (HEADING.test(line) || /^\s*(?:[-*_]\s*){3,}$/.test(line) || NAME.test(line)) return;
     if (found) return void (item = { indent, words: [plain(found[2])] });
     // "Not for:" leads to the list below it: without it the points of the list say something else.
     const after = lines.slice(at + 1).find(next => next.trim());
@@ -198,7 +203,9 @@ function read(markdown: string): Piece[] {
     const last = out[out.length - 1];
     if (last && !last.listed && /^[a-z]/.test(line) && lines[at - 1]?.trim())
       last.text += ` ${sentences.shift() ?? ""}`;
-    out.push(...sentences.map(text => ({ text, listed: false })));
+    // "**When not to**: a small task." is written as a point, also without the sign of a list.
+    const named = LABEL.test(line);
+    out.push(...sentences.map((text, i) => ({ text, listed: named && !i })));
   });
   endItem();
   if (table.length) endTable();
@@ -253,10 +260,31 @@ function sectionsOf(detail: string): Array<{ name: string; text: string }> {
   }
   return out;
 }
-/** What the text of a card says: all of it when it is one part, else first one thing of each part by its name, then the others. */
+/** A text that says no more than this is taken in at a glance: it stands there as it is. */
+const FEW = 3;
+/** Someone set the text down as points, at least half of it: those lines are its points, unlike the sentences of a chapter. */
+const inPoints = (pieces: readonly Piece[]): boolean => {
+  const listed = pieces.filter(piece => piece.listed).length;
+  return listed > 1 && listed * 2 >= pieces.length;
+};
+/**
+ * What of the text of a card can stand as its points: its conclusion, without what the sentence of the card says already; else a text
+ * that is mostly points, or says no more than three things: first one of each part by its name, then the others. Other texts: [].
+ */
 function pointsOfText(detail: string, line: string): string[] {
-  const parts = sectionsOf(detail)
-    .map(({ name, text }) => ({ name, pieces: unsaid(text, line) }))
+  const conclusion = conclusionOf(detail);
+  if (conclusion) {
+    const said = letters(plain(line));
+    const more = unsaid(conclusion, line).filter(({ text }) => !said.includes(letters(text)));
+    // The list is what someone wrote as points; the paragraph over it says the sentence of the card in other words.
+    const listed = more.filter(piece => piece.listed);
+    if (more.length) return textsOf(listed.length > 1 ? listed : more);
+  }
+  const told = sectionsOf(detail).map(({ name, text }) => ({ name, pieces: unsaid(text, line) }));
+  const whole = told.flatMap(({ pieces }) => pieces);
+  if (whole.length > FEW && !inPoints(whole)) return [];
+  const parts = told
+    .map(({ name, pieces }) => ({ name, pieces: whole.length > FEW ? pieces.filter(({ listed }) => listed) : pieces }))
     .filter(({ pieces }) => pieces.length);
   if (parts.length < 2) return textsOf(parts[0]?.pieces ?? []);
   const said = parts.map(({ name, pieces }) => {
@@ -271,7 +299,7 @@ function pointsOfText(detail: string, line: string): string[] {
 }
 
 /**
- * The points of a card: the list under its sentence, else what its preview says, else what its text says. `over`: they stand over the text
+ * The points of a card: the list under its sentence, else what its preview says, else its conclusion (pointsOfText). `over`: they stand over the text
  * its page shows too, because that does not have them itself.
  */
 export function pointsOf(

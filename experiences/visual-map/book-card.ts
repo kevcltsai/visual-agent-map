@@ -1,4 +1,5 @@
 import { bookKindFieldsOfNote } from "../../core/book-pipeline/model";
+import { withoutTextPoints } from "../../core/points-from";
 import { frontmatter } from "../../core/repository-frontmatter";
 import type { Note } from "../../core/repository-note-types";
 import { inUserWords } from "../../core/user-words-write";
@@ -10,7 +11,7 @@ export function bookCardOf(path: string, note: Note, raw: string): PipelineCard 
   return {
     path,
     title: note.title,
-    summary: note.summary,
+    summary: withoutTextPoints(note),
     prompt: note.prompt,
     detail: note.detail,
     raw,

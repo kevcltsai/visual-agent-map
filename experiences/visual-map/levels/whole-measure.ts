@@ -27,14 +27,12 @@ import {
   isEven,
   type Tried
 } from "./flow-layout";
-import { drawPoints, MOST_ON_MAP } from "./point-list";
-import { drawNames } from "./reading-flow";
+import { drawPartList, drawPoints, MOST_POINTS } from "./point-list";
 import {
   BESIDE,
   LEVEL_FOOT,
   LEVEL_TOP,
   saidLayout,
-  shortName,
   type Heights,
   type LevelBox,
   type WholeLayout
@@ -149,8 +147,8 @@ export class WholeMeasure {
         if (span > 1) face.style.gridColumn = `span ${span}`;
         face.toggleClass("is-long", lines > 1);
       });
-    } else if (bullets.length) drawPoints(el, bullets, MOST_ON_MAP, openPart);
-    else if (parts.length) drawNames(el.createDiv("vam-read-inside-parts"), parts, openPart, shortName);
+    } else if (bullets.length) drawPoints(el, bullets, MOST_POINTS, openPart);
+    else if (parts.length) drawPartList(el, parts, MOST_POINTS, openPart);
     return el;
   }
   /**

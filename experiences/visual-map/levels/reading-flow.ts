@@ -8,8 +8,7 @@ import { drawFailure, type ReadingActions, type ReadingPage } from "./reading-pa
 import type { CardPart } from "./card-words";
 import { drawPagePicture, drawSmallPicture } from "./level-picture";
 import { isPlanned } from "./planned-cards";
-import { drawPoints, MOST_ON_CARD } from "./point-list";
-import { shortName } from "./whole-layout";
+import { drawPartList, drawPoints, MOST_NAMES, MOST_POINTS } from "./point-list";
 
 /** Where reading goes from the end of a page. */
 export interface NextCard {
@@ -204,18 +203,16 @@ function drawLists(row: HTMLElement, { show, beside, suggested, related }: FlowP
 }
 
 /** Parts of a text: grey words with dots between them, so they are never taken for cards. */
-export function drawNames(
+function drawNames(
   into: HTMLElement,
   parts: readonly CardPart[],
-  press: (event: MouseEvent, at: string) => void,
-  short: (name: string) => string = name => name
+  press: (event: MouseEvent, at: string) => void
 ): void {
   parts.forEach(({ text, at }, i) => {
     const one = into.createSpan("vam-read-part");
-    const said = short(text);
-    const el = button(one, said, event => press(event, at));
+    const el = button(one, text, event => press(event, at));
     el.dataset.part = headingKey(at);
-    if (said !== at) el.title = at;
+    if (text !== at) el.title = at;
     if (i < parts.length - 1) one.createSpan({ cls: "vam-read-dot", text: "·", attr: { "aria-hidden": "true" } });
   });
 }
@@ -271,14 +268,10 @@ function drawKids(into: HTMLElement, kids: readonly LevelCard[], page: FlowPage,
     if (kid.line) left.createEl("p", { text: kid.line, attr: { dir: "auto" } });
     if (open || page.asked.has(kid.id)) drawOwn(left, kid, folds, actions);
     if (!open && kid.below.length) drawBelow(left, kid, actions);
-    if (kid.bullets.length) drawPoints(big.createDiv("vam-read-inside"), kid.bullets, MOST_ON_CARD);
-    else if (kid.below.length) big.addClass("is-short");
+    if (kid.bullets.length) drawPoints(big.createDiv("vam-read-inside"), kid.bullets, MOST_POINTS);
     else if (kid.parts.length)
-      drawNames(
-        big.createDiv("vam-read-inside").createDiv("vam-read-inside-parts"),
-        kid.parts,
-        (event, name) => actions.read(event, kid.id, name),
-        shortName
+      drawPartList(big.createDiv("vam-read-inside"), kid.parts, MOST_NAMES, (event, name) =>
+        actions.read(event, kid.id, name)
       );
     else big.addClass("is-short");
     if (kid.planned) continue;

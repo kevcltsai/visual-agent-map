@@ -2646,6 +2646,21 @@
       "language": "en",
       "schema": false
     },
+    "text-points.en": {
+      "builder": "core/steps/text-points/step.ts textPointsStep (a chapter and a card with a text)",
+      "language": "en",
+      "schema": true
+    },
+    "text-points.zh": {
+      "builder": "core/steps/text-points/step.ts textPointsStep (a chapter and a card with a text)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "text-points.zh-CN": {
+      "builder": "core/steps/text-points/step.ts textPointsStep (a chapter and a card with a text)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "tree-proof.knowledge-found.en": {
       "builder": "core/steps/tree-proof/step.ts treeProofStep (a knowledge tree, second call with the found data)",
       "language": "en",

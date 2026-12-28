@@ -20,7 +20,7 @@ import {
 } from "./card-data";
 import { isShared } from "./card-props";
 import { isMarkedMap } from "./map-file-in";
-import { NOTE_READS, writePool } from "./map-pool";
+import { mapPool, NOTE_READS } from "./map-pool";
 import { frontmatter } from "./repository-frontmatter";
 import { withUsersSummary } from "./users-summary";
 
@@ -239,27 +239,53 @@ export class CardStore {
     return this.writeFile(file, raw => {
       const card = this.cardAt(file.path);
       if (!card || !this.keeps(card.mapPath) || !canSplit(raw)) return raw;
-      const { note, props } = splitNote(withUsersSummary(file.path, raw));
-      this.queue(card, changeOf(this.propsOf(card), { ...this.propsOf(card), ...props }));
-      return change(note);
+      const newer = this.newer(card, file.path, raw);
+      this.queue(card, newer.change);
+      return change(newer.note);
     });
   }
   /**
    * The map file at `mapPath` came back as it was, while leaving gave its notes everything ({@link giveBack}): they let go of it again.
-   * What a note says itself is the newer of the two, so it goes to the map. `change` is done to the note that is left.
+   * `change` is done to the note that is left.
    */
   async takeAgain(mapPath: string, change: (note: string) => string): Promise<void> {
-    if ((await this.stateOf(mapPath)) !== "own") return;
-    const paths = [...this.byNote].flatMap(([path, card]) => (card.mapPath === mapPath ? path : []));
-    try {
-      await writePool(paths, NOTE_READS, async path => {
-        const file = this.app.vault.getAbstractFileByPath(path);
-        if (file instanceof TFile && holdsRecord(await this.readFile(file))) await this.takeRecord(file, change);
-      });
-    } finally {
-      // Also when one could not be written: what the others let go of is on its way.
-      await this.settle(mapPath);
-    }
+    await this.look();
+    await this.letGo(
+      [...this.byNote].flatMap(([path, card]) => (card.mapPath === mapPath ? path : [])),
+      change
+    );
+  }
+  /**
+   * What a note says itself is the newer of the two: the map has it before the first note lets go, so nothing is in memory only when
+   * Obsidian is closed in between. A note that cannot be written keeps its record and holds none of the others back.
+   */
+  private async letGo(paths: readonly string[], change = (note: string): string => note): Promise<void> {
+    const held: TFile[] = [];
+    const maps = new Set<string>();
+    await mapPool(paths, NOTE_READS, async path => {
+      const file = this.app.vault.getAbstractFileByPath(this.nowAt(path));
+      const card = file && this.cardAt(file.path);
+      if (!(file instanceof TFile) || !card || !this.keeps(card.mapPath)) return;
+      const raw = await this.readFile(file);
+      if (!holdsRecord(raw)) return;
+      this.queue(card, this.newer(card, file.path, raw).change);
+      maps.add(card.mapPath);
+      held.push(file);
+    });
+    for (const mapPath of maps) await this.settle(mapPath);
+    await mapPool(held, NOTE_READS, async file => {
+      try {
+        await this.takeRecord(file, change);
+      } catch (error) {
+        this.failed?.(file.path, error);
+      }
+    });
+    for (const mapPath of maps) await this.settle(mapPath);
+  }
+  /** A card's note without its record, and what of that record its map does not say yet. */
+  private newer(card: Card, path: string, raw: string): { note: string; change: CardChange } {
+    const { note, props } = splitNote(withUsersSummary(path, raw));
+    return { note, change: changeOf(this.propsOf(card), { ...this.propsOf(card), ...props }) };
   }
   /** Notes that were just put on a map with their record still in them: the next write takes it out. */
   enter(paths: Iterable<string>): void {
@@ -617,17 +643,20 @@ export class CardStore {
       }
       for (const mapPath of maps) await this.flush(mapPath);
     } catch (error) {
-      this.stays(item);
+      await this.stays(item);
       throw error;
     }
   }
-  /** The note stays after all: what was to take it away did not work. */
-  stays(item: { path: string }): void {
+  /** The note stays after all: what was to take it away did not work. The map has its data again, and the note lets go of it. */
+  async stays(item: { path: string }): Promise<void> {
     const ofMap = [...this.byNote].flatMap(([path, card]) => (card.mapPath === item.path ? path : []));
-    for (const path of [item.path, ...this.notesUnder(item.path), ...ofMap]) {
+    const paths = [item.path, ...this.notesUnder(item.path), ...ofMap];
+    for (const path of paths) {
       const file = this.app.vault.getAbstractFileByPath(this.nowAt(path));
       if (file) this.left.delete(file);
     }
+    // Each card reads the same either way; what went wrong before is what the caller has to tell.
+    await this.letGo([...new Set(paths)]).catch(error => this.failed?.(item.path, error));
   }
 
   /** Reads the map files that changed since the last time. */

@@ -240,7 +240,7 @@ export class CardStore {
   takeRecord(file: TFile, change: (note: string) => string): Promise<string> {
     return this.writeFile(file, raw => {
       const card = this.cardAt(file.path);
-      if (!card || !this.keeps(card.mapPath) || !canSplit(raw)) return raw;
+      if (!card || !this.takes(card.mapPath) || !canSplit(raw)) return raw;
       const newer = this.newer(card, file.path, raw);
       this.queue(card, newer.change);
       return change(newer.note);

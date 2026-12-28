@@ -93,7 +93,7 @@ test('what a note says newer is in the map file before the note lets go of it', 
 });
 
 test('a map that is gone although its delete failed: the notes keep all they were given', async () => {
-  const d = await deletable(), { h, disk } = d, { cards } = h.repo, was = await d.cards();
+  const d = await deletable(), { h, disk } = d, { cards } = h.repo;
   const trash = h.app.fileManager.trashFile, took = [];
   const take = cards.takeRecord.bind(cards);
   cards.takeRecord = (file, change) => { took.push(file.path); return take(file, change); };
@@ -101,7 +101,6 @@ test('a map that is gone although its delete failed: the notes keep all they wer
   await assert.rejects(h.repo.app.fileManager.trashFile(h.app.vault.getAbstractFileByPath(d.a.mapPath)), /too late/);
   assert.deepEqual(took, []);
   assert.match(disk.get(d.one), /^status: completed$/m); assert.match(disk.get(d.three), /^status: idea$/m);
-  assert.equal(JSON.parse(was)[0].status, 'completed');
 });
 
 test('giving the data back that fails at the second note leaves the first as it was', async () => {

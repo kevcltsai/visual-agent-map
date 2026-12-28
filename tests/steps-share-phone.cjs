@@ -322,3 +322,19 @@ test('a picture book opened from the map: back goes from its page to the map, an
     await back();
     assert.equal((await at()).title, null, 'the map');
   }, { book: { open: 'map' } }));
+
+test('a picture book that opens on its reading page adds no step before back leaves it (headless Chrome)', t =>
+  onPhone(t, PHONES.upright, { shown: true }, async ({ evaluate, back }) => {
+    const state = () => evaluate(`[document.documentElement.classList.contains('vam-reading-page'), window.history.length, window.history.state.vamPlace]`);
+    const [reads, entries, place] = await state();
+    assert.deepEqual([reads, place], [true, 'book']);
+    // Opened again: the page goes on in the same entry.
+    await evaluate('window.location.reload()');
+    await pause(900);
+    assert.deepEqual(await state(), [true, entries, 'book']);
+    await evaluate(`[...document.querySelectorAll('.vam-read button')].find(el => /map/i.test(el.textContent)).click()`);
+    await pause(400);
+    assert.deepEqual((await state()).slice(0, 2), [false, entries + 1]);
+    await back();
+    assert.equal((await state())[0], true, 'the book again');
+  }, { book: { open: 'read' } }));

@@ -2204,6 +2204,12 @@ export function startViewer(doc: Document): void {
   levels?.paint();
   applyPhoneChrome();
   if (!phoneFooter && low.matches && mode === "map") placeLicense(null);
+  // The address names a chapter: a "read" book opens on it, and so does a "map" book (the link asked for that chapter, and the
+  // map stays one tap away). With no usable hash a "read" book opens on its cover (the stored place is offered there) and a
+  // "map" book on the map.
+  const hashChapter = bookOpen ? chapterFromHash() : null;
+  if (bookOpen === "read" || (bookOpen && hashChapter)) enterReading(hashChapter ?? undefined, false);
+  else updateReadButton();
   // What lies over the map on a phone is a place of its own; on a wide screen the note and the contents stand beside it.
   const NOTE = "note:",
     CARD = "card:",
@@ -2256,12 +2262,6 @@ export function startViewer(doc: Document): void {
         else levels.back(true);
       }
     });
-  // The address names a chapter: a "read" book opens on it, and so does a "map" book (the link asked for that chapter, and the
-  // map stays one tap away). With no usable hash a "read" book opens on its cover (the stored place is offered there) and a
-  // "map" book on the map.
-  const hashChapter = bookOpen ? chapterFromHash() : null;
-  if (bookOpen === "read" || (bookOpen && hashChapter)) enterReading(hashChapter ?? undefined, false);
-  else updateReadButton();
   const fonts = (doc as Document & { fonts?: { ready: Promise<unknown> } }).fonts;
   if (fonts)
     void fonts.ready.then(() => {

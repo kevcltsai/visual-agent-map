@@ -107,6 +107,7 @@ export const files = [
   "tests/steps-card-cover-frame-editor.cjs",
   "tests/steps-card-cover-view.cjs",
   "tests/steps-card-cover.cjs",
+  "tests/steps-card-data.cjs",
   "tests/steps-card-editor.cjs",
   "tests/steps-card-height.cjs",
   "tests/steps-card-image-drop.cjs",

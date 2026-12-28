@@ -3274,8 +3274,8 @@ test('social video cards: only the notes of cards play; every other file of the 
   assert.deepEqual(Object.keys(files).filter(plays), ['Maps/A/Notes/card.md', 'Maps/A/Notes/typed.md']);
   assert.ok(!plays(''), 'a text card of a canvas has no path');
   assert.ok(plays('Maps/A/Notes/not written yet.md'), 'a card whose file is still being written');
-  const shell = fs.readFileSync(path.join(root, 'main.ts'), 'utf8');
-  assert.match(shell, /if \(isCardText\(this\.app, sourcePath\)\) playSocialVideos\(element\);/);
+  assert.match(fs.readFileSync(path.join(root, 'main.ts'), 'utf8'), /^ +registerSocialVideos\(this\);$/m);
+  assert.match(fs.readFileSync(path.join(root, 'experiences/markdown-context/social-video-cards.ts'), 'utf8'), /if \(isCardText\(plugin\.app, sourcePath\)\) playSocialVideos\(element\);/);
   assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/old-version-view.ts'), 'utf8'), /if \(isCard\) playSocialVideos\(body\);/, 'an earlier version is drawn without a path');
 });
 

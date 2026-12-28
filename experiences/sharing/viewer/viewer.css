@@ -118,6 +118,8 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .svg-icon { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .vam-app { display: flex; flex-direction: column; height: 100%; }
 /* @@vam-extracted-rules@@ */
+/* A figure brings a dark picture of its own: it needs no light plate. */
+.theme-dark :is(.vam-view, .vam-inspector, .vam-sample-detail) img[data-figure], .theme-dark img[data-figure] { background: none; border-radius: 0; }
 /* Viewer-only parts: the pieces Obsidian would otherwise provide. */
 /* Obsidian's text size around the map; what names no size of its own there has this one. */
 .vam-canvas { font-size: var(--font-ui-medium); }

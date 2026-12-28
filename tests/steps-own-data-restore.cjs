@@ -10,6 +10,7 @@ const MINE = "# my comment\nmy-own: 'mine'  # why\nstatus: 'in progress'\n";
 async function deletable() {
   const h = harness(), a = await h.map('Alpha', ['One', 'Two', 'Three']), [one, two, three] = a.nodes.map(node => node.path);
   await h.repo.updateNote(one, { status: 'completed', research: 'What was found.', detail: '### Finding\n\nFifteen per cent.' });
+  await h.repo.updateNote(two, { status: 'completed' });
   await h.plugin.rebuildDerivedData(); await h.settle();
   const disk = h.contents.raw;
   disk.set(two, `${disk.get(two).replace('---\n', `---\n${MINE}`)}\nMy last sentence.\n`);
@@ -21,10 +22,11 @@ async function deletable() {
   const was = { files: files(), cards: await cards(), data: data() };
   assert.match(was.data, /agent-map-cards/); assert.match(was.files[two], /# my comment\nmy-own: 'mine'  # why\nstatus: 'in progress'/);
   return { h, a, view, one, two, three, disk, files, cards, data, was,
-    /** A delete that could not go through writes the lines of the map anew, in any order; one the user's own `status` hides is not among them. */
-    async same(how, back = true) {
+    /** A delete that could not go through writes the lines of the map anew: in any order, with the same properties. */
+    async same(how) {
+      const lines = text => text.split('\n').map(line => (line.startsWith('{"id"') && line.endsWith('}}') ? JSON.stringify(Object.entries(JSON.parse(line).props).sort()) + JSON.parse(line).id : line)).sort();
       assert.deepEqual(files(), was.files, how); assert.equal(await cards(), was.cards, how);
-      if (back) assert.equal(data(), was.data, how);
+      assert.deepEqual(lines(data()), lines(was.data), how);
     } };
 }
 
@@ -47,14 +49,14 @@ for (const [at, what] of [[1, 'at the map file'], [3, 'at a note']]) test(`a del
   d.h.failTrashAt = at;
   await d.h.answer(d.view, 1);
   assert.equal(d.view.map?.id, d.a.id);
-  await d.same('as it was', at === 3);
+  await d.same('as it was');
 });
 
 test('a card that could not be removed keeps its note as it was', async () => {
   const d = await deletable(), file = d.h.app.vault.getAbstractFileByPath(d.one);
   d.h.failTrashAt = 1;
   await assert.rejects(d.h.repo.app.fileManager.trashFile(file), /disk says no/);
-  await d.same('as it was', false);
+  await d.same('as it was');
 });
 
 test('what the user changed in a note while its map was gone stays, and the card says it', async () => {
@@ -88,4 +90,25 @@ test('what a note says newer is in the map file before the note lets go of it', 
   cards.takeRecord = (file, change) => { seen.push(d.data().includes('error')); return take(file, change); };
   await view.historyTravel.travel(false); await h.settle();
   assert.ok(seen.length && seen.every(Boolean), JSON.stringify(seen));
+});
+
+test('a map that is gone although its delete failed: the notes keep all they were given', async () => {
+  const d = await deletable(), { h, disk } = d, { cards } = h.repo, was = await d.cards();
+  const trash = h.app.fileManager.trashFile, took = [];
+  const take = cards.takeRecord.bind(cards);
+  cards.takeRecord = (file, change) => { took.push(file.path); return take(file, change); };
+  h.app.fileManager.trashFile = async item => { await trash(item); cards.touch(item.path); throw new Error('too late'); };
+  await assert.rejects(h.repo.app.fileManager.trashFile(h.app.vault.getAbstractFileByPath(d.a.mapPath)), /too late/);
+  assert.deepEqual(took, []);
+  assert.match(disk.get(d.one), /^status: completed$/m); assert.match(disk.get(d.three), /^status: idea$/m);
+  assert.equal(JSON.parse(was)[0].status, 'completed');
+});
+
+test('giving the data back that fails at the second note leaves the first as it was', async () => {
+  const d = await deletable(), { h } = d, change = h.app.vault.process;
+  let writes = 0;
+  h.app.vault.process = (file, ...rest) => (/\/Notes\//.test(file.path) && ++writes === 2 ? Promise.reject(new Error('disk full')) : change.call(h.app.vault, file, ...rest));
+  await d.h.answer(d.view, 1);
+  assert.ok(writes >= 2, String(writes)); assert.ok(h.files.has(d.a.mapPath));
+  await d.same('as it was');
 });

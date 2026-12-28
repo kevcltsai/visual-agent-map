@@ -85,6 +85,8 @@ export class CardStore {
   private readonly moves = new Map<string, string>();
   /** Notes that were given everything back because they leave their map: no longer its cards, though it may still list them. */
   private readonly left = new WeakSet<object>();
+  /** What notes were given for leaving with a file or folder, until it is known whether that went through. */
+  private readonly gave = new WeakMap<object, [path: string, card: Card, props: CardProps][]>();
   /** The write whose change is running now: the text it was given, and the file's own. */
   private now: { path: string; text: string; raw: string } | null = null;
   /** Notes this program just put on a map, with their record still in them: the next write takes it out. */
@@ -265,8 +267,11 @@ export class CardStore {
     await mapPool(paths, NOTE_READS, async path => {
       const file = this.app.vault.getAbstractFileByPath(this.nowAt(path));
       const card = file && this.cardAt(file.path);
-      if (!(file instanceof TFile) || !card || !this.keeps(card.mapPath)) return;
-      const raw = await this.readFile(file);
+      if (!(file instanceof TFile) || !card || !this.takes(card.mapPath)) return;
+      const raw = await this.readFile(file).catch(error => {
+        this.failed?.(file.path, error);
+        return "";
+      });
       if (!holdsRecord(raw)) return;
       this.queue(card, this.newer(card, file.path, raw).change);
       maps.add(card.mapPath);
@@ -281,6 +286,10 @@ export class CardStore {
       }
     });
     for (const mapPath of maps) await this.settle(mapPath);
+  }
+  /** Whether the map file is there to write to: one that is gone leaves its notes all they were given. */
+  private takes(mapPath: string): boolean {
+    return this.keeps(mapPath) && this.app.vault.getAbstractFileByPath(mapPath) instanceof TFile;
   }
   /** A card's note without its record, and what of that record its map does not say yet. */
   private newer(card: Card, path: string, raw: string): { note: string; change: CardChange } {
@@ -621,6 +630,8 @@ export class CardStore {
     const moved = this.byNote.has(item.path) ? undefined : this.cardAt(item.path);
     if (moved) cards.push([item.path, moved]);
     const maps = new Set<string>();
+    const gave: [path: string, card: Card, props: CardProps][] = [];
+    this.gave.set(item, gave);
     try {
       for (const [path, card] of cards) {
         const file = this.app.vault.getAbstractFileByPath(this.nowAt(path));
@@ -637,6 +648,7 @@ export class CardStore {
             return joinNote(raw, all);
           });
           if (!given) continue;
+          gave.push([path, card, given]);
           this.queue(card, changeOf(given, {}));
           maps.add(card.mapPath);
         } else this.left.add(file);
@@ -655,8 +667,22 @@ export class CardStore {
       const file = this.app.vault.getAbstractFileByPath(this.nowAt(path));
       if (file) this.left.delete(file);
     }
-    // Each card reads the same either way; what went wrong before is what the caller has to tell.
-    await this.letGo([...new Set(paths)]).catch(error => this.failed?.(item.path, error));
+    try {
+      await this.look();
+      // Not from the notes alone: a `status` of the user's own stands there in the place of the program's.
+      const maps = new Set<string>();
+      for (const [path, card, props] of this.gave.get(item) ?? []) {
+        if (this.cardAt(this.nowAt(path))?.id !== card.id || !this.takes(card.mapPath)) continue;
+        this.queue(card, props);
+        maps.add(card.mapPath);
+      }
+      this.gave.delete(item);
+      for (const mapPath of maps) await this.settle(mapPath);
+      await this.letGo([...new Set(paths)]);
+    } catch (error) {
+      // Each card reads the same either way; what went wrong before is what the caller has to tell.
+      this.failed?.(item.path, error);
+    }
   }
 
   /** Reads the map files that changed since the last time. */

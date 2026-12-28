@@ -18,10 +18,10 @@ const gh = async (...args) => (await exec("gh", args, { maxBuffer: 256 * 1024 * 
 // Top-level `not ok` lines of a job log (subtests are indented).
 export const failedTests = log => [...new Set([...log.matchAll(/^(?:\S+Z )?not ok \d+ - (.+?)\r?$/gm)].map(match => match[1]))];
 
-// The test files of those failures. A suite's tests are registered in tests/support.cjs, so there the file is read from the stack.
+// The test files of those failures. Tests registered in tests/support.cjs (the suites, some steps files) are read from the stack.
 export const failedFiles = log => [...new Set(log.replace(/^\S+Z /gm, "").split(/^(?=not ok \d+ - )/m).filter(block => block.startsWith("not ok ")).flatMap(block => {
   const details = block.split(/^ {2}\.\.\.$/m)[0];
-  return details.match(/tests\/suites\/[\w.-]+/)?.[0] ?? details.match(/location: '[^']*?(tests\/(?!support\.)[\w./-]+)/)?.[1] ?? [];
+  return details.match(/tests\/suites\/[\w.-]+/)?.[0] ?? details.match(/tests\/(?!support|run\.|build\.|step-runner\.)[\w./-]+\.[cm]js(?=:\d+:\d+)/)?.[0] ?? details.match(/location: '[^']*?(tests\/(?!support\.)[\w./-]+)/)?.[1] ?? [];
 }))].sort();
 
 // The part of `failed` the push check runs on every push. map-chat.cjs only runs for a chat change, so it proves nothing here.

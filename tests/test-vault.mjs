@@ -621,7 +621,7 @@ test('owner install: a chat plan that waits for Apply and an Obsidian in use hol
   assert.deepEqual(ownerBusyViaCli('/x/v', () => ({ status: null, error: Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }) })), ['Obsidian 忙到沒有回應']);
   // A reload takes undo away: a map changed a short while ago waits, one left alone for longer than the window does not.
   const undoable = (minutes, canUndo = true) => holds({ mapPath: 'M.md', history: { canUndo } }, false, plugin, { getAbstractFileByPath: path => (path === 'M.md' ? { stat: { mtime: Date.now() - minutes * 60_000 } } : null) });
-  assert.deepEqual(undoable(5), ['undo']);
+  assert.deepEqual(undoable(5), ['undo:M.md']);
   assert.deepEqual(undoable(31), []);
   assert.deepEqual(undoable(5, false), []);
   assert.match(ownerBusyViaCli('/x/v', () => ({ status: 0, stdout: '=> ["undo"]', stderr: '' })).join(), /復原/);
@@ -638,6 +638,20 @@ test('owner install: a chat plan that waits for Apply and an Obsidian in use hol
   assert.match(readFileSync(join(root, 'experiences/visual-map/view.ts'), 'utf8'), /^  private get history\(\): History<Action>[^]*^  get mapPath\(\): string/m);
   assert.match(readFileSync(join(root, 'experiences/visual-map/view.ts'), 'utf8'), /^  private chat: MapChatPanel/m);
   assert.match(readFileSync(join(root, 'experiences/visual-map/map-chat.ts'), 'utf8'), /^  pendingPlan\(\)/m);
+});
+
+test('owner install: what waits for the owner says which map it is in', () => {
+  // 2026-12-28: three messages asked the owner to answer "a plan", none said where; the owner had to ask 「哪一個對話」「給我連結」.
+  const plan = mapPath => ({ view: { mapPath, chat: { pendingPlan: () => ({}) } } });
+  const first = 'Agent Workspace/Mind Maps/怎麼種 [番茄]？/Map.md', second = 'Maps/天氣.md';
+  const leaves = [plan(first), plan(first), plan(second), { view: { mapPath: 'Other/Map.md', chat: null } }];
+  const names = [...vm.runInNewContext(ownerHoldsExpression, { app: { plugins: { plugins: {} }, workspace: { getLeavesOfType: () => leaves } } })];
+  const said = ownerBusyViaCli('/x/v', () => ({ status: 0, stdout: `=> ${JSON.stringify(names)}`, stderr: '' }));
+  assert.equal(said.length, 1, 'one reason, however many maps');
+  assert.match(said[0], /等使用者確認的計畫/);
+  assert.match(said[0], /在已經開著的這張圖：「怎麼種 \[番茄\]？」、「天氣」。/, 'each map once');
+  assert.doesNotMatch(said[0], /obsidian:\/\/open\?/, 'a link would open a second tab without the plan');
+  assert.doesNotMatch(said[0], /Other/, 'a map with nothing waiting is not named');
 });
 
 test('owner install guard: the child process probe reports busy, idle and unknown', t => {

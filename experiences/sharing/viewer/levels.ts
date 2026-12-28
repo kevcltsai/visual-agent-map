@@ -16,6 +16,7 @@ import { createLevelTexts, type LevelTexts, type LevelTextsHost } from "./level-
 import { createViewerElement } from "./dom";
 import { addObsidianHelpers } from "./obsidian-dom";
 import { createPageScroll } from "./page-scroll";
+import { followSwipes } from "./page-swipe";
 
 /** The lines and areas as the page drew them last, by the cards they join. */
 export interface DrawnLines {
@@ -242,6 +243,14 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
     reportFailure: () => undefined
   };
   const view = new MapLevels(host);
+  // The page is drawn beside the map, in the same box.
+  if (port.viewport.parentElement)
+    followSwipes(port.viewport.parentElement, {
+      // The contents lie over the page: a finger beside them closes them.
+      free: () => port.doc.querySelector<HTMLElement>(".vam-outline")?.hidden !== false,
+      has: by => !!view.pageBeside(by),
+      turn: by => view.turn(by)
+    });
   return {
     settle: () => view.settle(),
     hideCards: () => view.hideCards(),

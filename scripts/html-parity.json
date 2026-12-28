@@ -680,6 +680,31 @@
         "is-explained",
         "vam-guide-*"
       ]
+    },
+    {
+      "why": "ai",
+      "note": "核對: the line that says what it came to and its result. It needs an AI and is for the map's owner; what the owner then changes in a note is in the page like every other text.",
+      "names": [
+        "vam-check",
+        "vam-check-body",
+        "vam-check-buttons",
+        "vam-check-did",
+        "vam-check-group",
+        "vam-check-head",
+        "vam-check-heading",
+        "vam-check-kind",
+        "vam-check-mark",
+        "vam-check-modal",
+        "vam-check-new",
+        "vam-check-page",
+        "vam-check-para",
+        "vam-check-part",
+        "vam-check-row",
+        "vam-check-said",
+        "vam-check-text",
+        "vam-check-warn",
+        "vam-check-why"
+      ]
     }
   ],
   "notYet": [],

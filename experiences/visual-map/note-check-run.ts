@@ -38,7 +38,7 @@ import type { MapDocument } from "../../map-model";
 import type { Note, NotePatch } from "../../repository";
 import type { AiNoteWriter, GuardedNoteStore } from "./ai-note-write";
 import type { ExactBytes } from "./note-undo";
-import { followUpWrite, proofReason, stopWindow } from "./research-guard";
+import { followUpWrite, stepReason } from "./research-guard";
 import type { ProofPorts } from "./research-proof";
 
 /** The card that is checked. */
@@ -55,10 +55,10 @@ export interface NoteCheck {
   card: CheckedCard;
   running: boolean;
   items: CheckItem[];
-  /** The sentences nobody compared: it was stopped, or something failed. */
+  /** The sentences nobody compared yet: it was stopped, something failed, or they are more than one check takes. */
   left: { key: string; text: string }[];
-  /** How many more the card has than one check compares. */
-  over: number;
+  /** What its marks and new sentences are written in. */
+  language: ContentLanguage;
   /** Why it ended before it was through. */
   why?: ProofSkipReason | "gone";
   /** Whether the program opened any page. */
@@ -69,7 +69,7 @@ export interface NoteCheck {
   locked: boolean;
   /** The card was 高 when the check began. */
   high: boolean;
-  /** Told by the open map, or by a Notice when there is none. */
+  /** The card as the items were last held against it. */
   texts: CheckTexts;
 }
 /** What the checks need from the plugin; read on every use. */
@@ -77,18 +77,14 @@ export interface NoteCheckHost {
   proof(): ProofPorts;
   repository(): GuardedNoteStore & {
     readMap(path: string): Promise<MapDocument>;
-    markChecked(path: string, as: "own" | "own-part", expected: string, clean: boolean): Promise<boolean>;
+    markOwnCheck(path: string, as: "own" | "own-part", expected: string, clean: boolean): Promise<void>;
   };
   writer(): AiNoteWriter;
   /** Another AI run is on the note. */
   busy(path: string): boolean;
   model(): ModelChoice;
-  language(map: MapDocument | undefined, note: Note): ContentLanguage;
+  language(note: Note): ContentLanguage;
   readRaw(path: string): Promise<string>;
-  /** Something about a check of this map changed. */
-  changed(check: NoteCheck): void;
-  /** It ended by itself, not by the user's Stop. */
-  ended(check: NoteCheck): void;
   recordFailure(error: unknown): void;
 }
 /** Where the undo step of a press goes. */
@@ -105,7 +101,17 @@ export class NoteChecks {
   private readonly controllers = new Map<string, AbortController>();
   /** The texts a check or its buttons left, by their hash: only those may carry what the check found. */
   private readonly known = new Map<string, Set<string>>();
+  private readonly watchers = new Set<(check: NoteCheck) => void>();
   constructor(private readonly host: NoteCheckHost) {}
+
+  /** Told of every change of a check until the answer is called. */
+  watch(told: (check: NoteCheck) => void): () => void {
+    this.watchers.add(told);
+    return () => void this.watchers.delete(told);
+  }
+  private changed(check: NoteCheck): void {
+    for (const told of [...this.watchers]) told(check);
+  }
 
   of(id: string): NoteCheck | undefined {
     return this.checks.get(id);
@@ -120,14 +126,19 @@ export class NoteChecks {
   stop(id: string): void {
     this.controllers.get(id)?.abort();
   }
+  running(): NoteCheck[] {
+    return [...this.checks.values()].filter(check => check.running);
+  }
   /** The line in the header is put away; the result stays. */
-  see(mapId: string): void {
-    for (const check of this.onMap(mapId)) if (!check.running) this.tell(check, { seen: true });
+  see(id: string): void {
+    const check = this.checks.get(id);
+    if (check && !check.seen) this.tell(check, { seen: true });
   }
   dispose(): void {
     for (const controller of this.controllers.values()) controller.abort();
     this.controllers.clear();
     this.checks.clear();
+    this.watchers.clear();
   }
 
   /** Compares the card. `rest`: only what the last check of it did not come to. Settles when it ended; never throws. */
@@ -142,15 +153,17 @@ export class NoteChecks {
       running: true,
       items: before?.items ?? [],
       left: [],
-      over: 0,
+      language: before?.language ?? "zh-TW",
       read: before?.read ?? false,
       seen: false,
       locked: false,
       high: before?.high ?? false,
       texts: { summary: "", detail: "", preview: "" }
     };
+    // The newest last.
+    this.checks.delete(card.id);
     this.checks.set(card.id, check);
-    this.host.changed(check);
+    this.changed(check);
     try {
       await this.run(check, controller.signal, before);
     } catch (error) {
@@ -161,8 +174,7 @@ export class NoteChecks {
       if (this.controllers.get(card.id) === controller) {
         this.controllers.delete(card.id);
         check.running = false;
-        this.host.changed(check);
-        if (check.why !== "stopped") this.host.ended(check);
+        this.changed(check);
       }
     }
     return check;
@@ -187,7 +199,7 @@ export class NoteChecks {
     const aiCalls = ports.aiCalls();
     const limit = ports.timeoutMs();
     const { model, reasoning } = this.host.model();
-    const language = this.host.language(map, saved);
+    const language = (check.language = this.host.language(saved));
     const request = { usageMapPath: card.mapPath, language, model, reasoning };
     const run = { signal, timeoutMs: limit };
     const parts = partsOf(texts);
@@ -216,13 +228,18 @@ export class NoteChecks {
     const all = compared ? sentencesToAsk(compared, texts, only) : [];
     if (!compared) {
       // Not one page is open yet: what the card says is known without them.
-      const offline = await pagesAndSentences({ ...reading, allowed: [], notes: sourced, lookup: sourced, everySentence: true });
+      const offline = await pagesAndSentences({
+        ...reading,
+        allowed: [],
+        notes: sourced,
+        lookup: sourced,
+        everySentence: true
+      });
       check.left = this.named(sentencesToAsk(offline, texts, only));
       return;
     }
-    // Cut: says ui.note_check_over_0
+    // Cut: says ui.note_check_left_0
     const asked = all.slice(0, CITED_MAX);
-    check.over = all.length - asked.length;
     const attached = compared.sources;
     const attachedIds = new Set(attached.map(source => source.id));
     check.read ||= attached.some(wasRead);
@@ -259,7 +276,11 @@ export class NoteChecks {
     const missing = itemsNow().flatMap((item, at) => (item.state === "unfound" ? [asked[at]] : []));
     if (missing.length && !failed()) {
       const urls = await step(() =>
-        runFindPages(aiCalls, { ...request, title: card.title, sentences: missing.map(item => item.sentence.text) }, run)
+        runFindPages(
+          aiCalls,
+          { ...request, title: card.title, sentences: missing.map(item => item.sentence.text) },
+          run
+        )
       );
       if (urls && !failed()) {
         const had = new Set(attached.filter(wasRead).map(source => webUrlKey(source.url ?? "")));
@@ -299,10 +320,14 @@ export class NoteChecks {
     const pagesOf = [...attached, ...[...answers.values()].flatMap(said => said.sources)];
     const now = itemsNow();
     const judged = now.filter((_item, at) => settled.has(asked[at].sentence.id));
-    check.left = this.named(asked.filter(item => !settled.has(item.sentence.id)));
+    check.left = this.named(all.filter(item => !settled.has(item.sentence.id)));
     let items = placed(joinSameMistake(judged), texts);
-    check.items = [...(before?.items ?? []), ...items.map(item => ({ ...item, id: `${before ? "R" : ""}${item.id}` }))];
-    this.host.changed(check);
+    const earlier = before?.items ?? [];
+    const show = (): void => {
+      check.items = [...earlier, ...items.map(item => ({ ...item, id: `${earlier.length}-${item.id}` }))];
+    };
+    show();
+    this.changed(check);
 
     const targets = failed() ? [] : fixTargets(items, language);
     if (targets.length) {
@@ -335,20 +360,14 @@ export class NoteChecks {
         if (!item.places.every(place => fixes.has(place.core))) return item;
         return { ...item, places: item.places.map(place => ({ ...place, fix: fixes.get(place.core)! })) };
       });
-      check.items = [...(before?.items ?? []), ...items.map(item => ({ ...item, id: `${before ? "R" : ""}${item.id}` }))];
+      show();
     }
     await this.finish(check, map, whole);
   }
 
   private failed(check: NoteCheck, signal: AbortSignal, error: unknown): void {
-    if (signal.aborted) {
-      check.why = "stopped";
-      return;
-    }
-    const window = stopWindow({ signal }, 1e9);
-    check.why ??= proofReason(window, error);
-    window.end();
-    this.host.recordFailure(error);
+    check.why ??= stepReason(signal, error);
+    if (!signal.aborted) this.host.recordFailure(error);
   }
   private named(sentences: readonly AskedSentence[]): NoteCheck["left"] {
     return sentences.map(item => ({ key: askedKey(item), text: item.sentence.text }));
@@ -372,16 +391,14 @@ export class NoteChecks {
     check.items = refreshed(check.items, check.texts);
     const same = whole && !!this.known.get(card.id)?.has(proseOf(now));
     const as = same && !check.locked && !check.left.length ? this.record(check) : undefined;
-    if (as) await repo.markChecked(card.path, as, raw, this.clean(check));
+    if (as) await repo.markOwnCheck(card.path, as, raw, this.clean(check));
   }
-  /** What the record says; sentences beyond the most one check compares hold it at 中. */
   private record(check: NoteCheck): "own" | "own-part" | undefined {
-    const as = checkedAs(check.items, { high: check.high });
-    return as === "own" && check.over ? "own-part" : as;
+    return checkedAs(check.items, { high: check.high });
   }
   /** Every sentence was found: an old 查不到來源 of this text no longer holds. */
   private clean(check: NoteCheck): boolean {
-    return !check.over && !check.items.some(item => item.state === "unfound" && item.done !== "removed");
+    return !check.items.some(item => item.state === "unfound" && item.done !== "removed");
   }
 
   /** The items as the note is now; the window that shows them asks before it draws. */
@@ -409,6 +426,11 @@ export class NoteChecks {
     });
   }
 
+  /** Whether a press could do this to the card as it was last read. */
+  can(check: NoteCheck, item: CheckItem, action: CheckAction): boolean {
+    return !!pressed(check.texts, [item], action, check.language);
+  }
+
   /** One press: every place of these items in one write and one undo step, or nothing at all. */
   async press(
     id: string,
@@ -432,10 +454,10 @@ export class NoteChecks {
     const texts = textsOf(saved);
     const wanted = new Set(items);
     const chosen = check.items.filter(item => wanted.has(item.id));
-    const next = pressed(texts, chosen, action, this.host.language(map, saved));
+    const next = pressed(texts, chosen, action, check.language);
     if (!next) {
       await this.refresh(id);
-      this.host.changed(check);
+      this.changed(check);
       return "edited";
     }
     const done = check.items.map(item => (wanted.has(item.id) ? { ...item, done: doneBy(action) } : item));
@@ -464,12 +486,12 @@ export class NoteChecks {
     );
     if (answer.answer !== "written") {
       await this.refresh(id);
-      this.host.changed(check);
+      this.changed(check);
       return answer.answer === "locked" ? "locked" : answer.answer === "edited" ? "edited" : "failed";
     }
     check.items = done;
     check.texts = textsOf(answer.after);
-    this.host.changed(check);
+    this.changed(check);
     return "written";
   }
 
@@ -479,10 +501,7 @@ export class NoteChecks {
     next: CheckTexts,
     items: readonly CheckItem[],
     action: CheckAction
-  ): Pick<
-    NotePatch,
-    "summary" | "detail" | "previewSection" | "previewAutoHash" | "previewEdits" | "letGo"
-  > {
+  ): Pick<NotePatch, "summary" | "detail" | "previewSection" | "previewAutoHash" | "previewEdits" | "letGo"> {
     const preview =
       next.preview === texts.preview
         ? undefined
@@ -517,6 +536,6 @@ export class NoteChecks {
   }
   private tell(check: NoteCheck, change: Partial<NoteCheck>): void {
     Object.assign(check, change);
-    this.host.changed(check);
+    this.changed(check);
   }
 }

@@ -115,6 +115,7 @@ import { DETAIL_AI_HASH_KEY, newSummaryFields, readSummaryHashes, readDetailAiHa
 import { readableNote, withOwnFootnotes } from "./core/moved-footnotes";
 import { CheckedTexts } from "./core/checked-texts";
 import { NoteUserWords, type WordsOptions } from "./core/note-user-words";
+import { ownCheckMarks } from "./core/research-checked";
 import { patchResearchMarks, readResearchMarks } from "./core/research-marks";
 import { readOnce, type NoteReadContext } from "./core/note-read-context";
 import { aiWriteGate } from "./core/ai-write-gate";
@@ -908,6 +909,22 @@ export class Repository {
       return rejectAiCard || byAi ? this.userWords.step(path, content, next) : next;
     });
     return outcome;
+  }
+
+  /**
+   * What a 核對 leaves on a card whose text it did not change: its record, and no other byte of the file. Nothing when the file is not
+   * the one that was compared (`expected`), or the card is locked.
+   */
+  async markOwnCheck(path: string, as: "own" | "own-part", expected: string, clean: boolean): Promise<void> {
+    const note = await this.parseNote(path, expected);
+    await this.updateNoteRawGuarded(
+      path,
+      content => {
+        const fm = frontmatter(content);
+        return readAiLocked(fm) ? content : setFrontmatterKeys(content, ownCheckMarks(fm, note, as, clean));
+      },
+      { expectedContent: expected }
+    );
   }
 
   /** The stored research plan of a note: its raw lines between the markers, or none, or more than one block (which is the user's is not known). */

@@ -553,9 +553,7 @@ export function recordOver(
         made.find(item =>
           became.some(
             edit =>
-              !!edit.new &&
-              unit.words.includes(comparedWords(edit.old)) &&
-              item.words.includes(comparedWords(edit.new))
+              !!edit.new && unit.words.includes(comparedWords(edit.old)) && item.words.includes(comparedWords(edit.new))
           )
         );
       return next ? [{ ...unit, code: next.code }] : [];

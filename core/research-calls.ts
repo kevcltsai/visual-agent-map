@@ -122,4 +122,5 @@ export const NOTE_CHECK_STEPS = {
   fix: 1,
   recheck: 1
 } as const;
-export const noteCheckCalls = (): number => Object.values(NOTE_CHECK_STEPS).reduce((sum: number, calls) => sum + calls, 0);
+export const noteCheckCalls = (): number =>
+  Object.values(NOTE_CHECK_STEPS).reduce((sum: number, calls) => sum + calls, 0);

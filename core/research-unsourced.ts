@@ -100,3 +100,15 @@ export function patchUnsourced(
   const shown = marks.find(mark => mark.hash === was);
   if (shown) store(fm, [...marks, { count: shown.count, hash: unsourcedHash(after()) }]);
 }
+
+/** The marks without those of exactly this text; empty: it has none. */
+export function withoutUnsourced(
+  fm: Record<string, unknown>,
+  note: Pick<Note, "summary" | "detail">
+): Record<string, string[] | null> {
+  const marks = marksIn(fm[UNSOURCED_KEY]);
+  const hash = unsourcedHash(note);
+  const kept = marks.filter(mark => mark.hash !== hash);
+  if (kept.length === marks.length) return {};
+  return { [UNSOURCED_KEY]: kept.length ? kept.map(mark => `${mark.count} ${mark.hash}`) : null };
+}

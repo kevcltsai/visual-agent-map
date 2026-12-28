@@ -712,6 +712,16 @@ export interface OwnNotesPort {
   openSources(): void;
 }
 
+/** The check of an answer's card against web pages, in words. */
+export interface ChatSourceCheck {
+  text: string;
+  running: boolean;
+  /** It came to its end: nothing is left to compare. */
+  whole: boolean;
+  /** The answer above is not what the card says, and the card is what was checked. */
+  otherText: boolean;
+  open?: () => void;
+}
 /** What the panel needs from the view that owns it. */
 export interface MapChatHost {
   /** Absent: the ＋ menu has no rows for data sources. */
@@ -814,6 +824,10 @@ export interface MapChatHost {
   /** "Skip" and "Look it up again" on the sentences without a source under a finding. */
   skipOpen?(message: MapChatMessage, id: string): void;
   lookUpAgain?(message: MapChatMessage, id: string): void;
+  /** "Check the sources" under an answer nobody checked: compares its card with web pages and rewrites nothing. */
+  checkSources?(message: MapChatMessage, id: string): void;
+  /** What the check of an answer's card came to, or that it runs; undefined: none was made since Obsidian was opened. */
+  sourceCheck?(answer: { id: string; text: string; now?: string }): ChatSourceCheck | undefined;
   /** The button under a reply of an interrupted chain: send the round the record says is next. */
   resumeChain?(message: MapChatMessage): void;
   /** The conversation's state changed (a turn started or ended, a plan appeared or was settled); the canvas may say so. */

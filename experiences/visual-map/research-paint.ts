@@ -40,6 +40,7 @@ import { openAiDraft } from "./merge-draft-modal";
 import { holdsKeptLines } from "../../core/steps/task/merge-check";
 import { errorNotice } from "./note-style-picker";
 import type { ResearchStatus } from "./research-status";
+import type { NoteCheckHere } from "./note-check-view";
 
 export interface ResearchPaintHost {
   session(): MapSession;
@@ -63,6 +64,7 @@ export interface ResearchPaintHost {
     readonly uiParts: Pick<UiParts, "newMenu" | "openMapModal" | "iconButton">;
     readonly researchStatus: ResearchStatus;
     readonly bookBar: Pick<BookBar, "showsBookBar">;
+    readonly noteCheck: Pick<NoteCheckHere, "render">;
     readonly historyTravel: Pick<HistoryTravel, "undoStep" | "offeredByReply">;
     readonly researchBar: Pick<
       ResearchBar,
@@ -350,6 +352,7 @@ export class ResearchPaint {
     const progress = parent.createDiv("vam-research-progress");
     this.meter = { el: progress, plain };
     this.renderSaved(progress);
+    this.host.owner().noteCheck.render(progress);
     if (book) return this.renderRunLeft(progress, nodes, ABOUT_TEXT);
     // Only while 全部研究 runs, and only that run (owner 2026-12-23: a standing count of researched cards is not needed). A full count
     // would read as finished, so the last closing steps show none.

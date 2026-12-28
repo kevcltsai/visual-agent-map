@@ -1,4 +1,5 @@
 import { tellWhatStops, worksOnlyHere } from "./closed-with-work";
+import { checkDeskOf, NoteCheckHere } from "./note-check-view";
 import { MapQueue } from "./map-queue";
 import { TopicProperties } from "./topic-properties";
 import { UiParts } from "./ui-parts";
@@ -833,6 +834,7 @@ export class VisualAgentMapView extends ItemView {
   async onClose(): Promise<void> {
     tellWhatStops(this);
     this.closed = true;
+    checkDeskOf(this.plugin).follow();
     this.bookStart.bookStartModal?.close();
     this.bookStart.bookStartModal = null;
     this.chapterReview.drop();
@@ -1064,6 +1066,22 @@ export class VisualAgentMapView extends ItemView {
       canvasNodes: () => this.keyboardNav.canvasNodes(),
       transform: () => this.mapCamera.transform(),
       openModal: modal => this.uiParts.openMapModal(modal)
+    }));
+  }
+  private noteCheckState?: NoteCheckHere;
+  /** 核對 in this view (note-check-view.ts). */
+  get noteCheck(): NoteCheckHere {
+    return (this.noteCheckState ??= new NoteCheckHere({
+      session: () => this.session,
+      plugin: () => this.plugin,
+      runAvailability: () => this.runAvailability,
+      uiParts: () => this.uiParts,
+      noteRecord: () => this.noteRecord,
+      historyTravel: () => this.historyTravel,
+      mapQueue: () => this.mapQueue,
+      researchPaint: () => this.researchPaint,
+      chat: () => this.chat,
+      owner: () => this
     }));
   }
   private relatedJumpsState?: RelatedJumps;
@@ -3420,7 +3438,8 @@ export class VisualAgentMapView extends ItemView {
       chat: () => this.chat,
       chatTurns: () => this.chatTurns,
       uiParts: () => this.uiParts,
-      hoverPreview: () => this.hoverPreview
+      hoverPreview: () => this.hoverPreview,
+      noteCheck: () => this.noteCheck
     }));
   }
   /** What the topic chat run needs of this view; every port reads the view when called (tests patch it). */
@@ -3889,6 +3908,7 @@ export class VisualAgentMapView extends ItemView {
         highlight: () => this.chatHighlight,
         picture: () => this.chatPicture,
         relocate: () => this.chatWindow.relocateMapChat(),
+        noteCheck: () => this.noteCheck,
         notice: text => {
           new Notice(text);
         },

@@ -50,6 +50,7 @@ import type { TopicSelection } from "./topic-selection";
 import type { AiResult } from "../../ai/types";
 import type { ResearchRequestWithReferences } from "./chat-research-sources";
 import type { ResearchBatch, ResearchBatchResult } from "./multi-research";
+import type { NoteCheckHere } from "./note-check-view";
 import { type Asked, ResearchQueue } from "./research-queue";
 
 /** Web activity of the topics a research batch finished: the searches made. */
@@ -147,6 +148,7 @@ export interface ChatResearchHost {
   chatUndo(): Pick<ChatUndo, "chatFileText">;
   selection(): Pick<TopicSelection, "chatSelect" | "state">;
   chat(): ChatView | null;
+  noteCheck(): Pick<NoteCheckHere, "start" | "ofAnswer">;
   closed(): boolean;
   startMultiResearch(batch: ResearchBatch): Promise<ResearchBatchResult>;
 }
@@ -161,12 +163,26 @@ export class ChatResearchRun {
   /** The reply that got a batch last. */
   private lastHolder: MapChatMessage | null = null;
   /** What the buttons under a research in the chat do. */
-  batchActions(): Required<Pick<MapChatHost, "rerunBatch" | "skipOpen" | "lookUpAgain">> {
+  batchActions(): Required<
+    Pick<MapChatHost, "rerunBatch" | "skipOpen" | "lookUpAgain" | "checkSources" | "sourceCheck">
+  > {
     return {
       rerunBatch: message => void this.rerunChatBatch(message).catch(error => errorNotice(error)),
       skipOpen: (message, id) => this.skipOpen(message, id),
-      lookUpAgain: (message, id) => void this.lookUpAgain(message, id).catch(error => errorNotice(error))
+      lookUpAgain: (message, id) => void this.lookUpAgain(message, id).catch(error => errorNotice(error)),
+      checkSources: (message, id) => this.checkSources(message, id),
+      sourceCheck: answer => this.host.noteCheck().ofAnswer(answer)
     };
+  }
+  /** 「核對來源」: only compares the card with web pages. What it comes to stands under the answer (`sourceCheck`). */
+  private checkSources(message: MapChatMessage, id: string): void {
+    if (this.map?.nodes.some(node => node.id === id)) return void this.host.noteCheck().start(id);
+    this.goneCard(message, id);
+  }
+  private goneCard(message: MapChatMessage, id: string): void {
+    const title = message.batch?.answers?.find(item => item.id === id)?.title ?? "";
+    new Notice(t("ui.map_chat_unproved_gone_0", title));
+    this.dropOpen(message, id, true);
   }
   /** "Skip" on the sentences without a source under a finding: they leave the chat for good. */
   skipOpen(message: MapChatMessage, id: string): void {
@@ -233,21 +249,16 @@ export class ChatResearchRun {
     const chat = this.host.chat();
     const answer = batch?.answers?.find(item => item.id === id);
     const node = this.map?.nodes.find(item => item.id === id);
-    if (!batch || !chat || !answer || !(answer.open?.length || answer.unproved) || batch.running) return;
+    if (!batch || !chat || !answer || !answer.open?.length || batch.running) return;
     if (this.researchRunning()) return;
-    if (!node) {
-      new Notice(t("ui.map_chat_unproved_gone_0", answer.title));
-      return this.dropOpen(message, id, true);
-    }
+    if (!node) return this.goneCard(message, id);
     // Without the web it would only be answered again from memory, over what a search may have found.
     if (this.plugin.settings.webResearch === false) {
       new Notice(t("ui.research_needs_web"));
       return;
     }
-    const open = answer.open ?? [];
-    const ask = open.length
-      ? t("ui.map_chat_open_message_0_1", answer.title, open.map(sentence => `- ${sentence}`).join("\n"))
-      : "";
+    const { open } = answer;
+    const ask = t("ui.map_chat_open_message_0_1", answer.title, open.map(sentence => `- ${sentence}`).join("\n"));
     answer.looking = true;
     delete answer.outcome;
     // Only what was asked is looked up: a first request to rewrite the whole note must not replace what the user wrote since.

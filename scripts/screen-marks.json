@@ -61,6 +61,7 @@
         "experiences/visual-map/model-choices.ts",
         "experiences/visual-map/model-menu.ts",
         "experiences/visual-map/node-details-sidebar.ts",
+        "experiences/visual-map/note-check-modal.ts",
         "experiences/visual-map/note-style-host.ts",
         "experiences/visual-map/note-style-picker.ts",
         "experiences/visual-map/note-undo.ts",
@@ -489,7 +490,21 @@
     "ui.map_chat_start_picture_prompt",
     "ui.map_chat_start_picture_when",
     "ui.map_chat_start_question_when",
-    "ui.command_fix_diagrams"
+    "ui.command_fix_diagrams",
+    "ui.note_check",
+    "ui.note_check_history",
+    "ui.note_check_stop",
+    "ui.note_check_rest",
+    "ui.note_check_off_running",
+    "ui.note_check_off_ai",
+    "ui.note_check_off_empty",
+    "ui.research_needs_web",
+    "ui.note_check_why_stopped",
+    "ui.note_check_why_timeout",
+    "ui.note_check_why_budget",
+    "ui.note_check_why_too_long",
+    "ui.note_check_why_gone",
+    "ui.note_check_why_failed"
   ],
   "facts": {
     "ui.level_points_more_0": "how many points of a card stand in its text and not beside it; a press on the card shows them all",
@@ -616,6 +631,18 @@
         "ui.map_chat_save_failed_0"
       ],
       "clear": "the ✕ of .vam-saved-card or its text; opening the card and undoing the save take it away too. There is only ever one: the newest"
+    },
+    {
+      "id": "note-check",
+      "what": "what the last 核對 of a card came to; the card's AI menu opens it again",
+      "kind": "tell",
+      "keys": [
+        "ui.note_check_done_0",
+        "ui.note_check_done_clean",
+        "ui.note_check_unfinished_0",
+        "ui.note_check_unfinished_none_0"
+      ],
+      "clear": "the ✕ of .vam-check-line puts all of them away at once; opening the result takes its own away. There is only ever one on the screen: the newest"
     },
     {
       "id": "note-export-told",
@@ -943,6 +970,8 @@
       "what": "a run is going on, how far it is, and stopping it",
       "kind": "run",
       "keys": [
+        "ui.note_check_running",
+        "ui.note_check_running_0",
         "ui.research_progress_0_of_1",
         "ui.research_outline_progress_0_1",
         "ui.research_outline_looking_0_1",
@@ -1146,6 +1175,10 @@
     "ui/math-repair-notice.ts": {
       "n": 1,
       "what": "the formulas of many notes were changed at once, with the Undo no map holds; Undo or a click closes it"
+    },
+    "experiences/visual-map/note-check-view.ts": {
+      "n": 1,
+      "what": "a check goes on for a map that is on no screen; it goes when the check ends, with its Stop, or when the map is opened"
     }
   },
   "built": {

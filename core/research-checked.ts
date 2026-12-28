@@ -1,4 +1,4 @@
-import { unsourcedHash } from "./research-unsourced";
+import { unsourcedHash, withoutUnsourced } from "./research-unsourced";
 import type { Note, NotePatch } from "./repository-note-types";
 
 /**
@@ -74,7 +74,9 @@ export function patchChecked(
     const kept = stored.filter(item => item.split(" ")[0] !== hash || (isOwnCheck(entry) && !isOwnCheck(item)));
     // Each button of a 核對 leaves one: the oldest, of the text an undo of them all comes back to, is not pushed out.
     fm[CHECKED_KEY] =
-      isOwnCheck(entry) && kept.length >= KEPT ? [kept[0], ...kept.slice(2 - KEPT), entry] : [...kept, entry].slice(-KEPT);
+      isOwnCheck(entry) && kept.length >= KEPT
+        ? [kept[0], ...kept.slice(2 - KEPT), entry]
+        : [...kept, entry].slice(-KEPT);
   };
   if (patch.researchChecked) {
     add(`${unsourcedHash(after())}${CHECKED_AS[patch.researchChecked === true ? "all" : patch.researchChecked]}`);
@@ -89,4 +91,22 @@ export function patchChecked(
     !stored.some(item => item.split(" ")[0] === now)
   )
     add(`${now}${stored.some(item => item.split(" ")[0] === was && isOwnCheck(item)) ? OWN : ""}${PART}`);
+}
+
+/** The records of a card after a 核對 of exactly the text it has: nothing else of its file changes. */
+export function ownCheckMarks(
+  stored: Record<string, unknown>,
+  note: Pick<Note, "summary" | "detail">,
+  as: "own" | "own-part",
+  /** Every sentence was found: the 查不到來源 of an earlier proofread of this text no longer holds. */
+  clean: boolean
+): Record<string, string[] | null> {
+  const fm = { [CHECKED_KEY]: stored[CHECKED_KEY] };
+  patchChecked(
+    fm,
+    { researchChecked: as },
+    () => note,
+    () => note
+  );
+  return { [CHECKED_KEY]: fm[CHECKED_KEY] as string[], ...(clean ? withoutUnsourced(stored, note) : {}) };
 }

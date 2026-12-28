@@ -1,0 +1,387 @@
+import { Modal, type App } from "obsidian";
+import { isOpen, partsOf, stuckIn, type CheckAction, type CheckItem, type CheckState } from "../../core/note-check";
+import { asRead } from "../../core/steps/research-proof/outcome";
+import { t } from "../../i18n";
+import { actionStatus, modalActions } from "../../ui/modals/action-bar";
+import type { CheckPress, NoteCheck, NoteChecks } from "./note-check-run";
+import type { Action } from "./session/map-session";
+
+export interface NoteCheckActions {
+  /** What became of the check, in one sentence. */
+  words(check: NoteCheck): string;
+  hasRest(check: NoteCheck): boolean;
+  /** Goes on with the sentences nobody compared. */
+  rest(): void;
+  press: CheckPress;
+  /** The newest undo step of the map. */
+  newest(): Action | undefined;
+  undo(step: Action, then: () => Promise<void>): void;
+  /** Opens the note at a sentence. */
+  show(sentence: string): void;
+}
+const KINDS = ["different", "disputed", "unfound"] as const satisfies readonly CheckState[];
+const WHY = {
+  silent: "ui.note_check_why_silent",
+  unread: "ui.note_check_why_unread",
+  too_long: "ui.note_check_why_page_long",
+  unproved: "ui.note_check_why_unproved"
+} as const;
+const PARTS = [1, 2, 3] as const;
+
+/**
+ * 核對結果: the text with a line under every sentence that was compared, and beside it the ones to look at, each with what the page says.
+ * Nothing is changed but by its own button, at once and as one undo step.
+ */
+export class NoteCheckModal extends Modal {
+  private status: HTMLElement | null = null;
+  private foot: HTMLElement | null = null;
+  private unwatch: (() => void) | null = null;
+  /** The step of the last press here, while it is the newest. */
+  private step: Action | undefined;
+  private busy = false;
+  constructor(
+    app: App,
+    private readonly checks: NoteChecks,
+    private readonly id: string,
+    private readonly actions: NoteCheckActions
+  ) {
+    super(app);
+  }
+
+  onOpen(): void {
+    this.modalEl.addClass("vam-check-modal");
+    this.contentEl.addClass("vam-check");
+    this.foot = modalActions(this);
+    this.status = actionStatus(this.foot);
+    this.unwatch = this.checks.watch(check => {
+      if (check.card.id === this.id && !this.busy) this.draw();
+    });
+    // The note may have changed since the check.
+    void this.checks.refresh(this.id).then(() => this.draw());
+  }
+  onClose(): void {
+    this.unwatch?.();
+    this.unwatch = null;
+    this.contentEl.empty();
+  }
+
+  /** `focus`: the item whose place in the list the keyboard was on. */
+  private draw(focus?: string): void {
+    const check = this.checks.of(this.id);
+    if (!this.unwatch || !check) return;
+    // Goes on with the rest: its line on the map says so, and opens this again.
+    if (check.running) return this.close();
+    const { contentEl } = this;
+    const at = contentEl.scrollTop;
+    this.titleEl.setText(t("ui.note_check_title_0", check.card.title));
+    contentEl.empty();
+    const head = contentEl.createDiv("vam-check-head");
+    head.createDiv({ text: this.actions.words(check) });
+    if (check.locked) head.createDiv({ cls: "vam-check-warn", text: t("ui.note_check_locked") });
+    if (!check.items.length && !check.left.length && !check.why) head.createDiv({ text: t("ui.note_check_nothing") });
+    const body = contentEl.createDiv("vam-check-body");
+    const left = body.createDiv("vam-check-text");
+    this.text(left, check);
+    this.list(body.createDiv("vam-check-list"), check);
+    this.drawFoot(check);
+    contentEl.scrollTop = at;
+    if (focus) this.refocus(check, focus);
+  }
+  /** After a press its button is gone: the keyboard goes on at the next sentence to look at. */
+  private refocus(check: NoteCheck, id: string): void {
+    const at = check.items.findIndex(item => item.id === id);
+    const order = [...check.items.slice(at), ...check.items.slice(0, Math.max(at, 0))];
+    const next = order.find(isOpen);
+    const row = next && this.contentEl.querySelector<HTMLElement>(`[data-check="${CSS.escape(next.id)}"]`);
+    const button = row?.querySelector<HTMLElement>("button") ?? this.foot?.querySelector<HTMLElement>("button");
+    button?.focus({ preventScroll: false });
+  }
+
+  // ---- the text ---------------------------------------------------------------------------------------------------
+
+  private text(parent: HTMLElement, check: NoteCheck): void {
+    parent.createEl("h3", { text: t("ui.note_check_text") });
+    const parts = partsOf(check.texts);
+    for (const part of PARTS) {
+      const box = parent.createDiv("vam-check-part");
+      for (const line of parts[part - 1].split("\n")) this.line(box, line, part, check);
+      if (!box.childElementCount) box.remove();
+    }
+  }
+  private line(box: HTMLElement, line: string, part: 1 | 2 | 3, check: NoteCheck): void {
+    if (!line.trim() || /^\s*\|?(?:\s*:?-+:?\s*\|)+\s*:?-*:?\s*$/.test(line)) return;
+    const lead =
+      /^\s*(#{1,6}\s+|(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|>\s*(?:\[![^\]]*\][+-]?\s*)?)+/.exec(line)?.[0] ?? "";
+    const heading = /^\s*#/.test(line);
+    const el = box.createDiv({ cls: heading ? "vam-check-heading" : "vam-check-para", attr: { dir: "auto" } });
+    if (/[-*+]\s|\d+[.)]\s/.test(lead) && !heading) el.addClass("is-item");
+    const shown = (text: string): string =>
+      /^\s*\|/.test(line) ? text.replace(/^\s*\||\|\s*$/g, "").replace(/\s*\|\s*/g, "\u3000") : asReadIn(text);
+    // Where each compared sentence stands in this line, in order; one inside another is left to the longer one.
+    const spans = check.items
+      .flatMap(item =>
+        item.places
+          .filter(place => place.part === part)
+          .flatMap(place => {
+            const words = item.done === "changed" && place.fix !== undefined ? place.fix : place.raw;
+            const from = line.indexOf(words);
+            return from < 0 ? [] : [{ from, to: from + words.length, item }];
+          })
+      )
+      .sort((a, b) => a.from - b.from || b.to - a.to);
+    let at = lead.length;
+    for (const { from, to, item } of spans) {
+      if (to <= at) continue;
+      const start = Math.max(from, at);
+      el.appendText(shown(line.slice(at, start)));
+      this.sentence(el, shown(line.slice(start, to)), item);
+      at = to;
+    }
+    el.appendText(shown(line.slice(at)));
+  }
+  private sentence(parent: HTMLElement, text: string, item: CheckItem): void {
+    const state = item.done === "changed" ? "match" : item.state;
+    const mark = parent.createSpan({ cls: "vam-check-mark", text });
+    mark.dataset.state = state;
+    const kind = t(`ui.note_check_kind_${state}`);
+    mark.title = kind;
+    // The colour and the shape of the line say it to the eye only.
+    mark.createSpan({ cls: "vam-sr-only", text: ` (${kind}) ` });
+    if (!isOpen(item)) return;
+    mark.addClass("is-open");
+    mark.setAttrs({ role: "button", tabindex: "0" });
+    const go = (): void => {
+      const row = this.contentEl.querySelector<HTMLElement>(`[data-check="${CSS.escape(item.id)}"]`);
+      row?.scrollIntoView({ block: "center" });
+      row?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+    };
+    mark.addEventListener("click", go);
+    mark.addEventListener("keydown", event => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      go();
+    });
+  }
+
+  // ---- the list ---------------------------------------------------------------------------------------------------
+
+  private list(parent: HTMLElement, check: NoteCheck): void {
+    const head = (el: HTMLElement, state: CheckState | "left", count: number): void => {
+      el.dataset.state = state;
+      el.setText(t("ui.note_check_count_0_1", t(`ui.note_check_kind_${state}`), count));
+    };
+    for (const state of KINDS) {
+      const items = check.items.filter(item => item.state === state);
+      if (!items.length) continue;
+      const group = parent.createDiv("vam-check-group");
+      head(group.createEl("h3", { cls: "vam-check-kind" }), state, items.length);
+      for (const item of items) this.row(group, check, item);
+    }
+    this.oldMarks(parent, check);
+    const closed = (state: "match" | "own" | "left", texts: readonly string[], note?: string): void => {
+      if (!texts.length) return;
+      const more = parent.createEl("details", { cls: "vam-check-group" });
+      head(more.createEl("summary", { cls: "vam-check-kind" }), state, texts.length);
+      if (note) more.createDiv({ cls: "vam-check-why", text: note });
+      const list = more.createEl("ul");
+      for (const text of texts) list.createEl("li", { text: asReadIn(text), attr: { dir: "auto" } });
+    };
+    const of = (state: CheckState): string[] => check.items.filter(item => item.state === state).map(item => item.text);
+    closed("match", of("match"));
+    closed("own", of("own"), t("ui.note_check_kind_own_note"));
+    closed(
+      "left",
+      check.left.map(item => item.text)
+    );
+  }
+  /** Sentences an earlier proofread marked and this check found: one button takes the marks away. */
+  private oldMarks(parent: HTMLElement, check: NoteCheck): void {
+    const items = check.items.filter(
+      item => item.state === "match" && item.marked && !item.done && this.checks.can(check, item, "unmark")
+    );
+    if (!items.length) return;
+    const row = parent.createDiv("vam-check-group vam-check-row");
+    row.createDiv({ text: t("ui.note_check_unmark_note_0", items.length) });
+    this.button(row.createDiv("vam-check-buttons"), check, "ui.note_check_unmark", items, "unmark");
+  }
+  private row(parent: HTMLElement, check: NoteCheck, item: CheckItem): void {
+    const row = parent.createDiv("vam-check-row");
+    row.dataset.check = item.id;
+    row.createDiv({ cls: "vam-check-said", text: asReadIn(item.text), attr: { dir: "auto" } });
+    if (item.done === "edited") {
+      row.createDiv({ cls: "vam-check-why", text: t("ui.note_check_edited") });
+      return;
+    }
+    if (item.state === "unfound") {
+      const why = item.searched ? "ui.note_check_why_searched" : WHY[item.why ?? "silent"];
+      row.createDiv({ cls: "vam-check-why", text: t(why) });
+      // The page it cites was not read, whatever the search came to.
+      if (item.searched && (item.why === "unread" || item.why === "too_long"))
+        row.createDiv({ cls: "vam-check-why", text: t(WHY[item.why]) });
+    }
+    if (item.says)
+      row.createDiv({
+        text: t(item.state === "disputed" ? "ui.note_check_pages_say_0" : "ui.note_check_page_says_0", item.says),
+        attr: { dir: "auto" }
+      });
+    this.pages(row, item);
+    if (item.done) {
+      row.createDiv({ cls: "vam-check-did", text: t(`ui.note_check_did_${item.done}`) });
+      return;
+    }
+    this.buttons(row, check, item);
+  }
+  private pages(row: HTMLElement, item: CheckItem): void {
+    for (const { url, href, quote } of item.pages) {
+      const page = row.createDiv("vam-check-page");
+      page.createEl("q", { text: quote.replace(/\s+/g, " "), attr: { dir: "auto" } });
+      page.createEl("a", {
+        text: `${hostOf(url)} ↗`,
+        attr: { href, target: "_blank", rel: "noopener noreferrer" }
+      });
+    }
+    if (item.pages.length && item.notCited) row.createDiv({ cls: "vam-check-why", text: t("ui.note_check_not_cited") });
+  }
+  private buttons(row: HTMLElement, check: NoteCheck, item: CheckItem): void {
+    const can = (action: CheckAction): boolean => this.checks.can(check, item, action);
+    const fix = item.state !== "unfound" && can("fix");
+    const twice = stuckIn(item, check.texts) === "twice";
+    if (fix)
+      for (const place of new Map(item.places.map(place => [place.core, place])).values())
+        row.createDiv({
+          cls: "vam-check-new",
+          text: t("ui.note_check_becomes_0", asReadIn(place.fix!)),
+          attr: { dir: "auto" }
+        });
+    if (twice) row.createDiv({ cls: "vam-check-why", text: t("ui.note_check_twice") });
+    const buttons = row.createDiv("vam-check-buttons");
+    const press = (key: Parameters<NoteCheckModal["button"]>[2], action: CheckAction): void =>
+      void this.button(buttons, check, key, [item], action);
+    if (fix) press(item.state === "disputed" ? "ui.note_check_both" : "ui.note_check_fix", "fix");
+    const mark = item.state === "unfound" && !item.marked && can("mark");
+    const remove = item.state === "unfound" && can("remove");
+    if (mark)
+      press(
+        !item.searched && (item.why === "unread" || item.why === "too_long")
+          ? "ui.note_check_mark_unread"
+          : "ui.note_check_mark",
+        "mark"
+      );
+    if (remove) press("ui.note_check_remove", "remove");
+    buttons
+      .createEl("button", { text: t("ui.note_check_keep"), attr: { type: "button" } })
+      .addEventListener("click", () => {
+        this.busy = true;
+        this.checks.keep(this.id, [item.id]);
+        this.busy = false;
+        this.draw(item.id);
+      });
+    // Nothing here can put it right: the note can.
+    if (fix || (mark && remove)) {
+      const places = new Set(item.places.map(place => place.part)).size;
+      if (places > 1) buttons.createSpan({ cls: "vam-check-why", text: t("ui.note_check_places_0", places) });
+      if (fix || !twice) return;
+    }
+    buttons
+      .createEl("button", { text: t("ui.trust_left_show"), attr: { type: "button" } })
+      .addEventListener("click", () => {
+        this.close();
+        this.actions.show(item.places[0].raw);
+      });
+  }
+  private button(
+    parent: HTMLElement,
+    check: NoteCheck,
+    key:
+      | "ui.note_check_fix"
+      | "ui.note_check_both"
+      | "ui.note_check_mark"
+      | "ui.note_check_mark_unread"
+      | "ui.note_check_remove"
+      | "ui.note_check_unmark"
+      | "ui.note_check_fix_all"
+      | "ui.note_check_fix_some_0",
+    items: readonly CheckItem[],
+    action: CheckAction
+  ): HTMLButtonElement {
+    const el = parent.createEl("button", { text: t(key, items.length), attr: { type: "button" } });
+    el.disabled = check.locked;
+    if (check.locked) el.title = t("ui.note_check_locked");
+    el.addEventListener("click", () => void this.press(items, action));
+    return el;
+  }
+  private async press(items: readonly CheckItem[], action: CheckAction): Promise<void> {
+    if (this.busy) return;
+    this.busy = true;
+    const before = this.actions.newest();
+    const answer = await this.checks.press(
+      this.id,
+      items.map(item => item.id),
+      action,
+      this.actions.press
+    );
+    this.busy = false;
+    const step = this.actions.newest();
+    if (answer === "written") this.step = step === before ? undefined : step;
+    this.draw(items[0]?.id);
+    this.status?.setText(
+      answer === "written"
+        ? ""
+        : t(
+            answer === "locked"
+              ? "ui.note_check_locked"
+              : answer === "edited"
+                ? "ui.note_check_press_edited"
+                : "ui.note_check_press_failed"
+          )
+    );
+  }
+
+  // ---- the bar below ----------------------------------------------------------------------------------------------
+
+  private drawFoot(check: NoteCheck): void {
+    const { foot, status } = this;
+    if (!foot || !status) return;
+    foot.empty();
+    foot.append(status);
+    status.setText("");
+    const { step } = this;
+    if (step && this.actions.newest() === step)
+      foot.createEl("button", { text: t("ui.undo"), attr: { type: "button" } }).addEventListener("click", () => {
+        this.step = undefined;
+        this.actions.undo(step, async () => {
+          await this.checks.refresh(this.id);
+          this.draw();
+        });
+      });
+    if (this.actions.hasRest(check))
+      foot
+        .createEl("button", { text: t("ui.note_check_rest"), attr: { type: "button" } })
+        .addEventListener("click", () => {
+          this.close();
+          this.actions.rest();
+        });
+    const wrong = check.items.filter(item => item.state === "different" && isOpen(item));
+    const ready = wrong.filter(item => this.checks.can(check, item, "fix"));
+    if (ready.length > 1) {
+      const all = ready.length === wrong.length;
+      this.button(foot, check, all ? "ui.note_check_fix_all" : "ui.note_check_fix_some_0", ready, "fix").addClass(
+        "mod-cta"
+      );
+    }
+    if (check.items.some(isOpen) || step) status.setText(t("ui.note_check_undo_hint"));
+  }
+}
+
+/** A piece of a line as the reader sees it; the space at its ends stays. */
+function asReadIn(text: string): string {
+  const [, before, , after] = /^(\s*)([\s\S]*?)(\s*)$/.exec(text)!;
+  return `${before}${asRead(text)}${after}`;
+}
+const hostOf = (url: string): string => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+};

@@ -3046,6 +3046,43 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-trust-left-which button { height: auto; padding: 0; border: 0; background: none; box-shadow: none; color: inherit; font: inherit; line-height: inherit; text-align: start; white-space: normal; text-decoration: underline; cursor: pointer; }
 .vam-trust-left-which button:hover { color: var(--text-accent); }
 .vam-trust-left-more > summary { width: fit-content; color: var(--text-muted); cursor: pointer; }
+/* 核對結果 (note-check-modal.ts): the text beside the sentences to look at; in a narrow window the list comes first, then the text. */
+.modal.vam-check-modal { width: 960px; max-width: 94vw; }
+.vam-check { --vam-check-different: var(--color-red); --vam-check-disputed: var(--color-orange); --vam-check-unfound: var(--text-faint); --vam-check-match: var(--color-green); container: vam-check / inline-size; }
+.vam-check-head { margin-bottom: 12px; line-height: 1.5; }
+.vam-check-warn { color: color-mix(in srgb, var(--color-orange) 60%, var(--text-normal)); }
+.vam-check-body { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 24px; align-items: start; }
+.vam-check h3 { margin: 0 0 8px; font-size: var(--font-ui-medium); font-weight: var(--font-semibold); }
+.vam-check-text { line-height: 1.75; overflow-wrap: anywhere; }
+.vam-check-part + .vam-check-part { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--background-modifier-border); }
+.vam-check-para + .vam-check-para { margin-top: 6px; }
+.vam-check-para.is-item { padding-inline-start: 1.1em; }
+.vam-check-para.is-item::before { content: "•"; display: inline-block; width: 1.1em; margin-inline-start: -1.1em; color: var(--text-muted); }
+.vam-check-heading { margin: 12px 0 4px; font-weight: var(--font-semibold); }
+.vam-check-mark { padding-bottom: 1px; border-bottom: 2px solid transparent; }
+.vam-check-mark[data-state="match"] { border-bottom-color: var(--vam-check-match); }
+.vam-check-mark[data-state="different"] { border-bottom: 3px solid var(--vam-check-different); }
+.vam-check-mark[data-state="disputed"] { border-bottom: 3px double var(--vam-check-disputed); }
+.vam-check-mark[data-state="unfound"] { border-bottom: 2px dashed var(--vam-check-unfound); }
+.vam-check-mark.is-open { cursor: pointer; border-radius: var(--radius-s); }
+.vam-check-mark.is-open:hover { background: var(--background-modifier-hover); }
+.vam-check-mark.is-open:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }
+.vam-check-group + .vam-check-group { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--background-modifier-border); }
+.vam-check-kind[data-state="different"] { color: color-mix(in srgb, var(--vam-check-different) 75%, var(--text-normal)); }
+.vam-check-kind[data-state="disputed"] { color: color-mix(in srgb, var(--vam-check-disputed) 65%, var(--text-normal)); }
+.vam-check-kind[data-state="match"] { color: color-mix(in srgb, var(--vam-check-match) 55%, var(--text-normal)); }
+.vam-check-kind[data-state="unfound"], .vam-check-kind[data-state="own"], .vam-check-kind[data-state="left"] { color: var(--text-muted); }
+summary.vam-check-kind { width: fit-content; cursor: pointer; }
+.vam-check-group ul { margin: 6px 0 0; padding-inline-start: 1.3em; }
+.vam-check-row { display: flex; flex-direction: column; gap: 6px; line-height: 1.5; overflow-wrap: anywhere; }
+.vam-check-row + .vam-check-row { margin-top: 14px; }
+.vam-check-said { font-weight: var(--font-semibold); }
+.vam-check-why, .vam-check-did, .vam-check-page { color: var(--text-muted); font-size: var(--font-ui-small); }
+.vam-check-page a { margin-inline-start: 8px; white-space: nowrap; }
+.vam-check-new { padding: 6px 10px; border-inline-start: 3px solid var(--interactive-accent); background: var(--background-secondary); }
+.vam-check-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.vam-check-buttons button { height: auto; min-height: var(--input-height); white-space: normal; }
+@container vam-check (max-width: 640px) { .vam-check-body { grid-template-columns: minmax(0, 1fr); } .vam-check-text { order: 1; padding-top: 14px; border-top: 1px solid var(--background-modifier-border); } }
 /* 語氣範本: the tab dialog's chips wrap; the editable list (dialog and settings) opens a row in place. */
 .vam-plain-templates-row .setting-item-control { flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .vam-plain-templates-row .vam-field-link { color: var(--text-accent); font-size: var(--font-ui-small); cursor: pointer; }

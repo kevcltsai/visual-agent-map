@@ -94,7 +94,11 @@ const oldMarks = (): RegExp => {
 };
 const unmarked = (text: string): string => text.replace(oldMarks(), "");
 
-const plainWords = (text: string): string => text.replace(/\*\*|==/g, "").replace(/\s+/g, " ").trim();
+const plainWords = (text: string): string =>
+  text
+    .replace(/\*\*|==/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 /** The preview's own paragraphs: one that is the summary follows it by itself. */
 const isSummary = (paragraph: string, summary: string): boolean =>
   !!summary.trim() && plainWords(paragraph) === plainWords(summary);
@@ -156,7 +160,10 @@ export function sentencesToAsk(compared: Compared, texts: CheckTexts, only?: Rea
   };
   // In the order of the note, not first the ones whose page was read.
   const cited = compared.cited.map(sentence => ({ sentence, closed: [] as string[] }));
-  const unread = compared.unread.map(sentence => ({ sentence: { ...sentence, sources: [] }, closed: sentence.sources }));
+  const unread = compared.unread.map(sentence => ({
+    sentence: { ...sentence, sources: [] },
+    closed: sentence.sources
+  }));
   const parts = partsOf(texts);
   const at = ({ sentence }: { sentence: CitedSentence }): number =>
     sentence.chapter * 1e7 + (parts[sentence.chapter - 1]?.indexOf(sentence.raw) ?? 0);
@@ -204,8 +211,10 @@ export function itemOf(
     return url ? [{ url, href: passageUrl(url, [proof.quote]), quote: proof.quote.trim() }] : [];
   });
   const told = { ...(answer?.says && pages.length ? { says: answer.says } : {}), pages };
-  const notCited = proofs.length && !proofs.some(proof => attached.has(proof.source)) ? { notCited: true as const } : {};
-  if (answer?.verdict === "same" && backedBy(any, answer, sources)) return { ...base, state: "match", pages, ...notCited };
+  const notCited =
+    proofs.length && !proofs.some(proof => attached.has(proof.source)) ? { notCited: true as const } : {};
+  if (answer?.verdict === "same" && backedBy(any, answer, sources))
+    return { ...base, state: "match", pages, ...notCited };
   if ((answer?.verdict === "different" || answer?.verdict === "found") && pages.length)
     return { ...base, state: "different", ...told, ...notCited };
   if (answer?.verdict === "disputed" && new Set(pages.map(page => page.url)).size > 1)
@@ -231,7 +240,8 @@ const wrongNumbers = (item: CheckItem): string => {
 const samePassage = (a: CheckItem, b: CheckItem): boolean =>
   a.pages.some(one =>
     b.pages.some(
-      two => one.url === two.url && (flat(one.quote).includes(flat(two.quote)) || flat(two.quote).includes(flat(one.quote)))
+      two =>
+        one.url === two.url && (flat(one.quote).includes(flat(two.quote)) || flat(two.quote).includes(flat(one.quote)))
     )
   );
 /** One mistake told in other words elsewhere on the card is one item: the same wrong number, against the same passage. */
@@ -259,8 +269,8 @@ export function joinSameMistake(items: readonly CheckItem[]): CheckItem[] {
 
 // ---- a better sentence -----------------------------------------------------------------------------------------------
 
-/** At most this many sentences get a better one written: they all go into one call. */
-// Cut: says ui.note_check_fix_some_0 (the button names how many it changes; the others say what the page says)
+/** At most this many sentences get a better one written: they all go into one call. The others still say what the page says. */
+// Cut: says ui.note_check_fix_some_0
 export const CHECK_FIX_MAX = 12;
 const LINKED = /\[|\]\(|https?:\/\//;
 const BOTH = {
@@ -292,7 +302,7 @@ export function fixTargets(
           suggestion: item.state === "disputed" ? BOTH[instructionLanguageOf(language)] : "",
           passages: item.pages.map(page => page.quote),
           ...(place.row ? { row: true as const } : {})
-        } as NoteFixTarget
+        }
       });
   }
   return out;
@@ -345,7 +355,11 @@ function spanOf(stored: string, place: Pick<CheckPlace, "raw" | "row">): Span | 
     from = mark.index + mark[0].length;
   }
   keep(stored.length);
-  const shown = new Set(proofBody(plain).split("\n").map(line => line.trim()));
+  const shown = new Set(
+    proofBody(plain)
+      .split("\n")
+      .map(line => line.trim())
+  );
   let found: number | undefined;
   let start = 0;
   for (const line of plain.split("\n")) {
@@ -382,12 +396,7 @@ const markFor = (item: CheckItem, language: ContentLanguage): string =>
         : "note.sentence_unsourced"
   );
 
-function change(
-  stored: string,
-  place: CheckPlace,
-  action: CheckAction,
-  mark: string
-): string | undefined {
+function change(stored: string, place: CheckPlace, action: CheckAction, mark: string): string | undefined {
   const span = spanOf(stored, place);
   if (typeof span === "string") return undefined;
   const { from, to, end } = span;
@@ -482,7 +491,8 @@ export function checkedAs(items: readonly CheckItem[], was: { high: boolean }): 
     if (item.state === "different" || item.state === "disputed") {
       if (item.done !== "changed") return true;
     } else if (item.state === "unfound") {
-      if (was.high) return owesSource(item.text) && !!item.ownRead && (item.why === "silent" || item.why === "unproved");
+      if (was.high)
+        return owesSource(item.text) && !!item.ownRead && (item.why === "silent" || item.why === "unproved");
       return numbered ? owesSource(item.text) : true;
     }
     return !!item.notCited && !was.high && (numbered ? owesSource(item.text) : true);

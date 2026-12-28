@@ -1,6 +1,7 @@
 import { openMapTab } from "./experiences/visual-map/map-tab";
 import { historyShelfOf } from "./experiences/visual-map/session/history-shelf";
 import { justDoneOf } from "./experiences/visual-map/just-done";
+import { checkDeskOf } from "./experiences/visual-map/note-check-view";
 import { stopAtAppExit } from "./experiences/app-exit";
 import {
   availableModels,
@@ -1935,6 +1936,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   onunload(): void {
     justDoneOf(this).close();
+    checkDeskOf(this).dispose();
     this.mapRescue.dispose();
     this.releaseReadingSize();
     // Background diagram jobs stop before the repository does, so none can apply a result after the vault is released.

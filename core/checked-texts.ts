@@ -38,10 +38,12 @@ export class CheckedTexts {
 
   /** The checked text the card was made from, newest first; a card that still has it is kept here for later. */
   private of(note: Note): CardText | undefined {
-    const records: Array<{ hash: string; own?: boolean; now: () => boolean }> = (note.researchChecked ?? []).map(item => {
-      const hash = item.split(" ")[0];
-      return { hash, own: isOwnCheck(item), now: () => unsourcedHash(note) === hash };
-    });
+    const records: Array<{ hash: string; own?: boolean; now: () => boolean }> = (note.researchChecked ?? []).map(
+      item => {
+        const hash = item.split(" ")[0];
+        return { hash, own: isOwnCheck(item), now: () => unsourcedHash(note) === hash };
+      }
+    );
     if (note.webBasis?.startsWith("cards "))
       records.push({ hash: note.webBasis.split(" ")[1], now: () => webBasisNow(note) === "cards" });
     for (const { hash, own, now } of records.reverse()) {

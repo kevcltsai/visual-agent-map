@@ -889,7 +889,11 @@ export function proofreadPreview(
  * A preview after a change the user pressed for (`edit`), and the hash to store: what the AI wrote of it stays the AI's, so it goes on
  * following the summary.
  */
-export function editedPreview(current: string, hash: string, edit: (text: string) => string): { text: string; hash: string } {
+export function editedPreview(
+  current: string,
+  hash: string,
+  edit: (text: string) => string
+): { text: string; hash: string } {
   const paragraphs = normalizePreviewText(current).split("\n\n");
   const matched = /^v1:/.test(hash)
     ? paragraphs.findIndex((_, at) => previewHash(paragraphs.slice(0, at + 1).join("\n\n")) === hash) + 1

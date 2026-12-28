@@ -32,7 +32,7 @@ import { lookUpResearchOutline, runResearchOutline } from "../../core/research-o
 import type { ResearchOutlineReply, ResearchOutlineRequest } from "../../core/steps/research-outline/step";
 import { AiNoteWriter } from "./ai-note-write";
 import { followUpWrite, outlinePatch } from "./research-guard";
-import { ResearchProof } from "./research-proof";
+import { ResearchProof, type ProofPorts } from "./research-proof";
 import { ResearchImage } from "./research-image";
 import { ResearchCharts, type ChartTarget } from "./research-charts";
 import { CardResearchRun, type ResearchOutcome, type ResearchStart } from "./card-research";
@@ -230,6 +230,14 @@ export class TopicRuns {
     batches: () => this.ports.batches?.()
   });
   private disposed = false;
+  /** The way every result of these runs, and a press in the result of a 核對, goes into a note. */
+  get noteWriter(): AiNoteWriter {
+    return this.writer;
+  }
+  /** The AI, the page transport and the time limit of whatever compares a note with pages. */
+  proofPorts(): ProofPorts | undefined {
+    return this.ports.proof?.();
+  }
   private readonly writer = new AiNoteWriter({
     repository: () => this.ports.repository(),
     mutate: () => this.ports.mutate(),

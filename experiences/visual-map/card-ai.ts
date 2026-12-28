@@ -17,6 +17,7 @@ import type { TopicSteerEntry } from "./topic-chat-steer";
 import type { TopicChatWindowHost } from "./topic-chat-window";
 import type { HoverCard } from "./hover-card";
 import type { UiParts } from "./ui-parts";
+import { checkWords, type NoteCheckHere } from "./note-check-view";
 
 /** What the card's AI menu and its work need beyond the topic chat's own host. */
 export interface CardAiHost extends TopicChatWindowHost {
@@ -24,6 +25,7 @@ export interface CardAiHost extends TopicChatWindowHost {
   chatTurns(): Pick<ChatTurns, "applying" | "takeOver">;
   uiParts(): UiParts;
   hoverPreview(): Pick<HoverCard, "close">;
+  noteCheck(): Pick<NoteCheckHere, "off" | "last" | "start" | "open">;
 }
 
 /** Starts one card's work (TopicChatWindows.submitTopicChatNow): true when it started. */
@@ -44,6 +46,8 @@ interface CardAiRow {
   kind?: TopicChatButtonKind;
   /** 快速研究, not 完整研究. */
   quick?: true;
+  /** What it does instead of a card's work in the chat window. */
+  run?: () => void;
 }
 
 /**
@@ -122,6 +126,30 @@ export class CardAi {
     ];
   }
 
+  /** 核對, and the result of the last one while there is one: neither writes the card, so they do not wait for the chat. */
+  private checkRows(node: MapNode): CardAiRow[] {
+    const check = this.host.noteCheck();
+    const last = check.last(node.id);
+    const rows: CardAiRow[] = [
+      {
+        title: t("ui.note_check"),
+        note: t("ui.note_check_note"),
+        icon: "list-checks",
+        off: check.off(node),
+        run: () => check.start(node.id)
+      }
+    ];
+    if (last && !last.running && last.items.length)
+      rows.push({
+        title: t("ui.note_check_last"),
+        note: checkWords(last),
+        icon: "clipboard-check",
+        off: null,
+        run: () => check.open(node.id)
+      });
+    return rows;
+  }
+
   /** Integrate as a step of another menu: the same row, with the same reason when it cannot run. */
   integrateStep(node: MapNode): TagStep {
     const row = this.rows(node).find(item => item.kind === "synthesize")!;
@@ -134,14 +162,15 @@ export class CardAi {
     const parts = this.host.uiParts();
     const menu: Menu = parts.newMenu(node.id);
     parts.drawInDom(menu);
-    for (const row of this.rows(node))
+    for (const row of [...this.rows(node), ...this.checkRows(node)])
       menu.addItem(item => {
         item.setTitle(row.title).setIcon(row.icon);
         (item as unknown as { dom?: HTMLElement }).dom?.addClass("vam-menu-has-reason");
         parts.menuHint(item, row.off ?? row.note, "vam-menu-reason");
-        const { kind } = row;
-        if (row.off !== null || !kind) item.setDisabled(true);
-        else item.onClick(() => this.pick(node, kind, row.quick));
+        const { kind, run } = row;
+        if (row.off !== null || !(kind || run)) item.setDisabled(true);
+        else if (run) item.onClick(run);
+        else item.onClick(() => this.pick(node, kind!, row.quick));
       });
     const box = opener?.getBoundingClientRect();
     menu.showAtPosition({ x: box?.left ?? 0, y: box?.bottom ?? 0 });

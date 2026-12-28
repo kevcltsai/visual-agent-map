@@ -1,4 +1,5 @@
 import type { Note } from "./repository-note-types";
+import { isOwnCheck } from "./research-checked";
 
 /**
  * How much there is to read inside a card: 0 its title and summary only, 1 a quick research or a text of any other kind, 2 a full
@@ -37,7 +38,7 @@ export function cardDepth(note: DepthNote | undefined): CardDepth {
   if (note.researchDepthMark) return note.researchDepthMark === "full" ? 2 : 1;
   if (note.researchOverview) return 1;
   // Only the proofread of a full research leaves these.
-  if (note.researchChecked?.length || note.researchUnsourced?.length) return 2;
+  if (note.researchChecked?.some(entry => !isOwnCheck(entry)) || note.researchUnsourced?.length) return 2;
   const looked = note.researchRetrievedAt ? Date.parse(note.researchRetrievedAt) : NaN;
   return looked >= QUICK_MARKED_SINCE && !note.webBasis ? 2 : 1;
 }

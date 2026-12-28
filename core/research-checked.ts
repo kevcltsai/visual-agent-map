@@ -1,4 +1,4 @@
-import { unsourcedHash } from "./research-unsourced";
+import { unsourcedHash, withoutUnsourced } from "./research-unsourced";
 import type { Note, NotePatch } from "./repository-note-types";
 
 /**
@@ -9,11 +9,17 @@ import type { Note, NotePatch } from "./repository-note-types";
  * that ends in "part" is a text that was compared with its pages and keeps numbers that were not found: 2, not 3. A program step on
  * the text (a fix between cards) keeps a record as "part": the new words were not compared. The record is never shared, exported or sent to an AI; a shared map
  * carries what the card shows of it (share-card-look.ts).
+ *
+ * `own` before it: a 核對 (core/note-check.ts) compared every sentence, also the ones the user wrote, so the record holds whoever wrote the
+ * card and however it was made. An older version reads such an entry as none.
  */
 export const CHECKED_KEY = "research-checked";
 const KEPT = 5;
-const HASH = /^v1:[0-9a-f]{14}(?: part)?$/;
+const HASH = /^v1:[0-9a-f]{14}(?: own)?(?: part)?$/;
 const PART = " part";
+const OWN = " own";
+
+const CHECKED_AS = { all: "", part: PART, own: OWN, "own-part": `${OWN}${PART}` } as const;
 
 const hashesIn = (value: unknown): string[] =>
   (Array.isArray(value) ? value : [value]).filter(
@@ -35,6 +41,18 @@ export function shownCompared(note: Pick<Note, "summary" | "detail" | "researchC
   return shownChecked(note) || !!note?.researchChecked?.includes(`${unsourcedHash(note)}${PART}`);
 }
 
+/** What a 核對 of exactly this prose found: all of it, or a part; undefined: none was made of it. */
+export function shownOwnCheck(
+  note: Pick<Note, "summary" | "detail" | "researchChecked"> | undefined
+): "all" | "part" | undefined {
+  if (!note?.researchChecked?.some(isOwnCheck)) return undefined;
+  const hash = unsourcedHash(note);
+  if (note.researchChecked.includes(`${hash}${OWN}`)) return "all";
+  return note.researchChecked.includes(`${hash}${OWN}${PART}`) ? "part" : undefined;
+}
+/** Whether an entry was left by a 核對, not by the proofread of a full research. */
+export const isOwnCheck = (entry: string): boolean => entry.includes(OWN);
+
 /**
  * Writes the record of a patch into `fm`; `before` is the note as it was, `after` the note as it is saved. `true` adds the saved prose's hash (the newest few are
  * kept); `null` removes them all. Any other patch leaves the key as it is: a user's edit simply stops matching.
@@ -52,10 +70,16 @@ export function patchChecked(
   const stored = hashesIn(fm[CHECKED_KEY]);
   const add = (entry: string): void => {
     const hash = entry.split(" ")[0];
-    fm[CHECKED_KEY] = [...stored.filter(item => item.split(" ")[0] !== hash), entry].slice(-KEPT);
+    // Beside the record of a full research, which also says how deep the text is (core/card-depth.ts).
+    const kept = stored.filter(item => item.split(" ")[0] !== hash || (isOwnCheck(entry) && !isOwnCheck(item)));
+    // Each button of a 核對 leaves one: the oldest, of the text an undo of them all comes back to, is not pushed out.
+    fm[CHECKED_KEY] =
+      isOwnCheck(entry) && kept.length >= KEPT
+        ? [kept[0], ...kept.slice(2 - KEPT), entry]
+        : [...kept, entry].slice(-KEPT);
   };
   if (patch.researchChecked) {
-    add(`${unsourcedHash(after())}${patch.researchChecked === "part" ? PART : ""}`);
+    add(`${unsourcedHash(after())}${CHECKED_AS[patch.researchChecked === true ? "all" : patch.researchChecked]}`);
     return;
   }
   if (patch.aiDetail !== "follow-up" || !stored.length) return;
@@ -66,5 +90,23 @@ export function patchChecked(
     stored.some(item => item.split(" ")[0] === was) &&
     !stored.some(item => item.split(" ")[0] === now)
   )
-    add(`${now}${PART}`);
+    add(`${now}${stored.some(item => item.split(" ")[0] === was && isOwnCheck(item)) ? OWN : ""}${PART}`);
+}
+
+/** The records of a card after a 核對 of exactly the text it has: nothing else of its file changes. */
+export function ownCheckMarks(
+  stored: Record<string, unknown>,
+  note: Pick<Note, "summary" | "detail">,
+  as: "own" | "own-part",
+  /** Every sentence was found: the 查不到來源 of an earlier proofread of this text no longer holds. */
+  clean: boolean
+): Record<string, string[] | null> {
+  const fm = { [CHECKED_KEY]: stored[CHECKED_KEY] };
+  patchChecked(
+    fm,
+    { researchChecked: as },
+    () => note,
+    () => note
+  );
+  return { [CHECKED_KEY]: fm[CHECKED_KEY] as string[], ...(clean ? withoutUnsourced(stored, note) : {}) };
 }

@@ -1,7 +1,7 @@
 import { matchesAiHash, saysNothingNew, summaryOwner } from "../detail-ai-hash";
 import { isAutoPreview } from "../repository-note-body";
 import type { Note } from "../repository-note-types";
-import { shownChecked, shownCompared } from "../research-checked";
+import { shownChecked, shownCompared, shownOwnCheck } from "../research-checked";
 import { shownUnsourced } from "../research-unsourced";
 import { ownedUnits, readWordsRecord, withoutEarlierText, type WordsOwner } from "../user-words";
 import { webBasisNow } from "../web-basis";
@@ -33,6 +33,9 @@ export function authorOf(note: Note, more: boolean): NoteAuthor {
 
 /** A text the user changed since, or added to, was not checked: the record is about the words before that. */
 export function proofOf(note: Note, author: NoteAuthor, more: boolean): NoteProof | undefined {
+  // The user had every sentence compared, their own too (核對): the same as the card shows.
+  const own = more || note.researchOutline ? undefined : shownOwnCheck(note);
+  if (own) return own === "all" ? "matched" : "part";
   if (author === "user") return undefined;
   const edited = (!!note.detailAiHash && !matchesAiHash(note)) || summaryOwner(note) === "user";
   const basis = webBasisNow(note);

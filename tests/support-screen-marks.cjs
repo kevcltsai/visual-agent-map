@@ -49,7 +49,7 @@ function openView(disk, setUp = () => {}) {
   const settings = { ...DEFAULT_SETTINGS, language: 'en', closedHints: [...disk.closedHints], ...clone(disk.guide ?? {}) };
   const drop = file => { disk.files = disk.files.filter(path => path !== file.path); };
   const app = {
-    vault: { getAbstractFileByPath: path => (disk.files.includes(path) ? { path } : null), delete: async file => drop(file), trash: async file => drop(file) }, fileManager: { trashFile: async file => drop(file) }, metadataCache: { getFileCache: () => null }, workspace: { openLinkText: async () => {} },
+    vault: { on: () => ({}), offref() {}, getAbstractFileByPath: path => (disk.files.includes(path) ? { path } : null), delete: async file => drop(file), trash: async file => drop(file) }, fileManager: { trashFile: async file => drop(file) }, metadataCache: { getFileCache: () => null }, workspace: { openLinkText: async () => {} },
     loadLocalStorage: key => (key in disk.storage ? clone(disk.storage[key]) : null),
     saveLocalStorage: (key, data) => { if (data === null) delete disk.storage[key]; else disk.storage[key] = clone(data); }
   };
@@ -65,6 +65,7 @@ function openView(disk, setUp = () => {}) {
   // What starts an AI, or takes off a lock the user set, does nothing here: a mark must also go for someone who wants neither.
   for (const [part, starts] of [[view.researchStatus, ['researchAgain', 'renderRetry']], [view.researchBar, ['finishRest', 'chooseProof', 'chooseAgain']], [view.researchStatus.trust, ['openPicker']], [view.topicChatWindows.cardAi, ['pick']], [view.aiLockControl, ['setAiLock']]])
     for (const name of starts) { if (typeof part[name] !== 'function') throw new Error(`${name} is gone: name what does it now`); part[name] = () => {}; }
+  plugin.bookAiBlocked ??= () => true;
   view.uiParts.openMapModal = modal => modal.open();
   if (disk.book) openBook(disk, view, plugin);
   setUp(view, plugin);

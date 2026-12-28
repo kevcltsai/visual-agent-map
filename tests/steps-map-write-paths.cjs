@@ -129,3 +129,10 @@ test('the guard sees words that go when cards move, and lets undo, an edit and a
   assert.deepEqual(await play(['A', file(apart, said)], ['B', file([], [])], ['A', file([['a', null]], [])], ['B', file([['b', null]], said)]), [], 'cut into another map');
   assert.deepEqual(await play(['A', file(apart, said)], ['A', file(under, [{ id: 't', kind: 'text', text: 'Mine Frame Look Here' }])]), [], 'kept as a text block');
 });
+
+test('the guard sees a card or a text block written at a place that is no number', () => {
+  const watch = watchMapWords(new Map()), file = (x, y) => `\`\`\`agent-map\n${JSON.stringify({ nodes: [{ id: 'a', x, y: 0 }], canvasItems: [{ id: 't', kind: 'text', x: 0, y }] })}\n\`\`\`\n`;
+  watch.wrote('A', file(0, 0), file(NaN, 0)); assert.deepEqual(watch.nowhere(), ['a of A']);
+  watch.wrote('A', undefined, file(0, Infinity)); assert.deepEqual(watch.nowhere(), ['t of A'], 'in a new map too');
+  watch.wrote('A', file(NaN, 0), file(NaN, 0)); watch.wrote('A', file(0, 0), file(5, 5)); assert.deepEqual(watch.nowhere(), []);
+});

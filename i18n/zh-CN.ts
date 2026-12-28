@@ -3275,7 +3275,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_keep": "保存对话",
   "ui.map_chat_keep_on": "存在这张图的文件夹：Chats",
   "ui.map_chat_unsure_0_1": "“{0}”我没把握：{1}。",
-  "ui.map_chat_unsure_web_off_0_1": "“{0}”我没把握：{1}。要查证，先到研究设置打开“上网研究”。",
+  "ui.map_chat_unsure_web_off_0_1": "“{0}”我没把握：{1}。要查证，先到研究设置打开“联网研究”。",
   "ui.map_chat_unsure_card_0_1": "“{0}”我没把握：{1}。要查证，在那张卡片按“浅研究”。",
   "ui.map_chat_unsure_check_0": "先查证这一点，并在结论写明对不对：{0}",
   "ui.map_chat_unseen_title_0": "“{0}”",
@@ -4278,7 +4278,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_hint_full_offline": "含图表・不联网",
   "ui.research_settings_open": "研究设置…",
   "ui.research_by_depth_note":
-    "其他交给研究深度：浅研究是文字、图表，和查到的网页上的图；要多搜图片、视频或和来源网页核对，在 AI 对话的“执行设定”里开。深度研究三样都做。",
+    "其他交给研究深度：浅研究是文字、图表，和查到的网页上的图；要多搜图片、视频或和来源网页核对，在 AI 对话的“执行设置”里开。深度研究三样都做。",
   "ui.research_no_image_done": "这次研究没看图，只读了图片说明和锚点说明。要用之前先对照图片。",
   "ui.research_step_0_1": "做完 {0}／{1} 步",
   "ui.research_step_with_stage_0_1": "{0}，{1}",

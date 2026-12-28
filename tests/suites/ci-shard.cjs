@@ -283,10 +283,11 @@ test('a repeated failure: its file is read from the log, an unchecked push is na
   const log = [
     'not ok 1 - in a suite', "  location: '/r/tests/support.cjs:14:42'", '  stack: |-', '    x (/r/tests/suites/topic-chat.cjs:9:1)', '  ...',
     'not ok 2 - in a steps file', "  location: '/r/tests/steps-new.cjs:3:1'", '  ...',
+    'not ok 5 - in a steps file that registers through support', "  location: '/r/tests/support.cjs:15:8'", '    read tests/steps-other.cjs', '  stack: |-', '    x (/r/tests/steps-screens.cjs:19:10)', '  ...',
     'not ok 3 - timed out without a stack', "  location: '/r/tests/support.cjs:14:42'", '  ...',
     'ok 4 - fine', "  location: '/r/tests/steps-fine.cjs:3:1'",
   ].map(line => at + line).join('\n');
-  assert.deepEqual(failedFiles(log), ['tests/steps-new.cjs', 'tests/suites/topic-chat.cjs']);
+  assert.deepEqual(failedFiles(log), ['tests/steps-new.cjs', 'tests/steps-screens.cjs', 'tests/suites/topic-chat.cjs']);
   assert.deepEqual(uncheckedPush(['tests/suites/architecture.cjs', 'tests/steps-new.cjs', 'tests/suites/map-chat.cjs']), ['tests/suites/architecture.cjs']);
 
   const source = 'export const files = [\n  "tests/a.cjs",\n  "tests/z.cjs",\n];\nexport const ciOnly = {\n};\n';

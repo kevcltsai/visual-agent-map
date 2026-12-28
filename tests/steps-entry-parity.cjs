@@ -398,10 +398,13 @@ test('parity: the chat picture search chooses its model itself (none with web re
 const sourceFiles = dir => require('node:fs').readdirSync(require('node:path').join(__dirname, '..', dir), { withFileTypes: true }).flatMap(entry => entry.isDirectory() && !['node_modules', 'tests', '.git'].includes(entry.name) ? sourceFiles(require('node:path').join(dir, entry.name)) : entry.name.endsWith('.ts') ? [require('node:path').join(dir, entry.name)] : []);
 const readSource = file => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', file), 'utf8');
 
-test('the proofread and fix are started only by the shared research run (research-proof.ts) and the step files themselves', () => {
-  const owners = ['experiences/visual-map/research-proof.ts'];
+test('the proofread and fix are started only by the shared research run (research-proof.ts) and by 核對 (note-check-run.ts), which share one front part', () => {
+  const owners = ['experiences/visual-map/research-proof.ts'], CHECK = 'experiences/visual-map/note-check-run.ts';
+  // 核對 finds the pages and the sentences with the same code as the proofread, and has nothing of the part that puts things right by itself.
+  for (const file of [...owners, CHECK]) assert.equal([...readSource(file).matchAll(/\bpagesAndSentences\(/g)].length > 0, true, file);
+  assert.doesNotMatch(readSource(CHECK), /\b(runNoteProof|applyNoteProof)\b/);
   for (const file of sourceFiles('.')) {
-    if (file.startsWith('core/steps/research-proof/') || owners.includes(file)) continue;
+    if (file.startsWith('core/steps/research-proof/') || owners.includes(file) || file === CHECK) continue;
     assert.doesNotMatch(readSource(file), /\b(runNoteProof|runNoteFix|fetchProofSources|applyNoteProof)\b/, `${file} must not start a proofread`);
   }
   const run = readSource('experiences/visual-map/card-research.ts');
@@ -410,7 +413,7 @@ test('the proofread and fix are started only by the shared research run (researc
   const proofread = proof.indexOf('async proofread(');
   assert.ok(start > 0 && proofread > 0);
   for (const name of ['runNoteProof', 'runNoteFix']) assert.equal([...proof.matchAll(new RegExp(`\\b${name}\\(`, 'g'))].length, 1, `${name} is called once, in the proofread`);
-  // The run of a card is the only caller of the proofread, after the write, and never for the book, or for Quick without 「和來源網頁核對」 (`proofreadsRun`).
+  // The run of a card is the only caller of the proofread, after the write, and never for the book, or for Quick without 「寫完自動核對」 (`proofreadsRun`).
   assert.equal([...`${run}\n${proof}`.matchAll(/\.proofread\(/g)].length, 1);
   const call = run.slice(start);
   assert.match(call, /!options\.pipeline && proofPorts && context\.mode === "task" && proofreadsRun\(context\)/);

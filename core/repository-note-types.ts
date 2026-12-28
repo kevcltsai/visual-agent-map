@@ -148,8 +148,8 @@ export type NotePatch = Partial<
 > & {
   /** Write-only: a proofread's mark, stamped with the saved prose by the repository; `null` removes every mark. */
   researchUnsourced?: { count: number } | null;
-  /** Write-only: `true` records that this saved prose was found all matched, "part" that it was compared but not all found (stamped by the repository); `null` removes every record. */
-  researchChecked?: true | "part" | null;
+  /** Write-only: `true` records that this saved prose was found all matched, "part" that it was compared but not all found; "own" and "own-part" the same of a 核對, which compared the user's sentences too (stamped by the repository). `null` removes every record. */
+  researchChecked?: true | "part" | "own" | "own-part" | null;
   /** Write-only: the AI's longer preview, stored as an auto-written preview (never `manual`). */
   autoPreview?: string;
   /** Write-only: the passages a proofread changed. A preview that holds more than the summary keeps its content and takes the same changes. */
@@ -163,7 +163,7 @@ export type NotePatch = Partial<
   userSaid?: string;
   /** Written only, with `userSaid`: it answers the reader's notes in the text, so what they stand on may change. */
   userNoted?: true;
-  /** Written only, with `aiDetail`: the user pressed the button that lets the sentences go this write leaves out. */
+  /** Written only, with `aiDetail`: the user pressed the button that lets the sentences go this write leaves out. In a "follow-up", `previewEdits` then says which words became which, so a changed sentence stays whose it was. */
   letGo?: true;
   /** Written only: the cards this Detail was put together from. What the user wrote in them is kept as what they wrote in this one. */
   madeFrom?: readonly Pick<Note, "title" | "summary" | "detail" | "detailAiHash" | "detailWords" | "summaryTextHash">[];

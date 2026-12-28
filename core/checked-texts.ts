@@ -1,5 +1,6 @@
 import { summaryOwner } from "./detail-ai-hash";
 import { KeyedTextStore } from "./keyed-text-store";
+import { isOwnCheck } from "./research-checked";
 import { unsourcedHash } from "./research-unsourced";
 import type { Note } from "./repository-note-types";
 import type { CardText } from "./text-change";
@@ -37,17 +38,19 @@ export class CheckedTexts {
 
   /** The checked text the card was made from, newest first; a card that still has it is kept here for later. */
   private of(note: Note): CardText | undefined {
-    const records: Array<{ hash: string; now: () => boolean }> = (note.researchChecked ?? []).map(item => {
-      const hash = item.split(" ")[0];
-      return { hash, now: () => unsourcedHash(note) === hash };
-    });
+    const records: Array<{ hash: string; own?: boolean; now: () => boolean }> = (note.researchChecked ?? []).map(
+      item => {
+        const hash = item.split(" ")[0];
+        return { hash, own: isOwnCheck(item), now: () => unsourcedHash(note) === hash };
+      }
+    );
     if (note.webBasis?.startsWith("cards "))
       records.push({ hash: note.webBasis.split(" ")[1], now: () => webBasisNow(note) === "cards" });
-    for (const { hash, now } of records.reverse()) {
+    for (const { hash, own, now } of records.reverse()) {
       const stored = this.store.get(hash);
       if (stored) return readText(stored);
-      // A conclusion that is the user's own was never the checked one's.
-      if (now() && summaryOwner(note) !== "user") {
+      // A conclusion that is the user's own was never the checked one's, but for a 核對, which reads that too.
+      if (now() && (own || summaryOwner(note) !== "user")) {
         this.store.putText(hash, JSON.stringify([note.summary, note.detail]));
         return { summary: note.summary, detail: note.detail };
       }

@@ -86,7 +86,7 @@ const TABLE = [
   ['add-child', 'command', 'a', 'ok ro ok ok pr ms ok bk'],
   ['add-sibling', 'command', 'a', 'ok ro ok ok pr ms ok bk'],
   ['research', 'command', 'a', 'ok ro ok al pr ms bk ok'],
-  ['ai', 'toolbar', 'a', 'ok ro ok al pr ms bk ok'],
+  ['ai', 'toolbar', 'a', 'ok ro ok ok pr ms bk ok'],
   ['rename', 'command', 'a', 'ok ro ok ok pr ms ok ok'],
   ['open-note', 'command', 'a', 'ok ok ok ok ok ok ok ok'], // open-details: run(!!selected)
   ['toggle-collapse', 'command', 'a', 'ok ro ok ok pr ms ok ok'],

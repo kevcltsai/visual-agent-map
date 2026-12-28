@@ -3049,6 +3049,49 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-trust-left-which button { height: auto; padding: 0; border: 0; background: none; box-shadow: none; color: inherit; font: inherit; line-height: inherit; text-align: start; white-space: normal; text-decoration: underline; cursor: pointer; }
 .vam-trust-left-which button:hover { color: color-mix(in srgb, var(--text-accent) 72%, var(--text-normal)); }
 .vam-trust-left-more > summary { width: fit-content; color: var(--text-muted); cursor: pointer; }
+/* 核對結果 (note-check-modal.ts): the text beside the sentences to look at; in a narrow window the list comes first, then the text. */
+.modal.vam-check-modal { width: 960px; max-width: 94vw; }
+.vam-check { --vam-check-different: var(--color-red); --vam-check-disputed: var(--color-orange); --vam-check-unfound: var(--text-faint); --vam-check-match: var(--color-green); }
+.vam-check-head { margin-bottom: 12px; line-height: 1.5; }
+.vam-check-warn { color: color-mix(in srgb, var(--color-orange) 60%, var(--text-normal)); }
+.vam-check-body { display: grid; gap: 14px; }
+.vam-check h3 { margin: 0 0 8px; font-size: var(--font-ui-medium); font-weight: var(--font-semibold); }
+.vam-check-text { line-height: 1.75; overflow-wrap: anywhere; }
+.vam-check-part + .vam-check-part { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--background-modifier-border); }
+.vam-check-para + .vam-check-para { margin-top: 6px; }
+.vam-check-para.is-item { padding-inline-start: 1.1em; }
+.vam-check-para.is-item::before { content: "•"; display: inline-block; width: 1.1em; margin-inline-start: -1.1em; color: var(--text-muted); }
+.vam-check-heading { margin: 12px 0 4px; font-weight: var(--font-semibold); }
+.vam-check-mark { padding-bottom: 1px; border-bottom: 2px solid transparent; }
+.vam-check-mark[data-state="match"] { border-bottom-color: var(--vam-check-match); }
+.vam-check-mark[data-state="different"] { border-bottom: 3px solid var(--vam-check-different); }
+.vam-check-mark[data-state="disputed"] { border-bottom: 3px double var(--vam-check-disputed); }
+.vam-check-mark[data-state="unfound"] { border-bottom: 2px dashed var(--vam-check-unfound); }
+.vam-check-mark.is-open { cursor: pointer; border-radius: var(--radius-s); }
+.vam-check-mark.is-open:hover { background: var(--background-modifier-hover); }
+.vam-check-mark.is-open:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }
+.vam-check-group + .vam-check-group { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--background-modifier-border); }
+.vam-check-kind[data-state="different"] { color: color-mix(in srgb, var(--vam-check-different) 75%, var(--text-normal)); }
+.vam-check-kind[data-state="disputed"] { color: color-mix(in srgb, var(--vam-check-disputed) 65%, var(--text-normal)); }
+.vam-check-kind[data-state="match"] { color: color-mix(in srgb, var(--vam-check-match) 55%, var(--text-normal)); }
+.vam-check-kind[data-state="unfound"], .vam-check-kind[data-state="own"], .vam-check-kind[data-state="left"] { color: var(--text-muted); }
+summary.vam-check-kind { width: fit-content; cursor: pointer; }
+.vam-check-group ul { margin: 6px 0 0; padding-inline-start: 1.3em; }
+.vam-check-row { display: flex; flex-direction: column; gap: 6px; line-height: 1.5; overflow-wrap: anywhere; }
+.vam-check-row + .vam-check-row { margin-top: 14px; }
+.vam-check-said { font-weight: var(--font-semibold); }
+.vam-check-why, .vam-check-did, .vam-check-page { color: var(--text-muted); font-size: var(--font-ui-small); }
+.vam-check-page a { margin-inline-start: 8px; color: color-mix(in srgb, var(--text-accent) 70%, var(--text-normal)); white-space: nowrap; }
+.vam-check-new { padding: 6px 10px; border-inline-start: 3px solid var(--interactive-accent); background: var(--background-secondary); }
+.vam-check-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.vam-check-buttons button { height: auto; min-height: var(--input-height); white-space: normal; }
+/* Side by side each has its own scrolling: the sentence and what the page says of it stay together. One under the other: the list first. */
+@media (min-width: 720px) {
+.vam-check { display: flex; flex-direction: column; overflow: hidden; }
+.vam-check-body { flex: 0 1 auto; min-height: 0; grid-template: minmax(0, 1fr) / minmax(0, 5fr) minmax(0, 6fr); gap: 12px; }
+.vam-check-text, .vam-check-list { max-height: 100%; overflow-y: auto; padding-inline-end: 12px; }
+}
+@media (max-width: 719px) { .vam-check-text { order: 1; padding-top: 14px; border-top: 1px solid var(--background-modifier-border); } }
 /* 語氣範本: the tab dialog's chips wrap; the editable list (dialog and settings) opens a row in place. */
 .vam-plain-templates-row .setting-item-control { flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .vam-plain-templates-row .vam-field-link { color: color-mix(in srgb, var(--text-accent) 72%, var(--text-normal)); font-size: var(--font-ui-small); cursor: pointer; }
@@ -3250,6 +3293,8 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-view .vam-toolbar .vam-research-progress > .vam-saved-card { flex: 0 1000 auto; min-width: 120px; max-width: 420px; }
 .vam-toolbar .vam-research-rest button:first-child { flex: 0 1 auto; display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .vam-toolbar .vam-research-rest .vam-just-done-close { flex: none; }
+.vam-toolbar .vam-check-line > span { flex: 0 1 auto; min-width: 0; padding-inline-start: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vam-toolbar .vam-check-line > button:not(:first-child) { flex: none; padding-inline-end: 12px; }
 .vam-just-done-close { color: var(--text-muted); }
 /* 「AI 改了 6 個數字，6 張卡還沒跟上」 (number-fix.ts): the words give way, never the buttons. */
 .vam-number-fix { display: inline-flex; align-items: center; gap: 6px; padding-inline: 12px 0; border-radius: 14px; background: color-mix(in srgb, var(--color-blue) 12%, var(--background-primary)); color: var(--text-normal); }

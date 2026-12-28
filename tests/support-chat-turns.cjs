@@ -153,7 +153,7 @@ async function turnWorld(start = STEAK) {
     },
     show: {
       panel: () => chat, preview: () => ({ show() {}, clear() {} }), view: { mapDiskSync: disk }, render, flushRender() {},
-      layout: () => layout, camera: () => camera, selection: () => selection, relocate() {}, notice: text => shown.notices.push(text),
+      layout: () => layout, camera: () => camera, selection: () => selection, relocate() {}, noteCheck: () => ({ start: () => true, ofAnswer: () => undefined }), notice: text => shown.notices.push(text),
       failed: error => shown.failed.push(error), refLabel: () => null, pickKind: async () => {},
       canSelectTopics: () => true, presentation: () => null, highlight: () => ({ selectReply() {}, showChatAddedHint() {}, chatSelect() {}, chatTargetIds: ids => [...ids] }), picture: () => picture
     }

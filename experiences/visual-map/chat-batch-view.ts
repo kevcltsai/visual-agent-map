@@ -12,7 +12,7 @@ import type { MapChatHost, MapChatMessage } from "./map-chat-types";
 
 /** What the parts of a research batch need from the chat panel. */
 interface ChatBatchPanel {
-  host(): Pick<MapChatHost, "rerunBatch" | "skipOpen" | "lookUpAgain">;
+  host(): Pick<MapChatHost, "rerunBatch" | "skipOpen" | "lookUpAgain" | "checkSources" | "sourceCheck">;
   working(): boolean;
   makeInert(control: HTMLButtonElement): void;
   handOffFocus(start: () => void): void;
@@ -47,6 +47,7 @@ export class ChatBatchView {
     return [
       `batch:${batch.topics.length}:${batch.succeeded.length}:${batch.failed.length}:${batch.ended ? 1 : 0}:${batch.running ? 1 : 0}:${batch.restored ? 1 : 0}:${batch.topics.map(topic => topic.id).join(",")}:${this.panel.host().rerunBatch ? 1 : 0}`,
       JSON.stringify(standingAnswers(batch)),
+      JSON.stringify(batch.answers?.map(answer => this.panel.host().sourceCheck?.(answer) ?? 0)),
       batch.answers?.some(answer => answer.open || answer.unproved) && this.panel.working() ? "w" : "",
       t("ui.map_chat_batch_left_0", ""),
       t("ui.map_chat_batch_more_0", 0),
@@ -147,6 +148,16 @@ export class ChatBatchView {
   /** An answer whose sources nobody checked looks like one that was: it says so, with what the user can do. */
   private buildUnproved(line: HTMLElement, message: MapChatMessage, answer: ChatBatchAnswer): void {
     const box = line.createDiv("vam-map-chat-open");
+    const check = this.panel.host().sourceCheck?.(answer);
+    if (check) {
+      box.createDiv({ text: check.text });
+      if (check.running) return;
+      if (check.otherText) box.createDiv({ cls: "vam-map-chat-answer-note", text: t("ui.note_check_other_text") });
+      const actions = box.createDiv("vam-map-chat-open-actions");
+      if (check.open) this.button(actions, t("ui.note_check_see"), false, check.open);
+      if (!check.whole) this.checkButton(actions, message, answer);
+      return;
+    }
     // After a check that came to nothing its own words say it, once.
     box.createDiv({
       text: answer.outcome
@@ -157,8 +168,12 @@ export class ChatBatchView {
       box.createDiv({ cls: "vam-map-chat-answer-note", text: t("ui.map_chat_open_looking") });
       return;
     }
-    this.button(box.createDiv("vam-map-chat-open-actions"), t("ui.map_chat_unproved_check"), this.panel.working(), () =>
-      this.panel.host().lookUpAgain?.(message, answer.id)
+    this.checkButton(box.createDiv("vam-map-chat-open-actions"), message, answer);
+  }
+  /** It writes nothing and runs beside the chat, so it never waits for the chat's own work. */
+  private checkButton(actions: HTMLElement, message: MapChatMessage, answer: ChatBatchAnswer): void {
+    this.button(actions, t("ui.map_chat_unproved_check"), false, () =>
+      this.panel.host().checkSources?.(message, answer.id)
     );
   }
   /** The sentences of a finding no source holds: which ones, and the two things the user can do; either makes them go away. */

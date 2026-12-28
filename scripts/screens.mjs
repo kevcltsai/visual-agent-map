@@ -154,6 +154,15 @@ async function walkThrough({ page, note, look, opens, windows }) {
   await press(1500, 700, { button: "right" }); await note("編輯：空白處的右鍵選單", ".menu");
   await again();
   if (await go("〔議題的標題〕")) await note("編輯：選了一張卡");
+  // 核對結果 as a check leaves it, without the AI: one of each kind, all about the card's own summary.
+  await evaluate(`(() => {
+    const view = plugin.views()[0], { noteCheck, map, notes } = view, card = map.nodes.find(({ id }) => notes.get(id)?.summary.includes("〔")), raw = notes.get(card.id).summary.split("\\n")[0];
+    const item = (state, more) => ({ id: state, state, text: raw, places: [{ part: 1, raw, core: raw, fix: "〔改好的一句〕" }], pages: [{ url: "https://example.org/a", href: "https://example.org/a", quote: "〔網頁的話〕" }], says: "〔網頁說的〕", ...more });
+    const items = [item("different"), item("disputed"), item("unfound", { pages: [], says: undefined, searched: true }), item("match"), item("own")];
+    noteCheck.checks.checks.set(card.id, { card: { id: card.id, path: card.path, title: "核對", mapId: map.id, mapPath: view.path }, running: false, items, left: [{ key: "x", text: raw }], language: "zh-TW", read: true, seen: false, locked: false, high: false, texts: { summary: "", detail: "", preview: "" } });
+    noteCheck.open(card.id);
+  })()`); await note("核對結果", ".modal");
+  await again();
   // Every setting and command by its name: Obsidian draws these lists itself.
   await note("設定", { list: `(() => { const names = []; const walk = value => { if (Array.isArray(value)) return value.forEach(walk); if (!value || typeof value !== 'object' || value instanceof Node) return; for (const name of ['name', 'heading']) if (typeof value[name] === 'string') names.push(value[name]); for (const inside of ['items', 'page', 'settings', 'children']) walk(value[inside]); }; walk(plugin.tab.getSettingDefinitions()); return names; })()` });
   await note("指令", { list: "plugin.commands.map(({ name }) => name)" });

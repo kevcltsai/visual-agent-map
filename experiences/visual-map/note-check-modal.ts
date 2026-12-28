@@ -72,7 +72,11 @@ export class NoteCheckModal extends Modal {
     // Goes on with the rest: its line on the map says so, and opens this again.
     if (check.running) return this.close();
     const { contentEl } = this;
-    const at = contentEl.scrollTop;
+    const scrolled = (): HTMLElement[] => [
+      contentEl,
+      ...Array.from(contentEl.querySelectorAll<HTMLElement>(".vam-check-text, .vam-check-list"))
+    ];
+    const at = scrolled().map(el => el.scrollTop);
     this.titleEl.setText(t("ui.note_check_title_0", check.card.title));
     contentEl.empty();
     const head = contentEl.createDiv("vam-check-head");
@@ -84,7 +88,7 @@ export class NoteCheckModal extends Modal {
     this.text(left, check);
     this.list(body.createDiv("vam-check-list"), check);
     this.drawFoot(check);
-    contentEl.scrollTop = at;
+    scrolled().forEach((el, i) => (el.scrollTop = at[i] ?? 0));
     if (focus) this.refocus(check, focus);
   }
   /** After a press its button is gone: the keyboard goes on at the next sentence to look at. */
@@ -213,11 +217,10 @@ export class NoteCheckModal extends Modal {
       return;
     }
     if (item.state === "unfound") {
-      const why = item.searched ? "ui.note_check_why_searched" : WHY[item.why ?? "silent"];
-      row.createDiv({ cls: "vam-check-why", text: t(why) });
-      // The page it cites was not read, whatever the search came to.
-      if (item.searched && (item.why === "unread" || item.why === "too_long"))
-        row.createDiv({ cls: "vam-check-why", text: t(WHY[item.why]) });
+      // The page it cites was not read, whatever the search came to after it.
+      if (!item.searched || item.why === "unread" || item.why === "too_long")
+        row.createDiv({ cls: "vam-check-why", text: t(WHY[item.why ?? "silent"]) });
+      if (item.searched) row.createDiv({ cls: "vam-check-why", text: t("ui.note_check_why_searched") });
     }
     if (item.says)
       row.createDiv({
@@ -369,7 +372,7 @@ export class NoteCheckModal extends Modal {
         "mod-cta"
       );
     }
-    if (check.items.some(isOpen) || step) status.setText(t("ui.note_check_undo_hint"));
+    if (!check.locked && (check.items.some(isOpen) || step)) status.setText(t("ui.note_check_undo_hint"));
   }
 }
 

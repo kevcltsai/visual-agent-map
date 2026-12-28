@@ -693,6 +693,8 @@
         "vam-check-head",
         "vam-check-heading",
         "vam-check-kind",
+        "vam-check-line",
+        "vam-check-list",
         "vam-check-mark",
         "vam-check-modal",
         "vam-check-new",

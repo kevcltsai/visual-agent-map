@@ -1,4 +1,4 @@
-import { Notice } from "obsidian";
+import { Notice, type EventRef } from "obsidian";
 import { chooseContentLanguage } from "../../core/content-language";
 import { isOpen } from "../../core/note-check";
 import { isPlaceholder } from "../../core/note-placeholder";
@@ -37,6 +37,8 @@ const REASONS: Partial<Record<NonNullable<NoteCheck["why"]>, TranslationKey>> = 
 export function checkWords(check: NoteCheck): string {
   if (check.running) return t("ui.note_check_running");
   if (check.why) {
+    // Whoever pressed Stop knows why.
+    if (check.why === "stopped" && !check.items.length) return t("ui.note_check_unfinished_none");
     const why = t(REASONS[check.why] ?? "ui.note_check_why_failed");
     return t(check.items.length ? "ui.note_check_unfinished_0" : "ui.note_check_unfinished_none_0", why);
   }
@@ -64,10 +66,28 @@ class CheckDesk {
       recordFailure: error => void plugin.recordFailure(t("ui.note_check"), error)
     });
     this.checks.watch(check => {
+      this.listen();
       for (const view of plugin.views()) view.noteCheck?.moved(check);
       this.tell(check);
     });
   }
+  /** An undo, or the user in the note: what is said of a check holds for the note as it is now. From the first check on. */
+  private listen(): void {
+    this.onNote ??= this.plugin.app.vault.on("modify", file => {
+      const checks = this.checks.ofNote(file.path);
+      if (!checks.length) return;
+      for (const id of checks) this.touched.add(id);
+      window.clearTimeout(this.waiting);
+      this.waiting = window.setTimeout(() => {
+        const ids = [...this.touched];
+        this.touched.clear();
+        for (const id of ids) void this.checks.follow(id);
+      }, 400);
+    });
+  }
+  private onNote: EventRef | undefined;
+  private readonly touched = new Set<string>();
+  private waiting = 0;
   private viewOf(mapId: string): VisualAgentMapView | undefined {
     return this.plugin.views().find(view => !view.closed && view.map?.id === mapId);
   }
@@ -107,6 +127,8 @@ class CheckDesk {
     for (const check of this.checks.running()) this.tell(check);
   }
   dispose(): void {
+    if (this.onNote) this.plugin.app.vault.offref(this.onNote);
+    window.clearTimeout(this.waiting);
     this.checks.dispose();
     for (const notice of this.notices.values()) notice.hide();
     this.notices.clear();
@@ -192,8 +214,14 @@ export class NoteCheckHere {
       return false;
     }
     if (plugin.bookAiBlocked()) return false;
-    const title = notes.get(id)?.title ?? node.path;
-    void this.checks.start({ id, path: node.path, title, mapId: map.id, mapPath: path }, rest);
+    const card = { id, path: node.path, title: notes.get(id)?.title ?? node.path, mapId: map.id, mapPath: path };
+    // The first AI use of all asks, and an AI that is not signed in says so, as every other start of AI does.
+    plugin
+      .confirmAiUsage(plugin.currentModelChoice().model, async () => {
+        // It goes on by itself; starting the same card twice is refused there.
+        void this.checks.start(card, rest);
+      })
+      .catch(error => errorNotice(error));
     return true;
   }
 
@@ -247,6 +275,8 @@ export class NoteCheckHere {
       return el;
     };
     if (running.length) {
+      // The map is open again: it takes over from the Notice.
+      checkDeskOf(this.host.plugin()).follow();
       const text = running.length > 1 ? t("ui.note_check_running_0", running.length) : t("ui.note_check_running");
       const el = chip(running.map(check => check.card.title).join("\n"));
       el.createSpan({ text, attr: { role: "status" } });

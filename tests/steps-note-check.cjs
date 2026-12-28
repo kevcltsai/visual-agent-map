@@ -330,3 +330,21 @@ test('an old mark is not part of the sentence; found this time, it can be taken 
   assert.equal(await w.checks.press(w.node.id, [old.id], 'unmark', { origin: null, record() {} }), 'written');
   assert.equal(w.raw().includes(mark), false);
 });
+test('an undo on the map, or the user in the note, changes what is said of the check; its own write says nothing twice', async () => {
+  const w = await world({ detail: `${TOWER} [a](${A})`, pages: { [A]: 'The tower was built in 1503 by the guild.' }, judge: { 1530: wrongYear }, fixes: { 1530: RIGHT } });
+  await w.start();
+  let told = 0;
+  w.checks.watch(() => told++);
+  assert.deepEqual(plain(w.checks.ofNote(w.node.path)), [w.node.id]);
+  assert.deepEqual(plain(w.checks.ofNote('other.md')), []);
+  await w.checks.follow(w.node.id);
+  assert.equal(told, 0, 'nothing changed');
+  await w.press('fix', 'different');
+  assert.equal(told, 1);
+  await w.checks.follow(w.node.id);
+  assert.equal(told, 1, 'its own write');
+  await w.undo();
+  await w.checks.follow(w.node.id);
+  const item = w.checks.of(w.node.id).items.find(entry => entry.state === 'different');
+  assert.deepEqual([told, item.done], [2, undefined], 'open again');
+});

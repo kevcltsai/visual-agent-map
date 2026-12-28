@@ -49,7 +49,7 @@ function openView(disk, setUp = () => {}) {
   const settings = { ...DEFAULT_SETTINGS, language: 'en', closedHints: [...disk.closedHints], ...clone(disk.guide ?? {}) };
   const drop = file => { disk.files = disk.files.filter(path => path !== file.path); };
   const app = {
-    vault: { getAbstractFileByPath: path => (disk.files.includes(path) ? { path } : null), delete: async file => drop(file), trash: async file => drop(file) }, fileManager: { trashFile: async file => drop(file) }, metadataCache: { getFileCache: () => null }, workspace: { openLinkText: async () => {} },
+    vault: { on: () => ({}), offref() {}, getAbstractFileByPath: path => (disk.files.includes(path) ? { path } : null), delete: async file => drop(file), trash: async file => drop(file) }, fileManager: { trashFile: async file => drop(file) }, metadataCache: { getFileCache: () => null }, workspace: { openLinkText: async () => {} },
     loadLocalStorage: key => (key in disk.storage ? clone(disk.storage[key]) : null),
     saveLocalStorage: (key, data) => { if (data === null) delete disk.storage[key]; else disk.storage[key] = clone(data); }
   };

@@ -416,6 +416,20 @@ export class NoteChecks {
     return check;
   }
 
+  /** The cards with a finished check whose note this is. */
+  ofNote(path: string): string[] {
+    return [...this.checks.values()]
+      .filter(check => !check.running && check.card.path === path)
+      .map(({ card }) => card.id);
+  }
+  /** The note changed: who shows the check is told when that changes what it says. */
+  async follow(id: string): Promise<void> {
+    const before = this.checks.get(id);
+    const items = JSON.stringify(before?.items);
+    const check = await this.refresh(id);
+    if (check && check === before && !check.running && JSON.stringify(check.items) !== items) this.changed(check);
+  }
+
   /** The user leaves these as they are. */
   keep(id: string, items: readonly string[]): void {
     const check = this.checks.get(id);

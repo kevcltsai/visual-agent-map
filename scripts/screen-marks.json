@@ -640,6 +640,7 @@
         "ui.note_check_done_0",
         "ui.note_check_done_clean",
         "ui.note_check_unfinished_0",
+        "ui.note_check_unfinished_none",
         "ui.note_check_unfinished_none_0"
       ],
       "clear": "the ✕ of .vam-check-line puts all of them away at once; opening the result takes its own away. There is only ever one on the screen: the newest"

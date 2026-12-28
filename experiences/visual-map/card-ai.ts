@@ -80,8 +80,12 @@ export class CardAi {
   /** What AI can do with one card, in the menu's order. */
   rows(node: MapNode): CardAiRow[] {
     const context = this.host.cardContext();
-    const busy = this.host.chat()?.isBusy ? t("ui.ai_running_ai") : null;
     const note = this.host.session().notes.get(node.id);
+    const busy = note?.aiLocked
+      ? t(CARD_ACTION_REASONS.aiLock)
+      : this.host.chat()?.isBusy
+        ? t("ui.ai_running_ai")
+        : null;
     const final = context.isFinalQuestionId(node.id) ? t("ui.topic_chat_final_question_no_research") : null;
     const { settings } = this.host.plugin();
     const hints = researchDepthHints(settings);

@@ -16,7 +16,7 @@ const figure = run => `let n=0;figure={title:"光圈",width:320,height:160,contr
 /** A page with a figure in every place a card's text is drawn; `F` holds the code that runs one and the exported page's own drawing. */
 function writePage(directory) {
   const code = buildSync({
-    stdin: { contents: 'export { LiveFigure } from "./experiences/live-figure/player"; export { fillDetail } from "./experiences/sharing/viewer/detail"; export { showSame } from "./experiences/sharing/viewer/image-data";', resolveDir: root, loader: 'ts' },
+    stdin: { contents: 'export { LiveFigure } from "./experiences/live-figure/player"; export { fillDetail, showSame } from "./experiences/sharing/viewer/detail";', resolveDir: root, loader: 'ts' },
     bundle: true, write: false, format: 'iife', globalName: 'F', platform: 'browser', target: 'es2018', logLevel: 'silent', loader: { '.md': 'text', '.txt': 'text' },
     external: ['obsidian'], banner: { js: 'window.require = name => name === "obsidian" ? { setIcon() {}, getLanguage: () => "zh-TW", moment: { locale: () => "zh-tw" } } : {};' }
   }).outputFiles[0].text.replaceAll('</script', '<\\/script');
@@ -24,6 +24,7 @@ function writePage(directory) {
   const page = path.join(directory, 'figure.html');
   fs.writeFileSync(page, `<!doctype html><meta charset="utf-8"><style>${fs.readFileSync(path.join(root, 'styles.css'), 'utf8')}</style><body class="theme-light">
 ${Object.entries(PLACES).map(([name, cls]) => `<div data-place="${name}"><div class="${cls}" style="position:static;opacity:1">${embed}</div></div>`).join('\n')}
+<div data-place="under"><div class="vam-read-page"><div class="vam-node vam-read-card" style="position:static;opacity:1">${embed}</div></div></div>
 <div id="a"></div><div id="b"></div><div id="shared"></div>
 <script>${fs.readFileSync(path.join(__dirname, 'app-page/obsidian.js'), 'utf8').replaceAll('</script', '<\\/script')}</script><script>${code}</script></body>`);
   return pathToFileURL(page).href;
@@ -68,7 +69,7 @@ test('a figure can be tried where a card is read, not on the map or in a preview
       r.left = await evaluate(`document.querySelectorAll('iframe').length`);
       return r;
     });
-    const all = value => Object.keys(PLACES).map(() => value);
+    const all = value => [...Object.keys(PLACES), 'under'].map(() => value);
     assert.deepEqual(seen.buttons, ['reading', 'editing', 'map']);
     assert.deepEqual([seen.light, seen.dark], [all(false), all(true)], 'every place shows the picture of its theme');
     assert.deepEqual(seen.shared, [[true, true], [false, false]], 'so does the exported page, also enlarged');

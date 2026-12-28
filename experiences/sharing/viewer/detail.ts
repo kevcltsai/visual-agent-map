@@ -2,7 +2,7 @@ import type { ShareNodeTranslation } from "../share-format";
 import type { ShareViewerUi } from "../share-viewer-ui";
 import { reconstructTranslatedDetail } from "../share-translate-compact";
 import { createViewerElement } from "./dom";
-import { assetSource, DARK_ASSET, showDark } from "./image-data";
+import { assetSource, DARK_ASSET } from "./image-data";
 import { cleanViewerMath } from "./math";
 import { upgradeVideoLinks } from "./video";
 
@@ -168,6 +168,18 @@ export function attachmentCard(
   });
   card.append(button);
   return card;
+}
+
+/** On a dark page the picture shows `dark` (styles.css, ebook.css); undefined: always its own. */
+function showDark(image: HTMLImageElement, dark: string | undefined): void {
+  image.classList.toggle("vam-has-dark", !!dark);
+  if (dark) image.style.setProperty("--vam-dark-picture", `url(${JSON.stringify(dark)})`);
+}
+/** The enlarged copy of a picture shows what the picture itself shows. */
+export function showSame(copy: HTMLImageElement, image: HTMLImageElement): void {
+  copy.src = image.currentSrc || image.src;
+  const dark = /^url\("(.*)"\)$/.exec(image.style.getPropertyValue("--vam-dark-picture"))?.[1];
+  showDark(copy, dark);
 }
 
 /**

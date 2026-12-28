@@ -1,4 +1,4 @@
-import { showSame } from "./image-data";
+import { showSame } from "./detail";
 import type { ShareViewerUi } from "../share-viewer-ui";
 import { createScaleControl } from "./scale-control";
 

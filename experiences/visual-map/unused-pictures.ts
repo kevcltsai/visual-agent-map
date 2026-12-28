@@ -46,9 +46,13 @@ async function mapPictures(repo: Repository): Promise<TFile[]> {
  */
 export async function unusedPictures(repo: Repository, among?: ReadonlySet<string>): Promise<TFile[]> {
   const { vault } = repo.app;
-  const left = new Map<string, { file: TFile; name: string }>();
+  const left = new Map<string, { file: TFile; names: string[] }>();
   for (const file of await mapPictures(repo))
-    if (!among || among.has(file.path)) left.set(file.path, { file, name: plain(file.name) });
+    if (!among || among.has(file.path)) {
+      // Either picture of a figure being named keeps the figure.
+      const dark = figureBeside(vault, file.path)?.dark;
+      left.set(file.path, { file, names: [file, ...(dark ? [dark] : [])].map(one => plain(one.name)) });
+    }
   if (!left.size) return [];
   for (const { map } of await repo.readableMaps())
     for (const path of mapAttachmentPaths(repo.app, map)) left.delete(path);
@@ -56,7 +60,8 @@ export async function unusedPictures(repo: Repository, among?: ReadonlySet<strin
   await mapPool(texts, NOTE_READS, async file => {
     if (!left.size) return;
     const text = plain(await vault.cachedRead(file));
-    for (const [path, { name }] of left) if (path !== file.path && text.includes(name)) left.delete(path);
+    for (const [path, { names }] of left)
+      if (path !== file.path && names.some(name => text.includes(name))) left.delete(path);
   });
   return [...left.values()].map(item => item.file).sort((a, b) => b.stat.size - a.stat.size);
 }

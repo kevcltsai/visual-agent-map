@@ -1,6 +1,6 @@
 // What the share viewer takes from the payload's cover and annotated-image fields. Everything here is untrusted input:
 // numbers are checked again, pictures must be `data:image/` entries of `assets`, and text is kept as plain strings.
-// Only showDark and showSame touch the page. No imports of plugin modules, so a unit test can load it directly.
+// No DOM and no imports of plugin modules, so a unit test can load it directly.
 
 import type { AnnotatedImageItem } from "../../visual-map/canvas-items";
 import { plainLine, readRelationKind, type ViewerRelationKind } from "./relation-data";
@@ -8,17 +8,6 @@ import { plainLine, readRelationKind, type ViewerRelationKind } from "./relation
 const IMAGE_PREFIX = "data:image/";
 /** `assets` holds the dark picture of a figure under the name of its picture and this. */
 export const DARK_ASSET = "-dark";
-/** On a dark page the picture shows `dark` (styles.css, ebook.css); undefined: always its own. */
-export function showDark(image: HTMLImageElement, dark: string | undefined): void {
-  image.classList.toggle("vam-has-dark", !!dark);
-  if (dark) image.style.setProperty("--vam-dark-picture", `url(${JSON.stringify(dark)})`);
-}
-/** The enlarged copy of a picture shows what the picture itself shows. */
-export function showSame(copy: HTMLImageElement, image: HTMLImageElement): void {
-  copy.src = image.currentSrc || image.src;
-  const dark = /^url\("(.*)"\)$/.exec(image.style.getPropertyValue("--vam-dark-picture"))?.[1];
-  showDark(copy, dark);
-}
 const COORDINATE_LIMIT = 1e6;
 const IMAGE_LIMIT = 200;
 const ANCHOR_LIMIT = 500;

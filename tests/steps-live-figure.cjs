@@ -50,6 +50,15 @@ test('code left behind under the new name does not run in the renamed figure', a
   assert.deepEqual([...trashed], [`${DIR}/y.figure.js`]);
 });
 
+test('a picture of the user with such a name is never thrown away: the figure is an ordinary picture until it is called something else', async () => {
+  const { app, add, has, file, settle, trashed } = await vault();
+  await add('cat.dark.png');
+  await app.vault.rename(file('x.png'), `${DIR}/cat.png`); await settle();
+  assert.deepEqual([has('cat.dark.png'), has('cat.figure.js'), has('x.figure.js'), has('x.dark.png'), trashed], [true, false, true, true, []]);
+  await app.vault.rename(file('cat.png'), `${DIR}/x.png`); await settle();
+  assert.deepEqual([has('x.figure.js'), has('x.dark.png'), has('cat.dark.png')], [true, true, true]);
+});
+
 test('a name that only changes its capitals keeps the code; one that cannot follow does not hold up the next', async () => {
   const { app, add, has, file, settle, errors, trashed } = await vault();
   await app.vault.rename(file('x.png'), `${DIR}/x.PNG`); await settle();

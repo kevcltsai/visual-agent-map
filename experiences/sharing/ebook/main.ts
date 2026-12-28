@@ -1,7 +1,6 @@
 // The ebook reader: one book laid out in pages, one page per screen (phone and desktop alike), turned by keys, edge taps and
 // swipes. Cover, title page with nested contents, chapters (each opens a page), a thin running head, a page number, and bars
 // that a tap in the middle shows on a phone. Print stays one continuous text. No map code anywhere.
-import { showSame } from "../viewer/image-data";
 import type { EbookNode, EbookPayload } from "../share-ebook-format";
 import type { EbookViewerUi } from "../share-ebook-text";
 import type { ShareViewerUi } from "../share-viewer-ui";
@@ -10,7 +9,7 @@ import { renderAtlas } from "./atlas";
 import { createAtlasPager } from "./atlas-pager";
 import { needsSqueeze, squeezePunctuation } from "./punctuation";
 import { pageAt, paginate, watchSize, type EbookPage } from "./paginate";
-import { fillDetail, fillTranslatedDetail, linkRow } from "../viewer/detail";
+import { fillDetail, fillTranslatedDetail, linkRow, showSame } from "../viewer/detail";
 import { createViewerElement } from "../viewer/dom";
 import { pickShareLanguage, shareLanguageKey, shareReadKey } from "../viewer/language";
 import { createScaleControl } from "../viewer/scale-control";

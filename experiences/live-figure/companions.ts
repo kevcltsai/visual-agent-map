@@ -18,12 +18,17 @@ export function keepFigureFilesTogether(plugin: Plugin, done: () => void): void 
     // Taken away only to be written anew (Sync, an editor of pictures): still the picture of this figure.
     if (to === null && vault.getFileByPath(from)) return;
     const next = to === null ? null : figureFilesOf(to);
+    // A dark picture without code there is an ordinary picture of the user's: this one stays an ordinary picture too, until it has a
+    // name of its own again.
+    const inTheWay =
+      next && next.code !== had.code && !vault.getFileByPath(next.code) && vault.getFileByPath(next.dark);
+    if (inTheWay && next.dark !== had.dark) return;
     for (const part of ["dark", "code"] as const) {
       const file = vault.getFileByPath(had[part]);
       if (!file) continue;
       if (to === null) await toTrash(plugin.app, file);
       else if (next) {
-        // The picture's new name was free, so this belongs to a picture that is gone.
+        // The picture's new name was free, so this belongs to a figure that is gone.
         const left = vault.getFileByPath(next[part]);
         // "x.png" became "x.PNG": the others are called the same as before.
         if (left === file) continue;

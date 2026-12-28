@@ -1069,7 +1069,6 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   private noteCheckState?: NoteCheckHere;
-  /** 核對 in this view (note-check-view.ts). */
   get noteCheck(): NoteCheckHere {
     return (this.noteCheckState ??= new NoteCheckHere({
       session: () => this.session,
@@ -2348,6 +2347,7 @@ export class VisualAgentMapView extends ItemView {
       merge: () => this.mergeFlow.openMerge(),
       mergePlain: () => this.mergeFlow.openMerge(undefined, undefined, true),
       multiResearch: () => this.researchStatus.openMultiResearch(),
+      ...this.noteCheck.cardActions,
       chooseParent: copy => this.topicMove.chooseSelectedParent(copy),
       synthesize: () => this.selectionSynthesis.integrateSelected(),
       synthesizeSetup: () => this.synthesisDialog.openSelectionSynthesis(null),

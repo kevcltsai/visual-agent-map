@@ -58,6 +58,7 @@ export type CardActionId =
   | "batch-size"
   | "merge"
   | "multi-research"
+  | "multi-check"
   | "move-to"
   | "merge-plain"
   | "synthesize"
@@ -156,6 +157,9 @@ export interface CardActionHost {
   /** The selection joined into one card as written, without AI. */
   mergePlain(): void;
   multiResearch(): void;
+  /** 核對 of the selected cards against the web, and why it cannot start now, or null. */
+  multiCheck(ids: readonly string[]): void;
+  multiCheckOff(): TranslationKey | null;
   chooseParent(copy: boolean): void;
   synthesize(): void;
   /** The window that sets an integration up first: its name, direction, sources and style. */
@@ -935,6 +939,21 @@ const ACTIONS: readonly CardAction[] = [
     run: ctx => ctx.host.multiResearch()
   },
   {
+    id: "multi-check",
+    titleKey: "ui.note_check",
+    icon: "list-checks",
+    scope: ["multi"],
+    surfaces: ["toolbar"],
+    order: 292,
+    group: 1,
+    available: ctx =>
+      then(gate(ctx, ["bookAi"]), () => {
+        const why = ctx.host.multiCheckOff();
+        return why ? off(why) : OK;
+      }),
+    run: ctx => ctx.host.multiCheck(ctx.ids)
+  },
+  {
     // P1.9 (B19b): one colour for the whole selection, one write and one undo step (changeSelectionColor rechecks these). A
     // colour changes neither parent nor order, so the picture-book locks (card AI, structure) leave it on.
     id: "batch-color",
@@ -1118,7 +1137,7 @@ export const CARD_ACTIONS: readonly CardAction[] = ACTIONS.map(action => ({
 /** The toolbar sets, in their order (B08, mockup §4): the card toolbar "AI | Style | Note | Related cards", after a move "AI: fit to the new place", and the selection bar. ⋯ follows on a card. */
 export const CARD_TOOLBAR: Readonly<Record<"card" | "multi", readonly CardActionId[]>> = {
   card: ["ai", "style", "open-note", "related", "refit"],
-  multi: ["merge", "multi-research", "batch-color", "batch-size", "move-to", "finish-selection"]
+  multi: ["merge", "multi-research", "multi-check", "batch-color", "batch-size", "move-to", "finish-selection"]
 };
 
 /** The palette commands (main.ts registers them by these ids) and the mapCommand action each one runs today. */

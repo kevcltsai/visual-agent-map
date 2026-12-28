@@ -3081,6 +3081,7 @@ summary.vam-check-kind { width: fit-content; cursor: pointer; }
 .vam-check-row + .vam-check-row { margin-top: 14px; }
 .vam-check-said { font-weight: var(--font-semibold); }
 .vam-check-why, .vam-check-did, .vam-check-page { color: var(--text-muted); font-size: var(--font-ui-small); }
+.vam-check-many-off { color: var(--text-muted); font-size: var(--font-ui-small); }
 .vam-check-page a { margin-inline-start: 8px; color: color-mix(in srgb, var(--text-accent) 70%, var(--text-normal)); white-space: nowrap; }
 .vam-check-new { padding: 6px 10px; border-inline-start: 3px solid var(--interactive-accent); background: var(--background-secondary); }
 .vam-check-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -3092,6 +3093,23 @@ summary.vam-check-kind { width: fit-content; cursor: pointer; }
 .vam-check-text, .vam-check-list { max-height: 100%; overflow-y: auto; padding-inline-end: 12px; }
 }
 @media (max-width: 719px) { .vam-check-text { order: 1; padding-top: 14px; border-top: 1px solid var(--background-modifier-border); } }
+.modal.vam-check-modal.has-cards { width: 1140px; }
+.has-cards .vam-check-body { grid-template-columns: 200px minmax(0, 5fr) minmax(0, 6fr); }
+.vam-check-cards { display: flex; flex-direction: column; gap: 4px; max-height: 100%; overflow-y: auto; padding-inline-end: 8px; border-inline-end: 1px solid var(--background-modifier-border); }
+.vam-check-cards details { margin-top: 6px; }
+.vam-check-cards summary { padding: 4px 8px; color: var(--text-muted); font-size: var(--font-ui-small); cursor: pointer; }
+.vam-check-cards .vam-check-card { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; height: auto; min-height: var(--input-height); padding: 6px 8px; border: 0; border-radius: var(--radius-s); background: transparent; box-shadow: none; color: var(--text-normal); text-align: start; white-space: normal; overflow-wrap: anywhere; line-height: 1.4; }
+.vam-check-cards small { color: var(--text-muted); }
+.vam-check-cards button.vam-check-card { cursor: pointer; }
+.vam-check-cards button.vam-check-card:hover { background: var(--background-modifier-hover); }
+.vam-check-cards button.vam-check-card[aria-current="true"] { background: var(--background-modifier-hover); font-weight: var(--font-semibold); }
+@media (max-width: 719px) {
+  .has-cards .vam-check-body { grid-template-columns: minmax(0, 1fr); }
+  .vam-check-cards { max-height: 24vh; border-inline-end: 0; }
+}
+button.vam-check-pick { position: fixed; z-index: var(--layer-popover); height: auto; min-height: var(--input-height); padding: 4px 12px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); color: var(--text-normal); box-shadow: var(--shadow-s); font-size: var(--font-ui-small); }
+button.vam-check-pick:hover { background: color-mix(in srgb, var(--text-normal) 8%, var(--background-primary)); }
+button.vam-check-pick:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }
 /* 語氣範本: the tab dialog's chips wrap; the editable list (dialog and settings) opens a row in place. */
 .vam-plain-templates-row .setting-item-control { flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .vam-plain-templates-row .vam-field-link { color: color-mix(in srgb, var(--text-accent) 72%, var(--text-normal)); font-size: var(--font-ui-small); cursor: pointer; }

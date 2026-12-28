@@ -100,7 +100,7 @@ test('the map opened again takes over from the Notice, and closing Obsidian leav
   w.views.length = 0;
   w.desk.follow();
   w.desk.dispose();
-  assert.deepEqual([showing().length, w.log.off], [0, 1]);
+  assert.deepEqual([showing().length, w.log.off], [0, 2], "of a changed note and of a renamed one");
 });
 
 test('what became of a check is said on the open map; closing it afterwards says it no second time', () => {

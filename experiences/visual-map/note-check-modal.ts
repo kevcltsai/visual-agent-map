@@ -14,7 +14,32 @@ import { actionStatus, modalActions } from "../../ui/modals/action-bar";
 import type { CheckPress, NoteCheck, NoteChecks } from "./note-check-run";
 import type { Action } from "./session/map-session";
 
+/** The cards of one check of several, as the window lists them. */
+export interface ManyCards {
+  /** With something to look at, the most first. */
+  look: readonly ManyCard[];
+  /** Nothing to look at: one line for all of them. */
+  fine: readonly ManyCard[];
+  /** Not through. */
+  left: readonly ManyCard[];
+  words: string;
+  hasRest: boolean;
+}
+interface ManyCard {
+  id: string;
+  title: string;
+  open: number;
+  /** It has a result to show. */
+  shown: boolean;
+}
+export interface ManyChecked {
+  cards(): ManyCards;
+  /** Goes on with the cards that are not through. */
+  rest(): void;
+}
 export interface NoteCheckActions {
+  /** Several cards were checked with one press: the window has them all. */
+  many?: ManyChecked;
   /** What became of the check, in one sentence. */
   words(check: NoteCheck): string;
   hasRest(check: NoteCheck): boolean;
@@ -24,8 +49,8 @@ export interface NoteCheckActions {
   /** The newest undo step of the map. */
   newest(): Action | undefined;
   undo(step: Action, then: () => Promise<void>): void;
-  /** Opens the note at a sentence. */
-  show(sentence: string): void;
+  /** Opens the note at a sentence. `id`: the card that is shown. */
+  show(sentence: string, id: string): void;
 }
 const KINDS = ["different", "disputed", "unfound"] as const satisfies readonly CheckState[];
 const WHY = {
@@ -53,7 +78,7 @@ export class NoteCheckModal extends Modal {
   constructor(
     app: App,
     private readonly checks: NoteChecks,
-    private readonly id: string,
+    private id: string,
     private readonly actions: NoteCheckActions
   ) {
     super(app);
@@ -61,14 +86,29 @@ export class NoteCheckModal extends Modal {
 
   onOpen(): void {
     this.modalEl.addClass("vam-check-modal");
+    if (this.actions.many) this.modalEl.addClass("has-cards");
     this.contentEl.addClass("vam-check");
     this.foot = modalActions(this);
     this.status = actionStatus(this.foot);
     this.unwatch = this.checks.watch(check => {
-      if (check.card.id === this.id && !this.busy) this.draw();
+      if (this.busy) return;
+      if (check.card.id === this.id || this.actions.many) this.draw();
     });
-    // The note may have changed since the check.
-    void this.checks.refresh(this.id).then(() => this.draw());
+    this.look(this.id);
+  }
+  /** Shows a card; its note may have changed since the check. */
+  private look(id: string, press = false): void {
+    this.id = id;
+    void this.checks.refresh(id).then(() => {
+      if (this.id !== id) return;
+      this.draw();
+      if (!press) return;
+      for (const el of Array.from(
+        this.contentEl.querySelectorAll(".vam-check-text, .vam-check-list, .vam-check-cards")
+      ))
+        el.scrollTop = 0;
+      this.contentEl.querySelector<HTMLElement>('.vam-check-cards [aria-current="true"]')?.focus();
+    });
   }
   onClose(): void {
     this.unwatch?.();
@@ -91,11 +131,15 @@ export class NoteCheckModal extends Modal {
     this.titleEl.setText(t("ui.note_check_title_0", check.card.title));
     contentEl.empty();
     this.changes = false;
+    const many = this.actions.many?.cards();
     const head = contentEl.createDiv("vam-check-head");
-    head.createDiv({ text: this.actions.words(check) });
+    head.createDiv({ text: many?.words ?? this.actions.words(check) });
+    if (many && (check.why || check.gone)) head.createDiv({ cls: "vam-check-why", text: this.actions.words(check) });
+    if (check.part) head.createDiv({ cls: "vam-check-why", text: t("ui.note_check_part_only") });
     if (check.locked) head.createDiv({ cls: "vam-check-warn", text: t("ui.note_check_locked") });
     if (!check.items.length && !check.left.length && !check.why) head.createDiv({ text: t("ui.note_check_nothing") });
     const body = contentEl.createDiv("vam-check-body");
+    if (many) this.cards(body.createDiv("vam-check-cards"), many);
     const left = body.createDiv("vam-check-text");
     this.text(left, check);
     this.list(body.createDiv("vam-check-list"), check);
@@ -111,6 +155,36 @@ export class NoteCheckModal extends Modal {
     const row = next && this.contentEl.querySelector<HTMLElement>(`[data-check="${CSS.escape(next.id)}"]`);
     const button = row?.querySelector<HTMLElement>("button") ?? this.foot?.querySelector<HTMLElement>("button");
     button?.focus({ preventScroll: false });
+  }
+
+  // ---- the cards --------------------------------------------------------------------------------------------------
+
+  private finesOpen = false;
+  private cards(parent: HTMLElement, { look, fine, left }: ManyCards): void {
+    const row = (into: HTMLElement, card: ManyCard, note: string): void => {
+      if (!card.shown) {
+        const el = into.createDiv("vam-check-card");
+        el.createSpan({ text: card.title, attr: { dir: "auto" } });
+        el.createEl("small", { text: note });
+        return;
+      }
+      const el = into.createEl("button", { cls: "vam-check-card", attr: { type: "button" } });
+      if (card.id === this.id) el.setAttr("aria-current", "true");
+      el.createSpan({ text: card.title, attr: { dir: "auto" } });
+      if (note) el.createEl("small", { text: note });
+      el.addEventListener("click", () => this.look(card.id, true));
+    };
+    for (const card of look) row(parent, card, t("ui.note_check_many_open_0", card.open));
+    for (const card of left) row(parent, card, t("ui.note_check_kind_left"));
+    if (!fine.length) return;
+    const more = parent.createEl("details");
+    more.open = this.finesOpen || fine.some(card => card.id === this.id);
+    more.addEventListener("toggle", () => (this.finesOpen = more.open));
+    const rest = look.length || left.length;
+    more.createEl("summary", {
+      text: t(rest ? "ui.note_check_many_fine_other_0" : "ui.note_check_many_fine_0", fine.length)
+    });
+    for (const card of fine) row(more, card, "");
   }
 
   // ---- the text ---------------------------------------------------------------------------------------------------
@@ -146,15 +220,18 @@ export class NoteCheckModal extends Modal {
           })
       )
       .sort((a, b) => a.from - b.from || b.to - a.to);
+    // Only some sentences were picked: the others are not shown.
+    if (check.part && !spans.length) return el.remove();
     let at = lead.length;
     for (const { from, to, item } of spans) {
       if (to <= at) continue;
       const start = Math.max(from, at);
-      el.appendText(shown(line.slice(at, start)));
+      if (!check.part) el.appendText(shown(line.slice(at, start)));
+      else if (at > lead.length) el.appendText(" ");
       this.sentence(el, shown(line.slice(start, to)), item);
       at = to;
     }
-    el.appendText(shown(line.slice(at)));
+    if (!check.part) el.appendText(shown(line.slice(at)));
   }
   private sentence(parent: HTMLElement, text: string, item: CheckItem): void {
     const state = item.done === "changed" ? "match" : item.state;
@@ -234,7 +311,13 @@ export class NoteCheckModal extends Modal {
     row.createDiv({ cls: "vam-check-said", text: asReadIn(item.text), attr: { dir: "auto" } });
     if (item.state === "unfound") {
       // The page it cites was not read, whatever the search came to after it.
-      if (!item.searched || isUnread(item)) row.createDiv({ cls: "vam-check-why", text: t(WHY[item.why ?? "silent"]) });
+      if (!item.searched || isUnread(item))
+        row.createDiv({
+          cls: "vam-check-why",
+          text: t(
+            item.why === "card_unread" && check.card.plain ? "ui.note_check_why_note_unread" : WHY[item.why ?? "silent"]
+          )
+        });
       if (item.searched) row.createDiv({ cls: "vam-check-why", text: t("ui.note_check_why_searched") });
     }
     if (item.says)
@@ -300,7 +383,7 @@ export class NoteCheckModal extends Modal {
       .createEl("button", { text: t("ui.trust_left_show"), attr: { type: "button" } })
       .addEventListener("click", () => {
         this.close();
-        this.actions.show(item.places[0].raw);
+        this.actions.show(item.places[0].raw, this.id);
       });
   }
   private button(
@@ -373,12 +456,13 @@ export class NoteCheckModal extends Modal {
           this.draw();
         });
       });
-    if (this.actions.hasRest(check))
+    const { many } = this.actions;
+    if (many ? many.cards().hasRest : this.actions.hasRest(check))
       foot
         .createEl("button", { text: t("ui.note_check_rest"), attr: { type: "button" } })
         .addEventListener("click", () => {
           this.close();
-          this.actions.rest();
+          (many ?? this.actions).rest();
         });
     const wrong = check.items.filter(item => item.state === "different" && isOpen(item));
     const ready = wrong.filter(item => this.checks.can(check, item, "fix"));

@@ -923,6 +923,45 @@ export class MarkdownAnnotations extends Component {
     return { doc, annotations: relocateAll(doc, this.list(path)).located };
   }
 
+  /** Whether a selection in this view opens the annotation box. */
+  isMarking(view: MarkdownView): boolean {
+    return view.getMode() === "source" && !!this.modes.get(view);
+  }
+  /** The note's text as it is now, also what an editor has not saved yet; undefined when there is no such note. */
+  async textOf(path: string): Promise<string | undefined> {
+    const cm = this.sourceEditor(path);
+    if (cm) return cm.state.doc.toString();
+    const file = this.app.vault.getAbstractFileByPath(path);
+    return file instanceof TFile ? this.app.vault.read(file) : undefined;
+  }
+  /** Writes `after` when the note still says `before`. An editing editor takes it as one step of its undo; a reading view's Mod+Z takes it back too. */
+  async writeText(path: string, before: string, after: string): Promise<"written" | "edited" | "failed"> {
+    const cm = this.sourceEditor(path);
+    if (cm) {
+      if (cm.state.doc.toString() !== before) return "edited";
+      // Only what differs, so the cursor and the annotations around it stay where they are.
+      let from = 0;
+      while (from < before.length && before[from] === after[from]) from++;
+      let end = 0;
+      while (end < Math.min(before.length, after.length) - from && before.at(-1 - end) === after.at(-1 - end)) end++;
+      cm.dispatch({
+        changes: { from, to: before.length - end, insert: after.slice(from, after.length - end) },
+        userEvent: "vam.check"
+      });
+      return "written";
+    }
+    const file = this.app.vault.getAbstractFileByPath(path);
+    if (!(file instanceof TFile)) return "failed";
+    let same = false;
+    await this.app.vault.process(file, data => {
+      same = data === before;
+      return same ? after : data;
+    });
+    if (!same) return "edited";
+    this.fileUndos.set(path, { text: { before, after }, gone: [] });
+    return "written";
+  }
+
   private async runNote(path: string): Promise<void> {
     if (this.runs.has(path)) return;
     // Taken before any await: a second click while this one checks is ignored, and stop/unload reach it.

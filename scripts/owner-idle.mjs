@@ -6,7 +6,7 @@
 // recordBusyReasons reads the chat records instead and guards only the reload of test sessions.
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { harnessConfigDir } from "./create-onboarding-test-vault.mjs";
 import { instancePattern } from "./keep-background.mjs";
@@ -114,20 +114,36 @@ export const OWNER_UNDO_WINDOW_MS = 30 * 60 * 1000;
 // What an install into the owner's Obsidian waits for: the running work, a plan that waits for Apply (`chatPlan`), a map changed a short
 // while ago that undo could still take back (`undo`; it happened on 2026-12-24), a card of an open map that still says running (`unsaved`:
 // its AI answer may be there but wait to be saved; seen on 2026-12-24, 31 s a card on a big map), and the owner at work in it.
+// The first three carry the map, as `chatPlan:<encoded path>` (no "]" can break the list the CLI prints): on 2026-12-28 the owner was asked three
+// times to answer "a plan" and nobody could say in which map.
 export const ownerHoldsExpression = `(()=>{const holds=[...${runningWorkExpression}];
-if(app.workspace.getLeavesOfType("visual-agent-map-view").some(leaf=>leaf.view.chat?.pendingPlan?.()))holds.push("chatPlan");
-if(app.workspace.getLeavesOfType("visual-agent-map-view").some(({view})=>view.history?.canUndo&&Date.now()-(app.vault?.getAbstractFileByPath(view.mapPath)?.stat?.mtime??Date.now())<${OWNER_UNDO_WINDOW_MS}))holds.push("undo");
-if(app.workspace.getLeavesOfType("visual-agent-map-view").some(({view})=>[...(view.notes?.values?.()??[])].some(note=>note?.status==="running")))holds.push("unsaved");
+const hold=(name,waits)=>{for(const {view} of app.workspace.getLeavesOfType("visual-agent-map-view"))if(waits(view))holds.push(view.mapPath?name+":"+encodeURIComponent(view.mapPath):name)};
+hold("chatPlan",view=>view.chat?.pendingPlan?.());
+hold("undo",view=>view.history?.canUndo&&Date.now()-(app.vault?.getAbstractFileByPath(view.mapPath)?.stat?.mtime??Date.now())<${OWNER_UNDO_WINDOW_MS});
+hold("unsaved",view=>[...(view.notes?.values?.()??[])].some(note=>note?.status==="running"));
 if((globalThis.activeDocument??globalThis.document)?.hasFocus())holds.push("inUse");return holds})()`;
 
-/** The names a probe found, as reasons to wait. */
+const mapTitle = path => (basename(path) === "Map.md" ? basename(dirname(path)) : basename(path, ".md"));
+
+/** The names a probe found, as reasons to wait; what sits in a map is said with the map's title. No link: tried in Obsidian 1.16.2 on
+ *  2026-12-28, obsidian://open opens the map again in a new tab, and the plan stays behind in the first one. */
 export function ownerReasons(names) {
-  const busy = names.filter(name => !["chatPlan", "undo", "unsaved", "inUse"].includes(name));
+  const held = { chatPlan: new Set(), undo: new Set(), unsaved: new Set() };
+  const busy = [];
+  for (const name of names) {
+    const [kind, path] = name.split(":");
+    if (held[kind]) held[kind].add(path);
+    else if (name !== "inUse") busy.push(name);
+  }
+  const where = kind => {
+    const maps = [...held[kind]].filter(Boolean).map(path => `「${mapTitle(decodeURIComponent(path))}」`);
+    return maps.length ? `。在已經開著的這張圖：${maps.join("、")}。請他處理時說圖名，請他切到那個分頁` : "";
+  };
   return [
     ...(busy.length ? [`Obsidian 正在執行 AI 工作或寫入（${busy.join("、")}）`] : []),
-    ...(names.includes("chatPlan") ? ["AI 對話裡有一份等使用者確認的計畫，重新載入會讓它失效"] : []),
-    ...(names.includes("undo") ? ["心智圖剛改過，還能按「復原」，重新載入會讓它不能復原（30 分鐘沒再改就會裝）"] : []),
-    ...(names.includes("unsaved") ? ["有卡片還在跑，或 AI 寫好了還沒存進筆記，重新載入會弄丟"] : []),
+    ...(held.chatPlan.size ? [`AI 對話裡有一份等使用者確認的計畫，重新載入會讓它失效${where("chatPlan")}（不要給 obsidian:// 連結：它會另開一個分頁，那裡沒有這份計畫）`] : []),
+    ...(held.undo.size ? [`心智圖剛改過，還能按「復原」，重新載入會讓它不能復原（30 分鐘沒再改就會裝）${where("undo")}`] : []),
+    ...(held.unsaved.size ? [`有卡片還在跑，或 AI 寫好了還沒存進筆記，重新載入會弄丟${where("unsaved")}`] : []),
     ...(names.includes("inUse") ? ["使用者正在用 Obsidian"] : [])
   ];
 }

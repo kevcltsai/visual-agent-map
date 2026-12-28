@@ -103,7 +103,7 @@ function ownLines(list: readonly string[], maps: readonly Named[]): (line: strin
 }
 
 /** The place in the file for the list: in front of the program's part. */
-const PROGRAM_PART = /(?:^%%[ \t]*\n\s*)?^```agent-map[ \t]*$/m;
+const PROGRAM_PART = /(?:^%%[ \t]*\r?\n\s*)?^```agent-map[ \t]*$/m;
 
 /** `content` with the list of `map`. What the user typed between its lines moves below it; every other line stays. */
 function withContents(
@@ -227,47 +227,26 @@ export function writeMapPage(
 }
 
 /**
- * The page without what only a map that keeps its own data has: the list of cards, the title among its names, the comment signs around
- * its data. What the user wrote stays.
+ * The page without what only a map that keeps its own data has: the list of cards and the comment signs around its data. What the user
+ * wrote stays. So does the title among its names: nobody can tell whether the user had it there before.
  */
 export function plainPage(content: string): string {
-  const { title, nodes } = mapCards(content);
   const program = PROGRAM_PART.exec(content)?.index ?? content.length;
   const head = content.slice(0, program).split("\n");
   const start = head.findIndex(line => MARKER.exec(line)?.[1] === "start");
   const end = head.findIndex(line => MARKER.exec(line)?.[1] === "end");
-  const listed = start >= 0 && end > start;
-  const own = ownLines(listed ? head.slice(start, end) : [], [{ nodes }]);
-  const kept = head.filter(
-    (line, index) => !MARKER.test(line) && !(listed && index > start && index < end && own(line))
-  );
-  const text = kept
-    .join("\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trimEnd();
   const data = content
     .slice(program)
-    .replace(/^%%[ \t]*\n\s*(```agent-map[ \t]*\n[\s\S]*?\n```)[ \t]*\n%%[ \t]*(?=\n|$)/, "$1");
-  return withoutAlias(listed ? `${text}\n\n${data}` : content.slice(0, program) + data, title);
-}
-function withoutAlias(content: string, title: string): string {
-  const front = FRONT.exec(content);
-  const name = title.replace(/\s+/g, " ").trim();
-  if (!front || !name) return content;
-  try {
-    const names = namesIn(content);
-    if (!names.includes(name)) return content;
-    const pieces = piecesOf(front[2]);
-    const at = pieces.findIndex(piece => piece.key === "aliases");
-    const lines = pieces[at].text.split("\n");
-    const mine = lines.findIndex((line, index) => index && String(itemIn(line)) === name);
-    if (mine > 0) lines.splice(mine, 1);
-    if (names.length === 1 && mine > 0 && lines.filter(line => line.trim()).length === 1) pieces.splice(at, 1);
-    else if (mine > 0) pieces[at].text = lines.join("\n");
-    const result = front[1] + pieces.map(piece => piece.text).join("") + front[3] + content.slice(front[0].length);
-    const left = namesIn(result);
-    return names.every(own => own === name || left.includes(own)) ? result : content;
-  } catch {
-    return content;
-  }
+    .replace(/^%%[ \t]*\r?\n\s*(```agent-map[ \t]*\r?\n[\s\S]*?\n```)[ \t]*\r?\n%%[ \t]*(?=\r?\n|$)/, "$1");
+  if (start < 0 || end < start) return content.slice(0, program) + data;
+  const own = ownLines(head.slice(start, end), [{ nodes: mapCards(content).nodes }]);
+  const parts = [head.slice(0, start), head.slice(start + 1, end).filter(line => !own(line)), head.slice(end + 1)];
+  const text = parts.map(lines =>
+    lines
+      .join("\n")
+      .replace(/^(?:[ \t]*\r?\n)+/, "")
+      .trimEnd()
+  );
+  const gap = head[0].endsWith("\r") ? "\r\n\r\n" : "\n\n";
+  return [...text.filter(Boolean), data].join(gap);
 }

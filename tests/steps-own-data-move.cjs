@@ -16,7 +16,7 @@ const stores = new Set();
 const stateOf = async (repo, path) => { await repo.readMap(path); return repo.cards.knownState(path); };
 function portsOf(repo, app, disk, spare, device = 'mac') {
   const file = path => app.vault.getAbstractFileByPath(path);
-  return { cards: repo.cards, file, hasNote: path => repo.hasNote(path), rebuild: scope => repo.rebuildDerivedData(scope), kept: new UnfinishedWork(disk, 'moves', readDataMove), keepCopy: async (path, content) => { spare.set(path, content); }, device, notKept: () => new Error('not kept'), notWritten: () => new Error('not written') };
+  return { cards: repo.cards, file, hasNote: path => repo.hasNote(path), deriver: (map, at) => repo.noteDeriver(map, at), kept: new UnfinishedWork(disk, 'moves', readDataMove), keepCopy: async (path, content) => { spare.set(path, content); }, device, notKept: () => new Error('not kept'), notWritten: () => new Error('not written') };
 }
 async function setup() {
   const { app, contents, files } = fixture('zh-TW'), plain = new Repository(app, { ...DEFAULT_SETTINGS, language: 'zh-TW' });
@@ -55,7 +55,7 @@ test('out and back again: every card reads the same, the notes are clean in betw
   const back = await moveData(ports, s.path, true); assert.equal(back.notes, 5);
   assert.deepEqual([...texts(s)], [...before]);
   assert.equal(readCardData(s.contents.get(s.path)).state, 'none'); assert.match(s.contents.get(s.path), /^agent-map-cards-back: 1$/m);
-  assert.doesNotMatch(s.contents.get(s.path), /contents:start|%%|aliases/); assert.deepEqual((await repo.readMap(s.path)).nodes, s.doc.nodes);
+  assert.doesNotMatch(s.contents.get(s.path), /contents:start|%%/); assert.deepEqual((await repo.readMap(s.path)).nodes, s.doc.nodes);
   assert.equal(await stateOf(repo, s.path), 'notes'); assert.equal((await ports.kept.left()).length, 0);
   await moveData(ports, s.path, false); assert.match(s.contents.get(s.path), /agent-map-cards 2\n/); assert.deepEqual(await seen(session(s).repo, s.notes), was);
 });
@@ -77,6 +77,76 @@ test('a value of the user under a name VAM uses too is in the note as they wrote
   assert.match(s.contents.get(own), /^status: done$/m); assert.doesNotMatch(s.contents.get(own), /vam-keeps/);
   await repo.updateNote(own, { summary: '改' }); await repo.rebuildDerivedData({ roots: [], paths: [own] });
   assert.match(s.contents.get(own), /^status: done$/m); assert.doesNotMatch(s.contents.get(own), /vam-keeps/);
+});
+
+const FRONT = /^\uFEFF?---\r?\n[\s\S]*?\n---/;
+test('back after a restart: the comments, quotes and names of the user\'s own properties are as they were, and the properties of VAM are all there again', async () => {
+  const s = await setup(), before = texts(s); await moveData(session(s).ports, s.path, false);
+  const { ports } = session(s); await finishMoves(ports, assert.fail); await moveData(ports, s.path, true);
+  assert.match(s.contents.get(s.notes[1]), /^---\n# 我的註解\nmine: {3}"a b" {3}# 留著\nstatus: done\n/);
+  for (const i of [0, 1, 2, 5, 6]) {
+    const props = text => text.match(FRONT)[0].split(/\r?\n/).filter(line => !/^updated:/.test(line)).sort().join('\n');
+    assert.equal(props(s.contents.get(s.notes[i])), props(before.get(s.notes[i]))); assert.equal(s.contents.get(s.notes[i]).replace(FRONT, ''), before.get(s.notes[i]).replace(FRONT, ''));
+  }
+});
+
+test('a card added since: the notes put back as they were change only where they say what is around them', async () => {
+  const s = await setup(), { repo, ports } = session(s), before = s.contents.get(s.notes[1]); await moveData(ports, s.path, false);
+  const map = await repo.readMap(s.path); map.nodes.push(await repo.createNote('新卡', 'm', map, s.path, 'workspace')); map.nodes.at(-1).parentId = map.nodes[1].id; await repo.saveMap(s.path, map);
+  await moveData(ports, s.path, true); const now = s.contents.get(s.notes[1]); assert.match(now, /^- 子議題：.*新卡/m);
+  const rest = text => text.replace(/^(?: *- (?:"?子議題).*|- 子議題.*)\n/gm, ''); assert.equal(rest(now), rest(before));
+});
+
+test('typed while Obsidian was closed halfway, or while the notes are cleaned: the way back keeps it', async () => {
+  for (const stop of [1, 3, 99]) {
+    const s = await setup(), one = session(s), { process } = s.app.vault; let writes = 0;
+    const type = () => { for (const i of [0, 1, 2, 5, 6]) s.contents.set(s.notes[i], s.contents.get(s.notes[i]) + `手機打的 ${i}`); };
+    s.app.vault.process = async (file, change) => { if (writes++ === stop) throw new Error('closed'); if (stop === 99 && writes === 2) type(); return process(file, change); };
+    await moveData(one.ports, s.path, false).catch(() => undefined); s.app.vault.process = process; if (stop !== 99) type();
+    const { ports } = session(s); if (stop !== 99) await finishMoves(ports, assert.fail);
+    await moveData(stop === 99 ? one.ports : ports, s.path, true);
+    for (const i of [0, 1, 2, 5, 6]) assert.match(s.contents.get(s.notes[i]), new RegExp(`手機打的 ${i}`), `${stop}, note ${i}`);
+  }
+});
+
+for (const back of [false, true]) test(`closed ${back ? 'on the way back' : 'on the way out'}, and nothing has read a map when the next start goes on: all of it is done`, async () => {
+  for (const stop of [1, 2, 4]) {
+    const s = await setup(), one = session(s), was = await seen(one.repo, s.notes), { process } = s.app.vault; let writes = 0;
+    if (back) { await moveData(one.ports, s.path, false); await one.ports.kept.done(s.doc.id); }
+    s.app.vault.process = async (file, change) => { if (writes++ >= stop) throw new Error('closed'); return process(file, change); };
+    await assert.rejects(moveData(one.ports, s.path, back)); s.app.vault.process = process;
+    const two = session(s); await finishMoves(two.ports, (work, error) => { throw error; }); s.spare.clear();
+    const now = await seen(session(s).repo, s.notes), but = all => all.filter((_, i) => !back || i !== 1); assert.deepEqual(but(now), but(was));
+    for (const i of [0, 2, 5, 6]) assert[back ? 'match' : 'doesNotMatch'](s.contents.get(s.notes[i]), PROGRAM);
+    assert.equal(await stateOf(two.repo, s.path), back ? 'notes' : 'own');
+  }
+});
+
+test('a note that starts with the sign some editors put there goes out and back like any other', async () => {
+  for (const again of [false, true]) {
+    const s = await setup(), { read, process } = s.app.vault, BOM = '\uFEFF'; s.contents.set(s.notes[0], BOM + s.contents.get(s.notes[0])); const before = s.contents.get(s.notes[0]);
+    // As Obsidian does it: a read leaves the sign out, a change sees it.
+    s.app.vault.read = async file => (await read(file)).replace(/^\uFEFF/, ''); s.app.vault.cachedRead = s.app.vault.read; s.app.vault.process = process;
+    const one = session(s); await moveData(one.ports, s.path, false); assert.doesNotMatch(s.contents.get(s.notes[0]), PROGRAM); assert.ok(s.contents.get(s.notes[0]).startsWith(BOM));
+    const { ports } = again ? session(s) : one; if (again) await finishMoves(ports, assert.fail);
+    await moveData(ports, s.path, true); const now = s.contents.get(s.notes[0]); assert.ok(now.startsWith(BOM)); assert.match(now, PROGRAM); if (!again) assert.equal(now, before);
+  }
+});
+
+test('what the user has in the map file is there after out and back: a name of their own, empty lines, Windows line ends', async () => {
+  for (const eol of ['\n', '\r\n']) {
+    const s = await setup(), { ports } = session(s), own = '我的筆記\n\n\n\n```\na\n\n\n\nb\n```';
+    s.contents.set(s.path, s.contents.get(s.path).replace(/\n---\n/, `\naliases:\n  - 圖\n---\n${own}\n`).replace(/\n/g, eol));
+    await moveData(ports, s.path, false); await moveData(ports, s.path, true); const now = s.contents.get(s.path);
+    assert.match(now, /^aliases:\r?\n {2}- 圖\r?$/m); assert.ok(now.includes(own.replace(/\n/g, eol)), now.slice(0, 400)); assert.doesNotMatch(now, /contents:start|%%/);
+  }
+});
+
+test('a note that was away on the way back returns and is moved out again: its data goes to the map', async () => {
+  const s = await setup(), { repo, ports } = session(s); await moveData(ports, s.path, false);
+  const was = (await seen(repo, s.notes))[0], text = s.contents.get(s.notes[0]), file = s.files.get(s.notes[0]);
+  s.contents.delete(s.notes[0]); s.files.delete(s.notes[0]); repo.cards.touch(s.notes[0]); await moveData(ports, s.path, true); await moveData(ports, s.path, false);
+  s.contents.set(s.notes[0], text); s.files.set(s.notes[0], file); s.spare.clear(); assert.deepEqual((await seen(session(s).repo, s.notes))[0], was);
 });
 
 test('changed since: only what was changed is written anew, also in the same session', async () => {

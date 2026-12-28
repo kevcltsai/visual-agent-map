@@ -336,6 +336,32 @@ function withHeld(was: string, next: string): string {
   return to[1] + pieces.join("").slice(0, -eol.length) + next.slice(to[1].length + to[2].length);
 }
 
+/** `change` made to a text as if its lines ended the short way; one with Windows line ends has them afterwards. */
+export function inShortLines(text: string, change: (text: string) => string): string {
+  if (!text.includes("\r\n") || /(?:^|[^\r])\n/.test(text)) return change(text);
+  return change(text.replace(/\r\n/g, "\n")).replace(/\n/g, "\r\n");
+}
+/**
+ * `next`, made of the note `was` by a program that writes its properties anew, with each property that says the same as in `was` in the
+ * user's own writing, at its place, and their comments.
+ */
+export function keepingProperties(was: string, next: string): string {
+  const from = FRONT.exec(was);
+  const to = FRONT.exec(next);
+  if (!from || !to) return next;
+  const eol = from[1].endsWith("\r\n") ? "\r\n" : "\n";
+  const [old, now] = [frontmatter(was), frontmatter(next)];
+  const written = new Map(piecesOf(`${to[2]}\n`).map(({ key, text }) => [key, text.replace(/\r?\n/g, eol)]));
+  let lines = "";
+  for (const { key, text } of piecesOf(from[2] + eol)) {
+    if (key === undefined || (key in now && JSON.stringify(old[key]) === JSON.stringify(now[key]))) lines += text;
+    else lines += written.get(key) ?? "";
+    if (key !== undefined) written.delete(key);
+  }
+  for (const [key, text] of written) if (key !== undefined) lines += text;
+  return from[1] + lines.slice(0, -eol.length) + from[3] + next.slice(to[0].length);
+}
+
 /** Whether the text of a card has a place for its properties, so that what its map keeps can stand in it. */
 export const hasProperties = (note: string): boolean => FRONT.test(note);
 /** Whether VAM's own record can be told in it: not in a note without its properties, or with ones nobody can read. */

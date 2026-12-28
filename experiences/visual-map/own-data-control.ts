@@ -76,7 +76,8 @@ export class OwnDataControl {
         try {
           const { notes, left } = await moveData(ports, path, back);
           const done = t(back ? "ui.record_back_done_0" : "ui.record_out_done_0", notes);
-          new Notice(left.length ? `${done} ${leftText(left)}` : done, left.length ? 0 : undefined);
+          if (left.length) new Notice(`${done} ${leftText(left)}`, 0);
+          else new Notice(done);
         } finally {
           // The steps hold notes as they were: none of them fits any more.
           for (const view of plugin.views()) if (view.mapPath === path) view.historyTravel.clearUndoHistory();
@@ -121,7 +122,7 @@ export class OwnDataControl {
         return file instanceof TFile ? file : null;
       },
       hasNote: path => repo.hasNote(path),
-      rebuild: scope => repo.rebuildDerivedData(scope),
+      deriver: (map, mapPath) => repo.noteDeriver(map, mapPath),
       kept,
       keepCopy: (path, content) => plugin.mapRescue.keepCopy(path, content),
       device: plugin.noteBackups.computer,
@@ -131,7 +132,13 @@ export class OwnDataControl {
   }
 }
 
-const leftText = (left: readonly string[]): string => t("ui.record_left_0", left.map(nameOf).join(t("ui.proof_join")));
+// Cut: says ui.map_chat_ghost_more_0
+const MAX_NAMES = 10;
+function leftText(left: readonly string[]): string {
+  const names = left.slice(0, MAX_NAMES).map(nameOf).join(t("ui.proof_join"));
+  const more = left.length - MAX_NAMES;
+  return t("ui.record_left_0", more > 0 ? `${names} ${t("ui.map_chat_ghost_more_0", more)}` : names);
+}
 
 class MoveDataModal extends Modal {
   constructor(

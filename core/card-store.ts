@@ -210,6 +210,11 @@ export class CardStore {
     if (!map) return "notes";
     return this.keeps(path) ? "own" : map.gaveBack ? "notes" : "unread";
   }
+  /** The same for who can wait: every file that changed is read first. */
+  async stateOf(path: string): Promise<ReturnType<CardStore["knownState"]>> {
+    await this.look();
+    return this.knownState(path);
+  }
   /** Which time the data of a map is moved to it, when it is moved now: more than any other computer or copy knows of. */
   nextRound(path: string, content: string): number {
     return Math.max(putBackRound(content), this.maps.get(path)?.round ?? 0) + 1;

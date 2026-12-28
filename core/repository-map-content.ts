@@ -1,4 +1,7 @@
-import type { MapDocument } from "../map-model";
+import type { TFile, Vault } from "obsidian";
+import { parseMap, type MapDocument } from "../map-model";
+import { mapCards, readCardData } from "./card-data";
+import { mapJson, writeMapPage } from "./map-page";
 import { rebaseLegacyAimNotePaths } from "./legacy-aim-paths";
 
 /**
@@ -31,10 +34,27 @@ export function rebaseMapNotePaths(map: MapDocument, rebase: (path: string, node
 export function moveNotePath(oldPath: string, newPath: string): (path: string) => string {
   return path => (path === oldPath ? newPath : path);
 }
-export function writeMapContent(content: string, map: MapDocument): string {
-  return content
+/** `hasNote`: which cards of a map that keeps its own data can be linked in its list. */
+export function writeMapContent(content: string, map: MapDocument, hasNote: (path: string) => boolean): string {
+  const keeps = readCardData(content).state !== "none";
+  const text = content
     .replace(/^# .*$/m, () => `# ${map.title.replace(/\n/g, " ")}`)
-    .replace(/```agent-map\s*\n[\s\S]*?\n```/, () => `\`\`\`agent-map\n${JSON.stringify(map, null, 2)}\n\`\`\``);
+    .replace(
+      /```agent-map\s*\n[\s\S]*?\n```/,
+      () => `\`\`\`agent-map\n${keeps ? mapJson(map) : JSON.stringify(map, null, 2)}\n\`\`\``
+    );
+  return keeps ? writeMapPage(text, mapCards(content), map, hasNote) : text;
+}
+/**
+ * Links the cards that have only their name in the list of the map `file`, though their note is there: the map was saved while the note
+ * was elsewhere (an undo brings the map back first).
+ */
+export async function relist(vault: Vault, file: TFile, hasNote: (path: string) => boolean): Promise<void> {
+  const listed = (content: string): string => writeMapContent(content, parseMap(content), hasNote);
+  // Never the other way: a note that is not here may only not have arrived yet (Sync).
+  const links = (text: string): number => text.split("- [[").length;
+  const content = await vault.read(file);
+  if (links(listed(content)) > links(content)) await vault.process(file, listed);
 }
 /** Node id, x and y of every node, sorted by id: the part of a Map.md that a drag or a layout changes (viewport left out). */
 export function coordinatePrint(map: MapDocument): string {

@@ -62,6 +62,8 @@ import {
   relationReferences,
   derivedLabelLanguage,
   withReferenceLinks,
+  differOnlyInPlace,
+  placeReferences,
   noteLink,
   localizeReference
 } from "./core/repository-note-references";
@@ -75,11 +77,17 @@ import {
   writePlanLines,
   type PlanBlockRead
 } from "./core/research-plan-region";
-import { rebaseMapNotePaths, moveNotePath, writeMapContent, coordinatePrint } from "./core/repository-map-content";
+import {
+  rebaseMapNotePaths,
+  moveNotePath,
+  writeMapContent,
+  coordinatePrint,
+  relist
+} from "./core/repository-map-content";
 import { escapeRegExp } from "./core/escape-regexp";
 import { mapFileIn, noteCounts } from "./core/map-file-in";
 import { isDefaultNoteName, isNamedAfter } from "./core/default-note-names";
-import { foldEntryName, linkAlias, safeName } from "./core/repository-names";
+import { aliasFallback, foldEntryName, linkAlias, safeName } from "./core/repository-names";
 import { App, TAbstractFile, TFile, TFolder, normalizePath, stringifyYaml } from "obsidian";
 import { isPlaceholder } from "./core/note-placeholder";
 import { resolveMapOutputLanguage } from "./core/content-language";
@@ -269,11 +277,6 @@ function ensureNoteCssClass(fm: Record<string, unknown>): boolean {
   return true;
 }
 
-/** Folder name of a map, used as the link alias when the map title has nothing usable in it. */
-function aliasFallback(mapPath: string): string {
-  return parentPath(mapPath).split("/").at(-1) || mapPath;
-}
-
 /** What a map chat reply changes in a topic's appearance; see {@link Repository.writeTopicAppearance}. */
 export interface TopicAppearanceChange {
   /** A colour, null to remove it; absent keeps it. */
@@ -399,6 +402,7 @@ export class Repository {
       return vault.process(file, change);
     });
     this.cards = cards;
+    cards.mapFiles = this.renameWatch;
     this.guardedApp = (noteGuard?: NoteWriteGuard): App =>
       new Proxy(app, {
         get(object, property) {
@@ -1651,7 +1655,7 @@ export class Repository {
       const current = parseMap(content);
       options?.authorize?.(current);
       const next = options?.preserveViewport ? { ...map, viewport: current.viewport } : map;
-      const text = writeMapContent(content, next);
+      const text = writeMapContent(content, next, path => this.isNoteFile(path));
       print = this.printAfterWrite(path, coordinatePrint(current), coordinatePrint(next));
       options?.recordWrite?.(current, next);
       return text;
@@ -1714,7 +1718,7 @@ export class Repository {
       const before = coordinatePrint(map);
       editKeepingBooks(map, change);
       updated = map;
-      const text = writeMapContent(content, map);
+      const text = writeMapContent(content, map, path => this.isNoteFile(path));
       print = this.printAfterWrite(path, before, coordinatePrint(map));
       recordWrite?.({ before: content, after: text });
       return text;
@@ -2249,7 +2253,7 @@ export class Repository {
       const map = parseMap(content);
       const before = coordinatePrint(map);
       if (!rebaseMapNotePaths(map, rebase)) return content;
-      const text = writeMapContent(content, map);
+      const text = writeMapContent(content, map, path => this.isNoteFile(path));
       print = this.printAfterWrite(file.path, before, coordinatePrint(map));
       recordPrior(content, text);
       return text;
@@ -2376,7 +2380,7 @@ export class Repository {
       // so an edit made after this read is not replaced by stale text.
       const cached = await this.app.vault.cachedRead(file),
         derived = this.derivedNoteContent(file, cached, ownership, topics);
-      if (derived === null || derived === cached) return;
+      if (derived === null || (derived === cached && !this.cards.isNew(file.path))) return;
       await this.app.vault.process(file, current => {
         // Obsidian's stale link write may have landed since VAM's rename rewrite: put it right before deriving from it.
         const content = this.renameWatch.heal(file.path, current);
@@ -2393,6 +2397,9 @@ export class Repository {
         return next;
       });
     });
+    for (const { file, map } of scan.readable)
+      if ((!limits || mapIds.has(map.id)) && this.cards.keeps(file.path))
+        await relist(this.app.vault, file, path => this.isNoteFile(path));
   }
 
   /** True when `path` is an existing Markdown file (a topic note a relation line can link to). */
@@ -2441,7 +2448,8 @@ export class Repository {
       splitFrontmatter(result).body === splitFrontmatter(content).body
     )
       return null;
-    return this.cards.settled(file.path, result, content);
+    const text = this.cards.settled(file.path, result, content);
+    return this.cards.staysAsIs(file.path) && differOnlyInPlace(text, content) ? content : text;
   }
 
   private derivedBody(
@@ -2513,17 +2521,9 @@ export class Repository {
       topic = topics.get(topicId);
     if (owner) {
       if (!body.includes(DETAIL_START)) body = replaceSection(body, "Detail", section(body, "Detail"));
-      const parent = owner.node.parentId ? owner.map.nodes.find(item => item.id === owner.node.parentId) : undefined;
-      const children = owner.map.nodes.filter(item => item.parentId === owner.node.id);
-      const ref = REFERENCE_TEXT[language];
-      const [topicLabel, mapLabel, parentLabel, childLabel] = ref.labels;
+      const kept = this.cards.keeps(owner.mapPath); // its file says it
       fm["agent-map-references"] = [
-        `${topicLabel}${ref.colon}[[${noteLink(owner.mapPath)}|${linkAlias(owner.map.title, aliasFallback(owner.mapPath))}]]`,
-        `${mapLabel}${ref.colon}[[${noteLink(owner.mapPath)}]]`,
-        `${parentLabel}${ref.colon}${parent ? `[[${noteLink(parent.path)}]]` : ref.none}`,
-        `${childLabel}${ref.colon}${
-          children.length ? children.map(child => `[[${noteLink(child.path)}]]`).join(ref.listSeparator) : ref.none
-        }`,
+        ...(kept ? [] : placeReferences(owner, language)),
         ...relationReferences(owner.map, owner.node.id, language, path => this.isNoteFile(path))
       ];
       body = withoutReference(body);

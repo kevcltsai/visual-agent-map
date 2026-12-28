@@ -1,5 +1,6 @@
 import { translate, type NoteLanguage } from "../i18n";
 import type { MapDocument, TopicRelationKind } from "../map-model";
+import { aliasFallback, linkAlias } from "./repository-names";
 import { REFERENCE_START, REFERENCE_END, section, placeholder, withoutReference } from "./repository-note-body";
 
 const REFERENCE_LABELS = ["所屬主題", "所屬心智圖", "母議題", "子議題", "來源議題", "狀態"];
@@ -110,6 +111,25 @@ function imageReferences(map: MapDocument, nodeId: string, language: NoteLanguag
     : [];
 }
 
+/** Where a card stands on its map: the fixed lines, for a map whose notes say it themselves. */
+export function placeReferences(
+  { map, mapPath, node }: { map: MapDocument; mapPath: string; node: MapDocument["nodes"][number] },
+  language: NoteLanguage
+): string[] {
+  const parent = node.parentId ? map.nodes.find(item => item.id === node.parentId) : undefined;
+  const children = map.nodes.filter(item => item.parentId === node.id);
+  const ref = REFERENCE_TEXT[language];
+  const [topicLabel, mapLabel, parentLabel, childLabel] = ref.labels;
+  return [
+    `${topicLabel}${ref.colon}[[${noteLink(mapPath)}|${linkAlias(map.title, aliasFallback(mapPath))}]]`,
+    `${mapLabel}${ref.colon}[[${noteLink(mapPath)}]]`,
+    `${parentLabel}${ref.colon}${parent ? `[[${noteLink(parent.path)}]]` : ref.none}`,
+    `${childLabel}${ref.colon}${
+      children.length ? children.map(child => `[[${noteLink(child.path)}]]`).join(ref.listSeparator) : ref.none
+    }`
+  ];
+}
+
 /** The generated relationship lines after the fixed ones: topic relations, then the topic's picture file(s). */
 export function relationReferences(
   map: MapDocument,
@@ -158,6 +178,27 @@ export function derivedLabelLanguage(content: string, fm: Record<string, unknown
   return undefined;
 }
 
+/** Where a card stands on its map: the lines a note of a map that keeps its own data does without. */
+const PLACE_LINE = /^- (?:所屬主題|所屬心智圖|母議題|子議題|Topic|Mind map|Parent topic|Child topics)[：:]/;
+/** The note without those lines, and without the block when it holds nothing else. */
+function withoutPlaceLines(content: string): string {
+  const start = content.indexOf(REFERENCE_START);
+  const end = content.indexOf(REFERENCE_END, start);
+  if (start < 0 || end < 0) return content;
+  const lines = content.slice(start, end).split("\n");
+  const left = lines.filter(line => !PLACE_LINE.test(line));
+  if (left.length === lines.length) return content;
+  if (left.some(line => line.startsWith("- "))) return content.slice(0, start) + left.join("\n") + content.slice(end);
+  const rest = content.slice(end + REFERENCE_END.length).trim();
+  return `${content.slice(0, start).trimEnd()}\n${rest ? `\n${rest}\n` : ""}`;
+}
+
+/**
+ * Whether two texts of a note are the same but for those lines. A note loses them with its next write and is not written for them alone: on
+ * another computer it may be the older one, and would then replace what the user typed there.
+ */
+export const differOnlyInPlace = (a: string, b: string): boolean => withoutPlaceLines(a) === withoutPlaceLines(b);
+
 /** The lines a note's block of references has now, without its sources: a note of a map that keeps its own data has them nowhere else. */
 function writtenReferences(body: string): string[] {
   const start = body.indexOf(REFERENCE_START);
@@ -167,7 +208,7 @@ function writtenReferences(body: string): string[] {
   return body
     .slice(start, end)
     .split(/\r?\n/)
-    .flatMap(line => (line.startsWith("- ") && line.includes("[[") ? line.slice(2) : []))
+    .flatMap(line => (line.startsWith("- ") && line.includes("[[") && !PLACE_LINE.test(line) ? line.slice(2) : []))
     .filter(line => !sources.some(label => line.startsWith(label)));
 }
 

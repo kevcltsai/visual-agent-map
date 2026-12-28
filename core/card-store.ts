@@ -84,6 +84,8 @@ export class CardStore {
   private readonly left = new WeakSet<object>();
   /** The write whose change is running now: the text it was given, and the file's own. */
   private now: { path: string; text: string; raw: string } | null = null;
+  /** Notes this program just put on a map, with their record still in them: the next write takes it out. */
+  private readonly entered = new Set<string>();
   /** Files to look at again; null: all of them. */
   private touched: Set<string> | null = null;
   private looking: Promise<void> | null = null;
@@ -95,6 +97,11 @@ export class CardStore {
   /** The data of these notes was written, which their own files may not show. */
   changed?: (paths: string[]) => void;
   failed?: (mapPath: string, error: unknown) => void;
+  /** Guards the list of cards in a map file against a late link update of Obsidian (core/rename-repair.ts). */
+  mapFiles?: {
+    heal(path: string, content: string): string;
+    wrote(path: string, before: string, after: string, renamed: [string, string][]): void;
+  };
 
   constructor(
     private readonly app: App,
@@ -177,6 +184,22 @@ export class CardStore {
     return this.maps.get(card.mapPath)?.readOnly ? joinNote(text, props) : readNoteText(text, props);
   }
 
+  /** Whether the map file at `path` keeps its own data and takes changes to it. */
+  keeps(path: string): boolean {
+    const map = this.on ? this.maps.get(path) : undefined;
+    return !!map && !map.readOnly;
+  }
+  /** Whether the card at `path` was just put on its map and not written since. */
+  isNew(path: string): boolean {
+    return this.entered.has(path) && !!this.cardAt(path);
+  }
+
+  /** Whether the note at `path` is a card of such a map that is written only for a change in it (see `differOnlyInPlace`). */
+  staysAsIs(path: string): boolean {
+    const card = this.on ? this.cardAt(path) : undefined;
+    return !!card && this.keeps(card.mapPath) && !this.isNew(path);
+  }
+
   stamp(path: string): string {
     const card = this.on ? this.cardAt(path) : undefined;
     return card ? JSON.stringify(this.propsFor(card, "")) : "";
@@ -231,7 +254,8 @@ export class CardStore {
           } finally {
             this.now = null;
           }
-          if (result === now) return raw;
+          if (result === now && !this.entered.has(file.path)) return raw;
+          this.entered.delete(file.path);
           // The user took the properties out, or a file without them arrived first: the map's line is all there is of them.
           if (!canSplit(raw) || !canSplit(result)) {
             const { note, props } = splitNote(result);
@@ -327,39 +351,45 @@ export class CardStore {
     let orphans: Leaver[] = [];
     let swapped: Leaver[] = [];
     let text = "";
+    const made = (content: string): string => {
+      const mapPath = this.maps.has(file.path) ? file.path : from;
+      const known = this.maps.get(mapPath);
+      const held = readCardData(content);
+      text = change(content);
+      // Not known, as nobody could read which cards it has: what it says about them stays all the same.
+      if (!known) return held.state === "whole" && text !== content ? (text = keepingCardData(content, text)) : text;
+      if (known.readOnly || held.state === "damaged") {
+        if (text === content) return text;
+        // Only the map's own part could not be read: what puts it right brings older card data along.
+        if (held.state === "whole") text = keepingCardData(content, text);
+        else if (content === broken)
+          text = keepingCardData(withLostData(withoutCardBlock(content), known), withoutCardBlock(text));
+        return text;
+      }
+      if (held.state === "none" && known.round <= putBackRound(content)) {
+        // Another computer gave all data back to the notes: what was on its way here goes there too.
+        orphans = this.takePending(mapPath);
+        return text;
+      }
+      const base = held.state === "none" ? withLostData(content, known) : content;
+      sent = new Map(this.pending.get(file.path) ?? this.pending.get(mapPath));
+      if (text !== content || base !== content) text = keepingCardData(base, text);
+      text = writeCardData(text, sent);
+      // Who takes a card off the map gives its data back first (`giveBack`). For who does not: the line stays until its note has it.
+      leaving = text === content ? [] : this.leavers(content, text, mapPath);
+      // The line of a card that got another note is that note's from now on.
+      swapped = leaving.filter(({ id }) => mapCards(text).nodes.some(node => node.id === id));
+      if (swapped.length)
+        text = writeCardData(text, new Map(swapped.map(({ id, props }) => [id, changeOf(props, {})])));
+      return text;
+    };
     await this.process(
       file,
-      content => {
-        const mapPath = this.maps.has(file.path) ? file.path : from;
-        const known = this.maps.get(mapPath);
-        const held = readCardData(content);
-        text = change(content);
-        // Not known, as nobody could read which cards it has: what it says about them stays all the same.
-        if (!known) return held.state === "whole" && text !== content ? (text = keepingCardData(content, text)) : text;
-        if (known.readOnly || held.state === "damaged") {
-          if (text === content) return text;
-          // Only the map's own part could not be read: what puts it right brings older card data along.
-          if (held.state === "whole") text = keepingCardData(content, text);
-          else if (content === broken)
-            text = keepingCardData(withLostData(withoutCardBlock(content), known), withoutCardBlock(text));
-          return text;
-        }
-        if (held.state === "none" && known.round <= putBackRound(content)) {
-          // Another computer gave all data back to the notes: what was on its way here goes there too.
-          orphans = this.takePending(mapPath);
-          return text;
-        }
-        const base = held.state === "none" ? withLostData(content, known) : content;
-        sent = new Map(this.pending.get(file.path) ?? this.pending.get(mapPath));
-        if (text !== content || base !== content) text = keepingCardData(base, text);
-        text = writeCardData(text, sent);
-        // Who takes a card off the map gives its data back first (`giveBack`). For who does not: the line stays until its note has it.
-        leaving = text === content ? [] : this.leavers(content, text, mapPath);
-        // The line of a card that got another note is that note's from now on.
-        swapped = leaving.filter(({ id }) => mapCards(text).nodes.some(node => node.id === id));
-        if (swapped.length)
-          text = writeCardData(text, new Map(swapped.map(({ id, props }) => [id, changeOf(props, {})])));
-        return text;
+      raw => {
+        const content = this.mapFiles?.heal(file.path, raw) ?? raw;
+        const next = made(content);
+        if (this.keeps(from) && next !== content) this.followed(file.path, content, next);
+        return next;
       },
       change
     );
@@ -383,6 +413,18 @@ export class CardStore {
       if (readCardData(text).cards.has(id)) this.queue({ mapPath, id }, changeOf(props, {}));
     if (leaving.length && this.pending.get(mapPath)?.size) this.flushSoon(mapPath);
     return text;
+  }
+
+  /** Notes which cards a write of a map file put on it, and which got another path: Obsidian may still be changing links to those. */
+  private followed(mapPath: string, before: string, after: string): void {
+    const was = new Map(mapCards(before).nodes.map(node => [node.id, node.path]));
+    const renamed: [string, string][] = [];
+    for (const { id, path } of mapCards(after).nodes) {
+      const old = was.get(id);
+      if (old === undefined) this.entered.add(path);
+      else if (old !== path) renamed.push([old, path]);
+    }
+    this.mapFiles?.wrote(mapPath, before, after, renamed);
   }
 
   /** The text of a map file whose card data is damaged, once a copy of it was kept: only then may it be put right. */

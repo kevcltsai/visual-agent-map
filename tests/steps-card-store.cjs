@@ -183,10 +183,11 @@ test('a card that gets another note: the first note keeps its own data, the othe
 const links = text => (text.split('references:start -->')[1] ?? '').split('\n').filter(line => line.startsWith('- '));
 test('the links under a note stay when it is written, and a note set aside still says which map it came from', async () => {
   const s = await setup(), [note] = s.notes;
-  await s.repo.rebuildDerivedData(); const was = links(s.contents.get(note)); assert.ok(was.length >= 2);
+  await s.repo.updateMap(s.path, map => { map.topicRelations = [{ kind: 'supports', from: map.nodes[0].id, to: map.nodes[1].id }]; });
+  await s.repo.rebuildDerivedData(); const was = links(s.contents.get(note)); assert.equal(was.length, 1);
   await s.repo.updateNote(note, { detail: '改過的內文。' });
   assert.deepEqual(links(s.contents.get(note)), was);
-  assert.deepEqual(await s.repo.notesLinkedToMaps([s.path]), s.notes);
+  assert.equal((await s.repo.notesLinkedToMaps([s.path])).length, 0, 'no note names its map');
   await s.repo.updateMap(s.path, map => { map.nodes = map.nodes.filter(node => node.path !== note); });
   const aside = await s.repo.moveUnique(note, s.repo.topicFolder(s.path, 'Unassigned'));
   await s.repo.rebuildDerivedData();

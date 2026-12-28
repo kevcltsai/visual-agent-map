@@ -1,7 +1,7 @@
 // A picture that can be tried out is three files: x.png in the note, x.dark.png and x.figure.js beside it. They must not come apart.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { fixture, load, obsidian } = require('./support.cjs');
+const { fixture, load, obsidian, withFigures } = require('./support.cjs');
 
 const DIR = 'Agent Workspace/Mind Maps/光/Attachments';
 /** A vault whose own renames and removals are told to VAM, as Obsidian tells them. */
@@ -88,4 +88,18 @@ test('ordinary files are left alone: a picture without code, and a note or a jpg
   await app.vault.rename(file('cat.png'), `${DIR}/dog.png`); await app.vault.rename(file('x.md'), `${DIR}/note.md`); await app.fileManager.trashFile(file('x.jpg')); await settle();
   assert.deepEqual(['cat.dark.png', 'x.dark.png', 'x.figure.js'].map(has), [true, true, true]);
   assert.deepEqual([...trashed], [`${DIR}/x.jpg`]);
+});
+
+test('in this version nothing of it is switched on: no picture gets a button, no code is looked for and no file follows another', async () => {
+  const register = () => {
+    const asked = [], told = name => () => { asked.push(name); return {}; };
+    const plugin = { app: { workspace: { on: told('theme') }, vault: { on: told('files') } }, registerEvent() {}, register() {}, registerMarkdownPostProcessor: told('note'), registerEditorExtension: told('editor') };
+    load('experiences/live-figure/register.ts', { obsidian, '@codemirror/view': { ViewPlugin: { define: () => ({}) } } }, {}, { external: ['obsidian', '@codemirror/view', 'node:*'] }).registerLiveFigures(plugin);
+    return [...new Set(asked)].sort();
+  };
+  assert.deepEqual(await withFigures(register), ['editor', 'files', 'note', 'theme'], 'switched on it is all there');
+  assert.deepEqual(register(), []);
+  const { app } = await vault(), beside = () => load('core/live-figure-files.ts', { obsidian }).figureBeside(app.vault, `${DIR}/x.png`);
+  assert.equal(beside(), null);
+  assert.equal((await withFigures(beside)).code.name, 'x.figure.js');
 });

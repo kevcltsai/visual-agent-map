@@ -244,7 +244,7 @@ test('a note that is written while its branch leaves the map keeps everything: t
     const writing = s.repo.updateNote(note, { lastError: 'meanwhile', status: 'error' });
     await Promise.all([giving, writing]);
     assert.match(s.contents.get(note), PROGRAM, note); assert.match(s.contents.get(note), /meanwhile/);
-    s.repo.cards.stays(folder); await s.repo.updateNote(note, { visualMode: 'off' });
+    await s.repo.cards.stays(folder); await s.repo.updateNote(note, { visualMode: 'off' });
   }
 });
 

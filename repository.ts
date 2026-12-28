@@ -411,7 +411,7 @@ export class Repository {
         }
       });
     this.app = this.guardedApp();
-    useCardStore(app, cards, () => this.app.vault);
+    for (const from of [app, this.app]) useCardStore(from, cards, () => this.app.vault);
     this.linkIndex = new LinkIndex(app);
   }
 

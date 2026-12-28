@@ -38,6 +38,14 @@ async function onAppPage(chrome, directory, given, drive) {
     if (given.before) { await given.before(send); await send('Page.reload'); }
     /** `settings`: what this start has different from `given`. */
     const start = async (settings = {}) => { while (!(await evaluate('typeof startApp === "function" && !!window.GIVEN && !window.app').catch(() => false))) await new Promise(done => setTimeout(done, 50)); await evaluate(`startApp({ ...GIVEN, settings: { ...GIVEN.settings, ...${JSON.stringify(settings)} } })`); await quiet(); };
+    /** The page a user saves of the open map. */
+    const savedHtml = async () => {
+      await evaluate('window.saved = []; window.showSaveFilePicker = async () => ({ createWritable: async () => ({ write: async blob => void saved.push(blob), close: async () => {}, abort: async () => {} }) }); 0');
+      const soon = (code, what) => evaluate(`(async () => { for (let i = 0; i < 100; i++) { const got = await (${code})(); if (got) return got; await new Promise(done => setTimeout(done, 100)); } throw new Error(${JSON.stringify(`the way to the exported page stops at ${what}`)}); })()`);
+      for (const name of ['匯出或分享心智圖', '網頁（HTML）', '存成檔案'])
+        await soon(`() => { const at = [...document.querySelectorAll('button,a,[role=menuitem],.menu-item')].find(one => [one.getAttribute('aria-label'), one.textContent.trim()].includes('${name}') && !one.disabled); at?.click(); return !!at; }`, name);
+      return soon('() => window.saved.find(blob => /html/.test(blob.type))?.text()', 'the file');
+    };
     /** Leaves the app for a page made by it, as a file of its own. */
     const openHtml = async html => {
       const file = path.join(directory, 'exported.html'); fs.writeFileSync(file, html);
@@ -46,7 +54,7 @@ async function onAppPage(chrome, directory, given, drive) {
       await quiet();
     };
     await start();
-    return drive({ send, evaluate, quiet, press, start, openHtml });
+    return drive({ send, evaluate, quiet, press, start, savedHtml, openHtml });
   });
 }
 module.exports = { onAppPage };

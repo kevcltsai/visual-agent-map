@@ -1,11 +1,11 @@
 // Ticket 19: "Duplicate current mind map" in the ⋯ menu copies a map with its notes; the copy is independent.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { fixture, load, DEFAULT_SETTINGS, obsidian } = require('./support.cjs');
+const { fixture, load, DEFAULT_SETTINGS, obsidian, withFigures } = require('./support.cjs');
 const dom = require('./support-dom.cjs');
 
-async function sourceMap() {
-  const data = fixture('en'), { repo, contents } = data;
+async function sourceMap(options) {
+  const data = fixture('en', options), { repo, contents } = data;
   const mapPath = await repo.createMap('Trip');
   let map = await repo.readMap(mapPath);
   const root = await repo.createNote('Root', 'model-a', map, mapPath, 'workspace');
@@ -72,7 +72,8 @@ test('duplicateMap: the pictures of the map are copied with it, and the copy poi
 });
 
 test('duplicateMap: a figure on the map is copied as its three files, under one name that is free for all of them', async () => {
-  const { repo, app, mapPath, child } = await sourceMap();
+  const { Repository } = await withFigures(() => load('repository.ts', { obsidian }));
+  const { repo, app, mapPath, child } = await sourceMap({ Repository });
   const dir = `${mapPath.replace(/\/Map\.md$/, '')}/Attachments`;
   await app.vault.createFolder(dir); await app.vault.createFolder(`${dir}/b`);
   for (const at of [dir, `${dir}/b`]) for (const name of ['x.png', 'x.dark.png', 'x.figure.js']) await app.vault.createBinary(`${at}/${name}`, `${at}/${name}`);
@@ -86,6 +87,16 @@ test('duplicateMap: a figure on the map is copied as its three files, under one 
   }
   const own = copy.canvasItems.find(item => item.id === 'p2').path;
   assert.ok((await repo.readNote(copy.nodes[1].path)).detail.includes(own), 'the figure in the copied note is the one that was copied');
+});
+
+test('duplicateMap: while figures are off only the picture is copied, not the files of the same name beside it', async () => {
+  const { repo, app, mapPath } = await sourceMap();
+  const dir = `${mapPath.replace(/\/Map\.md$/, '')}/Attachments`;
+  await app.vault.createFolder(dir);
+  for (const name of ['x.png', 'x.dark.png', 'x.figure.js']) await app.vault.createBinary(`${dir}/${name}`, name);
+  await repo.updateMap(mapPath, m => { m.canvasItems.push({ id: 'p1', kind: 'image', path: `${dir}/x.png`, x: 0, y: 0, w: 10, h: 10 }); });
+  const copyPath = await repo.duplicateMap(mapPath, 'Trip copy'), to = copyPath.replace(/Map\.md$/, 'Attachments/');
+  assert.deepEqual(['x.png', 'x.dark.png', 'x.figure.js'].map(name => !!app.vault.getAbstractFileByPath(to + name)), [true, false, false]);
 });
 
 test('duplicateMap: a copy that fails leaves nothing behind: its folder goes to the trash, the original is untouched', async () => {

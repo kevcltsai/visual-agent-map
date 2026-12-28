@@ -5,6 +5,7 @@ import { debugLog } from "../../../log-manager";
 import { clone, type MapDocument } from "../../../map-model";
 import { isManagedMapPath, type RebuildScope, type Repository } from "../../../repository";
 import type VisualAgentMapPlugin from "../../../main";
+import { withoutPlaceLines } from "../../../core/repository-note-references";
 import { withBooksOf } from "../../../core/book-pipeline/books";
 import { type Choice, ChoiceModal } from "../../../ui/modals/choice-modal";
 import {
@@ -217,6 +218,11 @@ export class MapFile {
     await host.app.vault.create(deleted.path, deleted.content);
     deleted.deleted = false;
     await this.rememberDeleted(host.plugin.repo.topicRoot(deleted.path), false);
+    // The trash holds notes that say everything themselves; a map that keeps its own data takes it out of them again. Each card reads
+    // the same either way, so a map file that cannot be written now holds back nothing.
+    await host.plugin.repo.cards
+      .takeAgain(deleted.path, withoutPlaceLines)
+      .catch(error => debugLog.appendLog("error", `Restored notes keep their record: ${String(error)}`));
     host.session.open(deleted.path, clone(deleted.map));
     await host.plugin.rebuildDerivedData(ofMap(deleted.map));
     await host.hydrate();
@@ -230,8 +236,11 @@ export class MapFile {
       deleted = this.deleted;
     if (!deleted || deleted.deleted) return;
     const file = host.app.vault.getAbstractFileByPath(deleted.path);
-    if (!(file instanceof TFile) || !sameApartFromCards(await host.app.vault.read(file), deleted.content))
+    const content = file instanceof TFile ? await host.app.vault.read(file) : null;
+    if (content === null || !sameApartFromCards(content, deleted.content))
       throw new Error(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
+    // What the map keeps of its cards may have changed since it came back.
+    deleted.content = content;
     await this.trash(deleted);
     host.render();
     host.refocus(false);

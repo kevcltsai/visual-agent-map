@@ -126,6 +126,7 @@ test('every property VAM reads or writes on a card has a place', () => {
 const PLAIN = {
   'core/guarded-vault.ts': 'the guard stands under the store',
   'core/link-index.ts': 'links, and properties that stay in the note',
+  'experiences/live-figure/register.ts': 'the code file of a figure, which is no note',
   'experiences/markdown-context/annotations/controller.ts': 'places in the text of the file that is open',
   'experiences/markdown-context/image-translate-action.ts': 'places in the text of the file that is open',
   'experiences/note-export/session.ts': 'exported notes, which are no cards',

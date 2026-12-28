@@ -3874,3 +3874,32 @@ h3 > .vam-read-kind { margin-inline-start: 10px; }
 .vam-note-export-told > span { overflow: hidden; padding: 3px 4px 3px 12px; text-overflow: ellipsis; white-space: nowrap; }
 .vam-toolbar .vam-note-export-told button { flex: none; height: auto; padding: 3px 8px; border: 0; border-radius: 14px; background: transparent; box-shadow: none; font-size: inherit; cursor: pointer; }
 .vam-toolbar .vam-note-export-told button:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
+/* A picture in a card's note that can be tried out: the picture with its button, or the running figure in its place. */
+.vam-live-figure { position: relative; }
+.internal-embed.vam-live-figure { display: inline-block; max-width: 100%; }
+.internal-embed.vam-live-figure.is-running { width: 100%; }
+.vam-live-figure.is-running > :not(.vam-live-figure-stage) { display: none; }
+/* Another file for the same <img>: what a press or a right click on the picture does stays about the picture in the note. */
+.theme-dark .vam-live-figure.has-dark img { content: var(--vam-live-figure-dark); background: none; border-radius: 0; }
+/* Only where a text is read. A preview, a hover card or a page being exported shows the still picture. */
+.vam-live-figure > button.vam-live-figure-play { display: none; }
+:is(.markdown-reading-view, .markdown-source-view, .vam-read-page) .vam-live-figure:not(.is-running, .vam-read-card *) > button.vam-live-figure-play { display: inline-flex; }
+/* In the editor Obsidian has its zoom button in the top corner and the handle that resizes the picture in the bottom one. */
+.vam-live-figure > button.vam-live-figure-play { position: absolute; z-index: 1; inset-block-end: 16px; inset-inline-end: 24px; align-items: center; gap: 6px; height: auto; padding: 5px 12px 5px 9px; border: 1px solid var(--background-modifier-border); border-radius: 14px; background: var(--background-primary); color: var(--text-normal); font-size: var(--font-ui-small); cursor: pointer; }
+.vam-live-figure > button.vam-live-figure-play:hover { border-color: var(--interactive-accent); }
+.vam-live-figure :is(button, input):focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }
+.vam-live-figure-play span { display: inline-flex; }
+.vam-live-figure-stage { text-align: start; }
+.vam-live-figure-frame { display: block; width: 100%; aspect-ratio: var(--vam-live-figure-shape, 16 / 10); border: 0; }
+/* As large as the still picture beside it in 閱讀, so that nothing jumps when it starts. */
+.vam-read-paper .vam-live-figure-frame { width: min(100%, calc(var(--vam-live-figure-shape, 16 / 10) * min(60vh, 440px))); }
+.vam-live-figure-controls { display: grid; gap: 6px; padding-top: 6px; font-size: var(--font-ui-small); }
+.vam-live-figure-controls label { display: grid; grid-template-columns: minmax(64px, max-content) minmax(0, 1fr) minmax(56px, max-content); align-items: center; gap: 12px; color: var(--text-muted); }
+/* Obsidian's own track and handle hardly show on a light page, and here they are the thing to use. */
+.vam-live-figure-controls input[type="range"] { width: 100%; background-color: var(--text-faint); }
+.vam-live-figure-controls input[type="range"]::-webkit-slider-thumb { border: 2px solid var(--interactive-accent); }
+.vam-live-figure-controls output { color: var(--text-normal); font-variant-numeric: tabular-nums; text-align: end; }
+.vam-live-figure-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.vam-live-figure-close { margin-inline-start: auto; }
+.vam-live-figure-said { min-height: 1.5em; color: var(--text-normal); font-size: var(--font-ui-small); }
+.vam-live-figure > .vam-live-figure-said:empty { display: none; }

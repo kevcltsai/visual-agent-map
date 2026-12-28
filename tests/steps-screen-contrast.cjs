@@ -2,7 +2,7 @@
 // against what is behind them. The owner, 2026-12-28: 「深淺色問題以後你要確保不會再發生」. Measured in Chrome on every screen, on the exported
 // page and on every page of the illustrated book, with the diagrams the newest Obsidian draws (tests/fixtures/sharing/obsidian-diagrams.json; a new Obsidian needs new ones).
 // NOT measured: a diagram inside Obsidian, whose colours Obsidian's own page gives, themes from the community, the slices and bars of a
-// diagram (their words are), the hint in an empty field
+// diagram (their words are), what the code of a figure draws, the hint in an empty field
 // (Obsidian's colour), text smaller than 7 pixels, what has to be scrolled to, and the windows in
 // tests/fixtures/color/not-opened.json. A new window or a new way to export must be added: the program finds them in the code.
 const { fs, path, test, assert, root, findChrome, bookPage, variantFile, ebSettle, ebWalk, load, execFileSync } = require('./support-sharing-viewer.cjs');
@@ -69,8 +69,9 @@ function surfaces() {
   return { windows: [...windows].sort(), pages: pages.sort() };
 }
 test('every way to export a page is measured here', () => {
-  // The map page and the illustrated book (its three kinds, below); each brings its own colours.
-  assert.deepEqual(surfaces().pages, ['experiences/sharing/ebook/ebook.css', 'experiences/sharing/share-html.ts', 'experiences/sharing/share-html.ts', 'experiences/sharing/viewer/viewer.css', 'styles.css'],
+  // The map page and the illustrated book (its three kinds, below); each brings its own colours. A figure that can be tried (frame.ts) is
+  // an empty sheet with one picture on it, drawn by its own code: what VAM puts around it is on the screen 閱讀：動手試一張圖; the picture is not measured here.
+  assert.deepEqual(surfaces().pages, ['experiences/live-figure/frame.ts', 'experiences/sharing/ebook/ebook.css', 'experiences/sharing/share-html.ts', 'experiences/sharing/share-html.ts', 'experiences/sharing/viewer/viewer.css', 'styles.css'],
     'a new page or stylesheet: measure it in this file in both themes, then write it here');
 });
 

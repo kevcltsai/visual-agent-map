@@ -1,4 +1,4 @@
-import type { App } from "obsidian";
+import type { App, Plugin } from "obsidian";
 import { socialVideoOf } from "../../core/social-video";
 import { t } from "../../i18n";
 
@@ -26,6 +26,13 @@ export function isCardText(app: Pick<App, "vault" | "metadataCache">, sourcePath
   if (!app.vault.getAbstractFileByPath(sourcePath)) return true;
   const mark: unknown = app.metadataCache.getCache(sourcePath)?.frontmatter?.["agent-map-node"];
   return mark === true || mark === "true";
+}
+
+/** Facebook and Instagram videos play in the notes of cards; the user's other notes and canvases keep Obsidian's plain links. */
+export function registerSocialVideos(plugin: Plugin): void {
+  plugin.registerMarkdownPostProcessor((element, { sourcePath }) => {
+    if (isCardText(plugin.app, sourcePath)) playSocialVideos(element);
+  });
 }
 
 /** {@link upgradeSocialVideoLinks} with the words of the interface language. */

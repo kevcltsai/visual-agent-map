@@ -5191,6 +5191,9 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.unused_pictures_trash_0": "把 {0} 张移到垃圾桶",
   "ui.unused_pictures_done_0": "已把 {0} 张图移到垃圾桶。",
   "ui.unused_pictures_done_kept_0_1": "已把 {0} 张图移到垃圾桶。另外 {1} 张刚刚又被用到，留着。",
+  "ui.live_figure_try": "动手试",
+  "ui.live_figure_close": "回到图片",
+  "ui.live_figure_stopped": "这张图跑不动，已经停下。图片还在，一样看得懂。",
   "ui.closed_with_work_0":
     "“{0}”的 Obsidian 标签页关掉了，它正在做的 AI 工作也停了。写好的都留着。要接着做，重新打开这张图，再按一次。",
   "ui.closed_with_work_reopen": "重新打开",

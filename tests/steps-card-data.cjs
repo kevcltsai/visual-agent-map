@@ -90,3 +90,46 @@ test('every property VAM reads or writes on a card has a place', () => {
   }
   assert.deepEqual([...missing], [], 'say in core/card-props.ts where it belongs');
 });
+
+// A card's note read past the store lacks what its map keeps of it, and written past it loses that. So a note is read and written through
+// `repo.app` (or the scope of a transaction) or `cardVault(app)`; what goes to the plain vault stands here with the reason why it may.
+const PLAIN = {
+  'core/link-index.ts': 'the repository hands over its own vault',
+  'experiences/markdown-context/annotations/controller.ts': 'places in the text of the file that is open',
+  'experiences/markdown-context/image-translate-action.ts': 'places in the text of the file that is open',
+  'experiences/note-export/session.ts': 'exported notes, which are no cards',
+  'experiences/note-export/undo.ts': 'exported notes, which are no cards',
+  'experiences/sharing/share-exporter.ts': 'an embedded note that is no card',
+  'experiences/visual-map/book-bar.ts': 'the note with the open issues of a book',
+  'experiences/visual-map/book-chapter-jobs.ts': 'a map file',
+  'experiences/visual-map/book-note-view.ts': 'places in the text of the open editor',
+  'experiences/visual-map/book-open-issues-file.ts': 'the note with the open issues of a book',
+  'experiences/visual-map/cited-notice.ts': 'a map file',
+  'experiences/visual-map/map-rescue.ts': 'a map file, byte for byte',
+  'experiences/visual-map/node-details-sidebar.ts': 'line numbers in the file',
+  'experiences/visual-map/note-backup-move.ts': 'an attachment list or a canvas',
+  'experiences/visual-map/note-style-host.ts': 'the file of a note style',
+  'experiences/visual-map/open-issues-vault.ts': 'the note with the open issues of a book',
+  'experiences/visual-map/plain-language-run.ts': 'the vault of the note record, which is cardVault',
+  'experiences/visual-map/plain-texts.ts': 'its caller hands over cardVault',
+  'experiences/visual-map/picture-tones.ts': 'its host hands over cardVault',
+  'experiences/visual-map/plain-view.ts': 'its host hands over cardVault',
+  'experiences/visual-map/math-repair.ts': 'its caller hands over cardVault',
+  'experiences/visual-map/session/map-file.ts': 'a map file, byte for byte',
+  'experiences/visual-map/topic-chat-record-writer.ts': 'the record of a chat',
+  'experiences/visual-map/unused-pictures.ts': 'which pictures a text names',
+  'main.ts': 'what an open tab holds against its file, and the key of a cover'
+};
+test('no new place reads or writes the note of a card past the store', () => {
+  const listed = new Set(Object.keys(PLAIN)), open = [];
+  const files = require('node:child_process').execFileSync('git', ['ls-files', '*.ts'], { cwd: root, encoding: 'utf8' }).trim().split('\n');
+  for (const file of files) {
+    if (/^(?:tests|scripts)\/|\.d\.ts$|\.generated\.ts$|^repository\.ts$|^core\/(?:repository-|card-store)/.test(file)) continue;
+    const text = fs.readFileSync(path.join(root, file), 'utf8').replace(/^\s*(?:\/\/|\*|\/\*).*$/gm, '');
+    const plainOnes = [...text.matchAll(/([\w.()?!]*)\bvault\s*\.\s*(?:adapter\s*\.\s*)?(?:read|cachedRead|process|modify)\(/g)]
+      .filter(([, from]) => !/(?:\brepo|\bscoped|\bs)\.app\.$/.test(from) && !(from === '' && text.includes('cardVault(')));
+    if (plainOnes.length && !listed.delete(file)) open.push(`${file}: ${plainOnes[0][0]}`);
+  }
+  assert.deepEqual(open, [], 'read and write a card through repo.app or cardVault(app), or say in PLAIN why the plain vault is right');
+  assert.deepEqual([...listed], [], 'these no longer do: take them off the list');
+});

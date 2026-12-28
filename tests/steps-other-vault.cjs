@@ -169,6 +169,23 @@ test('a batch reads every note once and gives each card its own', inWorld(async 
   same(refs.groupsForCard(result.groups, 'c2').map(names), [['Brain/水溫控制.md']]);
   same(refs.groupsForCard(result.groups, 'c3'), []);
 }));
+test('a card whose map keeps the data of its cards: who wrote it stands in that map; without the map nobody knows', inWorld(async w => {
+  const words = '間隔重複，每次隔久一點。', folder = path.join(w.brain, 'VAM', '圖');
+  const card = `---\nagent-map-node: true\nnode-id: k1\nsummary: 尚未形成結論\n---\n# 卡片\n\n## Detail\n\n${words}\n`;
+  put(path.join(folder, 'Notes', '卡片.md'), card);
+  const line = JSON.stringify({ id: 'k1', props: { status: ' idea', 'detail-ai-hash': ` "${detailAiHash(words)}"` } });
+  const map = props => `---\nvisual-agent-map: true\n---\n# 圖\n\n\`\`\`agent-map\n{}\n\`\`\`\n\n%%\n\`\`\`agent-map-cards 1\n${props}\n\`\`\`\n%%\n`;
+  const ofCard = async (source, over = {}) => { const { groups } = await read(w, [source], over); return groups[0].documents.find(document => document.path.endsWith('卡片.md')); };
+  for (const [source, over] of [[{ path: w.brain, label: 'Brain' }, {}], [auto(w.brain), { topics: [{ own: '間隔重複' }] }]]) {
+    put(path.join(folder, 'Map.md'), map(line)); assert.equal((await ofCard(source, over)).byAi, true);
+    fs.appendFileSync(path.join(folder, 'Notes', '卡片.md'), '我補一句。\n'); assert.equal((await ofCard(source, over)).byAi, undefined);
+    put(path.join(folder, 'Notes', '卡片.md'), card);
+  }
+  const whole = (await read(w, [{ path: w.brain, label: 'Brain' }])).groups[0].documents.find(document => document.path.endsWith('Map.md'));
+  assert.ok(!whole.content.includes('detail-ai-hash'), 'the program\'s data is no source');
+  fs.rmSync(path.join(folder, 'Map.md')); assert.equal((await ofCard({ path: w.brain, label: 'Brain' })).byAi, undefined);
+}));
+
 test('the AI\'s notes are labelled, picked or whole; without one the prompt is what it always was', inWorld(async w => {
   put(path.join(w.brain, 'a.md'), '---\n誰寫的: AI 寫的\n---\n間隔重複'); put(path.join(w.brain, 'b.md'), '間隔重複');
   const topics = [{ own: '間隔重複' }];

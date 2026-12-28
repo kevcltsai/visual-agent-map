@@ -1,3 +1,4 @@
+import { cardVault } from "../../core/card-vault";
 import { clip as clipLine } from "../../core/clip";
 import { summaryAtRisk, type KeptOfUser } from "../../core/user-words-write";
 import type { OnBookSave } from "../../map-history";
@@ -799,7 +800,7 @@ export class ChatActionWriter {
           return edited();
         }
         let raced = false;
-        await this.app.vault.process(source.file, current => {
+        await cardVault(this.app).process(source.file, current => {
           // The file moved on between the check and the write: leave it as it is.
           if (current !== source.text) {
             raced = true;
@@ -1391,7 +1392,7 @@ export class ChatActionWriter {
       if (cards.joined(path, source.editor.getValue()) !== expected) throw this.ports.chatUndoRefusal();
       source.editor.setValue(cards.edited(path, text));
     } else {
-      await this.app.vault.process(source.file, current => {
+      await cardVault(this.app).process(source.file, current => {
         // Vault.process may wait behind another writer. Compare the actual preimage.
         if (source.file.path !== path || current !== expected) throw this.ports.chatUndoRefusal();
         return text;

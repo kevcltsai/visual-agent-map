@@ -192,3 +192,25 @@ test('the links under a note stay when it is written, and a note set aside still
   await s.repo.rebuildDerivedData();
   assert.ok(links(s.contents.get(aside)).some(line => line.includes(`[[${s.path.replace(/\.md$/, '')}|`)), s.contents.get(aside));
 });
+
+test('damaged card data is put right by the next write of the map, but only after the damaged text was kept', async () => {
+  const s = await setup(); await s.repo.updateNote(s.notes[0], { visualMode: 'on' }); await s.repo.updateNote(s.notes[1], { visualMode: 'on' });
+  const was = without(await s.repo.readNote(s.notes[0])), good = s.contents.get(s.path), broken = good.replace(/^\{"id".*$/m, line => line.slice(0, 40));
+  s.repo.cards.spare = async () => good; s.change(s.path, broken);
+  const kept = []; let room = false; s.repo.cards.keepDamaged = async text => { kept.push(text); return room; };
+  await s.repo.updateViewport(s.path, { x: 1, y: 0, zoom: 1 }); assert.equal(readCardData(s.contents.get(s.path)).state, 'damaged', 'no copy, no repair');
+  room = true; kept.length = 0; const before = s.contents.get(s.path);
+  await s.repo.updateViewport(s.path, { x: 2, y: 0, zoom: 1 });
+  assert.deepEqual(kept, [before]); assert.equal(readCardData(s.contents.get(s.path)).state, 'whole');
+  s.repo.cards.spare = undefined; assert.deepEqual(without(await restart(s).readNote(s.notes[0])), was);
+});
+
+test('a card changed in an open editor: the editor gets its text without the program\'s data, the map gets the data', async () => {
+  const s = await setup(); await s.repo.updateNote(s.notes[0], { visualMode: 'on' });
+  const { cards } = s.repo, raw = s.contents.get(s.notes[0]), joined = cards.joined(s.notes[0], raw);
+  assert.match(joined, PROGRAM);
+  const shown = cards.edited(s.notes[0], joined.replace('AI 的內文。', '對話改的。').replace(/^status:.*$/m, 'status: error'));
+  assert.equal(shown, raw.replace('AI 的內文。', '對話改的。'));
+  s.change(s.notes[0], shown); await new Promise(done => setTimeout(done, 20));
+  const note = await restart(s).readNote(s.notes[0]); assert.equal(note.status, 'error'); assert.match(note.detail, /對話改的/);
+});

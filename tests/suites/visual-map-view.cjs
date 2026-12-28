@@ -733,10 +733,10 @@ integrationTest('select mode: the narrow bar names Merge / Research by count, ke
     return bar.children.filter(child => child.tag === 'button').map(button => [button.text, button.disabled, button.attrs['aria-label']]);
   };
   assert.deepEqual(labels([]), [], 'no card picked: the bar is empty');
-  // B09, B19b: Color, Move to…, Merge, Research, ⋯, Done selecting (the "?" is the last row of ⋯).
-  assert.deepEqual(labels(['a']).slice(0, 5), [['Merge', false, undefined], ['Research', false, 'Research 1 card'], ['Color ▾', false, undefined], ['Size ▾', false, undefined], ['Move to…', false, undefined]]);
-  assert.deepEqual(labels(['a', 'b', 'c']).slice(0, 5), [['Merge', false, undefined], ['Research', false, 'Research 3 cards'], ['Color ▾', false, undefined], ['Size ▾', false, undefined], ['Move to…', false, undefined]]);
-  assert.deepEqual(labels(['a', 'b', 'c']).map(([text]) => text), ['Merge', 'Research', 'Color ▾', 'Size ▾', 'Move to…', '⋯', 'Done']);
+  // B09, B19b: Color, Move to…, Merge, Research, Check, ⋯, Done selecting (the "?" is the last row of ⋯).
+  assert.deepEqual(labels(['a']).slice(0, 6), [['Merge', false, undefined], ['Research', false, 'Research 1 card'], ['Check against the web', false, undefined], ['Color ▾', false, undefined], ['Size ▾', false, undefined], ['Move to…', false, undefined]]);
+  assert.deepEqual(labels(['a', 'b', 'c']).slice(0, 6), [['Merge', false, undefined], ['Research', false, 'Research 3 cards'], ['Check against the web', false, undefined], ['Color ▾', false, undefined], ['Size ▾', false, undefined], ['Move to…', false, undefined]]);
+  assert.deepEqual(labels(['a', 'b', 'c']).map(([text]) => text), ['Merge', 'Research', 'Check against the web', 'Color ▾', 'Size ▾', 'Move to…', '⋯', 'Done']);
   const countBar = view.selectionBar.renderSelectionBar(selectionDom()('div'));
   assert.equal(countBar.children[0].text, '3 selected'); assert.match(countBar.children[0].attrs['aria-label'], /^Selected 3: /, 'the names moved to the aria-label');
   const { translate } = load('i18n.ts');

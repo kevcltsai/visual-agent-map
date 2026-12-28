@@ -309,7 +309,8 @@ export const files = [
   "tests/suites/workspace-folders.cjs",
 ];
 
-// Files that take too long for every push: seconds alone, as `--add` measured them (2026-12-28: those above 20 s). They run when they belong to the change
+// Files that take too long for every push: seconds alone, as `--add` measured them (those added on 2026-12-28: above 20 s, most measured
+// while three others ran). They run when they belong to the change
 // and there is time for them; CI covers them.
 export const ciOnly = {
   "tests/html-parity.mjs": 11,
@@ -321,7 +322,7 @@ export const ciOnly = {
   "tests/steps-layout-local.cjs": 32,
   "tests/steps-map-chat-image-view.cjs": 12,
   "tests/steps-own-data.cjs": 40,
-  "tests/steps-picture-reading.cjs": 100,
+  "tests/steps-picture-reading.cjs": 95,
   "tests/steps-research-cross-proof.cjs": 75,
   "tests/steps-research-image.cjs": 50,
   "tests/steps-research-proof-wiring.cjs": 52,
@@ -332,7 +333,7 @@ export const ciOnly = {
   "tests/steps-share-phone.cjs": 93,
   "tests/suites/sharing-viewer-2.cjs": 34,
   "tests/suites/sharing-viewer-3.cjs": 47,
-  "tests/suites/sharing-viewer-4.cjs": 130,
+  "tests/suites/sharing-viewer-4.cjs": 97,
   "tests/suites/sharing-viewer-5.cjs": 96,
   "tests/suites/sharing-viewer.cjs": 52,
   "tests/suites/topic-chat.cjs": 99,
@@ -382,7 +383,7 @@ else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const extra = [...new Set([...red.filter(file => all.includes(file)), ...related])].filter(file => !always.includes(file));
   const { ran, failed, left } = await runUntil(extra, { root, until: startedAt + TESTS_END_MS, seconds: ciOnly });
   for (const { file, out } of failed) process.stdout.write(`\n${file} failed:\n${out}\n`);
-  process.stdout.write(`\ntest-push: ${ran} more test file(s) that belong to this change or were red in its last CI run, ${failed.length} failed.${left.length ? ` No time for ${left.length}; CI runs them: ${left.slice(0, 5).join(", ")}${left.length > 5 ? ", ..." : ""}` : ""}\n`);
+  process.stdout.write(`\ntest-push: ${ran} more test file(s) that belong to this change or were red in its last CI run, ${failed.length} failed.${left.length ? ` No time for ${left.length}; CI runs them: ${left.join(", ")}` : ""}\n`);
   if (failed.length) process.exit(1);
   if (!changed.some(file => WATCHED.includes(file))) process.exit(0);
   // The checks of the marks on the screen changed: do they still notice a broken program? (about a minute)

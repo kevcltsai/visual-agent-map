@@ -63,6 +63,13 @@ test('push check: a real test file that fails is found, one that is stopped is n
     assert.match(both.failed.map(item => item.out).join(), /broken here/);
     const stopped = await runUntil(['hangs.cjs'], { root: dir, until: Date.now() + 1500, workers: 1 });
     assert.deepEqual(stopped, { ran: 0, failed: [], left: ['hangs.cjs'] });
+    // What `node --test` starts does not listen to SIGTERM: the push goes on all the same.
+    fs.writeFileSync(path.join(dir, 'deaf.cjs'), "process.on('SIGTERM', () => {}); require('node:test')('deaf', () => new Promise(() => setInterval(() => {}, 1000)));");
+    const began = Date.now();
+    assert.deepEqual((await runUntil(['deaf.cjs'], { root: dir, until: began + 1500, workers: 1 })).left, ['deaf.cjs']);
+    assert.ok(Date.now() - began < 15000);
+    fs.writeFileSync(path.join(dir, 'half.cjs'), "const test = require('node:test'); test('red', () => { throw new Error('x'); }); test('hangs', () => new Promise(() => setInterval(() => {}, 1000)));");
+    assert.deepEqual((await runUntil(['half.cjs'], { root: dir, until: Date.now() + 3000, workers: 1 })).failed.map(item => item.file), ['half.cjs'], 'a failure seen before the time was up is told');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -75,4 +82,5 @@ test('push check: the red tests of the last finished CI run of this branch; none
   assert.deepEqual(await lastRed(root, 'b', { api: runs([2, 'completed', 'success'], [1, 'completed', 'failure']), filesOf }), []);
   assert.deepEqual(await lastRed(root, 'HEAD', { api: () => { throw new Error('not asked'); }, filesOf }), [], 'merge-pr checks a commit without a branch');
   assert.deepEqual(await lastRed(root, 'b', { api: async () => { throw new Error('no network'); }, filesOf }), [], 'a push does not depend on GitHub answering');
+  assert.deepEqual(await lastRed(root, 'b', { api: runs([2, 'completed', 'failure']), filesOf: () => new Promise(() => {}), limitMs: 50 }), [], 'nor on it answering in time');
 });

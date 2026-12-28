@@ -1,10 +1,11 @@
 // The second half of the push check (scripts/test-push.mjs): the tests that belong to what this branch changes, and the ones that were red in its
-// last CI run. Of the 97 red CI runs of 2026-12-22 to 12-28 none failed in a file the push check ran; most failed in an older test of the file that
-// was changed (vam-ai-team research/2026-12-28-ci-red).
+// last CI run. Of the 97 red CI runs of 2026-12-22 to 12-28 three failed in a file the push check ran; most of the others in an older test of what was
+// changed (vam-ai-team research/2026-12-28-ci-red).
 import { execFile, spawn, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { stopTree } from "./heavy-lock.mjs";
 
 const CODE = /\.(?:[cm]?js|ts)$/;
 // Written by a program or named by nearly every test: they say nothing about what belongs together.
@@ -66,11 +67,20 @@ function runOne(root, file, killAfterMs) {
   return new Promise(resolve => {
     const { NODE_TEST_CONTEXT: _outer, ...env } = process.env; // set inside a test run; with it `node --test` runs nothing
     const child = spawn(process.execPath, ["--test", "--test-reporter=dot", file], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
-    let out = "", stopped = false;
+    let out = "", late = false;
     child.stdout.on("data", part => { out += part; });
     child.stderr.on("data", part => { out += part; });
-    const timer = setTimeout(() => { stopped = true; child.kill(); }, killAfterMs);
-    child.on("close", code => { clearTimeout(timer); resolve({ file, out, failed: !stopped && code !== 0, stopped }); });
+    const timer = setTimeout(async () => {
+      late = true;
+      // The dot reporter shows an X at once, and the reason only at the end.
+      const failed = /^[.X]*X/m.test(out);
+      const before = failed ? `${out}\n(stopped for lack of time; run it alone for the reason)` : out;
+      // With its Chrome, and with SIGKILL: `node --test` can stop answering a signal (test-guard.mjs).
+      await stopTree(child.pid, 2000);
+      child.kill("SIGKILL");
+      resolve({ file, out: before, failed, stopped: !failed });
+    }, killAfterMs);
+    child.on("close", code => { clearTimeout(timer); if (!late) resolve({ file, out, failed: code !== 0, stopped: false }); });
   });
 }
 
@@ -93,18 +103,19 @@ export async function runUntil(files, { root, until, seconds = {}, workers = 4, 
   return { ran, failed, left };
 }
 
-/** The test files that failed in this branch's newest finished CI run; none when it was green, or when GitHub cannot be asked. */
-export async function lastRed(root, branch, { api = askGithub, filesOf } = {}) {
+/** The test files that failed in this branch's newest finished CI run; none when it was green, or when GitHub does not answer in `limitMs`. */
+export async function lastRed(root, branch, { api = askGithub, filesOf = runId => import("./ci-repeat-failures.mjs").then(({ failuresOfRun }) => failuresOfRun(runId)), limitMs = 25000 } = {}) {
   if (!branch || branch === "HEAD") return [];
-  try {
+  let timer;
+  const ask = async () => {
     const { workflow_runs: runs } = JSON.parse(await api(root, `repos/{owner}/{repo}/actions/workflows/ci.yml/runs?branch=${encodeURIComponent(branch)}&per_page=10`));
     const newest = runs.find(run => run.status === "completed" && run.conclusion !== "cancelled");
-    if (newest?.conclusion !== "failure") return [];
-    const { failuresOfRun } = filesOf ? { failuresOfRun: filesOf } : await import("./ci-repeat-failures.mjs");
-    return (await failuresOfRun(newest.id)).files;
-  } catch (error) {
+    return newest?.conclusion === "failure" ? (await filesOf(newest.id)).files : [];
+  };
+  const tooLate = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`no answer in ${limitMs / 1000} s`)), limitMs); });
+  try { return await Promise.race([ask(), tooLate]); } catch (error) {
     process.stdout.write(`test-push: could not read this branch's last CI run (${error instanceof Error ? error.message.split("\n")[0] : error}); its red tests are not run first.\n`);
     return [];
-  }
+  } finally { clearTimeout(timer); }
 }
-const askGithub = async (root, path) => (await promisify(execFile)("gh", ["api", path], { cwd: root, timeout: 20000, maxBuffer: 64 * 1024 * 1024 })).stdout;
+const askGithub = async (root, path) => (await promisify(execFile)("gh", ["api", path], { cwd: root, maxBuffer: 64 * 1024 * 1024 })).stdout;

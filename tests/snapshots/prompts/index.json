@@ -826,6 +826,21 @@
       "language": "zh-CN",
       "schema": true
     },
+    "quick-points.en": {
+      "builder": "core/steps/quick-points/step.ts quickPointsStep (a top card and one below it)",
+      "language": "en",
+      "schema": true
+    },
+    "quick-points.zh": {
+      "builder": "core/steps/quick-points/step.ts quickPointsStep (a top card and one below it)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "quick-points.zh-CN": {
+      "builder": "core/steps/quick-points/step.ts quickPointsStep (a top card and one below it)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "related-pick.en": {
       "builder": "core/steps/related-pick/step.ts relatedPickStep (two candidates, one a topic of its own)",
       "language": "en",

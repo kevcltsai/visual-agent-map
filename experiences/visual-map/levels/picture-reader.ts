@@ -174,6 +174,7 @@ export class PictureReader {
       tagOf: id => cards.tagOf(id),
       chipOf: id => cards.chipOf(id),
       markFolded: (face, id) => cards.markFolded(face, id),
+      unchecked: id => !root(id) && cards.unchecked(id),
       of: id => (root(id) ? card(id) : cards.of(id)),
       titleOf: id => (root(id) ? title() : cards.titleOf(id))
     };

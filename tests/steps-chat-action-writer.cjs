@@ -5,6 +5,7 @@ const { load, obsidian, i18nSource } = require('./support.cjs');
 const { ChatActionWriter, chatFailureReason } = load('experiences/visual-map/chat-action-writer.ts', { obsidian: {} });
 const { t } = load('i18n.ts');
 const { contentHash, buildMapChatContext } = load('core/map-chat-context.ts');
+const { summaryTextHash } = load('core/detail-ai-hash.ts');
 
 // The module runs in its own vm realm, so what it returns is compared as plain data.
 const plain = value => JSON.parse(JSON.stringify(value));
@@ -1198,6 +1199,31 @@ test('a summary the AI was not sent is never replaced: left out, or cut to its b
     // A card without a summary has nothing to lose.
     assert.deepEqual((await apply(w, { kind: 'update_summary', nodeId: 'b', summary: 'New' }, baseline)).outcome, { status: 'done', summaryCard: 'b' });
   }
+});
+
+test('the points the AI wrote behind the map do not stop a new sentence, and stay beside it; the AI that read them may replace all', async () => {
+  const points = '\n\n- 甲\n- 乙\n- 丙';
+  const fresh = () => {
+    const w = world({ notes: { a: { title: 'A', summary: `一句話。${points}`, status: 'idea', summaryTextHash: summaryTextHash(`一句話。${points}`) }, b: { title: 'B' }, c: { title: 'C' } } });
+    const outline = outlineOf(w).map(card => (card.id === 'a' ? { ...card, uncheckedPoints: true } : card));
+    return { w, of: input => baselineOf(w, { outline, ...input }) };
+  };
+  const say = (w, summary, baseline) => apply(w, { kind: 'update_summary', nodeId: 'a', summary }, baseline);
+  const done = { status: 'done', summaryCard: 'a' };
+  const one = fresh(), baseline = one.of({});
+  assert.deepEqual((await say(one.w, '新的一句。', baseline)).outcome, done);
+  assert.equal(one.w.notes.get('a').summary, `新的一句。${points}`);
+  one.w.notes.get('a').summaryTextHash = summaryTextHash(`新的一句。${points}`); // As the real write records it.
+  await say(one.w, '再改一次。', baseline);
+  assert.equal(one.w.notes.get('a').summary, `再改一次。${points}`, 'a second change of the same reply');
+  const list = fresh();
+  await say(list.w, '另一句。\n\n- 一\n- 二\n- 三', list.of({}));
+  assert.equal(list.w.notes.get('a').summary, '另一句。\n\n- 一\n- 二\n- 三', 'a list of its own');
+  const read = fresh();
+  await say(read.w, '只要一句。', read.of({ selected: [{ id: 'a', title: 'A', summary: `一句話。${points}`, detail: '', path: 'a.md' }] }));
+  assert.equal(read.w.notes.get('a').summary, '只要一句。');
+  const unsent = fresh();
+  assert.deepEqual((await say(unsent.w, 'AI', unsent.of({ tokenBudget: 1 }))).outcome, KEPT('a'), 'a sentence the AI was not sent is not replaced');
 });
 
 test('a card selected, attached or sent with its research note is read whole, so its summary may be replaced', async () => {

@@ -238,7 +238,7 @@ export function parseChosenPictures(value: unknown, listed: number): ChosenPictu
 const JOINING = /[的與与和及或在是了]|\b(?:the|and|for|with|from|into|its|are|how|what|that|this|which)\b/g;
 
 /** Pairs of letters, for words of a language without spaces too. */
-function pairsOf(text: string): Set<string> {
+export function pairsOf(text: string): Set<string> {
   const pairs = new Set<string>();
   for (const word of text
     .toLowerCase()

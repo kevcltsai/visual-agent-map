@@ -676,7 +676,8 @@ class MarkdownView {}
 async function harness({ aim = false, document = false, empty = false, realRender = false, viaSync = false, language = 'en', records = false } = {}) {
   const { repo, app, contents, files } = fixture('en');
   app.vault.configDir = '.obsidian';
-  const settings = { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'claude:sonnet', mapChatRecords: records };
+  // The step behind a new map (key points) needs an AI of its own: tests/steps-quick-points.cjs turns it on and has one.
+  const settings = { ...DEFAULT_SETTINGS, quickPoints: false, language: 'en', cliModel: 'claude:sonnet', mapChatRecords: records };
   repo.settings = settings;
   const mapDoc = { id: 'map-a', title: 'Sleep map', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
   await repo.ensureTopicFolders('Agent Workspace/Topics/map-a');
@@ -6364,6 +6365,9 @@ test('map chat: a line that comes later goes under the answer it is about, and n
   eq(texts(), [[], ['card added', 'later']]);
   panel.begin('b'); panel.appendLines(line('too late'), first.assistant); panel.finish('Two.', [], undefined, { sent: true });
   eq(texts(), [[], ['card added', 'later'], [], []]);
+  let told = 0; first.assistant.relines = () => { told++; };
+  for (const _ of [1, 2]) panel.dropLines(l => l.text === 'later');
+  eq(texts(), [[], ['card added'], [], []], 'a line that is no longer true goes, also from an earlier answer'); assert.equal(told, 1, 'the record is told once');
 });
 
 test('map chat 16: a retract after a reset (a map switch) changes nothing, and never touches the next turn', () => {
@@ -7960,6 +7964,21 @@ integrationTest('map chat records: A5 restores the latest conversation on reopen
   eq(lineKinds(recordLines(h, copied[0])), ['conversation', 'turn_start', 'end:done', 'turn_start', 'end:done']);
   assert.equal(recordLines(h, copied[0]).at(-2).turn, 2, 'turn numbers go on after the restored ones');
   void text;
+});
+
+integrationTest('map chat records: a line that is no longer true, taken away after the map was opened again, does not come back at the next opening', async () => {
+  const first = await harness({ records: true }); await first.view.mapWrite.hydrate(); first.open(); await sendOne(first, 'build a map', 'Here it is.');
+  const [file] = recordFiles(first); const id = file.split('/').at(-1).replace('.jsonl', '');
+  const failed = [{ status: 'done', text: 'card added' }, { status: 'failed', text: 'not finished' }];
+  const reopened = async lines => {
+    const h = await harness({ records: true }); await h.view.mapWrite.hydrate(); await seedRecord(h, lines.map(l => ({ ...l })), id);
+    const chat = h.open(); await until(() => chat.hasMessages); return { h, chat, shown: () => chat.transcript().at(-1).lines.map(l => l.text) };
+  };
+  const two = await reopened(recordLines(first, file).map(l => (l.type === 'turn_end' ? { ...l, lines: failed } : l)));
+  eq(two.shown(), ['card added', 'not finished']);
+  await until(() => { two.chat.dropLines(l => l.status === 'failed'); return two.shown().length === 1; }); await recordIdle(two.h);
+  const lines = recordLines(two.h, recordFiles(two.h)[0]); eq(lines.at(-1).type, 'lines');
+  eq((await reopened(lines)).shown(), ['card added']);
 });
 
 integrationTest('map chat records: A5 a record with a failed turn shows only the finished turns, and a v:2 file is not restored, not changed, and the next send opens a new file', async () => {

@@ -15,10 +15,10 @@ const { LEVEL_WORDS } = load('experiences/sharing/share-viewer-ui.ts');
 
 test('every word the shared reading code can put on a page is in the file, or never comes up there', () => {
   // Editing, AI, plans that wait for a yes, suggested and related cards: none of these is in an exported page.
-  const never = ['card_tool_more', 'level_drawn_in_all', 'level_fold_wait', 'map_chat_ghost_label', 'related_cards', 'run_left_again', 'suggested_cards'];
+  const never = ['card_tool_more', 'level_drawn_in_all', 'level_fold_wait', 'map_chat_ghost_label', 'points_unchecked_why_map', 'related_cards', 'run_left_again', 'suggested_cards'];
   const shared = /assert\.deepEqual\(inputs, \[([^\]]*)\]\)/.exec(read('tests/suites/sharing-viewer.cjs'))[1].match(/experiences\/visual-map\/levels\/[^']+/g);
   assert.ok(shared.length > 10, 'the list of what the page is built from');
-  const said = new Set(shared.flatMap(file => [...read(file).matchAll(/"ui\.(level_\w+|picture_\w+|anchor_\w+|list_\w+|related_\w+|suggested_\w+|run_\w+|card_\w+|map_chat_\w+)"/g)].map(([, key]) => key)));
+  const said = new Set(shared.flatMap(file => [...read(file).matchAll(/"ui\.(level_\w+|picture_\w+|anchor_\w+|list_\w+|related_\w+|suggested_\w+|run_\w+|card_\w+|map_chat_\w+|points_\w+)"/g)].map(([, key]) => key)));
   assert.deepEqual([...said].filter(key => !LEVEL_WORDS.includes(key)).sort(), never, 'a new word: add it to LEVEL_WORDS, or here when an exported page never says it');
   assert.deepEqual(plain(LEVEL_WORDS.filter(word => !said.has(word))), [], 'a word no page says any more');
 });
@@ -263,3 +263,21 @@ test('cards around a picture stay as they are on the map, with their lines: no a
     }, of(data.nodes, images));
   });
 });
+
+test('a phone says that nobody looked the points up: clear of the first card, nothing the reader cannot do, and one press takes it away (headless Chrome)', t =>
+  visit(t, { shown: true }, async ({ evaluate, send }) => {
+    await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 664, deviceScaleFactor: 1, mobile: true });
+    await pageTools(send).reload();
+    await pause(700);
+    const MARK = `[...document.querySelectorAll('.vam-points-unchecked')].find(el => el.getClientRects().length)`;
+    const { mark, card, why, close } = await evaluate(`(() => {
+      const mark = ${MARK}, box = el => { const { left, top, right, bottom } = el.getBoundingClientRect(); return { left, top, right, bottom }; }, { left, right, bottom } = box(mark.querySelector('button'));
+      return { mark: box(mark), card: box(document.querySelector('.vam-level-card')), why: mark.title, close: document.elementFromPoint((left + right) / 2, bottom - 2)?.closest('.vam-points-unchecked') !== null };
+    })()`);
+    assert.ok(mark.bottom <= card.top, `the words end at ${mark.bottom}, the card starts at ${card.top}`);
+    assert.ok(mark.left >= 0 && mark.right <= 390, 'inside the screen');
+    assert.doesNotMatch(why, /research/i, 'a page cannot run one');
+    assert.equal(close, true, 'nothing lies over the ✕');
+    await evaluate(`${MARK}.querySelector('button').click()`);
+    assert.equal(await evaluate(`document.querySelectorAll('.vam-points-unchecked').length`), 0);
+  }, { nodes: payload().nodes.map(item => ({ ...item, uncheckedPoints: true })) }));

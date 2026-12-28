@@ -188,7 +188,7 @@ test('settings page: every control and saved key is still reachable after the re
   const namesOf = heading => pageNamed(tab, 'Advanced').items.find(d => d.heading === heading).items.map(i => i.name);
   const quality = namesOf('Quality, time and usage');
   const books = quality.indexOf('Models for picture books');
-  assert.deepEqual(plain(quality.slice(0, books)), ['AI task time limit', 'Quick research after an outline import', 'Most AI calls in one automatic run'], 'the time limit, short research and the call limit, in that order');
+  assert.deepEqual(plain(quality.slice(0, books)), ['AI task time limit', 'Quick research after an outline import', 'Add key points after a map is built', 'Most AI calls in one automatic run'], 'the time limit, short research, the key points of new cards and the call limit, in that order');
   assert.equal(quality.slice(books + 1).length, 5, 'four book models and their note');
   assert.deepEqual(plain(namesOf('Research').slice(0, 2)), ['Web research', 'Detailed summary limit (characters)'], 'the research menus open this group (研究設定…)');
   for (const name of ['Find images', 'Find images while researching', 'Find videos while researching', 'Add diagrams after research', 'Research depth']) assert.equal(rows.some(r => r.name === name), false, `${name} follows the research depth: no settings row`);

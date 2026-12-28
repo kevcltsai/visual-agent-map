@@ -332,7 +332,7 @@ export class ChatRecords {
     const handle = this.plugin.repo.app.vault.getAbstractFileByPath(latest.path ?? "");
     this.session.resume(latest, restored, handle instanceof TFile ? handle : (latest.path ?? ""));
     this.host.files().restore(restored.id, restored.ownFiles, restored.attachedFiles);
-    for (const item of chat.completedTurns()) this.session.markLogged(item.answer);
+    for (const item of chat.completedTurns()) this.session.readBack(item.answer);
     this.host.relocate();
   }
   /** What the chat window gets of a saved turn: the vault paths of the cards and notes it named, and the picture candidates. */

@@ -133,7 +133,10 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
   const plugin = {
     settings: { mapView: told.shown ? "levels" : "all", readingLook: told.tabs ? "tabs" : undefined },
     saveSettings: () => Promise.resolve(),
-    app: { loadLocalStorage: () => (told.two ? [mapId] : null), saveLocalStorage: none }
+    app: {
+      loadLocalStorage: (key: string) => (told.two && key === "vam-two-levels" ? [mapId] : null),
+      saveLocalStorage: none
+    }
   } as unknown as LevelPlugin;
   const zoneEls = {
     get: (id: string) => partsOfZone(port.lines.zones.get(id)),

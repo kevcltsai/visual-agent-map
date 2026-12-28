@@ -155,6 +155,17 @@ export class MapChatRecordSession {
   markLogged(answer: MapChatMessage): void {
     this.logged.add(answer);
   }
+  /** An answer read back from the record: it is in there, and what changes in its lines goes there too. */
+  readBack(answer: MapChatMessage): void {
+    this.markLogged(answer);
+    const { writer } = this;
+    const { recordTurn: turn } = answer;
+    if (!writer?.conversationId || turn === undefined) return;
+    const record = MapChatTurnRecord.ended(writer, writer.conversationId, turn, answer, message =>
+      this.ports.log(message)
+    );
+    answer.relines = () => record.relines();
+  }
   isLogged(answer: MapChatMessage): boolean {
     return this.logged.has(answer);
   }

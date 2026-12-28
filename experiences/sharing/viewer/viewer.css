@@ -20,6 +20,7 @@
   --text-error: #d1243c;
   --interactive-accent: #9873f7;
   --text-accent: #6f42e0;
+  --link-color: var(--text-accent);
   --vam-link: #8a5cf5;
   --text-highlight-bg: rgba(255, 208, 0, 0.4);
   --color-red: #e93147;

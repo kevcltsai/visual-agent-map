@@ -68,6 +68,7 @@ async function built(cards, { reply = answer, on = false } = {}) {
   const settled = async () => { await tick(20); await until(() => !h.view.conclude.points.busy); await h.view.plugin.mutate(async () => {}); await tick(); };
   return { ...h, calls, asked, logs, node, note, settled };
 }
+const again = async h => { const { error } = await h.view.conclude.points.run({ label: 'x', model: h.view.runAvailability.runChoice() }, 'again'); assert.equal(error, undefined); };
 const ours = summary => ({ summary, summaryTextHash: summaryTextHash(summary) });
 const CHAPTER = { ...ours('Machines can seem to think.'), detail: STORY };
 
@@ -89,7 +90,7 @@ test('on request: told how much first, nothing is sent before the press; then th
   const back = await h.note('a');
   same([back.summary, back.pointsFrom ?? ''], ['Machines can seem to think.', ''], 'the mark goes with the points');
   await h.repo.updateNote(h.node('a').path, { detail: `${STORY} Written anew.` });
-  await h.view.conclude.points.run({ label: 'x' }, 'again');
+  await again(h);
   assert.equal(h.calls.length, 1, 'points that were undone are not written again unasked');
   await h.view.historyTravel.travel(true);
   assert.ok((await h.note('a')).pointsFrom, 'redo brings both back');
@@ -154,6 +155,19 @@ test('a book: finished in this run, its chapters get their points by themselves;
 function bookOf(newBookPipeline, id, now) {
   return { ...plain(newBookPipeline({ runId: 'r', order: [id], now })), phase: 'done', status: 'running', phaseStartedAt: now };
 }
+
+test('a chapter whose points the user took out of the file gets none while its text is the same; written anew it is read again', async () => {
+  const h = await built({ a: CHAPTER });
+  await h.view.conclude.wholeMapPoints(); h.asked[0].go(); await h.settled();
+  const file = h.app.vault.getAbstractFileByPath(h.node('a').path);
+  await h.app.vault.process(file, text => text.replace(/^summary-text-hash:.*\n/m, '').replace(/(\n *(?:> )?- [^\n]+){3}/g, ''));
+  same([/without understanding/.test((await h.note('a')).summary), !!(await h.note('a')).pointsFrom], [false, true]);
+  await again(h);
+  assert.equal(h.calls.length, 1);
+  await h.repo.updateNote(h.node('a').path, { detail: `${STORY} Written anew.` });
+  await again(h);
+  assert.equal(h.calls.length, 2);
+});
 
 test('points someone wrote in place of those from the text are theirs, also on a card from before owners were kept', () => {
   const summary = 'S.\n\n- a\n- b\n- c', detail = STORY, pointsFrom = from.pointsFromMark(summary, STORY);

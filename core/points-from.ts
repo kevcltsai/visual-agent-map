@@ -17,6 +17,10 @@ export const readPointsFrom = (value: unknown): string =>
 export const withoutTextPoints = (note: Pick<Note, "summary" | "detail" | "pointsFrom">): string =>
   pointsFromText(note) ? summaryLead(note.summary) : note.summary;
 
+/** Its points came from its text, and the text is another now. Points the user took out of the file since do not make it one. */
+export const textIsAnother = (note: Pick<Note, "detail" | "pointsFrom">): boolean =>
+  !!note.pointsFrom && note.pointsFrom.split(" ")[0] !== detailAiHash(note.detail);
+
 /** "now": the points say what the text says; "before": the text was changed after they were written; undefined: they are no such points. */
 export function pointsFromText(note: Pick<Note, "summary" | "detail" | "pointsFrom">): "now" | "before" | undefined {
   if (!pointsStand(note) || !sentenceWithList(note.summary)) return undefined;

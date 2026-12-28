@@ -207,7 +207,8 @@ export class ConcludeMap {
     };
     const run = (count: number, scope: PointsScope) =>
       this.whole(this.points, count, "ui.command_quick_points", say, scope);
-    if (!plan.texts || this.wholeRunning.has(this.points)) return run(plan.cards, "all");
+    // "new" reads no text, also when one could be read by the time it runs: nobody was told about it.
+    if (!plan.texts || this.wholeRunning.has(this.points)) return run(plan.cards, "new");
     const same = this.host.captureSession();
     this.ask(plan, () => {
       if (same()) void run(plan.cards, "all").catch(errorNotice);

@@ -181,3 +181,11 @@ test('the sentence of the card above goes away where the name of this card takes
   assert.match(css, /\.is-flow\.is-down \.vam-read-here \{ display: block; \}/);
   assert.match(css, /\.is-flow\.is-down \.vam-read-above \{ display: none; \}/);
 });
+test('names of sections: one more than fits stands there itself, since "1 more" would take the same line; two more are counted', () => {
+  const { drawPartList, MOST_POINTS } = replay.loadLevels(`${base}/point-list.ts`, { obsidian });
+  const lines = names => drawPartList(dom.element('div'), names.map(text => ({ text, at: text })), MOST_POINTS, () => {}).children.map(words);
+  assert.deepEqual(lines(['a', 'b', 'c', 'd']), ['a', 'b', 'c', 'd']);
+  const [three, more] = [lines(['a', 'b', 'c', 'd', 'e']).slice(0, 3), lines(['a', 'b', 'c', 'd', 'e'])[3]];
+  assert.deepEqual(three, ['a', 'b', 'c']);
+  assert.match(more, /2/);
+});

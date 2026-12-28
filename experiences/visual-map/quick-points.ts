@@ -10,7 +10,7 @@ import {
   type PointsCard,
   type PointsTarget
 } from "../../core/quick-points";
-import { pointsFromMark, pointsFromText } from "../../core/points-from";
+import { pointsFromMark, pointsFromText, textIsAnother } from "../../core/points-from";
 import {
   runTextPoints,
   textPointsCalls,
@@ -185,7 +185,9 @@ export class QuickPoints {
         scope === "new"
           ? []
           : asked
-              .filter(node => this.lacksOfText(node, notes) && (scope !== "again" || !!notes.get(node.id)!.pointsFrom))
+              .filter(
+                node => this.lacksOfText(node, notes) && (scope !== "again" || textIsAnother(notes.get(node.id)!))
+              )
               .map(({ id }) => {
                 const { title, summary, detail } = notes.get(id)!;
                 return textPointsTarget({ id, title, now: summaryLead(summary).trim(), detail });

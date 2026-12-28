@@ -1,6 +1,6 @@
 import { FileSystemAdapter, normalizePath, Notice, TFile } from "obsidian";
 import { MapSpares, type MapSpare } from "../../core/map-spares";
-import { isWholeMap, mapFileState } from "../../core/whole-map";
+import { holdsCards, isWholeMap, mapFileState } from "../../core/whole-map";
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
 import { parseMap } from "../../map-model";
@@ -31,7 +31,7 @@ export class MapRescue {
     const dir = this.plugin.manifest.dir;
     if (!(adapter instanceof FileSystemAdapter) || !dir) return;
     this.snapshots = normalizePath(`${dir}/write-recovery`);
-    const spares = new MapSpares(adapter, normalizePath(`${dir}/map-spares`), isWholeMap);
+    const spares = new MapSpares(adapter, normalizePath(`${dir}/map-spares`), isWholeMap, Date.now, holdsCards);
     try {
       await spares.load();
       this.spares = spares;
@@ -78,6 +78,20 @@ export class MapRescue {
       if (!this.closed && (spares.has(file.path) || isMap(file)) && !spares.fresh(file.path, file.stat))
         await this.check(file.path);
     if (!this.closed) await spares.forgetGone(files.map(file => file.path)).catch(error => this.failed("", error));
+  }
+
+  /** A copy of the map with what it keeps of its cards, for a file that lost it (core/card-store.ts). */
+  async cardsOf(path: string): Promise<string | null> {
+    return (await this.spares?.findCards(path))?.content ?? null;
+  }
+  /** A copy of the map as it is now. The last one that has the data of its cards is never dropped for newer ones that do not. */
+  async keepCopy(path: string, content: string): Promise<void> {
+    const file = this.plugin.app.vault.getAbstractFileByPath(path);
+    if (!this.spares || !(file instanceof TFile)) throw new Error(t("ui.record_not_kept"));
+    await this.spares.save(path, content, { mtime: file.stat.mtime, size: file.stat.size });
+  }
+  async keepDamaged(content: string): Promise<boolean> {
+    return (await this.spares?.keepDamaged(content)) ?? false;
   }
 
   /** One Notice and log line per scan; the same map and error is not repeated within a few seconds (one rename = two scans). */

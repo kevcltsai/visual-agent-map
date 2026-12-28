@@ -1,3 +1,4 @@
+import { cardText, cardVault, editedCard, settledCard } from "../../core/card-vault";
 import { clip as clipLine } from "../../core/clip";
 import { summaryAtRisk, type KeptOfUser } from "../../core/user-words-write";
 import type { OnBookSave } from "../../map-history";
@@ -753,6 +754,7 @@ export class ChatActionWriter {
           said: run.message ?? "",
           kept: found => (kept = found)
         });
+        next = settledCard(this.app, source.file.path, next, source.text);
         const card = this.map?.nodes.find(item => item.path === editKey);
         const edited = async (): Promise<ChatOutcome> => {
           const drawn = storedNote(action.replace, next.slice(at, next.length - tail), next);
@@ -769,26 +771,28 @@ export class ChatActionWriter {
         if (source.editor) {
           // The dedupe can drop a line whose newline belongs to the tail; then the changed range is found from the two texts,
           // so the editor ends up exactly as `next`, which the undo entry compares against.
-          const before = source.text;
+          const before = source.editor.getValue();
+          const after = editedCard(this.app, source.file.path, next);
           let from = at;
           let to = at + action.find.length;
           let inserted = next.slice(at, next.length - tail);
           if (!(
+            before === source.text &&
             next.startsWith(before.slice(0, at)) &&
             next.endsWith(before.slice(before.length - tail)) &&
             next.length >= at + tail
           )) {
-            const limit = Math.min(before.length, next.length);
+            const limit = Math.min(before.length, after.length);
             from = 0;
-            while (from < limit && before.charCodeAt(from) === next.charCodeAt(from)) from++;
+            while (from < limit && before.charCodeAt(from) === after.charCodeAt(from)) from++;
             let rest = 0;
             while (
               rest < limit - from &&
-              before.charCodeAt(before.length - 1 - rest) === next.charCodeAt(next.length - 1 - rest)
+              before.charCodeAt(before.length - 1 - rest) === after.charCodeAt(after.length - 1 - rest)
             )
               rest++;
             to = before.length - rest;
-            inserted = next.slice(from, next.length - rest);
+            inserted = after.slice(from, after.length - rest);
           }
           source.editor.replaceRange(inserted, source.editor.offsetToPos(from), source.editor.offsetToPos(to));
           this.recordChatFileEdit(source.file.path, source.text, next, run);
@@ -796,7 +800,7 @@ export class ChatActionWriter {
           return edited();
         }
         let raced = false;
-        await this.app.vault.process(source.file, current => {
+        await cardVault(this.app).process(source.file, current => {
           // The file moved on between the check and the write: leave it as it is.
           if (current !== source.text) {
             raced = true;
@@ -1384,10 +1388,10 @@ export class ChatActionWriter {
     if (!source || source.text !== expected || source.file.path !== path) throw this.ports.chatUndoRefusal();
     if (source.editor) {
       // No await between the live editor comparison and replacement.
-      if (source.editor.getValue() !== expected) throw this.ports.chatUndoRefusal();
-      source.editor.setValue(text);
+      if (cardText(this.app, path, source.editor.getValue()) !== expected) throw this.ports.chatUndoRefusal();
+      source.editor.setValue(editedCard(this.app, path, text));
     } else {
-      await this.app.vault.process(source.file, current => {
+      await cardVault(this.app).process(source.file, current => {
         // Vault.process may wait behind another writer. Compare the actual preimage.
         if (source.file.path !== path || current !== expected) throw this.ports.chatUndoRefusal();
         return text;

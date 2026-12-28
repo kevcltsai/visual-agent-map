@@ -31,6 +31,7 @@ import { type OutlineImportRun } from "./outline-import-run";
 import { type MapSession } from "./session/map-session";
 import { type Summaries } from "./summaries";
 import { type UiParts } from "./ui-parts";
+import { cardVault } from "../../core/card-vault";
 
 function withoutAimFields(node: MapNode): MapNode {
   const copy = { ...node };
@@ -123,7 +124,7 @@ export class MapExport {
     loading: () => this.noteLoading.notesLoading(),
     readText: async path => {
       const file = this.app.vault.getFileByPath(path);
-      return this.plugin.repo.pendingNotes.text(path) ?? (file ? await this.app.vault.cachedRead(file) : "");
+      return this.plugin.repo.pendingNotes.text(path) ?? (file ? await cardVault(this.app).cachedRead(file) : "");
     },
     ownFolders: () => {
       const { settings, noteStyles } = this.plugin;
@@ -303,7 +304,7 @@ export class MapExport {
         for (const ref of shareRefs) this.shareRefTitles.set(ref.id, null);
       }
     }
-    this.toneTexts = await readToneTexts(this.app.vault, this.map);
+    this.toneTexts = await readToneTexts(cardVault(this.app), this.map);
     const waits: Promise<void>[] = [];
     const finish: Array<() => void> = [];
     for (const id of ringMemberIds(this.map.nodes, this.map.canvasItems ?? [])) {

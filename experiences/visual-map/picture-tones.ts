@@ -15,6 +15,7 @@ import type { TabSource } from "./plain-tab-buttons";
 import type { PlainTabDraft, PlainView } from "./plain-view";
 import type { MapSession } from "./session/map-session";
 import type { PlanNode } from "./subtree-plan";
+import { noteStamp } from "../../core/card-vault";
 
 export interface PictureTonesHost {
   session(): Pick<MapSession, "map" | "notes" | "history">;
@@ -180,8 +181,8 @@ export class PictureTones implements TabSource {
         places.flatMap(({ owner, tabId }) => (owners.includes(owner) ? tabId : []))
       );
       const file = vault.getAbstractFileByPath(node.path);
-      const stat = file instanceof TFile ? file.stat : undefined;
-      const stamp = stat ? `${stat.mtime}:${stat.size}:${tabs.join()}` : "";
+      const text = noteStamp(vault, file);
+      const stamp = text && `${tabs.join()}:${text}`;
       const old = this.held.get(node.id);
       if (stamp && old?.stamp === stamp) return;
       const raw = file instanceof TFile ? await vault.read(file).catch(() => "") : "";

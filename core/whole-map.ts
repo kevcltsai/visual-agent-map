@@ -1,4 +1,5 @@
 import { parseMap } from "../map-model";
+import { readCardData } from "./card-data";
 import { frontmatter, marker } from "./repository-frontmatter";
 
 /** `whole`: VAM can open it. `newer`: written by a later VAM whose maps this one does not know, so not damaged. `damaged`: neither. */
@@ -18,4 +19,7 @@ export function mapFileState(content: string): MapFileState {
   return Number(VERSION.exec(content)?.[1] ?? 1) > 1 ? "newer" : "damaged";
 }
 
-export const isWholeMap = (content: string): boolean => mapFileState(content) === "whole";
+/** Also what the map keeps of its cards (core/card-data.ts): a copy without it would not bring that back. */
+export const isWholeMap = (content: string): boolean =>
+  mapFileState(content) === "whole" && readCardData(content).state !== "damaged";
+export const holdsCards = (content: string): boolean => readCardData(content).state === "whole";

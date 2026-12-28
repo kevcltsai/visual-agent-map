@@ -71,6 +71,7 @@
         "experiences/visual-map/outline-import-control.ts",
         "experiences/visual-map/outline-import-modal.ts",
         "experiences/visual-map/outline-import.ts",
+        "experiences/visual-map/own-data-control.ts",
         "experiences/visual-map/plain-tab-modal.ts",
         "experiences/visual-map/presentation-session.ts",
         "experiences/visual-map/recently-removed.ts",
@@ -106,6 +107,7 @@
         "ui/claude-payer-setting.ts",
         "ui/feedback/feedback-window.ts",
         "ui/feedback/report-modal.ts",
+        "ui/move-progress.ts",
         "ui/feedback/survey-modal.ts",
         "ui/maintenance.ts",
         "ui/map-sources-panel.ts",
@@ -1121,7 +1123,7 @@
       "n": 1,
       "what": "one notice for all cards in another language; a click closes it"
     },
-    "main.ts": {
+    "ui/move-progress.ts": {
       "n": 1,
       "what": "progress of moving folders; it closes itself at the end"
     },
@@ -1144,6 +1146,10 @@
     "experiences/visual-map/note-backup-ask.ts": {
       "n": 1,
       "what": "whether earlier versions of notes may move to the hidden folder; one question for all, its buttons answer it; clicked away, it asks again at the next start"
+    },
+    "experiences/visual-map/own-data-control.ts": {
+      "n": 1,
+      "what": "which notes stayed as they are when VAM's data was moved out of the notes of a map or back; one notice for all, a click closes it"
     },
     "ui/math-repair-notice.ts": {
       "n": 1,

@@ -8,6 +8,7 @@ import { effectiveOrder, readBookPipeline } from "../../core/book-pipeline/model
 import { repairChapterPaths } from "../../core/book-pipeline/repair-chapters";
 import { t } from "../../i18n";
 import { Notice, TFile } from "obsidian";
+import { cardProperties, cardVault } from "../../core/card-vault";
 /** What the callouts, the hand-edit answers and the picture repair need from the plugin. */
 export interface BookCleanupHost {
   app(): App;
@@ -32,7 +33,7 @@ export class BookCleanup {
     readText: async path => {
       const file = this.host.app().vault.getAbstractFileByPath(path);
       if (!(file instanceof TFile)) throw new Error("missing");
-      return this.host.app().vault.read(file);
+      return cardVault(this.host.app()).read(file);
     },
     write: (path, transform) => this.host.write(path, transform),
     log: line => this.host.log(line),
@@ -51,8 +52,7 @@ export class BookCleanup {
   });
   /** A card the picture-book engine wrote (any of its front-matter fields), also after the book's pipeline record was archived. */
   engineWrittenNote(path: string): boolean {
-    const file = this.host.app().vault.getAbstractFileByPath(path);
-    const fm = file instanceof TFile ? this.host.app().metadataCache.getFileCache(file)?.frontmatter : undefined;
+    const fm = cardProperties(this.host.app(), path);
     return !!fm && ["pipeline-role", "pipeline-stage", "book-role"].some(key => !!fm[key]);
   }
   /** Repair: removes the repeated pictures (one address stays once) from every chapter of the book the active chapter belongs to. */

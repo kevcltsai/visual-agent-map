@@ -29,7 +29,7 @@ const safeId = (id: string): string => (/^[\w-]{1,64}$/.test(id) ? id : contentH
 /** The folder name for the versions of the card this text is of (a version is a byte copy, so it still says which card it is). */
 export function cardFolderOf(content: string): string {
   const properties = PROPERTIES.exec(content)?.[1] ?? "";
-  const topic = idIn(properties, "topic-id");
+  const topic = idIn(properties, "topic-id") || idIn(properties, "agent-map-id");
   const node = idIn(properties, "node-id");
   return topic && node ? `${safeId(topic)} ${safeId(node)}` : NO_CARD;
 }

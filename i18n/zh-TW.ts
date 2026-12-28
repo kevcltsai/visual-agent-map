@@ -2108,6 +2108,22 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.ai_exchanges": "AI 往返紀錄",
   "ui.add_diagrams_after_research": "研究後加入圖表",
   "ui.record_ai_exchanges": "記錄 AI 往返內容",
+  "ui.record_out": "把 VAM 的紀錄移出筆記",
+  "ui.record_out_intro_0":
+    "會改 {0} 篇筆記：拿掉只有 VAM 在用的屬性和上下層連結，改存在這張圖的 Map.md。你寫的字、摘要和你自己的屬性都不動。",
+  "ui.record_out_start": "移出",
+  "ui.record_out_done_0": "已把 VAM 的紀錄移出 {0} 篇筆記。",
+  "ui.record_out_lost":
+    "之後，關係圖不再連起卡片的上下層，筆記裡也沒有回上一層的連結，用那些屬性做的表會空掉。這張圖現在的復原步驟會清掉。別台電腦也開這張圖的話，先更新那台的 VAM。想換回來，在同一個選單按「把 VAM 的紀錄放回筆記」。",
+  "ui.record_back": "把 VAM 的紀錄放回筆記",
+  "ui.record_back_intro_0":
+    "會把 VAM 的屬性和上下層連結寫回 {0} 篇筆記，和以前一樣。你後來寫的字都留著。這張圖現在的復原步驟會清掉。",
+  "ui.record_back_start": "放回",
+  "ui.record_back_done_0": "已把 VAM 的紀錄放回 {0} 篇筆記。",
+  "ui.record_left_0": "這些筆記維持原樣，因為屬性讀不懂、是舊版 VAM 寫的，或檔案不在：{0}",
+  "ui.record_busy": "AI 還在寫這張圖。等它寫完，或先按停止，再試一次。",
+  "ui.record_not_kept": "備份沒有存好，所以沒有改任何筆記。請確認磁碟還有空間，再試一次。",
+  "ui.record_not_written": "有一篇筆記沒有寫好。資料沒有少，都還在 Map.md 裡。請再試一次。",
   "ui.when_enabled_the_20_most_recent_full_requests_and_raw_replie":
     "開啟後，最近 1,000 次完整請求與原始回覆會保存在此 Vault 的外掛資料夾，可能包含私人筆記。可從偵錯日誌查看並清除。",
   "ui.up_to_20_exchanges_are_stored_in_this_vault_s_plugin_folder":
@@ -4925,6 +4941,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.maphelp_part_text_text": "圖上不是卡片的一段字。也要自己加。",
   "ui.maphelp_part_tab": "分頁",
   "ui.maphelp_part_tab_text": "樹旁邊的書籤：同樣的內容，換一種語氣。也要自己加。",
+  "ui.maphelp_part_own_0_1":
+    "卡片的筆記只放內容、關係、來源，和幾個讓 VAM 認得這張卡的屬性。以前建的心智圖，筆記裡還有只有 VAM 在用的紀錄。想拿掉，按右上角的「{0}」，再按「{1}」。",
   "ui.maphelp_slot_topic": "主題",
   "ui.maphelp_slot_name": "新名字",
   "ui.maphelp_slot_card": "哪張卡",

@@ -1,7 +1,8 @@
 import type { RenamePair } from "./rename-batch";
 
 const WINDOW_MS = 10 * 60 * 1000;
-const MAX_LENGTH = 400_000;
+// Cut: inside, only a text too long to compare is left as Obsidian wrote it; the file of a map with some thousand cards is shorter.
+const MAX_LENGTH = 4_000_000;
 const BASES = 8;
 const REFERENCES_START = "visual-agent-map:references:start";
 const REFERENCES_END = "visual-agent-map:references:end";
@@ -181,7 +182,10 @@ export function isStaleLinkWrite(
 const PROTECTED = [
   /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/g,
   /<!-- visual-agent-map:references:start -->[\s\S]*?<!-- visual-agent-map:references:end -->/g,
-  /<!-- vam-living-node:begin v1 -->[\s\S]*?<!-- vam-living-node:end v1 -->/g
+  /<!-- vam-living-node:begin v1 -->[\s\S]*?<!-- vam-living-node:end v1 -->/g,
+  // The file of a map: its list of cards and its data.
+  /<!-- visual-agent-map:contents:start -->[\s\S]*?<!-- visual-agent-map:contents:end -->/g,
+  /^```agent-map[^\n]*\n[\s\S]*?^```/gm
 ];
 
 /**
@@ -277,6 +281,9 @@ export class RenameRepairWatch {
     private readonly io: {
       read(path: string): Promise<string>;
       process(path: string, change: (content: string) => string): Promise<unknown>;
+      /** The file's own text for a note's text as VAM reads it, and back: Obsidian's offsets are places in the file. */
+      inFile?(path: string, text: string): string;
+      asRead?(path: string, text: string): string;
     },
     private readonly now: () => number = Date.now
   ) {}
@@ -293,6 +300,8 @@ export class RenameRepairWatch {
     spans: [number, number][] | undefined,
     before?: string
   ): void {
+    content = this.inFile(path, content);
+    before = before && this.inFile(path, before);
     spans ??= linkSpans(before ?? "", pairs, path);
     if (!structureIsHealthy(content)) {
       this.watched.delete(path);
@@ -312,12 +321,18 @@ export class RenameRepairWatch {
     });
   }
 
+  private inFile(path: string, text: string): string {
+    return this.io.inFile?.(path, text) ?? text;
+  }
+
   /**
    * VAM itself rewrote a watched note again (the rebuild of derived data right after a rename): `after` becomes the text
    * Obsidian's stale offsets are measured against, and the watch survives. Any other text is not VAM's write.
    */
   followWrite(path: string, before: string, after: string): void {
     const watch = this.watched.get(path);
+    before = this.inFile(path, before);
+    after = this.inFile(path, after);
     if (!watch || watch.content !== before) return;
     if (!structureIsHealthy(after)) return void this.watched.delete(path);
     watch.bases = [...watch.bases, before].slice(-BASES);
@@ -327,8 +342,14 @@ export class RenameRepairWatch {
   /** VAM rewrote `path` (`before` to `after`) while the moves `pairs` may still be pending in Obsidian: start or follow the watch. */
   rewritten(path: string, before: string, after: string, pairs: readonly RenamePair[]): void {
     if (this.watching(path)) return this.followWrite(path, before, after);
-    const spans = pairs.length ? linkSpans(before, pairs, path) : [];
+    const spans = pairs.length ? linkSpans(this.inFile(path, before), pairs, path) : [];
     if (spans.length) this.remember(path, after, pairs, spans, before);
+  }
+
+  /** A write of a map file, which moved the cards of `renamed` to other paths. */
+  wrote(path: string, before: string, after: string, renamed: RenamePair[]): void {
+    if (renamed.length) this.remember(path, after, renamed, undefined, before);
+    else this.followWrite(path, before, after);
   }
 
   watching(path: string): boolean {
@@ -366,18 +387,19 @@ export class RenameRepairWatch {
    * returns the text to derive from, with a damaging stale write already put right. The repair is made inside VAM's own
    * write, so the rebuild never builds on a damaged note (P31: the rebuild came 14 ms after Obsidian's write, before `check`).
    */
-  heal(path: string, current: string, log: (line: string) => void = this.log): string {
+  heal(path: string, text: string, log: (line: string) => void = this.log): string {
     const watch = this.watched.get(path);
-    if (!watch || this.now() - watch.at > WINDOW_MS) return current;
+    if (!watch || this.now() - watch.at > WINDOW_MS) return text;
+    const current = this.inFile(path, text);
     const verdict = this.judge(path, watch, current);
     if (verdict.kind === "foreign") this.watched.delete(path);
     else if (verdict.kind === "harmless") watch.content = current;
     else if (verdict.kind === "repair") {
       watch.content = verdict.repaired;
       log(`rename_stale_link_write_repaired path=${path}`);
-      return verdict.repaired;
+      return this.io.asRead?.(path, verdict.repaired) ?? verdict.repaired;
     }
-    return current;
+    return text;
   }
 
   async check(path: string, log: (line: string) => void = this.log): Promise<void> {
@@ -395,9 +417,9 @@ export class RenameRepairWatch {
     const repaired = verdict.repaired;
     let restored = false;
     await this.io.process(path, text => {
-      if (text !== current) return text;
-      restored = true;
-      return repaired;
+      // Put right on the way in, by a write that heals what it is given.
+      restored = text === current || text === repaired;
+      return text === current ? repaired : text;
     });
     if (restored) {
       watch.content = repaired;

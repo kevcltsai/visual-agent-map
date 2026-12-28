@@ -41,7 +41,7 @@ export interface MapChatWriteCheck {
 }
 
 /** The identity keys of a topic note; a write must leave each exactly as it was. */
-export const TOPIC_IDENTITY_KEYS: readonly string[] = ["agent-map-node", "node-id", "topic-id"];
+export const TOPIC_IDENTITY_KEYS: readonly string[] = ["agent-map-node", "node-id", "topic-id", "agent-map-id"];
 
 /**
  * A vault-relative path in one canonical spelling (forward slashes, no `./`, no repeated or trailing slash), or null when

@@ -1,3 +1,4 @@
+import { sameApartFromCards } from "./card-data";
 import { TFile, TFolder, type App } from "obsidian";
 import type { TranslationKey } from "../i18n";
 import type { MapDocument } from "../map-model";
@@ -120,7 +121,7 @@ export async function moveTopicsWithRollback(
           if (!(file instanceof TFile)) throw new Error("Journaled file not found during rollback.");
           await ports.app.vault.process(file, current => {
             if (current === prior.before) return current;
-            if (current !== prior.after)
+            if (!sameApartFromCards(current, prior.after))
               throw new Error("Journaled file changed after the workspace write; rollback would overwrite edits.");
             return prior.before;
           });

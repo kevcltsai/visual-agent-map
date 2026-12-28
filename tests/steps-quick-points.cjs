@@ -92,14 +92,15 @@ async function built({ on = true, tree = TREE, reply = answer } = {}) {
   const begin = h.chat.begin;
   h.chat.begin = (...args) => { const turn = begin(...args); turn.assistant = { role: 'assistant' }; return turn; };
   h.chat.appendLines = lines => later.push(...lines);
-  h.view.chatTurns.state.chatLastRecord = { event() {}, relines() {} };
+  h.chat.dropLines = over => { const gone = later.filter(over); for (const line of gone) later.splice(later.indexOf(line), 1); return gone.length ? [h.chat.turnsList.at(-1).assistant] : []; };
+  let saved = 0; h.view.chatTurns.state.chatLastRecord = { event() {}, relines() { saved++; } };
   h.control.reply = async () => ({ reply: 'Here it is', actions: tree, rejected: [], remaining: '' });
   await h.send('Why is my coffee sour?');
   const node = title => h.view.map.nodes.find(n => h.view.notes.get(n.id)?.title === title);
   const note = title => h.repo.readNote(node(title).path);
   const said = async title => (await note(title)).summary;
   const settled = async () => { await tick(); await until(() => !h.view.conclude.points.busy); await h.view.plugin.mutate(async () => {}); await h.view.mapWrite.hydrate(); await tick(); };
-  return { ...h, calls, later, logs, node, note, said, settled };
+  return { ...h, saved: () => saved, calls, later, logs, node, note, said, settled };
 }
 const during = async (act, more = {}) => {
   let go; const gate = new Promise(resolve => { go = resolve; });
@@ -175,6 +176,17 @@ test('Stop and a closed map end the call; a failure leaves the cards, and the ch
   assert.match(h.later[0].text, /Add key points to every card.*command palette.*Reason: \S/);
   await h.view.conclude.wholeMapPoints();
   assert.match(h.notices.at(-1), /Add key points to every card.*did not finish.*command palette/, 'pressed: the same words in a notice');
+});
+
+test('run again and done: the line that it did not finish goes, also from the record; a run that fails again leaves it', async () => {
+  let broken = true;
+  const h = await built({ reply: prompt => { if (broken) throw new Error('offline'); return answer(prompt); } }); await h.settled();
+  same(h.later.map(line => line.status), ['failed']);
+  await h.view.conclude.wholeMapPoints(); same(h.later.map(line => line.status), ['failed']);
+  const before = h.saved(); broken = false;
+  await h.view.conclude.wholeMapPoints();
+  same(h.later, []); assert.equal(h.saved(), before + 1, 'the record is told');
+  assert.equal(await h.said('Beans'), whole(TREE[1].summary, 'Beans'));
 });
 
 test('many cards, several calls at once: the count told is the number of cards written', async () => {

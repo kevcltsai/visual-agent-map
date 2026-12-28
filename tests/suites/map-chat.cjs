@@ -6365,6 +6365,8 @@ test('map chat: a line that comes later goes under the answer it is about, and n
   eq(texts(), [[], ['card added', 'later']]);
   panel.begin('b'); panel.appendLines(line('too late'), first.assistant); panel.finish('Two.', [], undefined, { sent: true });
   eq(texts(), [[], ['card added', 'later'], [], []]);
+  eq(panel.dropLines(l => l.text === 'later').map(m => m.text), ['One.'], 'a line that is no longer true goes, also from an earlier answer');
+  eq(texts(), [[], ['card added'], [], []]); eq(panel.dropLines(l => l.text === 'later'), []);
 });
 
 test('map chat 16: a retract after a reset (a map switch) changes nothing, and never touches the next turn', () => {

@@ -22,7 +22,7 @@ function fakeChat() {
     refreshPlan() { chat.calls.push(['refreshPlan']); },
     markTurn() {}, refreshReplyUndo() {}, setReplyBasis() {}, completedTurns: () => [], conversationId: undefined,
     takeQueued: () => [], takeSteerTexts: () => [], addSteer: () => ({}), setSteerState() {}, restoreDraft() {},
-    setApplying() {}, focusInput() {}, reset() {},
+    setApplying() {}, dropLines: () => [], focusInput() {}, reset() {},
     hasQueuedSteers: () => false, setChainWaiting() {}, endChain() {}, settleBookOffer() {}, beginAutoRound(_r, _m, _rem, origin) { return chat.begin('auto', origin); }
   };
   return chat;

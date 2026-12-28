@@ -11,7 +11,7 @@ import type { CardRuns } from "./card-runs";
 import type { CardTaskContext } from "./card-task-context";
 import { drawnOnce, type HeldRepaints } from "./chat-write-batch";
 import type { MapChatPanel } from "./map-chat";
-import type { MapChatLine } from "./map-chat-types";
+import type { MapChatLine, MapChatMessage } from "./map-chat-types";
 import type { MadeMap } from "./chat-turns";
 import { errorNotice } from "./note-style-picker";
 import type { MapSession } from "./session/map-session";
@@ -28,6 +28,12 @@ import type { RunAvailability } from "./run-availability";
 /** What a step behind the map did not finish, why, that no card lost anything, and how to run it again. */
 const unfinished = (label: TranslationKey, error: unknown): string =>
   t("ui.conclude_unfinished_0_1", t(label), providerReason(rawErrorText(error)) || plainNotice(error));
+
+/** That line of the chat, whatever the reason in it: the reason is its last word in every language. */
+const isUnfinished =
+  (label: TranslationKey) =>
+  (line: MapChatLine): boolean =>
+    line.status === "failed" && line.text.startsWith(t("ui.conclude_unfinished_0_1", t(label), "").trimEnd());
 
 /** What writing the upper cards' sentences needs of the map view. */
 export interface ConcludeMapHost {
@@ -117,8 +123,16 @@ export class ConcludeMap {
     if (written) lines.push({ status: "done", text: t(line, written) });
     if (error) lines.push({ status: "failed", text: unfinished(label, error) });
     if (!lines.length) return;
+    if (error) this.unfinishedIn.set(answer, record);
     this.host.chat()?.appendLines(lines, answer);
     record?.relines();
+  }
+  /** The answers with a line that a step did not finish, and their record. */
+  private readonly unfinishedIn = new WeakMap<MapChatMessage, MadeMap["record"]>();
+  /** Run again without a failure: the chat no longer says that it is still to be done. */
+  private finished(label: TranslationKey): void {
+    for (const answer of this.host.chat()?.dropLines(isUnfinished(label)) ?? [])
+      this.unfinishedIn.get(answer)?.relines();
   }
   /** It runs behind the map, so the map says so and has its Stop. */
   renderBar(parent: HTMLElement): void {
@@ -163,7 +177,10 @@ export class ConcludeMap {
     say: { none: string; started: (count: number) => string; done: (count: number) => string }
   ): Promise<void> {
     const count = await writer.count();
-    if (!count) return void new Notice(say.none);
+    if (!count) {
+      this.finished(label);
+      return void new Notice(say.none);
+    }
     // Pressed again while it runs. The step after a new map only reads the new cards, so that one is waited for instead.
     if (this.wholeRunning.has(writer)) return void new Notice(say.started(count));
     const model = this.host.runAvailability().runChoice();
@@ -174,6 +191,7 @@ export class ConcludeMap {
       try {
         const { written, error, stopped }: ConcludeResult = await writer.run({ model, label: t(label) });
         if (!same()) return;
+        if (!error && !stopped) this.finished(label);
         if (written || !(error || stopped)) new Notice(written ? say.done(written) : say.none);
         if (error) {
           logErrorNotice(error);

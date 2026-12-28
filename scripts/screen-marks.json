@@ -532,7 +532,7 @@
     "ui.parent_conclusions_none": "answer to a press, a notice that goes",
     "ui.parent_conclusions_started_0": "answer to a press, a notice that goes",
     "ui.parent_conclusions_done_0": "answer to a press, a notice that goes",
-    "ui.conclude_unfinished_0_1": "a line under the answer of the chat that made the cards, which goes with undo of that answer or with the conversation; after a press, a notice that goes",
+    "ui.conclude_unfinished_0_1": "a line under the answer of the chat that made the cards, which goes when the command is run again and finishes, with undo of that answer or with the conversation; after a press, a notice that goes",
     "ui.quick_points_none": "answer to a press, a notice that goes",
     "ui.quick_points_started_0": "answer to a press, a notice that goes",
     "ui.quick_points_done_0": "answer to a press, a notice that goes",

@@ -1379,6 +1379,13 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     last.lines = onceImageLines([...last.lines, ...lines]);
     this.renderLog();
   }
+  /** Takes away result lines that are no longer true (a step that failed was done after all); the answers that had one. */
+  dropLines(over: (line: MapChatLine) => boolean): MapChatMessage[] {
+    const had = this.messages.filter(message => message.lines.some(over));
+    for (const message of had) message.lines = message.lines.filter(line => !over(line));
+    if (had.length) this.renderLog();
+    return had;
+  }
   /**
    * An expansion that started with the last reply failed. The basis of its start line no longer counts that card: `next` is the
    * basis of the cards still expanding, or null when none is left, and then the failure takes the place of the start line (no

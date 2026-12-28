@@ -39,6 +39,7 @@ export function pickIn(text: HTMLElement, range: Range): CheckPick {
   return {
     before: part([text, 0], start).slice(-AROUND),
     text: part(start, end),
+    // Cut: inside, the text around the selection only finds its place; the selected words themselves are never cut
     after: part(end, [text, text.childNodes.length]).slice(0, AROUND)
   };
 }
@@ -204,6 +205,8 @@ export class CheckSelection {
     this.button = button;
   }
   private hide(): void {
+    // The mouse went up on the button: its selection is still there, and is not offered again.
+    window.clearTimeout(this.timer);
     this.button?.remove();
     this.button = null;
   }

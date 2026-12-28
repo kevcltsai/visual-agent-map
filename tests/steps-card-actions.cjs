@@ -166,6 +166,7 @@ const TABLE = [
   ['batch-size', 'toolbar', ['a', 'd'], 'ok ro sm ok pr ok ok ok'],
   ['merge', 'toolbar', ['a', 'd'], 'ok ok sm lk ok ok bk ok'], // if (!bookLock.ai); aria-disabled by mergeCheck (below)
   ['multi-research', 'toolbar', ['a', 'd'], 'ok ok ok ok ok ok bk ok'],
+  ['multi-check', 'toolbar', ['a', 'd'], 'ok ok ok ok ok ok bk ok'],
   ['move-to', 'toolbar', ['a', 'd'], 'ok ok sm ok ok ok ok bk'], // chooseSelectedParent refuses merging branches
   ['finish-selection', 'toolbar', ['a', 'd'], 'ok ok ok ok ok ok ok ok'],
   ['synthesize', 'more', ['a', 'd'], 'ok ok ok ok ok ok bk ok'],
@@ -309,8 +310,8 @@ test('card actions: order, groups and the toolbar sets reproduce the entries of 
   eq(ids('context', ctxFor('ai', 'normal')), ['style', 'open-note', ...ids('more', ctxFor('ai', 'normal'))]);
   assert.equal(action('add-other').group, 4, 'the ⋯ list puts a separator before Add another type');
   // renderSelectionBar (canvas controls cleanup P3): Merge, Research | Color, Size, Move to | (⋯) Done; openSelectionMoreMenu: Synthesize … AI lock | Remove (warning, last).
-  eq(ids('toolbar', ctxFor(['a', 'd'], 'normal')), ['merge', 'multi-research', 'batch-color', 'batch-size', 'move-to', 'finish-selection']);
-  eq(ids('toolbar', ctxFor(['a', 'd'], 'normal', { aimMap: true })), ['merge', 'multi-research', 'batch-color', 'move-to', 'finish-selection'], 'B19c: an old AIM map has no card size');
+  eq(ids('toolbar', ctxFor(['a', 'd'], 'normal')), ['merge', 'multi-research', 'multi-check', 'batch-color', 'batch-size', 'move-to', 'finish-selection']);
+  eq(ids('toolbar', ctxFor(['a', 'd'], 'normal', { aimMap: true })), ['merge', 'multi-research', 'multi-check', 'batch-color', 'move-to', 'finish-selection'], 'B19c: an old AIM map has no card size');
   eq(actionsFor('more', ctxFor(['a', 'd'], 'normal')).map(entry => `${entry.action.group}:${entry.action.id}`), ['1:synthesize', '1:synthesize-setup', '1:merge-plain', '1:copy-to', '1:add-frame', '1:summary-add-selected', '1:ai-lock-selected', '2:delete-notes-selected', '2:remove-selected']);
   // The rules B06/B07 move to: ⋯ = the card's menu actions minus the toolbar set; right-click = toolbar, separator, ⋯.
   const more = ruleMoreSet();
@@ -404,6 +405,7 @@ test('card actions: run hands each action to the view method its entry calls now
   eq(run('shortcuts', null, 'command'), [['shortcuts']]);
   eq(run('merge', ['a', 'd'], 'toolbar'), [['merge']]);
   eq(run('multi-research', ['a', 'd'], 'toolbar'), [['multiResearch']]);
+  eq(run('multi-check', ['a', 'd'], 'toolbar').at(-1), ['multiCheck', ['a', 'd']]);
   eq(run('move-to', ['a', 'd'], 'toolbar'), [['chooseParent', false]]);
   eq(run('batch-color', ['a', 'd'], 'toolbar', { opener: 'button' }), [['openBatchColor', 'button']]);
   eq(run('batch-size', ['a', 'd'], 'toolbar', { opener: 'button' }), [['openBatchSize', 'button']]);

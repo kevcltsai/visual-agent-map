@@ -61,6 +61,13 @@ export function checkWords(check: NoteCheck): string {
 export const hasRest = (check: NoteCheck): boolean =>
   !check.running && !check.gone && (check.left.length > 0 || !!check.why);
 
+/** The cards of a batch with a sentence nobody compared: not through, or changed by the user since. */
+function openCards({ batches, checks }: CheckDesk, batch: CheckBatch): Set<CheckedCard> {
+  const left = new Set(batches.left(batch));
+  for (const card of batch.cards)
+    if (checks.result(card.id)?.items.some(item => item.done === "edited")) left.add(card);
+  return left;
+}
 /** What became of several cards checked with one press. */
 export function batchWords(desk: CheckDesk, batch: CheckBatch): string {
   const { batches, checks } = desk;
@@ -70,7 +77,7 @@ export function batchWords(desk: CheckDesk, batch: CheckBatch): string {
     const check = checks.result(id);
     return sum + (check ? openIn(check) : 0);
   }, 0);
-  const left = batches.left(batch).length;
+  const left = openCards(desk, batch).size;
   if (left) return t("ui.note_check_many_part_0_1", left, open);
   return open ? t("ui.note_check_many_done_0_1", count, open) : t("ui.note_check_many_clean_0", count);
 }
@@ -447,7 +454,7 @@ export class NoteCheckHere {
     if (!batch || batch.running) return;
     batches.see(batch.mapId);
     const cards = (): ManyCards => {
-      const left = new Set(batches.left(batch));
+      const left = openCards(this.desk, batch);
       const rows = batch.cards.map(({ id, title }) => {
         const check = checks.result(id);
         return { id, title, open: check ? openIn(check) : 0, shown: !!check && !check.running && !!check.items.length };
@@ -457,7 +464,7 @@ export class NoteCheckHere {
         fine: rows.filter((row, at) => row.shown && !row.open && !left.has(batch.cards[at])),
         left: rows.filter((row, at) => !(row.shown && row.open) && left.has(batch.cards[at])),
         words: batchWords(this.desk, batch),
-        hasRest: left.size > 0
+        hasRest: batches.left(batch).length > 0
       };
     };
     const { look, fine, left } = cards();

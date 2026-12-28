@@ -91,7 +91,7 @@ export function guardWrites<T extends object>(
                     if (stopped()) throw new Error(message());
                     return await (target === undefined ? Reflect.apply(call, object, args) : renamed(item, target));
                   } catch (error) {
-                    cards.stays(item);
+                    await cards.stays(item);
                     throw error;
                   }
                 });

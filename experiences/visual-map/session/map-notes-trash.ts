@@ -3,7 +3,7 @@ import type { MapDocument } from "../../../map-model";
 import { isManagedMapPath, type Repository } from "../../../repository";
 import { visibleKnowledgeRefs } from "../knowledge-refs";
 import type { MapSource } from "../map-sources";
-import { cardVault } from "../../../core/card-vault";
+import { cardVault, takeAway } from "../../../core/card-vault";
 
 export interface TrashedFile {
   path: string;
@@ -56,7 +56,8 @@ export async function ownNotesOf(repo: Repository, mapPath: string, map: MapDocu
 export async function toTrash(app: App, file: TFile | TFolder): Promise<void> {
   const vault = app.vault as unknown as { getConfig?: (key: string) => unknown };
   // The dialog promises a trash and that setting has none, so the file goes to the vault's own .trash folder.
-  if (vault.getConfig?.("trashOption") === "none") await app.vault.adapter.trashLocal(file.path);
+  if (vault.getConfig?.("trashOption") === "none")
+    await takeAway(app, file, () => app.vault.adapter.trashLocal(file.path));
   else await app.fileManager.trashFile(file);
 }
 

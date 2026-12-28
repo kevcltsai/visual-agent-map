@@ -35,3 +35,15 @@ export function cardProperties(app: App, path: string): Record<string, unknown> 
   const own = app.metadataCache.getCache(path)?.frontmatter;
   return stores.get(app)?.store.properties(path, own ?? {}) ?? own;
 }
+/** Takes an item away with `work`, past the vault: its cards get everything their map keeps first, as with any other way to leave. */
+export async function takeAway(app: App, item: TAbstractFile, work: () => Promise<void>): Promise<void> {
+  const store = stores.get(app)?.store;
+  if (!store?.active) return work();
+  await store.giveBack(item);
+  try {
+    await work();
+  } catch (error) {
+    await store.stays(item);
+    throw error;
+  }
+}

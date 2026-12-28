@@ -745,7 +745,7 @@ integrationTest('select mode: the narrow bar names Merge / Research by count, ke
   view.selectionState.applySelectionChange(view.selection.replaceMulti(['a', 'b', 'c']));
   const bar = view.selectionBar.renderSelectionBar(selectionDom()('div'));
   const entries = recordMenus(view)(bar.children.find(child => child.classes.has('vam-selection-more')));
-  assert.deepEqual(entries.map(entry => entry.title), ['Synthesize 3 cards', 'Integrate, choose a direction first…', 'Join them as they are, without AI', 'Copy to…', 'Add frame', 'Add summary bracket', 'Lock from AI', 'Delete notes, keep titles and summaries', 'Delete selected']);
+  assert.deepEqual(entries.map(entry => entry.title), ['Synthesize 3 cards', 'Synthesize, choose a direction first…', 'Join them as they are, without AI', 'Copy to…', 'Add frame', 'Add summary bracket', 'Lock from AI', 'Delete notes, keep titles and summaries', 'Delete selected']);
   view.selectionState.applySelectionChange(view.selection.replaceMulti(['a']));
   const single = recordMenus(view)(view.selectionBar.renderSelectionBar(selectionDom()('div')).children.find(child => child.classes.has('vam-selection-more')));
   assert.equal(single.find(entry => entry.title === 'Synthesize').disabled, true, 'integration needs two topics');
@@ -1262,11 +1262,11 @@ integrationTest('UI wording: short research (subtopic research), not shallow res
   const { translate } = load('i18n.ts');
   const source = require('../support.cjs').i18nSource();
   const values = [...source.matchAll(/^  "((?:ui|notice|modal|settings)\.[^"]+)": "((?:[^"\\]|\\.)*)"/gm)];
-  // 淺研究 names the third research level only (D-2026-12-16b), never the short research of new subtopics.
-  const level = /^ui\.(card_menu_brief_research|research_all_preview(_pick_title)?)$/;
-  assert.deepEqual(values.filter(([, key, text]) => /shallow research|檢查整合草稿/i.test(text) || (/淺研究/.test(text) && !level.test(key))).map(([, key]) => key), []);
+  // 淺研究 and 深度研究 are the owner's names (2026-12-28); the names before them stay only as search words of the help.
+  const searched = /^ui\.maphelp_(depth|one)_words$/;
+  assert.deepEqual(values.filter(([, key, text]) => /shallow research|檢查整合草稿/i.test(text) || (/快速研究|完整研究/.test(text) && !searched.test(key))).map(([, key]) => key), []);
   assert.equal(translate('zh-TW', 'ui.review_the_synthesis_draft'), '請檢閱整合草稿。');
-  assert.equal(translate('zh-TW', 'ui.shallow_research_counts', 1, 3), '子卡片快速研究：完成 1／3'); assert.equal(translate('en', 'ui.shallow_research_counts', 1, 3), 'Quick research of the subcards: 1 of 3 done');
+  assert.equal(translate('zh-TW', 'ui.shallow_research_counts', 1, 3), '子卡片淺研究：完成 1／3'); assert.equal(translate('en', 'ui.shallow_research_counts', 1, 3), 'Quick research of the subcards: 1 of 3 done');
 });
 test('applyCollapseLevel: collapse all, expand all and expand to level N set the collapsed flag on branches only', () => {
   const nodes = () => [node('root'), node('a', 'root'), node('b', 'root'), node('a1', 'a'), node('a2', 'a'), node('a11', 'a1')];

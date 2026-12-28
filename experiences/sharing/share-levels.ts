@@ -9,10 +9,13 @@ import type { CardPart } from "../visual-map/levels/card-words";
 import { endPart, withoutRepeat } from "../visual-map/levels/text-outline";
 import { treeTextNodes } from "../visual-map/canvas-items";
 import { zoneTrees } from "../visual-map/tree-zones";
+import { tonedNote, toneText, type ToneText } from "../visual-map/picture-tone-places";
+import { picturesInTones, readPictures, type MapTones } from "../visual-map/plain-texts";
+import { t } from "../../i18n";
 import { plainWikilinks } from "./share-build";
-import type { ShareLevels, SharePart, SharePayload, ShareReading } from "./share-format";
+import type { ShareLevels, SharePart, SharePayload, SharePictureTone, ShareReading } from "./share-format";
 
-/** Where the reader of the map stood when the file was made. */
+/** How the map was being read when the file was made. The card that was open is left out: a file always opens at the whole map. */
 export interface LevelsShown {
   /** 「閱讀」 was on the screen, not 「編輯」. */
   shown: boolean;
@@ -20,8 +23,6 @@ export interface LevelsShown {
   tabs: boolean;
   /** The third level was folded. */
   two: boolean;
-  /** The card that was open. */
-  card: string | null;
 }
 
 const partOf = ({ text, at }: CardPart): SharePart =>
@@ -35,7 +36,7 @@ const linksByName = (text: string): string =>
 export function shareReadings(
   map: MapDocument,
   notes: ReadonlyMap<string, Note>,
-  { withNotes, tabs = false }: { withNotes: boolean; tabs?: boolean }
+  { withNotes, tabs = false, only }: { withNotes: boolean; tabs?: boolean; only?: readonly string[] }
 ): Map<string, ShareReading> {
   // Without the notes in the file its cards have nothing more to say.
   const read = (text: string): string => (withNotes ? linksByName(text) : "");
@@ -70,7 +71,11 @@ export function shareReadings(
   const trees = zoneTrees(map.nodes).filter(({ kind }) => kind !== "book");
   const known = new Set(zoneTrees(map.nodes).flatMap(({ ids }) => ids));
   const alone = map.nodes.filter(({ id }) => !known.has(id)).map(({ id }) => id);
-  const shown = [...trees.flatMap(({ ids }) => ids), ...(alone.length > 2 ? alone : [])];
+  const onMap = [...trees.flatMap(({ ids }) => ids), ...(alone.length > 2 ? alone : [])];
+  const pictures = readPictures(map);
+  // The cards around a picture are read there, also where they stand in no tree of the map.
+  const around = map.nodes.map(({ id }) => id).filter(id => pictures.some(({ tree }) => tree.has(id)));
+  const shown = only ?? [...new Set([...onMap, ...around])];
   const out = new Map<string, ShareReading>();
   cards.still(() => {
     cards.countNames(shown);
@@ -99,6 +104,34 @@ export function shareReadings(
   return out;
 }
 
+/** The tones of every picture explained by cards, and what its cards say in each. */
+function pictureTones(
+  map: MapDocument,
+  notes: ReadonlyMap<string, Note>,
+  tones: MapTones | undefined,
+  readings: ReadonlyMap<string, ShareReading>,
+  withNotes: boolean
+): SharePictureTone[] {
+  return picturesInTones(map, id => notes.get(id)?.title ?? "", t("ui.list_separator")).map(({ at, tone }) => {
+    const cards = map.nodes.map(({ id }) => id).filter(id => at.tree.has(id));
+    const told = new Map<string, Note>();
+    for (const id of cards) {
+      const note = notes.get(id);
+      const said = toneText<keyof ToneText>(at, tone, id, tab => tones?.texts.get(id)?.[tab]);
+      if (note) told.set(id, tonedNote(note, said));
+    }
+    const differs = [...shareReadings(map, told, { withNotes, only: cards })].filter(
+      ([id, reading]) => JSON.stringify(reading) !== JSON.stringify(readings.get(id))
+    );
+    return {
+      image: at.image.id,
+      name: plainWikilinks(tone.label),
+      places: tone.places.map(({ owner, tabId }): [string, string] => [owner, tabId]),
+      ...(differs.length ? { reading: Object.fromEntries(differs) } : {})
+    };
+  });
+}
+
 const HEADING = /<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]>/g;
 /** The headings of these notes that open their sources or their log: the page folds those parts, and has no dictionary to know them by. */
 function endNames(notes: readonly string[]): Pick<ShareLevels, "sources" | "log"> {
@@ -121,7 +154,12 @@ function endNames(notes: readonly string[]): Pick<ShareLevels, "sources" | "log"
 /** The file with what 「閱讀」 needs. Without `source.levels` (a file made elsewhere than on an open map) nothing is added. */
 export function withLevels(
   payload: SharePayload,
-  { map, notes, levels }: { map: MapDocument; notes: ReadonlyMap<string, Note>; levels?: LevelsShown },
+  {
+    map,
+    notes,
+    levels,
+    tones
+  }: { map: MapDocument; notes: ReadonlyMap<string, Note>; levels?: LevelsShown; tones?: MapTones },
   withNotes: boolean
 ): SharePayload {
   if (!levels) return payload;
@@ -130,6 +168,7 @@ export function withLevels(
     const reading = readings.get(node.id);
     return reading ? { ...node, reading } : node;
   });
+  const ofPictures = pictureTones(map, notes, tones, readings, withNotes);
   return {
     ...payload,
     nodes,
@@ -137,8 +176,8 @@ export function withLevels(
       ...(levels.shown ? { shown: true as const } : {}),
       ...(levels.tabs ? { tabs: true as const } : {}),
       ...(levels.two ? { two: true as const } : {}),
-      ...(levels.card && nodes.some(({ id }) => id === levels.card) ? { card: levels.card } : {}),
-      ...endNames(nodes.flatMap(({ detailHtml }) => detailHtml ?? []))
+      ...endNames(nodes.flatMap(({ detailHtml }) => detailHtml ?? [])),
+      ...(ofPictures.length ? { pictureTones: ofPictures } : {})
     }
   };
 }

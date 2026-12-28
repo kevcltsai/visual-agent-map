@@ -1,10 +1,12 @@
 import type { TFile, Vault } from "obsidian";
 import { normalizeMathDelimiters } from "../../ai/markdown-blocks";
+import { restoreColoredDiagrams, type MermaidSyntaxCheck } from "../../ai/mermaid-safety";
 
 /** One note whose body would change, with the exact text the preview was computed from. */
 export interface MathRepairItem {
   file: TFile;
   original: string;
+  repaired: string;
 }
 export interface MathRepairPlan {
   items: MathRepairItem[];
@@ -41,12 +43,23 @@ export function repairNoteMath(content: string): string {
 /** Obsidian's `vault.read` drops a leading BOM that the `vault.process` callback still sees; compare without it. */
 const withoutBom = (text: string): string => text.replace(/^\uFEFF/, "");
 
-/** Reads every given note and lists those the repair would change. Writes nothing. */
-export async function planMathRepair(vault: Vault, files: TFile[]): Promise<MathRepairPlan> {
+/** The note with the diagrams drawn again that were plain text for their colours only; the frontmatter stays byte-identical. */
+export async function repairNoteDiagrams(content: string, check: MermaidSyntaxCheck): Promise<string> {
+  const { head, body } = splitFrontmatter(content);
+  return head + (await restoreColoredDiagrams(body, check));
+}
+
+/** Reads every given note and lists those the repair (of the formulas, or another one) would change. Writes nothing. */
+export async function planMathRepair(
+  vault: Vault,
+  files: TFile[],
+  repair: (content: string) => string | Promise<string> = repairNoteMath
+): Promise<MathRepairPlan> {
   const items: MathRepairItem[] = [];
   for (const file of [...files].sort((a, b) => a.path.localeCompare(b.path))) {
     const original = await vault.read(file);
-    if (repairNoteMath(original) !== original) items.push({ file, original });
+    const repaired = await repair(original);
+    if (repaired !== original) items.push({ file, original, repaired });
   }
   return { items, examples: items.slice(0, 5).map(item => item.file.path) };
 }
@@ -61,13 +74,18 @@ export async function applyMathRepair(
   backup: (path: string, content: string) => Promise<{ ok: boolean }>
 ): Promise<MathRepairResult> {
   const result: MathRepairResult = { changed: 0, skipped: 0, unsaved: 0, written: [] };
-  for (const { file, original } of plan.items) {
+  for (const { file, original, repaired } of plan.items) {
     if (!(await backup(file.path, original)).ok) {
       result.unsaved++;
       continue;
     }
     // One that is gone or can't be written meanwhile must not cost the others their undo.
-    const wrote = await swapText(vault, file, original, repairNoteMath).catch(() => null);
+    const wrote = await swapText(
+      vault,
+      file,
+      original,
+      current => (current.startsWith("\uFEFF") && !repaired.startsWith("\uFEFF") ? "\uFEFF" : "") + repaired
+    ).catch(() => null);
     if (wrote) result.written.push({ file, ...wrote });
     else result.skipped++;
   }
@@ -100,11 +118,12 @@ async function swapText(
   change: (current: string) => string
 ): Promise<{ before: string; after: string } | null> {
   let wrote: { before: string; after: string } | null = null;
-  await vault.process(file, current => {
+  const now = await vault.process(file, current => {
     if (withoutBom(current) !== withoutBom(expected)) return current;
     const next = change(current);
     if (next !== current) wrote = { before: current, after: next };
     return next;
   });
-  return wrote;
+  // The text as it reads from now on: a card's note may be tidied by the write.
+  return wrote && { ...(wrote as { before: string }), after: now };
 }

@@ -90,7 +90,7 @@
   }
   class Modal {
     constructor(app) { this.app = app; this.scope = new Scope(); this.containerEl = make("div", "modal-container"); this.modalEl = this.containerEl.createDiv("modal"); this.closeEl = this.modalEl.createDiv("modal-close-button"); this.titleEl = this.modalEl.createDiv("modal-title"); this.contentEl = this.modalEl.createDiv("modal-content"); }
-    open() { document.body.append(this.containerEl); this.onOpen?.(); } close() { this.containerEl.remove(); this.onClose?.(); this.closed?.(); } setTitle(text) { this.titleEl.setText(text); return this; } setContent(text) { this.contentEl.setText(text); return this; } setCloseCallback(run) { this.closed = run; return this; }
+    open() { (window.OPENED ??= []).push(this.constructor.name); document.body.append(this.containerEl); this.onOpen?.(); } close() { this.containerEl.remove(); this.onClose?.(); this.closed?.(); } setTitle(text) { this.titleEl.setText(text); return this; } setContent(text) { this.contentEl.setText(text); return this; } setCloseCallback(run) { this.closed = run; return this; }
   }
   class SuggestModal extends Modal { constructor(app) { super(app); this.inputEl = this.contentEl.createEl("input"); this.resultContainerEl = this.contentEl.createDiv(); } setPlaceholder(text) { this.inputEl.placeholder = text; } setInstructions() {} onOpen() { for (const item of this.getItems?.() ?? []) this.resultContainerEl.createDiv({ cls: "suggestion-item", text: this.getItemText(item) }); } }
   class Control {
@@ -105,25 +105,30 @@
     with(tag, build, cls) { const one = new Control(this.controlEl, tag, cls); this.components.push(one); build(one); return this; } addText(build) { return this.with("input", build); } addTextArea(build) { return this.with("textarea", build); } addToggle(build) { return this.with("div", build, "checkbox-container"); } addDropdown(build) { return this.with("select", build); } addButton(build) { return this.with("button", build); } addExtraButton(build) { return this.with("div", build, "clickable-icon"); } addSearch(build) { return this.with("input", build); } addSlider(build) { return this.with("input", build); } addComponent(build) { this.components.push(build(this.controlEl)); return this; }
   }
   class View extends Component { constructor(leaf) { super(); this.leaf = leaf; this.app = leaf.app; this.containerEl = make("div", "workspace-leaf-content"); this.containerEl.createDiv("view-header"); this.contentEl = this.containerEl.createDiv("view-content"); this.scope = new Scope(); this.navigation = true; } getState() { return {}; } async setState() {} getEphemeralState() { return {}; } setEphemeralState() {} onPaneMenu() {} onResize() {} addAction() { return make("div"); } async onOpen() {} async onClose() {} }
-  class ItemView extends View {} class MarkdownView extends View {} class EditorSuggest {} class AbstractInputSuggest { constructor(app, el) { this.app = app; this.textInputEl = el; } onSelect() { return this; } close() {} setValue() {} getValue() { return ""; } }
+  class ItemView extends View { constructor(...given) { super(...given); (window.OPENED ??= []).push(this.constructor.name); } } class MarkdownView extends View {} class EditorSuggest {} class AbstractInputSuggest { constructor(app, el) { this.app = app; this.textInputEl = el; } onSelect() { return this; } close() {} setValue() {} getValue() { return ""; } }
   class Plugin extends Component {
     constructor(app, manifest) { super(); this.app = app; this.manifest = manifest; this.commands = []; } async loadData() { return window.SAVED ? structuredClone(window.SAVED) : null; } async saveData(data) { window.SAVED = structuredClone(data); } addCommand(command) { this.commands.push(command); return command; }
-    addRibbonIcon() { return make("div"); } addStatusBarItem() { return make("div"); } addSettingTab(tab) { this.tab = tab; } registerView(type, build) { this.app.workspace.views.set(type, build); } registerExtensions() {} registerMarkdownPostProcessor() {} registerMarkdownCodeBlockProcessor() {} registerEditorExtension() {} registerEditorSuggest() {} registerObsidianProtocolHandler() {} registerHoverLinkSource() {}
+    addRibbonIcon() { return make("div"); } addStatusBarItem() { return make("div"); } addSettingTab(tab) { this.tab = tab; } registerView(type, build) { this.app.workspace.views.set(type, build); } registerExtensions() {} registerMarkdownPostProcessor(run) { afterDrawn.push(run); } registerMarkdownCodeBlockProcessor() {} registerEditorExtension() {} registerEditorSuggest() {} registerObsidianProtocolHandler() {} registerHoverLinkSource() {}
   }
   class PluginSettingTab { constructor(app, plugin) { this.app = app; this.plugin = plugin; this.containerEl = make("div", "vertical-tab-content"); } display() {} hide() {} }
 
   // --- the texts of notes, drawn plainly: which kind of element says what is all the inventory asks --------------------------------
-  const inline = (el, text) => { for (const part of text.replace(/<!--.*?-->/g, "").split(/(!\[\[[^\]]+\]\]|\[\[[^\]]+\]\]|\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*)/)) { let hit; if ((hit = /^!\[\[([^\]|]+)/.exec(part))) el.createEl("img", { attr: { alt: hit[1], src: window.PICTURE ?? "" } }); else if ((hit = /^\[\[([^\]|]+)\|?([^\]]*)/.exec(part))) el.createEl("a", { cls: "internal-link", text: hit[2] || hit[1], href: hit[1] }); else if ((hit = /^\[([^\]]+)\]\(([^)]+)/.exec(part))) el.createEl("a", { cls: "external-link", text: hit[1], href: hit[2] }); else if ((hit = /^\*\*(.+)\*\*$/.exec(part))) el.createEl("strong", { text: hit[1] }); else if (part) el.append(part); } };
+  const inline = (el, text) => { for (const part of text.replace(/<!--.*?-->/g, "").split(/(!\[\[[^\]]+\]\]|\[\[[^\]]+\]\]|\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*)/)) { let hit; if ((hit = /^!\[\[([^\]|]+)/.exec(part))) el.createSpan({ cls: "internal-embed image-embed", attr: { src: hit[1] } }).createEl("img", { attr: { alt: hit[1], src: window.PICTURE ?? "" } }); else if ((hit = /^\[\[([^\]|]+)\|?([^\]]*)/.exec(part))) el.createEl("a", { cls: "internal-link", text: hit[2] || hit[1], href: hit[1] }); else if ((hit = /^\[([^\]]+)\]\(([^)]+)/.exec(part))) el.createEl("a", { cls: "external-link", text: hit[1], href: hit[2] }); else if ((hit = /^\*\*(.+)\*\*$/.exec(part))) el.createEl("strong", { text: hit[1] }); else if (part) el.append(part); } };
   async function draw(markdown, el) {
     let list = null, table = null;
-    for (const line of markdown.replace(/^---\n[\s\S]*?\n---\n/, "").replace(/<!--[\s\S]*?-->|%%[\s\S]*?%%/g, "").split("\n")) {
+    // Obsidian draws a diagram itself; here a drawn one is handed in under its name (window.GIVEN.diagrams).
+    const diagrams = window.GIVEN?.diagrams ?? {};
+    for (const line of markdown.replace(/^```mermaid\n(\w+)\n```$/gm, "\u0000$1").replace(/^---\n[\s\S]*?\n---\n/, "").replace(/<!--[\s\S]*?-->|%%[\s\S]*?%%/g, "").split("\n")) {
       const head = /^(#{1,6}) (.*)/.exec(line), item = /^\s*(?:[-*]|\d+\.) (.*)/.exec(line), row = /^\|(.*)\|\s*$/.exec(line);
       if (!item) list = null; if (!row) table = null;
+      if (line[0] === "\u0000") { el.createDiv("mermaid").innerHTML = diagrams[line.slice(1)] ?? ""; continue; }
       if (head) inline(el.createEl(`h${head[1].length}`), head[2]); else if (item) inline((list ??= el.createEl("ul")).createEl("li"), item[1]);
       else if (row) { if (/^[\s|:-]+$/.test(row[1])) continue; const at = (table ??= el.createEl("table")).createEl("tr"); for (const cell of row[1].split("|")) inline(at.createEl("td"), cell.trim()); } else if (line.trim()) inline(el.createEl("p"), line);
     }
   }
-  const MarkdownRenderer = { render: async (_app, markdown, el) => draw(markdown, el), renderMarkdown: async (markdown, el) => draw(markdown, el) };
+  /** What the plugin does with a text once it is drawn. */
+  const afterDrawn = [];
+  const MarkdownRenderer = { render: async (_app, markdown, el, sourcePath) => { await draw(markdown, el); for (const run of afterDrawn) run(el, { sourcePath, getSectionInfo: () => null, addChild: child => child.load?.() }); }, renderMarkdown: async (markdown, el) => draw(markdown, el) };
 
   // --- the app ------------------------------------------------------------------------------------------------------------------
   function newApp(texts, frontmatter) {

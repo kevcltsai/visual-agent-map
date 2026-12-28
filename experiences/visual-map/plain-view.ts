@@ -2,7 +2,7 @@ import { Notice, TFile, type Vault } from "obsidian";
 import { t } from "../../i18n";
 import { applyCollapseLevel, clone, type MapNode } from "../../map-model";
 import { arrangeTabTrees } from "./tab-trees";
-import { isPlaceholder, type Repository } from "../../repository";
+import { isPlaceholder } from "../../repository";
 import { readPlain, readPlainDetail, type PlainStored } from "../../core/plain-language/note-store";
 import {
   PLAIN_TABS_MAX,
@@ -17,6 +17,8 @@ import type { MapCanvas } from "./map-canvas";
 import type { MapLayout } from "./map-layout";
 import type { MapWrite } from "./map-write";
 import type { MapSession } from "./session/map-session";
+import { PlainTabSteps, type TabTarget } from "./plain-tab-steps";
+import { noteStamp } from "../../core/card-vault";
 
 /** How long the Undo notice of a tab's deletion or new settings stays. */
 const PLAIN_UNDO_MS = 15000;
@@ -43,6 +45,8 @@ export interface PlainViewHost {
   mutate(work: () => Promise<void>): Promise<void>;
   /** Folded cards the map search holds open now. */
   opened(): ReadonlySet<string>;
+  /** The cards read on the page of their picture now, where what their tree shows does not hold; `toned`: in a tone, not in the original. */
+  readApart(): { cards: ReadonlySet<string>; toned: boolean } | null;
   /** The tree shows another tab now: an open note beside the map goes to that tab's text. */
   shown(cards: ReadonlySet<string>): void;
 }
@@ -93,7 +97,19 @@ export class PlainView {
   /** Card id → the height it had on the original, read as its tree left it: what a write to the map is laid out with. */
   private originals = new Map<string, number>();
   private refusal: Notice | null = null;
-  constructor(private readonly host: PlainViewHost) {}
+  /** What changes the stored tabs, also those of a picture. */
+  readonly steps: PlainTabSteps;
+  constructor(private readonly host: PlainViewHost) {
+    this.steps = new PlainTabSteps({
+      session: () => host.session(),
+      mapWrite: () => host.mapWrite(),
+      vault: () => host.vault(),
+      removeTexts: (cards, tabId) => host.removeTexts(cards, tabId),
+      render: () => host.render(),
+      mutate: work => host.mutate(work),
+      offerUndo: (message, undo) => this.offerUndo(message, undo)
+    });
+  }
 
   private get map() {
     return this.host.session().map;
@@ -105,6 +121,15 @@ export class PlainView {
   /** True when this card's tree shows a tab (the card is not moved or resized, its summary is not edited). */
   holds(id: string): boolean {
     return this.held.has(id);
+  }
+  /** True when the tree may not be changed at this card: the text the user has before them is a tab's, or a tone's on the page of its picture. */
+  locks(id: string): boolean {
+    const apart = this.host.readApart();
+    return apart?.cards.has(id) ? apart.toned : this.holds(id);
+  }
+  /** Every card that {@link locks}. */
+  locked(): ReadonlySet<string> {
+    return new Set([...this.held.keys(), ...(this.host.readApart()?.cards ?? [])].filter(id => this.locks(id)));
   }
   /** True when this card shows the tab of its tree in `tabs` (root id → tab). */
   shows(id: string, tabs: ReadonlyMap<string, PlainTab>): boolean {
@@ -265,11 +290,11 @@ export class PlainView {
     return this.entry(id)?.plain?.summary;
   }
   /**
-   * The one check before a change of the tree: true when any of these cards stands on a tab, and says so (one notice at a time).
+   * The one check before a change of the tree: true when any of these cards {@link locks}, and says so (one notice at a time).
    * Cards of a tree on its original are never refused.
    */
   refuses(ids: Iterable<string>): boolean {
-    if (![...ids].some(id => this.holds(id))) return false;
+    if (![...ids].some(id => this.locks(id))) return false;
     this.refusal?.hide?.();
     this.refusal = new Notice(t("ui.card_action_off_plain_tab"));
     return true;
@@ -305,7 +330,7 @@ export class PlainView {
         this.cache.set(node.id, { tab, stamp: "" });
         continue;
       }
-      const stamp = file.stat ? `${file.stat.mtime}:${file.stat.size}` : "";
+      const stamp = noteStamp(vault, file);
       if (old && old.tab === tab && stamp && old.stamp === stamp) continue;
       const raw = await vault.read(file);
       const plain = readPlain(raw, tab);
@@ -347,8 +372,8 @@ export class PlainView {
       const tabs = this.tabsOf(roots.get(node.id) ?? "").map(tab => tab.id);
       if (!tabs.length) continue;
       const file = vault.getAbstractFileByPath(node.path);
-      const stat = file instanceof TFile ? file.stat : undefined;
-      const stamp = stat ? `${stat.mtime}:${stat.size}:${tabs.join()}` : "";
+      const at = noteStamp(vault, file);
+      const stamp = at && `${tabs.join()}:${at}`;
       const old = this.stale.get(node.id);
       if (stamp && old?.stamp === stamp) continue;
       const state = await this.host.cardState(node.path, tabs);
@@ -597,171 +622,55 @@ export class PlainView {
     }
   }
 
-  private async saveTabs(rootId: string, tabs: PlainTab[]): Promise<void> {
-    await this.host.mapWrite().mapChange(map => {
-      map.plainTabs = withPlainTabs(map.plainTabs, rootId, tabs);
-    }, false);
+  mayAdd(rootId: string): boolean {
+    return this.tabsOf(rootId).length < PLAIN_TABS_MAX;
   }
-  /**
-   * Saves the tabs as a step of the map's history, named `label`. Through the write queue: Map.md written outside it is an
-   * outside edit, which clears every undo and redo step of the map.
-   */
-  private saveTabsStep(rootId: string, tabs: () => PlainTab[] | null, label: string): Promise<void> {
-    return this.host.mutate(async () => {
-      const next = tabs();
-      if (!next) return;
-      const { history } = this.host.session();
-      const top = history.undoEntry;
-      await this.saveTabs(rootId, next);
-      const own = history.undoEntry;
-      if (own && own !== top) own.label = label;
-    });
+  stored(rootId: string, tabId: string): PlainTab | undefined {
+    return this.tabsOf(rootId).find(tab => tab.id === tabId);
   }
-
   /** A new tab (at most {@link PLAIN_TABS_MAX} per tree), shown at once: its cards are empty until the user presses 全部改寫. */
   async addTab(rootId: string, draft: PlainTabDraft): Promise<void> {
-    if (this.tabsOf(rootId).length >= PLAIN_TABS_MAX) return void new Notice(t("ui.plain_tab_limit"));
+    if (!this.mayAdd(rootId)) return void new Notice(t("ui.plain_tab_limit"));
     let id: string | undefined;
-    await this.saveTabsStep(
-      rootId,
-      () => {
-        const tabs = this.tabsOf(rootId);
-        if (tabs.length >= PLAIN_TABS_MAX) return null;
-        const tab: PlainTab = { id: newPlainTabId(tabs.map(item => item.id)), ...draft };
-        id = tab.id;
-        return [...tabs, tab];
-      },
-      t("ui.plain_menu_add")
-    );
+    await this.steps.step(stored => {
+      const tabs = this.tabsOf(rootId);
+      if (tabs.length >= PLAIN_TABS_MAX) return null;
+      const tab: PlainTab = { id: newPlainTabId(tabs.map(item => item.id)), ...draft };
+      id = tab.id;
+      return { to: withPlainTabs(stored, rootId, [...tabs, tab]) };
+    }, t("ui.plain_menu_add"));
     if (id) await this.select(rootId, id);
   }
 
   /** Saves a tab's name and tone; what is written stays as it is. */
-  async editTab(rootId: string, tabId: string, draft: PlainTabDraft): Promise<void> {
-    const before = this.tabsOf(rootId).find(item => item.id === tabId);
-    if (!before) return;
-    await this.saveTabsStep(
-      rootId,
-      () => {
-        const tabs = this.tabsOf(rootId);
-        return tabs.some(item => item.id === tabId)
-          ? tabs.map(item => (item.id === tabId ? { id: tabId, ...draft } : item))
-          : null;
-      },
-      t("ui.plain_menu_settings")
-    );
-    this.host.render();
-    this.offerUndo(t("ui.plain_tab_saved_0", draft.name), async () => {
-      const now = this.tabsOf(rootId);
-      if (!now.some(item => item.id === tabId)) return;
-      await this.saveTabs(
-        rootId,
-        now.map(item => (item.id === tabId ? before : item))
-      );
-      this.host.render();
-    });
+  editTab(rootId: string, tabId: string, draft: PlainTabDraft): Promise<void> {
+    return this.steps.edit([{ owner: rootId, tabId }], draft);
   }
 
-  /**
-   * Deletes a tab with everything it has in the notes (each backed up first; one that cannot be leaves the tab as it was), as one
-   * undo step. The Undo of the notice brings back the tab and its texts, the user's own ones too.
-   */
+  /** Deletes a tab with everything it has in the notes (see {@link PlainTabSteps.takeOut}). */
   deleteTab(rootId: string, tabId: string): Promise<void> {
-    return this.host.mutate(() => this.takeTabOut(rootId, tabId));
-  }
-  private async takeTabOut(rootId: string, tabId: string): Promise<void> {
-    const tabs = this.tabsOf(rootId);
-    const at = tabs.findIndex(item => item.id === tabId);
-    if (at < 0) return;
-    const gone = tabs[at];
-    const shown = this.active.get(rootId) === tabId;
-    if (shown) this.holdPlace(rootId);
     const inTree = this.cardsOf(rootId);
     const cards = (): MapNode[] => (this.map?.nodes ?? []).filter(node => inTree.has(node.id));
-    const { path: opened, history } = this.host.session();
-    const file = this.host.vault().getAbstractFileByPath(opened);
-    const write = this.host.mapWrite();
-    const others = (list: PlainTab[]): PlainTab[] => list.filter(item => item.id !== tabId);
-    // Every later change goes to the map it was deleted in: another one may be open by then, or this one renamed.
-    const path = (): string => file?.path ?? opened;
-    const change = (to: (list: PlainTab[]) => PlainTab[], scope?: Repository): Promise<void> =>
-      write.changeStored(
-        path(),
-        map => {
-          map.plainTabs = withPlainTabs(map.plainTabs, rootId, to(readPlainTabs(map.plainTabs, rootId)));
-        },
-        scope
-      );
-    const putTab = (scope?: Repository): Promise<void> =>
-      change(list => {
-        if (list.some(item => item.id === tabId)) return list;
-        if (list.length >= PLAIN_TABS_MAX) throw new Error(t("ui.plain_tab_limit"));
-        return [...list.slice(0, at), gone, ...list.slice(at)];
-      }, scope);
-    const notDeleted = (left: string[]): string =>
-      left.length ? this.leftOut(left) : t("ui.plain_tab_not_deleted_0", gone.name);
-
-    // First the tab, so that a run that still writes it leaves the notes alone.
-    const top = history.undoEntry;
-    await this.saveTabs(rootId, others(tabs));
-    const own = history.undoEntry;
-    if (own && own !== top) history.remove(own);
-    let taken = await this.host.removeTexts(cards(), tabId);
-    if (!taken.restore) {
-      await putTab();
-      if (shown) await this.select(rootId, tabId);
-      this.host.render();
-      return void new Notice(notDeleted(taken.left));
-    }
-    const erase = async (scope?: Repository): Promise<void> => {
-      await change(others, scope);
-      const again = await this.host.removeTexts(cards(), tabId);
-      if (!again.restore) {
-        await putTab(scope);
-        throw new Error(notDeleted(again.left));
-      }
-      taken = again;
-    };
-    const bring = async (scope?: Repository): Promise<string[]> => {
-      await putTab(scope);
-      return (await taken.restore?.()) ?? [];
-    };
-    const step = {
-      label: t("ui.plain_menu_delete"),
-      skipped: [] as string[],
-      onBookSave: "keep" as const,
-      undo: async (scope?: Repository) => void (step.skipped = await bring(scope)),
-      redo: async (scope?: Repository) => {
-        step.skipped = [];
-        await erase(scope);
-      }
-    };
-    history.pushSolo(step);
-    this.host.render();
-    if (shown) {
-      this.keepPlace();
-      this.kept = null;
-    }
-    this.offerUndo(t("ui.plain_tab_deleted_0", gone.name), async () => {
-      const here = this.host.session().path === path();
-      if (here && this.tabsOf(rootId).some(item => item.id === tabId)) return;
-      const left = await bring();
-      if (left.length) new Notice(this.leftOut(left));
-      if (!here) return;
-      const back = {
-        label: t("ui.undo"),
-        skipped: [] as string[],
-        onBookSave: "keep" as const,
-        undo: step.redo,
-        redo: async (scope?: Repository) => void (back.skipped = await bring(scope))
-      };
-      history.pushSolo(back);
-      if (shown) await this.select(rootId, tabId);
-      this.host.render();
-    });
+    return this.deleteTabs([{ owner: rootId, tabId, cards, capped: true }]);
   }
-  private leftOut(names: readonly string[]): string {
-    return t("ui.plain_tab_texts_left_0", names.join(t("ui.list_separator")));
+  /** Deletes tabs that are one to the user; a tree that shows one of them goes back to its original. */
+  deleteTabs(targets: readonly TabTarget[]): Promise<void> {
+    const shown = targets.filter(({ owner, tabId }) => this.active.get(owner) === tabId);
+    return this.host.mutate(() =>
+      this.steps.takeOut(targets, {
+        before: () => {
+          if (shown.length) this.holdPlace(shown[0].owner);
+        },
+        gone: () => {
+          if (!shown.length) return;
+          this.keepPlace();
+          this.kept = null;
+        },
+        back: async () => {
+          for (const { owner, tabId } of shown) await this.select(owner, tabId);
+        }
+      })
+    );
   }
 
   /**

@@ -47,7 +47,7 @@ export class NoteBackups {
   }
 
   /** A name for this computer, made once and kept on it: the vault may be open on another one at the same time. */
-  private get computer(): string {
+  get computer(): string {
     if (this.device) return this.device;
     const storage = this.plugin.app as DeviceStorage | undefined;
     const kept = storage?.loadLocalStorage?.(DEVICE_SLOT);
@@ -116,7 +116,7 @@ export class NoteBackups {
     const { vault, metadataCache } = this.plugin.app;
     const note = vault.getAbstractFileByPath(path);
     const front = note instanceof TFile ? metadataCache.getFileCache(note)?.frontmatter : undefined;
-    const topic: unknown = front?.["topic-id"];
+    const topic: unknown = front?.["topic-id"] ?? front?.["agent-map-id"];
     const node: unknown = front?.["node-id"];
     if (typeof topic !== "string" || typeof node !== "string") return null;
     return cardFolderOf(`---\ntopic-id: ${topic}\nnode-id: ${node}\n---\n`);

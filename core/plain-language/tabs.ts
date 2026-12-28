@@ -40,8 +40,8 @@ function readTab(value: unknown): PlainTab | undefined {
   return { id: value.id, name, instruction: value.instruction.trim().slice(0, PLAIN_INSTRUCTION_MAX) };
 }
 
-/** The usable tabs of one tree: unusable and repeated ids dropped, at most {@link PLAIN_TABS_MAX}. */
-export function readPlainTabs(stored: unknown, treeId: string): PlainTab[] {
+/** Every usable tab stored under this key (a tree's top card, or a picture: picture-tabs.ts): unusable and repeated ids dropped. */
+export function storedPlainTabs(stored: unknown, treeId: string): PlainTab[] {
   const list = isRecord(stored) ? stored[treeId] : undefined;
   if (!Array.isArray(list)) return [];
   const seen = new Set<string>();
@@ -52,13 +52,21 @@ export function readPlainTabs(stored: unknown, treeId: string): PlainTab[] {
     seen.add(tab.id);
     tabs.push(tab);
   }
-  return tabs.slice(0, PLAIN_TABS_MAX);
+  return tabs;
+}
+/** The usable tabs of one tree, at most {@link PLAIN_TABS_MAX}. */
+export function readPlainTabs(stored: unknown, treeId: string): PlainTab[] {
+  return storedPlainTabs(stored, treeId).slice(0, PLAIN_TABS_MAX);
 }
 
 /** The stored value with the tabs of one tree replaced; other trees' entries (also ones this version cannot read) stay as they are. No tabs left: the key is removed (undefined). */
 export function withPlainTabs(stored: unknown, treeId: string, tabs: readonly PlainTab[]): unknown {
+  return putPlainTabs(stored, treeId, tabs.slice(0, PLAIN_TABS_MAX));
+}
+/** The same without a limit: a picture may hold a tab beside those its parts had already. */
+export function putPlainTabs(stored: unknown, key: string, tabs: readonly PlainTab[]): unknown {
   const rest: Record<string, unknown> = isRecord(stored) ? { ...stored } : {};
-  if (tabs.length) rest[treeId] = tabs.slice(0, PLAIN_TABS_MAX);
-  else delete rest[treeId];
+  if (tabs.length) rest[key] = [...tabs];
+  else delete rest[key];
   return Object.keys(rest).length ? rest : undefined;
 }

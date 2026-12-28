@@ -19,7 +19,7 @@ export const INVENTORY = "tests/screen-inventory.json";
 /**
  * What the page shows now, one line per item. `內容`: a word of the test map (〔…〕) and the form it stands in, because a list that became
  * a paragraph reads worse. `按鈕`: what can be pressed, by its name. `字`: a label
- * of VAM; its whole sentences are left to the Removed: and Reworded: lines of merge-pr.mjs.
+ * of VAM; its whole sentences and the texts of licences are left to the Removed: and Reworded: lines of merge-pr.mjs.
  */
 function readItems(within) {
   const root = document.querySelector(within), clean = text => text.replace(/\s+/g, " ").trim(), items = new Set();
@@ -27,12 +27,13 @@ function readItems(within) {
   // Hidden, or lying under something solid: the map stays drawn behind the reading view. What a list has scrolled away counts as shown.
   const seen = element => {
     const box = element.getBoundingClientRect();
-    if (box.width <= 1 || box.height <= 1 || getComputedStyle(element).visibility === "hidden") return false;
+    if (box.width <= 1 || box.height <= 1 || getComputedStyle(element).visibility === "hidden" || (!element.closest("details:not([open])") && !element.checkVisibility())) return false;
     for (let at = element; at; at = at.parentElement) if (Number(getComputedStyle(at).opacity) < 0.05) return false;
     const pile = document.elementsFromPoint(box.left + box.width / 2, box.top + box.height / 2), at = pile.indexOf(element);
     return at < 0 || !pile.slice(0, at).some(above => !element.contains(above) && solid(above));
   };
-  const everywhere = document.head.appendChild(createEl("style", { text: "*{pointer-events:auto!important}" }));
+  const everywhere = document.head.appendChild(document.createElement("style")); // Without Obsidian's helpers: an exported page has none.
+  everywhere.textContent = "*{pointer-events:auto!important}";
   const press = "button,a,input,select,textarea,summary,[role=button],[role=tab],[role=menuitem],[role=switch],[role=treeitem],.clickable-icon,.menu-item,.checkbox-container";
   const form = element => { const at = element.closest("li,td,th,a"); return !at ? "文字" : { LI: "條列", TD: "表格", TH: "表格", A: "連結" }[at.tagName]; };
   const icon = element => [...element.querySelectorAll("svg")].flatMap(svg => [...svg.classList]).filter(name => name.startsWith("lucide-")).join(" ");
@@ -50,7 +51,7 @@ function readItems(within) {
     if (!text || element.closest("script,style,option") || !seen(element)) continue;
     const words = text.match(/〔[^〕]*〕/g);
     if (words) for (const word of words) items.add(`內容：${word}（${form(element)}）`);
-    else if (/[\p{L}\p{N}]/u.test(text) && !/[。，：]/.test(text) && !(element.closest(press) && !element.closest(press).textContent.includes("〔"))) items.add(`字：${text}`);
+    else if (/[\p{L}\p{N}]/u.test(text) && text.length <= 80 && !/[。，：]|^!\[/.test(text) && !(element.closest(press) && !element.closest(press).textContent.includes("〔"))) items.add(`字：${text}`);
   }
   for (const image of root?.querySelectorAll("img") ?? []) if (seen(image)) for (const word of image.alt.match(/〔[^〕]*〕/g) ?? []) items.add(`內容：${word}（圖）`);
   everywhere.remove();
@@ -64,20 +65,65 @@ const OPENS = [
   ["卡片的 AI", ["AI 能對這張卡片做的事"]], ["卡片的樣式", ["樣式"]], ["卡片的 ⋯", ["更多卡片動作"]], ["可信度", ["怎麼提高可信度 ›"]]
 ];
 
+/** The windows: a command, the names to press one after the other (the first with the right button when `right`), or a button of the settings. */
+const command = id => `(() => { const { callback, checkCallback } = plugin.commands.find(command => command.id === "${id}"); void (callback ? callback() : checkCallback(false)); })()`;
+const setting = name => `(() => { const seen = new Set(), find = value => { if (!value || typeof value !== "object" || value instanceof Node || seen.has(value)) return null; seen.add(value); if (value.name === ${JSON.stringify(name)} && value.render) return value; for (const inside of Object.values(value)) { const hit = find(inside); if (hit) return hit; } return null; }; const row = new page.names.Setting(document.body.createDiv()); find(plugin.tab.getSettingDefinitions()).render(row); (row.settingEl ?? row.el).querySelector("button,.clickable-icon").click(); })()`;
+const WINDOWS = [
+  ["做圖文書", command("book-pipeline")], ["完整的 Prompt", command("preview-full-prompt")], ["打開舊版", command("open-old-version")], ["匯入大綱", command("import-outline")],
+  ["建立問題樹", command("build-analysis-tree")], ["鍵盤快捷鍵", command("map-keyboard-shortcuts")], ["分享", command("share-map")], ["把 VAM 的紀錄移出筆記", command("record-out")], ["卡片大綱", command("open-topic-outline")],
+  ["切換心智圖", ["心智圖選單", "切換心智圖"]], ["研究這棵樹", ["更多樹的操作", ["淺研究文字＋圖表＋網頁上的圖", "快速研究文字＋圖表＋網頁上的圖"]]], ["筆記風格", ["〔議題的標題〕", "筆記風格…"], "right"], ["卡片設定", ["〔議題的標題〕", "卡片設定…"], "right"],
+  ["沒用到的圖片", command("maintenance"), { row: "找出沒用到的圖" }], ["除錯紀錄", command("maintenance"), { row: "開啟 AI 提示監看器" }], ["回報問題", setting("還是連不上？")], ["我的風格", setting("我的風格")]
+];
+
+/** The page as a file, without Obsidian around it. */
+const EXPORTED = "匯出的網頁";
+
 /** The way through the screens, as a user goes it. A new screen or menu gets its step here. */
-async function walkThrough({ page, note, look, opens }) {
+async function walkThrough({ page, note, look, opens, windows }) {
   const { press, evaluate, send } = page;
   /** Where to press what has one of these names, if the mouse can reach it. */
   const find = names => evaluate(`(() => { for (const name of ${JSON.stringify([names].flat())}) for (const element of [...document.querySelectorAll('body *')].reverse()) { if (![element.getAttribute('aria-label'), element.textContent.trim()].includes(name)) continue; const box = element.getBoundingClientRect(), x = box.left + Math.min(24, box.width / 2), y = box.top + box.height / 2, top = document.elementFromPoint(x, y); if (top && getComputedStyle(element).visibility !== 'hidden' && (element.contains(top) || top.contains(element))) return [x, y]; } return null; })()`);
   const go = async (names, how) => { const at = await find(names); if (at) await press(...at, how); return !!at; };
-  const again = async () => { await send("Page.reload"); await page.start(); };
+  const again = async settings => { await send("Page.reload"); await page.start(settings); };
+  // The legend closed: by itself it opens 0.6 s after the map stood still, so a slow machine would list it here and a fast one not.
+  const noteWhole = async name => { await again({ legendSeen: 1000 }); await note(`${name}：整張圖`); await again(); };
+  if (look === "圖片展開") {
+    await noteWhole("圖片展開");
+    if (await go("〔有下層的部位〕", { button: "right" })) await note("圖片展開：卡片的右鍵選單", ".menu");
+    await again();
+    // Its own switch; an ordinary tree has none here.
+    if (!(await go("閱讀"))) return;
+    await note("圖片展開的閱讀：第一頁");
+    if (await go("〔有下層的部位〕")) await note("圖片展開的閱讀：展開一個部位");
+    if (await go("〔末端的部位〕")) await note("圖片展開的閱讀：內文");
+    if (await go(["更多卡片動作"])) await note("圖片展開的閱讀：卡片的 ⋯", ".menu");
+    return;
+  }
+  if (look === EXPORTED) {
+    // The file a user would save, opened by itself, as PR 969 was not: there every card but the first was gone, while the map was right.
+    await evaluate("window.saved = []; window.showSaveFilePicker = async () => ({ createWritable: async () => ({ write: async blob => void saved.push(blob), close: async () => {}, abort: async () => {} }) }); 0");
+    for (const names of [["匯出或分享心智圖"], ["網頁（HTML）"]]) if (!(await go(names))) throw new Error(`the way to the exported page stops at ${names[0]}`);
+    await evaluate("(async () => { for (let i = 0; i < 100; i++) { const button = [...document.querySelectorAll('.modal button')].find(one => one.textContent.trim() === '存成檔案'); if (button && !button.disabled) return; await new Promise(done => setTimeout(done, 100)); } })()");
+    if (!(await go(["存成檔案"]))) throw new Error("the exported page can not be saved");
+    const html = await evaluate("(async () => { for (let i = 0; i < 100; i++) { const page = window.saved.find(blob => /html/.test(blob.type)); if (page) return page.text(); await new Promise(done => setTimeout(done, 100)); } return null; })()");
+    if (!html) throw new Error("no exported page was saved");
+    await page.openHtml(html);
+    await evaluate("window.wrong = []; window.addEventListener('error', event => wrong.push(event.message)); 0");
+  }
   if (look !== "編輯") {
-    await note(`${look}：整張圖`);
+    if (look === EXPORTED) await note(`${look}：整張圖`);
+    else await noteWhole(look);
     if (await go("〔議題的標題〕")) await note(`${look}：打開有下層的卡`);
     if (await go("〔末端卡的標題〕")) await note(`${look}：打開沒有下層的卡`);
     if (look === "閱讀" && (await go(["更多卡片動作"]))) await note("閱讀：卡片的 ⋯", ".menu");
+    if (look === EXPORTED) return;
     await again();
     if ((await go("〔議題的標題〕")) && (await go(["讀內文", "內文"]))) await note(`${look}：它的內文`);
+    await again();
+    if (look === "閱讀" && (await go("〔議題的標題〕")) && (await go("〔末端卡的標題〕")) && (await go("動手試"))) {
+      await evaluate("(async () => { for (let i = 0; i < 100 && !document.querySelector('.vam-live-figure-said')?.textContent; i++) await new Promise(done => setTimeout(done, 100)); })()");
+      await note("閱讀：動手試一張圖");
+    }
     return;
   }
   const before = async () => { await go("〔議題的標題〕"); return evaluate(`(${readItems})('body')`); };
@@ -89,7 +135,20 @@ async function walkThrough({ page, note, look, opens }) {
     }
     return;
   }
-  await note("編輯：整張圖");
+  if (windows) {
+    for (const [name, how, more] of windows) {
+      await go("〔議題的標題〕");
+      if (typeof how === "string") await evaluate(`void ${how}`);
+      else for (const [at, one] of how.entries()) if (!(await go(one, at === 0 && more === "right" ? { button: "right" } : undefined))) throw new Error(`the way to the window ${name} stops at ${one}`);
+      // By its name: a new line in the list moves the others down.
+      if (more?.row) await evaluate(`void [...document.querySelectorAll(".modal button")].find(button => button.closest(".setting-item")?.textContent.includes(${JSON.stringify(more.row)})).click()`);
+      await page.quiet();
+      await note(`視窗：${name}`, name === "卡片大綱" ? "body" : ".modal");
+      await again();
+    }
+    return;
+  }
+  await noteWhole("編輯");
   if (await go("〔議題的標題〕", { button: "right" })) await note("編輯：卡片的右鍵選單", ".menu");
   await again();
   await press(1500, 700, { button: "right" }); await note("編輯：空白處的右鍵選單", ".menu");
@@ -101,25 +160,26 @@ async function walkThrough({ page, note, look, opens }) {
   await evaluate("void plugin.commands.find(({ id }) => id === 'maintenance')?.callback?.()"); await note("維護與診斷", ".modal");
 }
 
-/** The screens of the version in `from`: `{ <screen>: [<item>, …] }`. */
-export async function listScreens({ chrome, from = root, pictures } = {}) {
-  const { onAppPage } = require("../tests/support-app-page.cjs"), { inventoryVault } = require("../tests/support-inventory-map.cjs");
-  const given = await inventoryVault(), screens = {};
+/** The screens of the version in `from`: `{ <screen>: [<item>, …] }`; `only` one way through them; the rest goes to onAppPage. `look(page, <screen>)` may look at each of them on the way. */
+export async function listScreens({ chrome, from = root, pictures, look: alsoLook, only, ...more } = {}) {
+  const { onAppPage } = require("../tests/support-app-page.cjs"), { inventoryVault, pictureVault } = require("../tests/support-inventory-map.cjs");
+  const given = { ...(await inventoryVault()), ...more }, picture = { ...(await pictureVault()), ...more }, screens = {};
   if (pictures) mkdirSync(pictures, { recursive: true });
-  const settingsOf = { 閱讀: { mapView: "levels" }, 原本的閱讀: { mapView: "levels", readingLook: "tabs" }, 編輯: { mapView: "all" } };
+  const settingsOf = { 閱讀: { mapView: "levels" }, 原本的閱讀: { mapView: "levels", readingLook: "tabs" }, 編輯: { mapView: "all" }, 圖片展開: { mapView: "levels" }, [EXPORTED]: { mapView: "levels" } };
   // Several pages at once; the menus are shared out, as each of them starts the map anew.
-  const ways = [...Object.keys(settingsOf).map(look => ({ look })), ...[0, 1, 2].map(part => ({ look: "編輯", opens: OPENS.filter((_, at) => at % 3 === part) }))];
-  await Promise.all(ways.map(async ({ look, opens }) => {
+  const ways = [...Object.keys(settingsOf).map(look => ({ look })), ...[0, 1, 2].map(part => ({ look: "編輯", opens: OPENS.filter((_, at) => at % 3 === part) })), ...[0, 1].map(part => ({ look: "編輯", windows: WINDOWS.filter((_, at) => at % 2 === part) }))];
+  await Promise.all(ways.filter(({ look }) => !only || only === look).map(async ({ look, opens, windows }) => {
     const directory = mkdtempSync(join(tmpdir(), "vam-screens-"));
     try {
-      await onAppPage(chrome, directory, { ...given, from, settings: { ...given.settings, ...settingsOf[look] } }, async page => {
+      await onAppPage(chrome, directory, { ...(look === "圖片展開" ? picture : given), from, settings: { ...given.settings, ...settingsOf[look] } }, async page => {
         /** `within`: the part of the page that is this screen; `known`: what stood there before it opened. */
         const note = async (name, within = "body", known = []) => {
           const items = within.list ? (await page.evaluate(within.list)).filter(text => !text.includes("。")).map(text => `按鈕：${text}`) : await page.evaluate(`(${readItems})(${JSON.stringify(within)})`);
           screens[name] = [...new Set(items)].filter(item => !known.includes(item)).sort();
+          if (!within.list) await alsoLook?.(page, name);
           if (pictures) writeFileSync(join(pictures, `${name.replace(/[：\s]/g, "-")}.jpg`), Buffer.from((await page.send("Page.captureScreenshot", { format: "jpeg", quality: 70 })).data, "base64"));
         };
-        await walkThrough({ page, note, look, opens });
+        await walkThrough({ page, note, look, opens, windows });
         const wrong = await page.evaluate("wrong");
         if (wrong.length) throw new Error(`The page of ${look} went wrong: ${wrong[0]}`);
       });

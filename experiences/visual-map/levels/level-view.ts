@@ -6,15 +6,16 @@ import type { LayoutKind } from "../../../map-layout";
 import { treeTextNodes } from "../canvas-items";
 import { pictureTopics } from "../image-ring";
 import type { Zone } from "../tree-zones";
-import { anyBoxOffscreen, focusViewport, READABLE_ZOOM } from "../viewport-inset";
-import { CARD_WIDTH } from "../../../map-graph";
-import { cardActions, drawDots, followLink, markPassage, paintChips } from "./card-parts";
+import { anyBoxOffscreen, READABLE_ZOOM } from "../viewport-inset";
+import { cardActions, cardOn, drawDots, followLink, markPassage, paintChips } from "./card-parts";
 import { drawFace, type LevelCard } from "./level-face";
 import { drawLevelLines, wholeLines } from "./level-lines";
 import type { CardSource, LevelViewHost } from "./level-host";
 import { WholeMeasure } from "./whole-measure";
 import { LevelTree } from "./level-tree";
-import { LEAVING_ZOOM, sameCamera, fadeCut, placesOf, slide, turnPage } from "./level-motion";
+import { sameCamera, fadeCut, placesOf, Rested, slideBetween, turnPage } from "./level-motion";
+import { pageNextTo } from "./page-turns";
+import { endReading, leavingAt, type Camera, type LevelPlace, type ShownTree } from "./level-place";
 import { KeptPictures, pictureStamp } from "./level-picture";
 import { LevelSwitch, TwoLevels } from "./level-switch";
 import {
@@ -46,30 +47,7 @@ import {
   smallerZones,
   type Held
 } from "./tree-column";
-import { BESIDE, LEVEL_FOOT, LEVEL_TOP, lastShown, wholeLayout, type LevelBox, type WholeLayout } from "./whole-layout";
-
-type Camera = { x: number; y: number; zoom: number };
-
-/** A card open for reading, as the user left it. */
-export interface LevelPlace {
-  id: string;
-  show: LevelShow;
-  /** What showed before 「相關卡片」 was opened. */
-  beside: LevelShow;
-  scrolls: ReadonlyMap<string, number>;
-  /** The card one was at on it. */
-  pointed: string | null;
-}
-interface ShownTree {
-  tree: LevelTree;
-  /** What the whole map shows of it. */
-  map?: LevelTree;
-  direction: LayoutKind;
-  layout?: WholeLayout;
-  at: { x: number; y: number };
-  /** The middle of its cards on the map itself. */
-  home: { x: number; y: number };
-}
+import { BESIDE, LEVEL_FOOT, LEVEL_TOP, lastShown, wholeLayout, type LevelBox } from "./whole-layout";
 
 /** On a canvas narrower than this the menu shows only the level you are in. */
 const THIN = 1000;
@@ -81,10 +59,6 @@ const LOOSE_LIST = 3;
 const DOUBLE_MS = 500;
 /** How far an arrow key moves a text, in px. */
 const ARROW_SCROLL = 60;
-/** The card of a group on the reading screen. */
-const cardOn = (id: string | null | undefined): string => `.vam-read-card[data-level-id="${CSS.escape(id ?? "")}"]`;
-/** Pictures that change in this time after one was drawn are drawn together. */
-const PICTURE_REST_MS = 600;
 export class LevelView {
   private trees = new Map<string, ShownTree>();
   private rootOf = new Map<string, string>();
@@ -143,7 +117,7 @@ export class LevelView {
   /** Cards of this map opened by a link in a text: back goes to that text first. */
   private links: Array<{ from: string; to: string; show: LevelShow }> = [];
   /** Which page a press leads to, and what is unfolded. */
-  private readonly way = new ReadingWay();
+  private readonly way: ReadingWay;
   /** The card one is at on the open page: the one pressed or read last. It is selected, so the chat is about it. */
   private pointed: string | null = null;
   private get here(): string | null {
@@ -159,6 +133,7 @@ export class LevelView {
   private readonly twoLevels: TwoLevels;
   private readonly switches: LevelSwitch;
   constructor(private readonly host: LevelViewHost) {
+    this.way = new ReadingWay(!!host.page);
     this.cards = host.cards(
       host,
       id => this.trees.get(this.rootOf.get(id)!)!.tree,
@@ -243,12 +218,11 @@ export class LevelView {
     return this.kept ?? (this.lent && sameCamera(this.map?.viewport, this.lent.camera) ? this.lent.own : null);
   }
   /** What the exported page opens with (experiences/sharing/share-levels.ts). */
-  shownNow(): { shown: boolean; tabs: boolean; two: boolean; card: string | null } {
+  shownNow(): { shown: boolean; tabs: boolean; two: boolean } {
     return {
       shown: this.host.plugin().settings?.mapView !== "all",
       tabs: !this.flows,
-      two: !!this.map && this.twoLevels.on(this.map.id),
-      card: this.readingId
+      two: !!this.map && this.twoLevels.on(this.map.id)
     };
   }
   /** Another camera for the map to go back to; false while this view does not show. */
@@ -285,6 +259,17 @@ export class LevelView {
     this.host.render();
   }
   // ---- With each paint of the map ----
+  /** Nothing is open and nothing was read yet: another map, or another picture. */
+  restart(): void {
+    this.kept = this.framed = this.at = this.was = this.read = this.lent = this.gone = null;
+    this.trail = [];
+    this.scrolls.clear();
+    this.shows.clear();
+    this.cards.forget();
+    this.links = [];
+    this.passage = this.pointed = null;
+    this.way.clear();
+  }
   /** Before the map draws: whether this view shows, and which camera counts. */
   settle(): void {
     // The ticked cards were removed or moved: the picking is over, and a press opens a card again.
@@ -294,16 +279,8 @@ export class LevelView {
     }
     const map = this.host.session().map;
     const camera = this.map ? { ...this.map.viewport } : null;
-    if (map?.id !== this.map?.id) {
-      this.kept = this.framed = this.at = this.was = this.read = this.lent = this.gone = null;
-      this.trail = [];
-      this.scrolls.clear();
-      this.shows.clear();
-      this.cards.forget();
-      this.links = [];
-      this.passage = this.pointed = null;
-      this.way.clear();
-    } else if (map && map !== this.map && this.kept && camera) {
+    if (map?.id !== this.map?.id) this.restart();
+    else if (map && map !== this.map && this.kept && camera) {
       // The map was read or written anew. One that carries this view's camera says nothing about the map's own.
       if (!sameCamera(map.viewport, camera)) this.kept = { ...map.viewport };
       map.viewport = camera;
@@ -331,7 +308,6 @@ export class LevelView {
   }
   /** The map's own camera; when it does not show the card just read at a size one can read, it goes there. */
   private leaving(map: MapDocument, kept: Camera): Camera {
-    const { viewportEl } = this.host.mapCanvas();
     const shown = new Map(this.host.canvasNodes().map(node => [node.id, node]));
     // Presenting needs cards one can read, also before any was opened.
     const far = kept.zoom < READABLE_ZOOM && this.host.suspended();
@@ -341,15 +317,7 @@ export class LevelView {
       seen.add(id);
       id = map.nodes.find(node => node.id === id)?.parentId ?? null;
     }
-    const node = id && shown.get(id);
-    if (!node || !viewportEl?.clientWidth) return kept;
-    const size = { width: viewportEl.clientWidth, height: viewportEl.clientHeight };
-    const middle = { x: node.x + (node.width ?? CARD_WIDTH) / 2, y: node.y + 80 };
-    const x = middle.x * kept.zoom + kept.x,
-      y = middle.y * kept.zoom + kept.y;
-    if (kept.zoom >= READABLE_ZOOM && x > 0 && y > 0 && x < size.width && y < size.height) return kept;
-    const zoom = kept.zoom >= READABLE_ZOOM ? kept.zoom : LEAVING_ZOOM;
-    return focusViewport({ ...kept, zoom }, middle, size, { top: 0, right: 0, bottom: 0, left: 0 });
+    return leavingAt(kept, id ? shown.get(id) : undefined, this.host.mapCanvas().viewportEl);
   }
   private wanted(): boolean {
     const canvas = this.host.mapCanvas();
@@ -372,6 +340,7 @@ export class LevelView {
   }
   /** There is something to read level by level. One or two topics alone are read as they stand. */
   private readable(): boolean {
+    if (this.host.page) return false;
     return (
       this.host
         .edgeLayer()
@@ -393,6 +362,13 @@ export class LevelView {
       ...this.host.refs().linked.take(map.nodes),
       ...this.planned.take(this.host.plan().cards())
     ];
+    if (this.host.page) {
+      const tree = this.host.page.tree(texts);
+      if (!tree) return false;
+      this.trees.set(tree.rootId, { tree, direction: "right", at: { x: 0, y: 0 }, home: { x: 0, y: 0 } });
+      for (const id of tree.ids()) this.rootOf.set(id, tree.rootId);
+      return true;
+    }
     for (const { rootId, kind } of this.host.edgeLayer().zoneTreesNow()) {
       if (kind === "book") continue;
       const direction = this.host.mapLayout().directionOf(map, rootId) as LayoutKind;
@@ -427,7 +403,9 @@ export class LevelView {
   private painting = false;
   /** The view's classes, set on a new viewport while it is empty: set later, they make the browser style every card again. */
   mark(viewport: HTMLElement): HTMLElement {
-    viewport.toggleClass("has-levels", this.active);
+    if (!this.host.page) viewport.toggleClass("has-levels", this.active);
+    // A page that does not show has no say about the canvas it shares with the map's own view.
+    else if (!this.active) return viewport;
     viewport.parentElement?.toggleClass("is-levels-shown", this.active);
     viewport.parentElement?.toggleClass("is-calm", this.active && this.flows);
     return viewport;
@@ -452,11 +430,11 @@ export class LevelView {
       // stop() ended the watch over the switch that stays in reach.
       this.pictures.give();
       this.switches.place();
-      viewportEl.closest(".vam-view")?.removeClass("is-reading-card");
+      if (!this.host.page && endReading(viewportEl)) this.host.reading(false);
       return this.watchFor(stageEl, viewportEl);
     }
     // The camera a map opens with is only known now.
-    this.kept ??= { ...this.map.viewport };
+    if (!this.host.page) this.kept ??= { ...this.map.viewport };
     const named = this.host.cardTextEdit().namingCard;
     if (named && this.rootOf.has(named)) this.showNaming(named);
     // Undo brought back the card that was open when it was removed, and nothing was opened since.
@@ -477,6 +455,8 @@ export class LevelView {
       this.show = "kids";
       this.gone = { id, now: this.at };
     }
+    // A picture has no whole map behind its first page.
+    if (this.host.page && !this.at) [this.show, this.at] = ["kids", [...this.trees.keys()][0]];
     if (this.pointed && !this.rootOf.has(this.pointed)) this.pointed = this.at;
     // Its last card below is gone: its text is what is left to show.
     if (this.at && this.show === "kids" && !this.trees.get(this.rootOf.get(this.at)!)!.tree.kids(this.at).length)
@@ -565,21 +545,12 @@ export class LevelView {
     if (!node || !this.holds(node.id) || !this.layer?.isConnected) return;
     const known = this.pictured.get(node.id);
     if (known === undefined || known === pictureStamp(this.cards.of(node.id))) return;
-    // The first one shows at once. Hundreds of covers can come or go together, and each drawing is of the whole map.
-    if (this.pictureRest) this.pictureOwed = true;
-    else this.drawPicture();
+    this.repaint.ask();
   }
-  private pictureRest = false;
-  private pictureOwed = false;
-  private drawPicture(): void {
-    this.pictureOwed = false;
-    this.pictureRest = true;
-    this.draw();
-    window.setTimeout(() => {
-      this.pictureRest = false;
-      if (this.pictureOwed && this.layer?.isConnected) this.drawPicture();
-    }, PICTURE_REST_MS);
-  }
+  private readonly repaint = new Rested(
+    () => this.draw(),
+    () => !!this.layer?.isConnected
+  );
   private stampOf(id: string): string {
     const stamp = this.pictured.get(id) ?? pictureStamp(this.cards.of(id));
     this.pictured.set(id, stamp);
@@ -599,8 +570,9 @@ export class LevelView {
     this.fit();
     this.keepPlace();
     if (this.flows) this.cards.countNames(this.rootOf.keys());
-    if (!this.layer?.isConnected) this.layer = stageEl.createDiv("vam-level-layer");
-    this.arrange(viewportEl);
+    const { page } = this.host;
+    if (!this.layer?.isConnected) this.layer = page?.layer(viewportEl) ?? stageEl.createDiv("vam-level-layer");
+    if (!page) this.arrange(viewportEl);
     if (!this.watching) this.host.watchPictures?.(path => this.pictureChanged(path));
     this.watching = true;
     this.pictured.clear();
@@ -621,7 +593,8 @@ export class LevelView {
       this.map.nodes.length,
       this.host.plan().cards(),
       this.at && this.host.suggested().cards.of(this.at),
-      this.at && this.host.relatedJumps().stamp(this.at)
+      this.at && this.host.relatedJumps().stamp(this.at),
+      page?.stamp()
     ]);
     // A name being typed: drawing anew would take its field away. The end of the typing paints the map.
     const typing = !!this.page?.querySelector(".vam-card-title-input");
@@ -640,8 +613,8 @@ export class LevelView {
       canvas?.toggleClass("is-level-reading", this.reading);
       canvas?.toggleClass("is-level-text", this.readsText);
       if (this.flows) for (const part of [this.layer, this.page]) if (part) hideEndDots(part);
-      this.host.reading(this.reading);
       canvas?.closest(".vam-view")?.toggleClass("is-reading-card", this.reading && this.flows);
+      this.host.reading(this.reading);
       if (move) this.host.relatedJumps().paintBack();
       this.host.plan().paintGhosts();
     }
@@ -656,6 +629,7 @@ export class LevelView {
     this.paintLive();
     this.paintPicks();
     if (before) this.move(before);
+    page?.drawn();
     this.hadFocus = false;
     this.takeKeys();
   }
@@ -693,17 +667,13 @@ export class LevelView {
           title: id =>
             [this.cards.titleOf(id), this.cards.tagOf(id), this.cards.chipOf(id)?.textContent]
               .filter(Boolean)
-              .join("  ")
+              .join("  "),
+          count: id => t("ui.level_cards_0", tree.there(id).length)
         });
       const cards = this.host.canvasNodes().filter(node => tree.has(node.id));
-      const area = {
-        x: Math.min(...cards.map(node => node.x)),
-        y: Math.min(...cards.map(node => node.y)),
-        w: shown.layout.width,
-        h: shown.layout.height
-      };
       const xs = cards.map(node => node.x),
         ys = cards.map(node => node.y);
+      const area = { x: Math.min(...xs), y: Math.min(...ys), w: shown.layout.width, h: shown.layout.height };
       shown.home = { x: (area.x + Math.max(...xs)) / 2, y: (area.y + Math.max(...ys)) / 2 };
       // It stands where the tree stands; only what is not this tree's can push it down.
       if (!this.flows) pushClear(area, taken);
@@ -735,6 +705,7 @@ export class LevelView {
         more: depth === 2 || (depth === 1 && layout.folded) ? below : this.measure.hidden(id, tree),
         topic: id === rootId && !layout.loose,
         whole: !!layout.inside,
+        countBelow: layout.countBelow && id !== rootId,
         fluid: layout.stacked !== undefined,
         lines: id === rootId && !layout.loose ? layout.topicLines : layout.lines
       });
@@ -764,17 +735,6 @@ export class LevelView {
     const shown = this.trees.get(this.rootOf.get(id)!)!;
     const { tree } = shown;
     const thin = canvas.clientWidth < THIN;
-    const { boxes, top } = shown.layout!;
-    const rowOf = (key: string): number => top! + boxes.get(key)!.y + boxes.get(key)!.h / 2;
-    const menu = menuLayout({
-      tree,
-      at: id,
-      direction: shown.direction,
-      height: canvas.clientHeight,
-      rowOf: top === null ? undefined : rowOf,
-      thin,
-      floor: this.flows ? canvas.clientHeight - 86 - clearanceOf(canvas) : undefined
-    });
     this.drawnAt = id;
     const page = canvas.createDiv({ cls: "vam-level-read", attr: { tabindex: "-1" } });
     this.page = page;
@@ -785,15 +745,18 @@ export class LevelView {
     page.toggleClass("is-text", alone);
     // On a very wide screen menu and text stand together in the middle, as the whole map does.
     const aside = this.flows ? Math.max(0, (canvas.clientWidth - WIDEST) / 2) : 0;
-    const way = new Set([...tree.above(id), id]);
-    const inside = drawMenu(page, menu, aside, this.flows);
-    if (!alone) this.drawNames(inside, tree, id, menu, way);
+    const frame = this.host.page;
+    const menu = frame ? null : this.drawMenu(page, canvas, shown, id, { thin, aside, alone });
+    // Asked before the page is drawn: a phone makes the canvas of an exported page as high as the text.
+    const longMenu = !!menu && (this.flows || menu.height > canvas.clientHeight);
     const main = page.createDiv("vam-level-main");
     const bare = canvas.clientWidth < BARE;
     page.toggleClass("is-bare", bare);
     page.toggleClass("is-thin", thin || bare);
-    main.style.left = `${aside + (bare || alone ? 20 : menu.end + (thin ? 22 : 46))}px`;
-    main.style.right = `${aside + 20}px`;
+    if (menu) {
+      main.style.left = `${aside + (bare || alone ? 20 : menu.end + (thin ? 22 : 46))}px`;
+      main.style.right = `${aside + 20}px`;
+    }
     const suggested = this.host.suggested().cards.of(id);
     // The last suggestion was dealt with: the cards below show what was added.
     if (!this.flows && this.show === "suggested" && !suggested.length)
@@ -802,6 +765,7 @@ export class LevelView {
     if (this.show === "kids" && !tree.kids(id).length) this.show = "text";
     const texts: Promise<void>[] = [];
     const flow = this.drawPage(main, id, tree, suggested, texts);
+    frame?.draw(page, main, { tree, thin, aside, alone, here: this.here!, way: this.way });
     for (const big of Array.from(main.querySelectorAll<HTMLElement>(".vam-read-card")))
       this.faces.set(big.dataset.levelId!, big);
     const pointed = this.here !== id ? main.querySelector<HTMLElement>(cardOn(this.here)) : null;
@@ -810,7 +774,8 @@ export class LevelView {
       if (event.key !== "Enter" || !this.followLink(event, id)) this.onReadingKey(event, tree);
     });
     page.addEventListener("click", event => void this.followLink(event, id));
-    this.trail = [...way];
+    this.trail = [...tree.above(id), id];
+    this.host.drawnPage?.(page);
     this.keepSight(main, texts);
     // Its name is being written: where the page was scrolled to, the field could not be seen.
     main.querySelector(".vam-card-title-input")?.scrollIntoView?.({ block: "nearest" });
@@ -829,12 +794,34 @@ export class LevelView {
     if (this.passage) this.markPassage(main, texts);
     fadeCut(main, texts);
     const here = this.faces.get(id);
-    if (here && (this.flows || menu.height > canvas.clientHeight)) this.pagePlace.showInList(here);
+    if (here && longMenu) this.pagePlace.showInList(here);
     if (!this.hadFocus || this.host.cardTextEdit().namingCard) return;
     const card = this.flows ? main.querySelector<HTMLElement>(cardOn(arrived ?? this.focusOn)) : null;
     (card ?? page).focus({ preventScroll: true });
   }
-  /** The names in the menu: the level one is in and the cards above it. */
+  /** Beside the text: the level one is in and the cards above it. */
+  private drawMenu(
+    page: HTMLElement,
+    canvas: HTMLElement,
+    { tree, direction, layout }: ShownTree,
+    id: string,
+    { thin, aside, alone }: { thin: boolean; aside: number; alone: boolean }
+  ): MenuLayout {
+    const { boxes, top } = layout!;
+    const rowOf = (key: string): number => top! + boxes.get(key)!.y + boxes.get(key)!.h / 2;
+    const menu = menuLayout({
+      tree,
+      at: id,
+      direction,
+      height: canvas.clientHeight,
+      rowOf: top === null ? undefined : rowOf,
+      thin,
+      floor: this.flows ? canvas.clientHeight - 86 - clearanceOf(canvas) : undefined
+    });
+    const inside = drawMenu(page, menu, aside, this.flows);
+    if (!alone) this.drawNames(inside, tree, id, menu, new Set([...tree.above(id), id]));
+    return menu;
+  }
   private drawNames(inside: HTMLElement, tree: LevelTree, id: string, menu: MenuLayout, way: Set<string>): void {
     drawLevelLines(inside, menu.lines);
     for (const [key, box] of menu.boxes) {
@@ -932,7 +919,8 @@ export class LevelView {
         goOn: ({ id: to, kind }) => this.open(to, true, { fresh: true, text: kind === "below", group: true }),
         up: () => this.up(),
         toText: part => this.open(id, true, { text: true, part }),
-        back: () => this.back()
+        back: () => this.back(),
+        ...this.host.page?.bar
       }
     );
   }
@@ -947,9 +935,9 @@ export class LevelView {
     this.pointed = this.read = this.focusOn = id;
     this.select(id);
     this.draw();
-    // At the foot of the screen a press would seem to do nothing.
-    const [first] = on && folds ? tree.kids(id) : [id];
-    this.page?.querySelector(cardOn(first))?.scrollIntoView?.({ block: "nearest" });
+    // At the foot of the screen a press would seem to do nothing; on a low one the card itself stays in sight before what it unfolded.
+    for (const each of on && folds && this.host.page ? [tree.kids(id)[0], id] : [id])
+      this.page?.querySelector(cardOn(each))?.scrollIntoView?.({ block: "nearest" });
   }
   private select(id: string): void {
     const node = this.map?.nodes.find(item => item.id === id);
@@ -1127,9 +1115,7 @@ export class LevelView {
       this.links.pop();
       if (this.open(link.from, true, { back: true, text: true })) return true;
     }
-    const to = !whole && this.readsText ? this.way.back(this.treeOf(id), id) : null;
-    if (to) return this.open(id, true, { back: true, to });
-    return this.up(whole);
+    return this.upward(whole);
   }
   /** The link that led to this card, while it is the last one followed. */
   private linkTo(id: string): { from: string; to: string } | null {
@@ -1147,16 +1133,33 @@ export class LevelView {
     this.links = [];
     this.openedAt = Date.now();
     this.shows.set(id, this.show === "related" ? this.beside : this.show);
+    if (this.host.page) return this.host.page.leave();
     this.was = last;
     this.at = this.pointed = null;
     this.trail = [];
     this.showLast(root);
     this.draw(true);
     const { tree, layout } = this.trees.get(root)!;
-    this.faces.get(layout ? lastShown(tree, layout, last) : root)?.focus({
-      preventScroll: true
-    });
+    this.faces.get(layout ? lastShown(tree, layout, last) : root)?.focus({ preventScroll: true });
     return true;
+  }
+  /** The page before the one being read, or after it; null at either end. */
+  pageBeside(by: 1 | -1): string | null {
+    const { flows, readsText } = this;
+    return pageNextTo(this.trees, { flows, readsText, own: id => !!this.cards.of(id).own }, this.at, by);
+  }
+  /** Turns to it: at its top, whatever was read there before. */
+  turn(by: 1 | -1): boolean {
+    const next = this.pageBeside(by);
+    if (!next) return false;
+    for (const part of ["page", "text", "kids"]) this.scrolls.tops.delete(`${next}|${part}`);
+    return this.open(next, true, { fresh: true, ...(this.readsText ? { text: true } : { group: true }) });
+  }
+  /** One level up: from a text to its group, from a card to the one above it or the whole map. */
+  upward(whole = false): boolean {
+    if (!this.reading) return false;
+    const to = !whole && this.readsText ? this.way.back(this.treeOf(this.at!), this.at!) : null;
+    return to ? this.open(this.at!, true, { back: true, to }) : this.up(whole);
   }
   private onReadingKey(event: KeyboardEvent, tree: LevelTree): void {
     if (!this.at || event.isComposing) return;
@@ -1342,7 +1345,7 @@ export class LevelView {
   }
   /** Two: the third level is folded. Null where no card has anything under a first-level card, or the other look is on. */
   private levelsShown(): 2 | 3 | null {
-    if (!this.active || !this.flows) return null;
+    if (!this.active || !this.flows || this.host.page) return null;
     const third = [...this.trees.values()].some(({ tree }) => tree.kids(tree.rootId).some(id => tree.kids(id).length));
     return third ? (this.twoLevels.on(this.map!.id) ? 2 : 3) : null;
   }
@@ -1379,7 +1382,7 @@ export class LevelView {
     this.map.viewport = putBack(anchor, first, this.map.viewport, id => this.topOf(id));
     this.host.transform();
   }
-  private choose(view: "levels" | "all"): void {
+  choose(view: "levels" | "all"): void {
     const plugin = this.host.plugin();
     plugin.settings.mapView = view;
     this.was = this.here ?? this.was;
@@ -1488,13 +1491,10 @@ export class LevelView {
     this.scrolls.putBack(texts);
     if (page) this.pagePlace.drawn(page, wanted, texts);
   }
-  /** Between the map and a card only the card itself moves, unless the map runs to the right. */
   private move(before: ReadonlyMap<string, DOMRect>): void {
     const id = this.at ?? this.was;
     if (!id) return;
     const { tree, direction } = this.trees.get(this.rootOf.get(id)!) ?? {};
-    const inside = this.at !== null && this.was !== null && before.has(this.at) && before.has(this.was);
-    const moves = [...this.faces].filter(([key]) => tree?.has(key) && (inside || direction === "right" || key === id));
-    slide(moves, before, this.at ? 1 : this.map!.viewport.zoom);
+    slideBetween(this.faces, before, { at: this.at, was: this.was, tree, direction, zoom: this.map!.viewport.zoom });
   }
 }

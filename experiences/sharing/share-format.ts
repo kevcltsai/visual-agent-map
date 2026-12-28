@@ -327,7 +327,16 @@ export interface ShareReading {
   /** The names beside the card on the whole map. */
   beside?: SharePart[];
 }
-/** Where the reader of the map stood when the file was made, and the names its notes give their sources and their log. */
+/** A tone of a picture explained by cards: its texts stand with the cards (`ShareNodePayload.tones`), by tab. */
+export interface SharePictureTone {
+  image: string;
+  name: string;
+  /** What the tab is kept under (the picture, its topic or a part), and the tab. */
+  places: Array<[owner: string, tab: string]>;
+  /** What the cards say in this tone, where that is not as in the original. */
+  reading?: Record<string, ShareReading>;
+}
+/** How the map was being read when the file was made (not which card was open: the file opens at the whole map), and the names its notes give their sources and their log. */
 export interface ShareLevels {
   /** 「閱讀」 was on the screen, not 「編輯」. */
   shown?: true;
@@ -335,10 +344,9 @@ export interface ShareLevels {
   tabs?: true;
   /** The third level was folded. */
   two?: true;
-  /** The card that was open. */
-  card?: string;
   sources?: string[];
   log?: string[];
+  pictureTones?: SharePictureTone[];
 }
 
 /** What the map's canvas was like on its maker's screen. Everything is optional: older files have none of it. */
@@ -358,7 +366,7 @@ export interface SharePayload {
   language: ShareLanguage;
   exportedAt: string;
   source: { vamVersion: string; mapId: string };
-  /** Where the map stood when the file was made. `width` and `height` are the size its canvas had, so the file opens on the same part of the map; absent in older files, which open zoomed to show everything. */
+  /** How the map stood when the file was made: the file opens with cards of that size, at the map's topic. `width` and `height` are the size its canvas had; absent in older files, which open zoomed to show everything. */
   viewport: { x: number; y: number; zoom: number } & ShareCanvas;
   /** Optional: the map draws a named area behind each of its trees. */
   treeAreas?: true;

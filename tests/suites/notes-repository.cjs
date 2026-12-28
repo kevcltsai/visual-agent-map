@@ -417,7 +417,7 @@ integrationTest('a conflict copy of a missing card note is not taken for its new
   assert.equal((await repo.readMap(mapPath)).nodes[0].path, moved);
 });
 test('a card note renamed to another extension stays at its .md path in the map, so the map still reads; a picture path still follows', () => {
-  const { rebaseMapNotePaths, moveNotePath } = load('core/repository-map-content.ts');
+  const { rebaseMapNotePaths, moveNotePath } = load('core/repository-map-content.ts', { obsidian });
   const doc = { id: 'm', title: 'M', version: 1, viewport: { x: 0, y: 0, zoom: 1 },
     nodes: [{ id: 'a', path: 'Maps/M/Notes/a.md', parentId: null, x: 0, y: 0, collapsed: false }],
     canvasItems: [{ kind: 'image', id: 'i', path: 'Maps/M/a.png', x: 0, y: 0, width: 10, height: 10 }] };
@@ -2457,6 +2457,21 @@ integrationTest('legacy goal, relevance and marker keys survive a topic rename, 
   for (const key of ['relevance-tier', 'relevance-manual', 'relevance-reason', 'x-custom']) assert.deepEqual(toggledFm[key], noteKeys[key], `after a toggle: ${key}`);
   assert.deepEqual([...(await repo.readNote(renamed)).markers], ['done', 'star']);
 });
+integrationTest('diagrams that were made text are drawn again in the notes, listed first, saved first, and undone byte for byte', async () => {
+  const { repo, contents, app } = fixture();
+  const { planMathRepair, applyMathRepair, undoMathRepair, repairNoteDiagrams } = load('experiences/visual-map/math-repair.ts');
+  const a = await topicNote(repo, 'A', 'model-a', 'map-a'); const b = await topicNote(repo, 'B', 'model-a', 'map-b');
+  contents.set(a.path, contents.get(a.path) + '\n```text\nflowchart TD\n  A --> B\n  style A fill:#f00\n```\n\n\\(keep\\)\n');
+  const [oldA, oldB] = [contents.get(a.path), contents.get(b.path)], files = await repo.markedFiles('agent-map-node'), saved = [];
+  const plan = await planMathRepair(app.vault, files, text => repairNoteDiagrams(text, async () => 'ok'));
+  assert.deepEqual([plan.items.map(item => item.file.path).join(), contents.get(a.path) === oldA], [a.path, true]);
+  const result = await applyMathRepair(app.vault, plan, async (path, text) => { saved.push([path, text === oldA]); return { ok: true }; });
+  assert.deepEqual([result.changed, plain(saved)], [1, [[a.path, true]]]);
+  assert.equal(contents.get(a.path), oldA.replace('```text', '```mermaid').replace('  style A fill:#f00\n', ''));
+  assert.equal(contents.get(b.path), oldB);
+  await undoMathRepair(app.vault, result.written);
+  assert.equal(contents.get(a.path), oldA);
+});
 integrationTest('math repair rewrites note bodies only, skips changed notes, and is idempotent', async () => {
   const { repo, contents, files, app } = fixture();
   const { planMathRepair, applyMathRepair, undoMathRepair, repairNoteMath } = load('experiences/visual-map/math-repair.ts');
@@ -3259,8 +3274,8 @@ test('social video cards: only the notes of cards play; every other file of the 
   assert.deepEqual(Object.keys(files).filter(plays), ['Maps/A/Notes/card.md', 'Maps/A/Notes/typed.md']);
   assert.ok(!plays(''), 'a text card of a canvas has no path');
   assert.ok(plays('Maps/A/Notes/not written yet.md'), 'a card whose file is still being written');
-  const shell = fs.readFileSync(path.join(root, 'main.ts'), 'utf8');
-  assert.match(shell, /if \(isCardText\(this\.app, sourcePath\)\) playSocialVideos\(element\);/);
+  assert.match(fs.readFileSync(path.join(root, 'main.ts'), 'utf8'), /^ +registerSocialVideos\(this\);$/m);
+  assert.match(fs.readFileSync(path.join(root, 'experiences/markdown-context/social-video-cards.ts'), 'utf8'), /if \(isCardText\(plugin\.app, sourcePath\)\) playSocialVideos\(element\);/);
   assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/old-version-view.ts'), 'utf8'), /if \(isCard\) playSocialVideos\(body\);/, 'an earlier version is drawn without a path');
 });
 

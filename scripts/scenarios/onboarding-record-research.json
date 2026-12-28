@@ -17,10 +17,10 @@
    "eval": "(()=>{const c=[...document.querySelectorAll('.vam-node')].find(n=>n.querySelector('.vam-card-title')?.textContent===window.__card);const r=c.getBoundingClientRect();c.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,clientX:r.left+r.width/2,clientY:r.top+r.height/2}));return true})()"
   },
   {
-   "waitUntil": "[...document.querySelectorAll('.menu .menu-item')].some(i=>i.textContent.trim()==='快速研究')"
+   "waitUntil": "[...document.querySelectorAll('.menu .menu-item')].some(i=>i.textContent.trim()==='淺研究')"
   },
   {
-   "eval": "(()=>{[...document.querySelectorAll('.menu .menu-item')].find(i=>i.textContent.trim()==='快速研究').click();return true})()"
+   "eval": "(()=>{[...document.querySelectorAll('.menu .menu-item')].find(i=>i.textContent.trim()==='淺研究').click();return true})()"
   },
   {
    "waitUntil": "(async()=>{const p=app.plugins.plugins['visual-agent-map'];const v=p.views()[0];const map=await p.repo.readMap(v.mapPath);for(const n of map.nodes){const note=await p.repo.readNote(n.path,map);if(note.title===window.__card)return note.status==='completed'&&note.researchMode==='research'}return false})()",

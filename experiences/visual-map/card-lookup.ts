@@ -1,3 +1,4 @@
+import { answersDepthQuestion, isLightResearch } from "../../ai/task-policy";
 import type { TaskContext } from "../../ai/types";
 import {
   inLanguage,
@@ -14,6 +15,11 @@ import { LABEL_DETAIL, LABEL_FINDINGS } from "../../core/steps/task/fragments";
 import { nearCardsWanted } from "../../core/steps/task/prompt-policy";
 import type { UiLanguage } from "../../i18n";
 import type { StagedResearch } from "./topic-run-ports";
+import viewsEn from "../../core/steps/research-lookup/views.en.md";
+import viewsZh from "../../core/steps/research-lookup/views.zh.md";
+
+/** What a 深度研究 that answers its own question looks up besides the points of its card. */
+const VIEWS: FragmentPair = { zh: viewsZh, en: viewsEn };
 
 const part = (context: TaskContext, language: UiLanguage, label: FragmentPair, text: string | undefined): string =>
   text?.trim() ? `${inLanguage(label, context.outputLanguage ?? language)}:\n${text}` : "";
@@ -54,6 +60,9 @@ export function lookupRequest(
     scope: joined([
       context.task,
       about.scope,
+      answersDepthQuestion(context) && !isLightResearch(context)
+        ? inLanguage(VIEWS, context.outputLanguage ?? language).trimEnd()
+        : "",
       part(context, language, LABEL_USER_TEXT, context.userTexts),
       part(context, language, LABEL_ANCHOR_CONTEXT, context.anchorContext),
       part(context, language, LABEL_FINDINGS, context.workingFindings),

@@ -224,7 +224,7 @@ test('all user-facing translations use stable semantic keys', () => {
   }
   assert.deepEqual(missing, []);
   assert.ok(checked > 600, `expected the scan to reach the experience keys, saw ${checked}`);
-  const dictionaryValues = source => new Map([...source.matchAll(/^  "((?:[^"\\]|\\.)+)": "((?:[^"\\]|\\.)*)",?$/gm)].map(match => [match[1], match[2]]));
+  const dictionaryValues = source => new Map([...source.matchAll(/^  "((?:[^"\\]|\\.)+)":\s+"((?:[^"\\]|\\.)*)",?$/gm)].map(match => [match[1], match[2]]));
   const englishValues = dictionaryValues(english);
   const placeholders = value => [...value.matchAll(/\{\d+\}/g)].map(match => match[0]).sort();
   for (const [id, source] of dictionaryFiles) {
@@ -394,4 +394,29 @@ test('checkZhTwMapTerms flags 節點/地圖/Workspace in zh-TW ui.* strings only
   assert.equal(workspace[0].key, 'ui.z'); assert.match(workspace[0].reason, /Workspace.*工作區/);
   assert.deepEqual(checkZhTwMapTerms({ en: { 'ui.x': '地圖 節點 Workspace' }, 'zh-CN': { 'ui.x': '地图 地圖' } }), [], 'only zh-TW is checked');
   assert.deepEqual(checkZhTwMapTerms({ en: {} }), [], 'no zh-TW dictionary: nothing to check');
+});
+
+test('a text that sends the user to a button names one that is there', async () => {
+  const { checkNamedButtons, checkRoot, usedKeys } = await import(require('node:url').pathToFileURL(path.join(root, 'scripts', 'check-i18n.mjs')).href);
+  // The renamed button is the fault: its own text is fine, and the text that names it stands in another place.
+  assert.deepEqual(checkRoot(root).filter(problem => /sends the user/.test(problem.reason)), []);
+  const says = (language, entries, used) => checkNamedButtons({ [language]: entries }, used).map(problem => problem.key).join();
+  for (const [language, named, other] of [['zh-TW', '按「重新檢查」再試。', '再查一次'], ['zh-CN', '在对话的“重新检查”里开。', '再查一次'], ['en', 'Press “Check again” to retry.', 'Look again']]) {
+    const name = /[「“]([^」”]+)/.exec(named)[1];
+    assert.equal(says(language, { 'ui.a': named, 'ui.b': name }), '', language);
+    assert.equal(says(language, { 'ui.a': named, 'ui.b': other }), 'ui.a', language);
+    assert.equal(says(language, { 'ui.a': named, 'ui.b': name }, key => key !== 'ui.b'), 'ui.a', 'a text no screen uses is no button');
+  }
+  const folder = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'vam-used-'));
+  try {
+    fs.writeFileSync(path.join(folder, 'a.ts'), 't("ui.whole"); t(`ui.${id}`); t(`ui.mode_${id}`); const id = "word";');
+    const used = usedKeys(folder);
+    assert.deepEqual(['ui.whole', 'ui.word', 'ui.mode_x', 'ui.left_over'].filter(used), ['ui.whole', 'ui.word', 'ui.mode_x'], 'the text of a button that was taken out is no button');
+  } finally { fs.rmSync(folder, { recursive: true, force: true }); }
+  const path2 = { 'ui.a': '到「設定 → 進階 → 研究」打開。', 'ui.b': '進階', 'ui.c': '研究' };
+  assert.equal(says('zh-TW', path2), '');
+  assert.equal(says('zh-TW', { ...path2, 'ui.b': '其他' }), 'ui.a', 'each step of a path is a name');
+  assert.equal(says('zh-TW', { 'ui.a': '按「排版」。', 'ui.b': '排版（整理全圖：T）' }), '');
+  assert.equal(says('zh-TW', { 'ui.a': '按「並放回舊文字」。', 'ui.b': '放棄，並放回舊文字' }), '');
+  assert.equal(says('zh-TW', { 'ui.a': '按「並放回舊文字」。', 'ui.b': '放棄，並放回新文字' }), 'ui.a');
 });

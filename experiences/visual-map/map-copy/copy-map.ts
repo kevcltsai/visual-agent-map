@@ -4,6 +4,7 @@
  * files written behind it, each of them once (repository.pendingNotes).
  */
 import { stringifyYaml, TFile } from "obsidian";
+import { splitNote, type CardProps } from "../../../core/card-data";
 import { rewriteCopiedLinks, type ResolveLink } from "../../../core/copy-links";
 import { copyAttachments, mapAttachmentPaths } from "../../../core/duplicate-attachments";
 import { withLegacyRegionHeld } from "../../../core/legacy-ai-card";
@@ -13,6 +14,8 @@ import { mapPool, NOTE_READS } from "../../../core/map-pool";
 import type { PendingCopy, PendingNote } from "../../../core/pending-notes";
 import { frontmatter } from "../../../core/repository-frontmatter";
 import { noteTitle } from "../../../core/repository-note-body";
+import { withoutPlaceLines } from "../../../core/repository-note-references";
+import { withUsersSummary } from "../../../core/users-summary";
 import { foldEntryName, safeName } from "../../../core/repository-names";
 import type { MapDocument, MapNode } from "../../../map-model";
 import type { Repository } from "../../../repository";
@@ -125,10 +128,17 @@ export async function copyMap(
     // Named here first: the text of a card says which other notes it stands beside.
     repo.pendingNotes.hold(copy);
     const derive = repo.noteDeriver(map, mapPath);
-    for (const note of copy.notes) note.text = derive(note.path, note.text);
+    const data = new Map<string, CardProps>();
+    for (const note of copy.notes) {
+      note.text = derive(note.path, note.text);
+      if (!repo.cards.active) continue;
+      const { note: text, props } = splitNote(withUsersSummary(note.path, note.text));
+      note.text = withoutPlaceLines(text);
+      data.set(note.id, props);
+    }
     await repo.pendingNotes.begin(copy);
     startExternalSources(repo.app, map.id, whole.id);
-    await repo.publishMap(root, map);
+    await repo.publishMap(root, map, [], { data });
     if (notesLater) notesLater(copy);
     else await writeCopiedNotes(repo, copy);
     return mapPath;
@@ -214,7 +224,7 @@ export async function finishCopies(repo: Repository, copies: readonly PendingCop
 /** A file whose writing was cut off holds the beginning of its text only (or nothing): it gets the whole of it. Any other text is the user's. */
 async function completeNote(repo: Repository, file: TFile, text: string): Promise<void> {
   if (file.stat.size >= new TextEncoder().encode(text).length) return;
-  await repo.app.vault.process(file, now => (now.length < text.length && text.startsWith(now) ? text : now));
+  await repo.cards.writeFile(file, now => (now.length < text.length && text.startsWith(now) ? text : now));
 }
 
 /** A folder made for a copy that was cut off before its Map.md: gone, unless something that is not the copy's is in it. */

@@ -10,6 +10,9 @@ export const ICONS: Record<string, string[]> = {
     "path|d=M3 18h.01"
   ],
   chevron: ["path|d=m9 18 6-6-6-6"],
+  before: ["path|d=m15 18-6-6 6-6"],
+  after: ["path|d=m9 18 6-6-6-6"],
+  up: ["path|d=m18 15-6-6-6 6"],
   pin: ["path|d=M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z", "circle|cx=12|cy=10|r=3"],
   plus: ["path|d=M5 12h14", "path|d=M12 5v14"],
   max: [

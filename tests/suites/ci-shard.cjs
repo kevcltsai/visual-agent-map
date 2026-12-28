@@ -283,10 +283,11 @@ test('a repeated failure: its file is read from the log, an unchecked push is na
   const log = [
     'not ok 1 - in a suite', "  location: '/r/tests/support.cjs:14:42'", '  stack: |-', '    x (/r/tests/suites/topic-chat.cjs:9:1)', '  ...',
     'not ok 2 - in a steps file', "  location: '/r/tests/steps-new.cjs:3:1'", '  ...',
+    'not ok 5 - in a steps file that registers through support', "  location: '/r/tests/support.cjs:15:8'", '    read tests/steps-other.cjs', '  stack: |-', '    x (/r/tests/steps-screens.cjs:19:10)', '  ...',
     'not ok 3 - timed out without a stack', "  location: '/r/tests/support.cjs:14:42'", '  ...',
     'ok 4 - fine', "  location: '/r/tests/steps-fine.cjs:3:1'",
   ].map(line => at + line).join('\n');
-  assert.deepEqual(failedFiles(log), ['tests/steps-new.cjs', 'tests/suites/topic-chat.cjs']);
+  assert.deepEqual(failedFiles(log), ['tests/steps-new.cjs', 'tests/steps-screens.cjs', 'tests/suites/topic-chat.cjs']);
   assert.deepEqual(uncheckedPush(['tests/suites/architecture.cjs', 'tests/steps-new.cjs', 'tests/suites/map-chat.cjs']), ['tests/suites/architecture.cjs']);
 
   const source = 'export const files = [\n  "tests/a.cjs",\n  "tests/z.cjs",\n];\nexport const ciOnly = {\n};\n';
@@ -297,6 +298,8 @@ test('a repeated failure: its file is read from the log, an unchecked push is na
   assert.match(slow, /ciOnly = \{\n {2}"tests\/m\.cjs": 74,\n\};/);
   assert.deepEqual(unknownTo(source, ['tests/m.cjs', 'tests/a.cjs']), ['tests/m.cjs']);
   for (const known of [fast, slow]) assert.deepEqual(unknownTo(known, ['tests/m.cjs']), []);
+  const { SCREEN_TESTS } = await mod('merge-pr.mjs');
+  assert.deepEqual(Object.keys(ciOnly).filter(file => file.startsWith('tests/steps-screen')).sort(), [...SCREEN_TESTS].sort(), 'the merge runs every test of the screens on the two together');
   assert.deepEqual(Object.keys(ciOnly).filter(file => files.includes(file) || !fs.existsSync(path.join(root, file))), []);
 });
 

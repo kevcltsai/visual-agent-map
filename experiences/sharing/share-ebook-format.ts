@@ -8,6 +8,7 @@ import type {
 import { isStoredBookKind, type StoredBookKind } from "../../core/book-pipeline/book-kind";
 import { bookParentOf } from "../../core/book-pipeline/structure-edit";
 import { ATTACHMENT_HREF_PREFIX } from "./share-node-links";
+import { DARK_ASSET } from "./viewer/image-data";
 
 /** The `vam-ebook` v1 file format: the reading projection of a share payload, with no map geometry at all. */
 export const EBOOK_FORMAT = "vam-ebook";
@@ -122,7 +123,9 @@ export function toEbookPayload(
   const attachments = (payload.attachments ?? []).filter(item => !filter || fileRefs.has(item.name));
   for (const item of attachments) if (item.asset) used.add(item.asset);
   const assets: Record<string, string> = {};
-  for (const name of Object.keys(payload.assets)) if (used.has(name)) assets[name] = payload.assets[name];
+  for (const name of Object.keys(payload.assets))
+    if (used.has(name) || (name.endsWith(DARK_ASSET) && used.has(name.slice(0, -DARK_ASSET.length))))
+      assets[name] = payload.assets[name];
   return {
     format: EBOOK_FORMAT,
     version: EBOOK_VERSION,

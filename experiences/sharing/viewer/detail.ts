@@ -2,6 +2,7 @@ import type { ShareNodeTranslation } from "../share-format";
 import type { ShareViewerUi } from "../share-viewer-ui";
 import { reconstructTranslatedDetail } from "../share-translate-compact";
 import { createViewerElement } from "./dom";
+import { assetSource, DARK_ASSET } from "./image-data";
 import { cleanViewerMath } from "./math";
 import { upgradeVideoLinks } from "./video";
 
@@ -169,6 +170,22 @@ export function attachmentCard(
   return card;
 }
 
+/** The pages whose figures already change with the theme. */
+const themed = new WeakSet<Document>();
+/** Every figure in `root` shows the picture of the page's theme, also after the theme changes (`data-figure` holds its asset name). */
+function followTheme(doc: Document, root: ParentNode, assets: Readonly<Record<string, string>>): void {
+  // Asked of the page, not left to the browser: a book inside Obsidian follows Obsidian (ebook/hosted.ts), not the system.
+  const query = doc.defaultView?.matchMedia("(prefers-color-scheme: dark)");
+  const show = (within: ParentNode): void => {
+    for (const image of Array.from(within.querySelectorAll<HTMLImageElement>("img[data-figure]")))
+      image.src = assetSource(assets, `${image.dataset.figure}${query?.matches ? DARK_ASSET : ""}`) ?? image.src;
+  };
+  show(root);
+  if (themed.has(doc) || !root.querySelector("img[data-figure]")) return;
+  themed.add(doc);
+  query?.addEventListener("change", () => show(doc));
+}
+
 /**
  * Puts the exported note HTML into `target` (see {@link fillDetailRoot} for the part after parsing). The exporter already sanitized it; this pass repeats the cheap checks
  * (no script, no event attributes, no script URLs) and does the viewer's own work: asset images, links, wide tables.
@@ -217,9 +234,11 @@ export function fillDetailRoot(
   for (const image of Array.from(root.querySelectorAll("img"))) {
     const src = image.getAttribute("src") ?? "";
     if (src.startsWith("vam-asset:")) {
-      const data = assets[src.slice("vam-asset:".length)];
-      if (typeof data === "string" && data.startsWith("data:image/")) image.setAttribute("src", data);
+      const name = src.slice("vam-asset:".length);
+      const data = assetSource(assets, name);
+      if (data) image.setAttribute("src", data);
       else image.replaceWith(omitted());
+      if (data && assetSource(assets, name + DARK_ASSET)) image.setAttribute("data-figure", name);
     } else if (/^https?:\/\//i.test(src)) {
       image.setAttribute("referrerpolicy", "no-referrer");
       image.setAttribute("loading", "lazy");
@@ -247,6 +266,7 @@ export function fillDetailRoot(
     wrap.append(table);
   }
   target.append(...Array.from(root.childNodes).map(child => doc.importNode(child, true)));
+  followTheme(doc, target, assets);
   // Controls with click handlers are built on the live page: importNode copies nodes, never their listeners.
   for (const card of Array.from(target.querySelectorAll("a.vam-attachment-card")))
     card.replaceWith(attachmentCard(doc, card, assets, ui));

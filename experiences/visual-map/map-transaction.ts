@@ -48,7 +48,8 @@ export interface TransactionDeps {
     | "withNoteWriteGuard"
     | "acceptsNoteHistory"
     | "ownMoves"
-  >;
+  > &
+    Partial<Pick<Repository, "cards">>;
   /**
    * `scope` is the repository the step writes through (a scoped view inside a transaction); omit it for the plain one.
    * `touched`: the only notes whose derived text this step can change. Rebuilding the whole vault instead froze Obsidian for
@@ -288,6 +289,21 @@ const sameText = (a: string, b: string): boolean => withoutBom(a) === withoutBom
 // History tolerates only the existing documented stamp/key-order equivalence. In-flight writes still compare exact text.
 const sameHistoryText = (a: string, b: string): boolean =>
   sameText(a, b) || sameApartFromStamps(withoutBom(a), withoutBom(b));
+/**
+ * Whether the note at `path` still says `expected`. A note that has become a card of a map that keeps its own data meanwhile
+ * reads without the properties nobody needs there (core/card-props.ts): that is no change.
+ */
+function stillSays(
+  repo: TransactionDeps["repo"],
+  path: string,
+  current: string,
+  expected: string,
+  same = sameText
+): boolean {
+  if (same(current, expected)) return true;
+  const { cards } = repo;
+  return !!cards?.active && same(cards.settled(path, current), cards.settled(path, expected));
+}
 interface NoteOp {
   path: string;
   write: (path: string, attachment: AttachmentPath, repo: Repository) => Promise<void>;
@@ -385,8 +401,12 @@ class NoteWriteJournal {
     if (grouped)
       this.guard.acceptsHistory = (file, current) => {
         const entry = this.entries.get(file);
-        return this.active && !!entry && !entry.conflict && sameText(current, entry.expected);
+        return this.active && !!entry && !entry.conflict && this.stands(entry, current);
       };
+  }
+
+  private stands(entry: NoteWriteEntry, current: string): boolean {
+    return stillSays(this.repo, entry.file.path, current, entry.expected);
   }
 
   private readonly guard: NoteWriteGuard = (file, current, change) => {
@@ -398,7 +418,7 @@ class NoteWriteJournal {
         throw noteConflict();
       return change(current);
     }
-    if (!sameText(current, entry.expected)) {
+    if (!this.stands(entry, current)) {
       entry.conflict = true;
       if (!this.reverting) throw noteConflict();
     }
@@ -414,7 +434,8 @@ class NoteWriteJournal {
     if (!this.active) return move();
     for (const entry of this.entries.values()) {
       const current = await this.repo.app.vault.read(entry.file);
-      if (!sameText(current, entry.expected)) {
+      if (this.stands(entry, current)) entry.expected = current;
+      else {
         entry.conflict = true;
         if (!this.reverting) throw noteConflict();
       }
@@ -451,12 +472,9 @@ class NoteWriteJournal {
     const result = new Map<string, string>();
     for (const entry of this.entries.values()) {
       const current = await this.repo.app.vault.read(entry.file);
-      if (
-        this.repo.app.vault.getAbstractFileByPath(entry.file.path) !== entry.file ||
-        !sameText(current, entry.expected)
-      )
+      if (this.repo.app.vault.getAbstractFileByPath(entry.file.path) !== entry.file || !this.stands(entry, current))
         throw noteConflict();
-      result.set(entry.path, entry.expected);
+      result.set(entry.path, current);
     }
     return result;
   }
@@ -472,7 +490,7 @@ class NoteWriteJournal {
         if (this.repo.app.vault.getAbstractFileByPath(entry.path) !== entry.file) throw noteConflict();
         await this.scoped.app.vault.process(entry.file, current => {
           if (sameText(current, entry.before)) return current;
-          if (entry.conflict || !sameText(current, entry.expected)) throw noteConflict();
+          if (entry.conflict || !this.stands(entry, current)) throw noteConflict();
           return entry.before;
         });
       } catch (problem) {
@@ -591,7 +609,8 @@ export function begin(deps: TransactionDeps): Transaction {
   /** A note this step made is its own to take back only while nothing else has come to use it. */
   async function trashable(item: { path: string; file: TFile; text: string }, mapPaths: string[]): Promise<boolean> {
     if (repo.app.vault.getAbstractFileByPath(item.path) !== item.file) return false;
-    if ((await repo.app.vault.read(item.file)) !== item.text || isLinked(repo.app, item.path)) return false;
+    if (!stillSays(repo, item.path, await repo.app.vault.read(item.file), item.text) || isLinked(repo.app, item.path))
+      return false;
     for (const mapPath of mapPaths) {
       try {
         if ((await repo.readMap(mapPath)).nodes.some(node => node.path === item.path)) return false;
@@ -743,7 +762,10 @@ export function begin(deps: TransactionDeps): Transaction {
         if (!exists(at)) throw tagged(new Error(t("error.map_transaction_stale")), "stale");
         const expected = direction === "undo" ? note.afterExpected : note.beforeExpected;
         const current = await readText(repo, at);
-        if (!sameHistoryText(current, expected) && !base.acceptsNoteHistory(repo.file(at), current))
+        if (
+          !stillSays(repo, at, current, expected, sameHistoryText) &&
+          !base.acceptsNoteHistory(repo.file(at), current)
+        )
           throw noteConflict();
         snapshots.set(at, current);
       }

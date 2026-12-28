@@ -11,6 +11,7 @@ import { bodyParts, ownWords } from "./clean";
 import { sameConclusion, type NoteWords } from "./compose";
 import type { ExportSource } from "./session";
 import type { ExportCard } from "./types";
+import { cardStamp } from "../../core/card-vault";
 
 export const noteWords = (): NoteWords => ({
   author: t("ui.note_export_prop_author"),
@@ -110,15 +111,19 @@ export async function exportSource({ app, map, notes, root, readText }: MapToExp
   const byPath = new Map(nodes.map(node => [node.path, node.id]));
   const pathOf = new Map(nodes.map(node => [node.id, node.path]));
   const { metadataCache, vault } = app;
+  // A map that keeps its own data writes no time in its notes: the file has one.
+  const updatedAt = (path: string): unknown => {
+    const written: unknown = metadataCache.getCache(path)?.frontmatter?.updated;
+    const time = cardStamp(app, path) && vault.getFileByPath(path)?.stat.mtime;
+    return written ?? (time ? new Date(time).toISOString() : undefined);
+  };
   const find = (target: string, from: string): string | undefined => {
     const path = pathOf.get(from) ?? "";
     const near = posix.normalize(posix.join(posix.dirname(path), target));
     return metadataCache.getFirstLinkpathDest(target, path)?.path ?? vault.getFileByPath(near)?.path;
   };
   return {
-    cards: nodes.map((node, at) =>
-      exportCard(node, notes.get(node.id)!, texts[at], metadataCache.getCache(node.path)?.frontmatter?.updated)
-    ),
+    cards: nodes.map((node, at) => exportCard(node, notes.get(node.id)!, texts[at], updatedAt(node.path))),
     words: noteWords(),
     mapTitle: map.title,
     file: (ref, card) => {

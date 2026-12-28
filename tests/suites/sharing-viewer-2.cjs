@@ -437,7 +437,7 @@ for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
       if (phone) {
         await click(TOGGLE);
         result.drawer = await evaluate(PHONE_BAR);
-        result.drawerState = await evaluate(`(() => { const o = document.querySelector('.vam-outline'); const f = document.querySelector('.vam-outline-footer').getBoundingClientRect(); const r = o.getBoundingClientRect(); return { hidden: o.hidden, footerInside: f.top >= r.top - 1 && f.bottom <= r.bottom + 1, install: document.querySelector('.vam-outline-footer .vam-install').getAttribute('href') }; })()`);
+        result.drawerState = await evaluate(`(() => { const o = document.querySelector('.vam-outline'); o.scrollTop = o.scrollHeight; const f = document.querySelector('.vam-outline-footer').getBoundingClientRect(); const r = o.getBoundingClientRect(); return { hidden: o.hidden, footerInside: f.top >= r.top - 1 && f.bottom <= r.bottom + 1, install: document.querySelector('.vam-outline-footer .vam-install').getAttribute('href') }; })()`);
         await shot('2-drawer');
         await key('Escape');
       }
@@ -483,7 +483,7 @@ for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
       assert.ok(report.bar.items.includes('vam-language'), 'the language select stays in the bar');
       assert.equal(report.bar.installVisible, false, 'install is not in the shut drawer');
       assert.equal(report.drawerState.hidden, false);
-      assert.equal(report.drawerState.footerInside, true, 'the foot is inside the drawer');
+      assert.equal(report.drawerState.footerInside, true, 'the foot is inside the drawer, at the end of the list');
       assert.match(report.drawerState.install, /^https:/);
       assert.equal(report.drawer.installVisible, true);
       assert.deepEqual(report.drawer.small, [], 'drawer controls are at least 44x44');

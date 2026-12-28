@@ -8,6 +8,7 @@ import {
   isTextItem
 } from "./canvas-items";
 import { MapCanvas } from "./map-canvas";
+import { coversMap } from "./levels/level-place";
 import { alignSiblingsToScreen } from "./presentation-order";
 import { TopicSelection } from "./topic-selection";
 import { type GrowthReason, type LayoutHeights } from "./height-ledger";
@@ -528,14 +529,7 @@ export class MapLayout {
     const addedOnly = [...newIds].every(
       id => !(this.mapCanvas.cardEls as Map<string, HTMLElement> | undefined)?.has(id)
     );
-    if (
-      !keepView &&
-      !this.mapCanvas.viewportEl?.hasClass?.("has-levels") &&
-      addedOnly &&
-      from &&
-      after &&
-      map.viewport
-    ) {
+    if (!keepView && !coversMap(this.mapCanvas.viewportEl) && addedOnly && from && after && map.viewport) {
       const dx = after.x - from.x,
         dy = after.y - from.y;
       const limit = this.cardHeightOf(after.id) ?? DEFAULT_CARD_HEIGHT;

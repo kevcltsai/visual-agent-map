@@ -6,6 +6,8 @@ import type { AnnotatedImageItem } from "../../visual-map/canvas-items";
 import { plainLine, readRelationKind, type ViewerRelationKind } from "./relation-data";
 
 const IMAGE_PREFIX = "data:image/";
+/** `assets` holds the dark picture of a figure under the name of its picture and this. */
+export const DARK_ASSET = "-dark";
 const COORDINATE_LIMIT = 1e6;
 const IMAGE_LIMIT = 200;
 const ANCHOR_LIMIT = 500;
@@ -183,8 +185,13 @@ export const pictureItems = (images: readonly ViewerImage[]): AnnotatedImageItem
     y: image.y,
     w: image.w,
     h: image.h,
+    ...(image.note ? { note: image.note } : {}),
     ...(image.topic !== undefined ? { topicId: image.topic } : {}),
-    anchors: image.anchors.map(anchor => ({ id: anchor.id, at: { kind: "image-2d", x: anchor.x, y: anchor.y } })),
+    anchors: image.anchors.map(({ id, x, y, note }) => ({
+      id,
+      at: { kind: "image-2d", x, y },
+      ...(note ? { note } : {})
+    })),
     relations: image.links.map(link => ({
       kind: "related" as const,
       from: link.anchor,

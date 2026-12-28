@@ -3,6 +3,8 @@
     {
       "why": "opened",
       "files": [
+        "experiences/live-figure/player.ts",
+        "experiences/live-figure/register.ts",
         "experiences/markdown-context/annotations/controller.ts",
         "experiences/markdown-context/image-translate-action.ts",
         "experiences/markdown-context/markdown-context-ai.ts",
@@ -69,6 +71,7 @@
         "experiences/visual-map/outline-import-control.ts",
         "experiences/visual-map/outline-import-modal.ts",
         "experiences/visual-map/outline-import.ts",
+        "experiences/visual-map/own-data-control.ts",
         "experiences/visual-map/plain-tab-modal.ts",
         "experiences/visual-map/presentation-session.ts",
         "experiences/visual-map/recently-removed.ts",
@@ -104,6 +107,7 @@
         "ui/claude-payer-setting.ts",
         "ui/feedback/feedback-window.ts",
         "ui/feedback/report-modal.ts",
+        "ui/move-progress.ts",
         "ui/feedback/survey-modal.ts",
         "ui/maintenance.ts",
         "ui/map-sources-panel.ts",
@@ -219,6 +223,7 @@
         "experiences/visual-map/note-write-record.ts",
         "experiences/visual-map/outline-import-run.ts",
         "experiences/visual-map/plain-language-run.ts",
+        "experiences/visual-map/plain-tab-steps.ts",
         "experiences/visual-map/plain-view.ts",
         "experiences/visual-map/plan-blocks.ts",
         "experiences/visual-map/research-levels.ts",
@@ -408,6 +413,7 @@
     "ui.plain_menu_delete",
     "ui.plain_menu_rewrite_again",
     "ui.plain_menu_settings",
+    "ui.picture_ring",
     "ui.plain_tab_original",
     "ui.reader_toggle",
     "ui.redo",
@@ -486,7 +492,8 @@
     "ui.map_chat_start_outline_when",
     "ui.map_chat_start_picture_prompt",
     "ui.map_chat_start_picture_when",
-    "ui.map_chat_start_question_when"
+    "ui.map_chat_start_question_when",
+    "ui.command_fix_diagrams"
   ],
   "facts": {
     "ui.level_points_more_0": "how many points of a card stand in its text and not beside it; a press on the card shows them all",
@@ -566,7 +573,8 @@
     "ui.guide_named_0_1": "the name of a button that has a yellow dot; goes with the dot",
     "ui.guide_try_shorten_0": "a button in an explanation the user opened; a sentence to say to the AI, with the name of a card",
     "ui.guide_try_more_0": "a button in an explanation the user opened; a sentence to say to the AI, with the name of a card",
-    "ui.guide_unfold_0": "the name of the button that unfolds the first tasks; goes with their line"
+    "ui.guide_unfold_0": "the name of the button that unfolds the first tasks; goes with their line",
+    "ui.fix_diagrams_preview_0": "the question before the repair, in a window with Cancel; gone with the window"
   },
   "marks": [
     {
@@ -1115,7 +1123,7 @@
       "n": 1,
       "what": "one notice for all cards in another language; a click closes it"
     },
-    "main.ts": {
+    "ui/move-progress.ts": {
       "n": 1,
       "what": "progress of moving folders; it closes itself at the end"
     },
@@ -1138,6 +1146,10 @@
     "experiences/visual-map/note-backup-ask.ts": {
       "n": 1,
       "what": "whether earlier versions of notes may move to the hidden folder; one question for all, its buttons answer it; clicked away, it asks again at the next start"
+    },
+    "experiences/visual-map/own-data-control.ts": {
+      "n": 1,
+      "what": "which notes stayed as they are when VAM's data was moved out of the notes of a map or back; one notice for all, a click closes it"
     },
     "ui/math-repair-notice.ts": {
       "n": 1,

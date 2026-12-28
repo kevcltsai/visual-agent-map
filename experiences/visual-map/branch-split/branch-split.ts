@@ -118,7 +118,7 @@ export class BranchSplit {
       redo: async () => {
         await this.assertIdle(path, nodeIds);
         await repo.reserveMapFolder(repo.topicRoot(into));
-        await repo.publishMap(repo.topicRoot(into), clone(empty));
+        await repo.publishMap(repo.topicRoot(into), clone(empty), [], { fromMapId: map.id });
         try {
           await shownWhileMoving(nodeIds.length, () => entry.redo());
         } catch (error) {

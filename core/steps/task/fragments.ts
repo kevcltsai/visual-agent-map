@@ -136,6 +136,16 @@ import JsonParentZH from "./json-parent.zh.md";
 import JsonParentEN from "./json-parent.en.md";
 import JsonPreviewZH from "./json-preview.zh.md";
 import JsonPreviewEN from "./json-preview.en.md";
+import JsonPreviewPointsZH from "./json-preview-points.zh.md";
+import JsonPreviewPointsEN from "./json-preview-points.en.md";
+import PreviewPointsDescriptionZH from "./schema-preview-points-description.zh.md";
+import PreviewPointsDescriptionEN from "./schema-preview-points-description.en.md";
+import ShallowResearchZH from "./shallow-research.zh.md";
+import ShallowResearchEN from "./shallow-research.en.md";
+import ShallowSearchZH from "./shallow-search.zh.md";
+import ShallowSearchEN from "./shallow-search.en.md";
+import DeepViewsZH from "./deep-views.zh.md";
+import DeepViewsEN from "./deep-views.en.md";
 import JsonPreviewTopZH from "./json-preview-top.zh.md";
 import JsonPreviewTopEN from "./json-preview-top.en.md";
 import PreviewDescriptionZH from "./schema-preview-description.zh.md";
@@ -325,6 +335,13 @@ export const JSON_NOTE_VISUAL: FragmentPair = pair(JsonVisualZH, JsonVisualEN);
 export const JSON_NOTE_PARENT: FragmentPair = pair(JsonParentZH, JsonParentEN);
 /** Added after the JSON contract only for a request that asks for the preview (see wantsNotePreview). */
 export const JSON_PREVIEW: FragmentPair = pair(JsonPreviewZH, JsonPreviewEN);
+/** The same as a list of points: a research whose depth answers its own question. */
+export const JSON_PREVIEW_POINTS: FragmentPair = pair(JsonPreviewPointsZH, JsonPreviewPointsEN);
+export const PREVIEW_POINTS_DESCRIPTION: FragmentPair = pair(PreviewPointsDescriptionZH, PreviewPointsDescriptionEN);
+/** What a 淺研究 and a 深度研究 answer, each its own question; SHALLOW_SEARCH (a template) when the 淺研究 also looks up in that call. */
+export const SHALLOW_RESEARCH: FragmentPair = pair(ShallowResearchZH, ShallowResearchEN);
+export const SHALLOW_SEARCH: FragmentPair = { zh: ShallowSearchZH, en: ShallowSearchEN };
+export const DEEP_VIEWS: FragmentPair = pair(DeepViewsZH, DeepViewsEN);
 /** The same when Detail returns only new findings: the preview still covers the existing note (see previewCoversExistingNote). */
 export const JSON_PREVIEW_TOP: FragmentPair = pair(JsonPreviewTopZH, JsonPreviewTopEN);
 /** The schema's description of the preview field; the model follows it more reliably than the prompt rule alone. */

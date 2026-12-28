@@ -6,7 +6,6 @@ import {
   clampCardWidth,
   childIndex,
   branchSizeResolver,
-  walkDescendants,
   type MapNode
 } from "../../../map-graph";
 import { arrangeMap, medianHeight } from "../../../map-layout";
@@ -15,7 +14,7 @@ import { isBranchDirection } from "../../../layouts/compose";
 import { SMALLEST_ZOOM, withTextParents } from "../../../map-graph";
 import { boundaryBounds, type AnnotatedImageItem, type CanvasItem, type TextItem } from "../../visual-map/canvas-items";
 import { pictureTopics, ringMembers } from "../../visual-map/image-ring";
-import { dockImageRoots, imageRootBar, imageRootFollowers } from "../../visual-map/image-root";
+import { dockImageRoots, imageRootBar } from "../../visual-map/image-root";
 import { type RelationBox } from "../../visual-map/relation-geometry";
 import { edgeBoxReader } from "../../visual-map/tree-edge-rules";
 import { anchorLineAt, anchorLines, relationLines } from "../../visual-map/link-lines";
@@ -33,7 +32,7 @@ import { createViewerElement } from "./dom";
 import { createReading, type Reading, type ReadingEntry } from "./reading";
 import { readTopicColor, readTopicStyle, type TopicColor } from "../../../topic-colors";
 import { markerSymbol, readTopicMarkers, type TopicMarker } from "../../../topic-markers";
-import { pickShareLanguage, shareLanguageKey, shareReadKey } from "./language";
+import { mapTitle, pickShareLanguage, shareLanguageKey, shareReadKey } from "./language";
 import { buildCover, placeCardCover, removeCardCover } from "./cover-dom";
 import { readLayout, readRefs, readSummaries, readTexts } from "./text-data";
 import { drawTextBlocks } from "./text-nodes";
@@ -52,6 +51,10 @@ import { carryFolded, drawnCovered, placesWhole, pushRevealed, rememberPlaces, w
 import { createHoverPreview } from "./hover-preview";
 import { ICONS } from "./icons";
 import { createLegend } from "./legend";
+import { createPageBar } from "./page-bar";
+import { createCardDrag } from "./card-drag";
+import { boxDiagrams } from "./page-scroll";
+import { followPlaces, type PageHistory } from "./page-places";
 import { lightRelations, linkShapes, pictureLinks, treeLineShapes, type DrawnRelation } from "./map-lines";
 import { firstIn, headTags, holdHeights, markTrust, openPosition, refCard, speak, drawTreeAreas } from "./map-look";
 import { fill, readJson, readUiExtras, uiFrom } from "./ui-text";
@@ -79,7 +82,6 @@ const NARROW_QUERY = "(max-width: 600px)";
 const PANEL_DEFAULT = 300;
 const PANEL_MIN = 240;
 const ZOOM_MAX = 2;
-const DRAG_THRESHOLD = 4;
 
 const isText = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 
@@ -98,7 +100,11 @@ function storageSet(key: string, value: string): void {
   }
 }
 
+/** A phone held on its side. */
+const LOW_QUERY = "(max-height: 480px)";
 const isNarrow = (): boolean => window.matchMedia(NARROW_QUERY).matches;
+/** On a phone, either way it is held, the contents lie over the page and going back closes what was opened. */
+const isPhone = (): boolean => isNarrow() || window.matchMedia(LOW_QUERY).matches;
 
 export function startViewer(doc: Document): void {
   const baseUi = uiFrom(readJson(doc, "vam-ui"));
@@ -234,11 +240,7 @@ export function startViewer(doc: Document): void {
         : {})
     };
   };
-  const mapTextNow = (): { title: string } => {
-    const translation = isTranslated() ? data.translations?.[language] : undefined;
-    const rawTitle = isText(translation?.title) ? translation.title : data.title;
-    return { title: (typeof rawTitle === "string" && rawTitle.trim()) || ui.untitledMap };
-  };
+  const titleNow = (): string => mapTitle(data, isTranslated() ? language : undefined) || ui.untitledMap;
   /** A language's name for the menu; the platform's name in the interface language when the file gave none. */
   const nameOf = (code: string, inLanguage?: string): string => {
     try {
@@ -462,7 +464,17 @@ export function startViewer(doc: Document): void {
   menu.hidden = true;
   zoomBar.append(menu);
   const legend = createLegend({ doc, make, ui: () => ui, canvas });
+  const pageBar = createPageBar({
+    make,
+    ui: () => ui,
+    icon: (into, name) => into.append(icon(name)),
+    has: by => !!levels?.pageBeside(by),
+    turn: by => levels?.turn(by),
+    up: () => levels?.upward()
+  });
   overlay.append(hint, legend.root, zoomBar);
+  /** The browser's own way back, through what was opened on this page. */
+  let history: PageHistory | null = null;
   const inspector = make("aside", "vam-inspector");
   inspector.hidden = true;
   const outline = make("nav", "vam-outline");
@@ -561,7 +573,7 @@ export function startViewer(doc: Document): void {
     const drawn = { cards, images: imageEls, frames: frameRects, texts, textEls, summaryLayer, levels: over };
     return wholeCamera(drawn, viewport, zoomBar, least) ?? view;
   }
-  /** Opens where the map stood when the file was made; shows everything when the file does not say. */
+  /** Opens at the map's topic, with the cards as large as they were when the file was made; shows everything when the file does not say. */
   function openView(): void {
     const size = { width: viewport.clientWidth, height: viewport.clientHeight };
     if (!size.width || !size.height) {
@@ -945,7 +957,7 @@ export function startViewer(doc: Document): void {
           relayout(node.id);
         }
       });
-      card.addEventListener("pointerdown", event => dragCard(event, node, card));
+      card.addEventListener("pointerdown", event => pressCard(event, node, card));
       const aim = (id: string | null): void => {
         hovered = id;
         syncRelations();
@@ -1263,86 +1275,25 @@ export function startViewer(doc: Document): void {
       if (focusButton) after.querySelector<HTMLElement>(".vam-collapse-button")?.focus({ preventScroll: true });
     }
   }
-  /** Moves one card for this visit only; nothing is saved and Auto layout puts it back. */
-  function dragCard(event: PointerEvent, node: MapNode, card: HTMLElement): void {
-    if (event.button !== 0 || !event.isPrimary || (event.target as Element).closest("button")) return;
-    // As on the map: the cards of a tab stand where the tab puts them.
-    if (tones.holds(node.id)) return;
-    const startX = event.clientX,
-      startY = event.clientY,
-      originX = node.x,
-      originY = node.y;
-    // The bar of a picture takes the whole picture with it, the parts below the root and every picture whose root is among them, at any depth
-    // (the map's rule, imageRootFollowers); any other card moves alone.
-    const carried = imageRootFollowers(
-      images.map(image => ({
-        id: image.id,
-        root: image.topic,
-        members: image.links.filter(link => link.ring).map(link => link.topic)
-      })),
-      id => {
-        const below = new Set<string>();
-        walkDescendants(graphChildren, id, below);
-        return below;
-      },
-      { topics: [node.id] }
-    );
-    const followers: Array<{ node: MapNode; x: number; y: number }> = [];
-    for (const id of carried.topics) {
-      const each = id === node.id ? undefined : byId.get(id);
-      if (each) followers.push({ node: each, x: each.x, y: each.y });
+  const pressCard = createCardDrag({
+    viewport,
+    images,
+    byId,
+    graphChildren,
+    zoom: () => view.zoom,
+    held: id => tones.holds(id),
+    release: pointerId => pan.release(pointerId),
+    place,
+    placeImages,
+    lines: () => scheduleEdges(),
+    started: () => (viewTouched = true),
+    moved: (ids, pictures) => {
+      originalPlaces = null;
+      tones.moved(ids, pictures as unknown as Spot[]);
+      suppressClick = true;
+      window.setTimeout(() => (suppressClick = false), 0);
     }
-    const pictures = images
-      .filter(image => carried.images.has(image.id))
-      .map(image => ({ image, x: image.x, y: image.y }));
-    let dragging = false;
-    const move = (e: PointerEvent): void => {
-      const dx = e.clientX - startX,
-        dy = e.clientY - startY;
-      if (!dragging) {
-        if (Math.hypot(dx, dy) <= DRAG_THRESHOLD) return;
-        dragging = true;
-        viewTouched = true;
-        card.classList.add("is-dragging");
-        card.setPointerCapture(e.pointerId);
-      }
-      node.x = originX + dx / view.zoom;
-      node.y = originY + dy / view.zoom;
-      // The pictures first: a root's card is placed from its picture.
-      if (pictures.length) {
-        for (const picture of pictures) {
-          picture.image.x = picture.x + dx / view.zoom;
-          picture.image.y = picture.y + dy / view.zoom;
-        }
-        placeImages();
-      }
-      for (const follower of followers) {
-        follower.node.x = follower.x + dx / view.zoom;
-        follower.node.y = follower.y + dy / view.zoom;
-        place(follower.node.id);
-      }
-      place(node.id);
-      scheduleEdges();
-    };
-    const up = (): void => {
-      card.removeEventListener("pointermove", move);
-      card.removeEventListener("pointerup", up);
-      card.removeEventListener("pointercancel", up);
-      card.classList.remove("is-dragging");
-      if (dragging) {
-        originalPlaces = null;
-        tones.moved(
-          [node.id, ...followers.map(one => one.node.id)],
-          pictures.map(one => one.image) as unknown as Spot[]
-        );
-        suppressClick = true;
-        window.setTimeout(() => (suppressClick = false), 0);
-      }
-    };
-    card.addEventListener("pointermove", move);
-    card.addEventListener("pointerup", up);
-    card.addEventListener("pointercancel", up);
-  }
+  });
 
   // ---- side panel
   const clampPanel = (width: number): number =>
@@ -1404,7 +1355,7 @@ export function startViewer(doc: Document): void {
     reading?.onResize();
     if (isNarrow() !== wasNarrow) {
       wasNarrow = isNarrow();
-      setOutlineOpen(wasNarrow ? false : outlineWanted(), false);
+      setOutlineOpen(isPhone() ? false : outlineWanted(), false);
       applyPhoneChrome();
     }
   });
@@ -1444,6 +1395,7 @@ export function startViewer(doc: Document): void {
     inspector.replaceChildren();
     applyPanelWidth();
     refreshOutline();
+    history?.changed();
   }
   // A link from one note to another card of this map (share-node-links.ts): never follows the address; goes to the card only when the file has it.
   workspace.addEventListener("click", event => {
@@ -1467,6 +1419,7 @@ export function startViewer(doc: Document): void {
     if (typeof item.detailHtml !== "string" || !item.detailHtml.trim()) return false;
     if (item.compact) fillTranslatedDetail(doc, container, item.detailHtml, item.compact, assets, ui);
     else fillDetail(doc, container, item.detailHtml, assets, ui);
+    boxDiagrams(container, make);
     return true;
   }
   const preview = createHoverPreview({
@@ -1552,6 +1505,7 @@ export function startViewer(doc: Document): void {
     inspector.scrollTop = 0;
     refreshOutline();
     revealCurrentRow();
+    history?.changed();
   }
 
   // ---- layout menu
@@ -1630,7 +1584,7 @@ export function startViewer(doc: Document): void {
   doc.addEventListener("pointerdown", event => {
     if (!menu.hidden && !zoomBar.contains(event.target as Node)) closeMenu(false);
     const target = event.target as Node;
-    if (isNarrow() && !outline.hidden && !outline.contains(target) && !outlineToggle.contains(target))
+    if (isPhone() && !outline.hidden && !outline.contains(target) && !outlineToggle.contains(target))
       setOutlineOpen(false, false);
   });
   doc.addEventListener("keydown", event => {
@@ -1640,7 +1594,7 @@ export function startViewer(doc: Document): void {
       return;
     }
     if (!menu.hidden) closeMenu(true);
-    else if (isNarrow() && !outline.hidden) {
+    else if (isPhone() && !outline.hidden) {
       setOutlineOpen(false, false);
       outlineToggle.focus();
     } else if (levels?.escape()) {
@@ -1661,10 +1615,10 @@ export function startViewer(doc: Document): void {
   };
   /** Sets every piece of text the reader sees from `ui` and the language on screen; run at start and on each switch. */
   function applyText(): void {
-    const mapText = mapTextNow();
-    doc.title = mapText.title;
-    mapHeading.textContent = mapText.title;
-    stage.setAttribute("aria-label", mapText.title);
+    const title = titleNow();
+    doc.title = title;
+    mapHeading.textContent = title;
+    stage.setAttribute("aria-label", title);
     sharedLabel.textContent = ui.readOnly;
     madeWith.textContent = ui.madeWithVam;
     install.textContent = ui.install;
@@ -1692,6 +1646,7 @@ export function startViewer(doc: Document): void {
     resizer.setAttribute("aria-label", ui.resizePanel);
     buildMenu();
     legend.draw();
+    pageBar.draw();
     translateNote.textContent = translationLine();
     translateNote.hidden = !isTranslated();
     updateReadButton();
@@ -1730,7 +1685,8 @@ export function startViewer(doc: Document): void {
   /** The license notice sits in its corner; the reading page carries it at the end of the book instead. */
   function placeLicense(target: HTMLElement | null): void {
     if (!license) return;
-    const home = target ?? phoneFooter;
+    // On its side a phone has no corner to spare either: the same place, the foot of the contents.
+    const home = target ?? phoneFooter ?? (low.matches ? outline : null);
     if (home) home.append(license);
     else app!.after(license);
     license.classList.toggle("is-static", home !== null);
@@ -1738,6 +1694,8 @@ export function startViewer(doc: Document): void {
   // Phone width: one bar row only. The read-only line, the install link and the license move to the foot of the outline drawer,
   // and a Close button joins the bar while a topic is open. Wide screens keep the original places (nothing of this exists there).
   let phoneFooter: HTMLElement | null = null;
+  const low = window.matchMedia(LOW_QUERY);
+  low.addEventListener("change", () => mode === "map" && placeLicense(null));
   let barClose: HTMLButtonElement | null = null;
   function syncBarClose(): void {
     if (barClose) barClose.hidden = inspector.hidden;
@@ -1815,7 +1773,7 @@ export function startViewer(doc: Document): void {
       make,
       icon,
       ui: () => ui,
-      bookTitle: () => mapTextNow().title,
+      bookTitle: titleNow,
       entries: readingEntries,
       fillNote,
       languages: () =>
@@ -1858,6 +1816,7 @@ export function startViewer(doc: Document): void {
     placeLicense(page.licenseSlot);
     if (!(back && page.restore(focus))) page.show(id ?? (page.currentId() || outlineOrder[0].id), focus);
     updateReadButton();
+    history?.changed();
   }
   function enterMap(): void {
     const id = reading?.currentId() ?? "";
@@ -1877,6 +1836,7 @@ export function startViewer(doc: Document): void {
     }
     updateReadButton();
     (readingId ? cards.get(readingId) : undefined)?.focus({ preventScroll: true });
+    history?.changed();
   }
   readButton.addEventListener("click", () => enterReading(mapFromReading ? undefined : (selected ?? undefined)));
 
@@ -1899,7 +1859,8 @@ export function startViewer(doc: Document): void {
     workspace.classList.toggle("has-outline", open);
     outlineToggle.setAttribute("aria-expanded", String(open));
     // Phone width treats the outline as a drawer that is always shut at first: it never reads or writes the remembered state.
-    if (remember && !isNarrow()) storageSet(OUTLINE_OPEN_KEY, open ? "1" : "0");
+    if (remember && !isPhone()) storageSet(OUTLINE_OPEN_KEY, open ? "1" : "0");
+    history?.changed();
   }
   const visibleOutline = (): MapNode[] => outlineOrder.filter(node => !outlineRows.get(node.id)?.hidden);
   function refreshOutline(): void {
@@ -1958,7 +1919,7 @@ export function startViewer(doc: Document): void {
     const node = byId.get(id);
     if (!node) return;
     if (levels?.open(id)) {
-      if (isNarrow()) setOutlineOpen(false, false);
+      if (isPhone()) setOutlineOpen(false, false);
       return;
     }
     const reopened = openAncestors(id);
@@ -1969,7 +1930,7 @@ export function startViewer(doc: Document): void {
     else markSelected();
     refreshOutline();
     revealCurrentRow();
-    if (isNarrow()) setOutlineOpen(false, false);
+    if (isPhone()) setOutlineOpen(false, false);
     cards.get(id)?.focus({ preventScroll: true });
   }
   function outlineKey(event: KeyboardEvent, node: MapNode): void {
@@ -2075,7 +2036,7 @@ export function startViewer(doc: Document): void {
   // ---- first view: the saved map, zoomed to show all
   applyText();
   buildOutline();
-  setOutlineOpen(isNarrow() ? false : outlineWanted(), false);
+  setOutlineOpen(isPhone() ? false : outlineWanted(), false);
   // The map as it was saved: cards and pictures where the file puts them, folds as saved. No arrangement and no folding on open;
   // an arrangement runs only when the reader folds, unfolds or picks "Auto layout".
   levels = createLevels(data.levels, String(data.source?.mapId ?? "map"), {
@@ -2099,6 +2060,9 @@ export function startViewer(doc: Document): void {
     items: () => [...drawnItems(), ...frames.map(frame => ({ ...frame, kind: "boundary" }))],
     cards,
     textEls,
+    imageEls,
+    srcOf: id => images.find(image => image.id === id)?.src,
+    title: titleNow,
     relations: () => relationEls,
     refs,
     refEls,
@@ -2110,7 +2074,10 @@ export function startViewer(doc: Document): void {
     transform,
     showAll,
     drawZones,
-    render: redraw,
+    render: () => {
+      redraw();
+      history?.changed();
+    },
     select: id => {
       preview.close();
       if (!inspector.hidden) closeInspector();
@@ -2119,7 +2086,14 @@ export function startViewer(doc: Document): void {
       refreshOutline();
       revealCurrentRow();
     },
-    reading: on => legend.stepBack(on),
+    reading: on => {
+      legend.stepBack(on, isPhone());
+      history?.changed();
+    },
+    turned: () => {
+      pageBar.draw();
+      history?.changed();
+    },
     goTo,
     keysAreLoose: () => mode === "map" && doc.activeElement === doc.body
   });
@@ -2135,12 +2109,27 @@ export function startViewer(doc: Document): void {
   openView();
   levels?.paint();
   applyPhoneChrome();
+  if (!phoneFooter && low.matches && mode === "map") placeLicense(null);
   // The address names a chapter: a "read" book opens on it, and so does a "map" book (the link asked for that chapter, and the
   // map stays one tap away). With no usable hash a "read" book opens on its cover (the stored place is offered there) and a
   // "map" book on the map.
   const hashChapter = bookOpen ? chapterFromHash() : null;
   if (bookOpen === "read" || (bookOpen && hashChapter)) enterReading(hashChapter ?? undefined, false);
   else updateReadButton();
+  if (levels) legend.root.after(pageBar.root);
+  if (levels)
+    history = followPlaces(window, levels, {
+      phone: isPhone,
+      reads: () => mode === "reading",
+      read: on => (on ? enterReading() : enterMap()),
+      menu: () => !outline.hidden,
+      openMenu: on => setOutlineOpen(on, false),
+      note: () => (inspector.hidden ? null : selected),
+      openNote: id => {
+        if (id) select(id);
+        else if (!inspector.hidden) closeInspector();
+      }
+    });
   const fonts = (doc as Document & { fonts?: { ready: Promise<unknown> } }).fonts;
   if (fonts)
     void fonts.ready.then(() => {

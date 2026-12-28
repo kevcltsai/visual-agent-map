@@ -166,11 +166,24 @@ export function isSafeMermaidLabel(translated: string, quoted: boolean): boolean
   return quoted ? !/["<>`]/.test(text) : !/[[\]{}()|"`;<>#%]/.test(text);
 }
 
+const WIDE: Readonly<Record<string, string>> = { "%": "％", "&": "＆", "(": "（", ")": "）", ";": "；", "#": "＃" };
+/**
+ * A translation as a diagram can carry it: signs Mermaid reads as its own ("Save 15%", "Food & drink") become their wide
+ * forms, which mean the same to a reader and nothing to Mermaid. What is safe already, or holds an entity, stays as it is;
+ * `isSafeMermaidLabel` still decides.
+ */
+export function drawableMermaidLabel(translated: string, quoted: boolean): string {
+  if (isSafeMermaidLabel(translated, quoted) || /[&#]#?\w+;/.test(translated)) return translated;
+  return translated.replace(quoted ? /&/g : /[%&();#]/g, sign => WIDE[sign]);
+}
+
 export interface MermaidTranslationPlan {
   /** The comment-free source the labels were cut from. */
   cleaned: string;
   /** Labels to translate, in source order. */
   labels: string[];
+  /** Whether label i sits between double quotes, where more signs are allowed. */
+  quoted: boolean[];
   /** The source with `translated[i]` in place of label i; a missing or unsafe translation leaves that label as it was. */
   rebuild(translated: ReadonlyArray<string | undefined>): { source: string; applied: number };
 }
@@ -189,6 +202,7 @@ export function prepareMermaidTranslation(source: string): MermaidPrepared {
     ok: true,
     cleaned,
     labels: spans.map(span => cleaned.slice(span.start, span.end)),
+    quoted: spans.map(span => span.quoted),
     rebuild: translated => {
       let out = cleaned;
       let applied = 0;

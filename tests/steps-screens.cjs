@@ -3,6 +3,8 @@
 const { fs, path, test, assert, root } = require('./support-sharing-viewer.cjs');
 const { findChrome } = require('./support-sharing-viewer.cjs');
 
+const { readCover } = require('./support-screen-cover.cjs');
+
 const file = path.join(root, 'tests/screen-inventory.json'), CMSG = 'cmsg_019FpzVaC7q4FXLaoAXCBhwV1234';
 
 test('every screen still shows and offers what tests/screen-inventory.json says', { timeout: 180000 }, async t => {
@@ -11,9 +13,15 @@ test('every screen still shows and offers what tests/screen-inventory.json says'
   assert.ok(chrome || !process.env.CI, 'CI has no Chrome to look at the screens with');
   if (!chrome) return t.skip('no Chrome on this machine; CI has one');
   const { goneFrom, listScreens } = await import('../scripts/screens.mjs');
-  const was = JSON.parse(fs.readFileSync(file, 'utf8')), now = await listScreens({ chrome });
+  const was = JSON.parse(fs.readFileSync(file, 'utf8')), unknown = new Set();
+  const now = await listScreens({ chrome, look: async (page, screen) => { for (const bar of (await page.evaluate(`(${readCover})()`)).unknown) unknown.add(`${bar} (${screen})`); } });
   const lost = goneFrom(was, now), won = goneFrom(now, was);
   assert.ok(!lost.length && !won.length, `the screens changed. Read each line: did you mean to take that away? Then: node scripts/screens.mjs --update, and commit the file.\n${[...lost.map(line => `- ${line}`), ...won.map(line => `+ ${line}`)].join('\n')}`);
+  assert.deepEqual([...unknown], [], 'these float over the cards and are not in floatingControlRects(), so what is placed on the map goes under them');
+  // The picture is no real file in this vault, so only its words can be compared.
+  const read = Object.entries(now).filter(([screen]) => now[screen.replace(/^閱讀：/, '匯出的網頁：')] && screen.startsWith('閱讀：')), less = read.flatMap(([screen, items]) => items.filter(item => /^內容：(?!.*（圖）$)/.test(item) && !now[screen.replace('閱讀：', '匯出的網頁：')].includes(item)).map(item => `${screen} | ${item}`));
+  assert.equal(read.length, 3);
+  assert.deepEqual(less, [], 'the exported page shows less than the map does');
 });
 
 test('merge gate: what a screen showed is not taken away without the owner\'s own words', async () => {

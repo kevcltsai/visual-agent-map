@@ -4,6 +4,7 @@ import { type Note } from "../../repository";
 import { type App, TFile, MarkdownView, type Editor } from "obsidian";
 import { normalizeVaultPath } from "../../core/map-chat-guard";
 import { type CardSearchSource, ancestorTrail } from "../../ui/card-search-field";
+import { cardText, cardVault } from "../../core/card-vault";
 
 export interface ChatSourcesHost {
   session(): MapSession;
@@ -95,7 +96,11 @@ export class ChatSources {
     const file = key ? this.app.vault.getAbstractFileByPath(key) : null;
     if (!(file instanceof TFile)) return null;
     const editor = this.openMarkdownEditor(file.path);
-    return { file, editor, text: editor ? editor.getValue() : await this.app.vault.read(file) };
+    return {
+      file,
+      editor,
+      text: editor ? cardText(this.app, file.path, editor.getValue()) : await cardVault(this.app).read(file)
+    };
   }
   /** Rows for a card search: the cards `include` keeps, each with its title and the titles above it. */
   cardSearchSources(include: (node: MapNode) => boolean, enabled?: (node: MapNode) => boolean): CardSearchSource[] {

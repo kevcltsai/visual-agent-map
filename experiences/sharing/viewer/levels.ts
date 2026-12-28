@@ -5,15 +5,18 @@ import type { MapLayout } from "../../../map-layout";
 import type { CanvasItem } from "../../visual-map/canvas-items";
 import type { LevelPlugin, LevelViewHost } from "../../visual-map/levels/level-host";
 import type { MapLine } from "../../visual-map/levels/level-originals";
-import { LevelView } from "../../visual-map/levels/level-view";
+import { MapLevels } from "../../visual-map/levels/map-levels";
 import type { MapViewport } from "../../visual-map/viewport-inset";
 import type { Zone, ZoneTree } from "../../visual-map/tree-zones";
 import type { SharePayload } from "../share-format";
 import { isSplitRef } from "../../visual-map/branch-split/split-ref";
 import type { ViewerRef } from "./text-data";
+import { createPictureReading } from "./picture-reading";
 import { createLevelTexts, type LevelTexts, type LevelTextsHost } from "./level-texts";
 import { createViewerElement } from "./dom";
 import { addObsidianHelpers } from "./obsidian-dom";
+import { createPageScroll } from "./page-scroll";
+import { followSwipes } from "./page-swipe";
 
 /** The lines and areas as the page drew them last, by the cards they join. */
 export interface DrawnLines {
@@ -44,6 +47,11 @@ export interface LevelsPort extends LevelTextsHost {
   nodes: readonly MapNode[];
   items(): CanvasItem[];
   textEls: ReadonlyMap<string, HTMLElement>;
+  imageEls: ReadonlyMap<string, HTMLElement>;
+  /** The picture itself; undefined where the file goes without it. */
+  srcOf(imageId: string): string | undefined;
+  /** The name of the map in the language on screen. */
+  title(): string;
   /** The lines between cards and from pictures, as last drawn. */
   relations(): readonly MapLine[];
   refs: readonly ViewerRef[];
@@ -62,14 +70,32 @@ export interface LevelsPort extends LevelTextsHost {
   select(id: string): void;
   /** A card is being read, or none any more. */
   reading(on: boolean): void;
+  /** Another page is on the screen. */
+  turned(): void;
   /** Goes to a card this view does not show. */
   goTo(id: string): void;
   /** Nothing else on the page has the keyboard. */
   keysAreLoose(): boolean;
 }
 export interface Levels extends Pick<
-  LevelView,
-  "settle" | "hideCards" | "open" | "escape" | "frameAll" | "tookAll" | "boxes" | "holds" | "keepCamera" | "thirdLevel"
+  MapLevels,
+  | "settle"
+  | "hideCards"
+  | "open"
+  | "escape"
+  | "frameAll"
+  | "tookAll"
+  | "boxes"
+  | "holds"
+  | "keepCamera"
+  | "thirdLevel"
+  | "back"
+  | "choose"
+  | "place"
+  | "restore"
+  | "pageBeside"
+  | "turn"
+  | "upward"
 > {
   readonly showing: boolean;
   readonly reading: boolean;
@@ -90,7 +116,9 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
   let texts: LevelTexts | undefined;
   const map = {
     id: mapId,
-    title: "",
+    get title() {
+      return port.title();
+    },
     nodes: port.nodes,
     get canvasItems() {
       return port.items();
@@ -118,6 +146,7 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
     stageEl: port.stage,
     edgesEl: port.edges,
     cardEls: port.cards,
+    canvasImageEls: port.imageEls,
     textEls: port.textEls,
     zoneEls,
     edgeEls: port.lines.edges,
@@ -127,7 +156,9 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
     pointerHeld: false,
     hiddenTab: () => false
   } as unknown as ReturnType<LevelViewHost["mapCanvas"]>;
+  const pictures = createPictureReading(told.pictureTones, port, textsOf);
   const nothing = new Set<string>();
+  const scroll = createPageScroll(port.viewport);
   const host: LevelViewHost = {
     readOnly: true,
     session: () => ({ map, notes: new Map(), path: "" }),
@@ -142,6 +173,7 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
       directionOf: () => port.layout.direction
     }),
     cards: (_host, treeOf) => (texts = textsOf(treeOf)),
+    pictures: () => pictures,
     light: none,
     say: none,
     canvasNodes: () => port.nodes.filter(({ id }) => port.cards.has(id)),
@@ -152,8 +184,15 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
     showAll: () => port.showAll(),
     render: () => port.render(),
     select: ({ id }) => port.select(id),
-    reading: on => port.reading(on),
-    markdown: (text, into, id) => texts!.draw(text, into, id),
+    drawnPage: page => {
+      scroll.drawn(page);
+      port.turned();
+    },
+    reading: on => {
+      if (!on) scroll.leave();
+      port.reading(on);
+    },
+    markdown: (text, into, id) => (view.pictureId ? pictures.texts()! : texts!).draw(text, into, id),
     linkTarget: href => (href.startsWith("#vam-node-") ? href.slice("#vam-node-".length) : undefined),
     openLink: href => port.goTo(href.slice("#vam-node-".length)),
     picks: () => ({ on: false, ids: nothing, selected: port.selected() }),
@@ -203,8 +242,15 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
     researchAgain: none,
     reportFailure: () => undefined
   };
-  const view = new LevelView(host);
-  let first = told.card;
+  const view = new MapLevels(host);
+  // The page is drawn beside the map, in the same box.
+  if (port.viewport.parentElement)
+    followSwipes(port.viewport.parentElement, {
+      // The contents lie over the page: a finger beside them closes them.
+      free: () => port.doc.querySelector<HTMLElement>(".vam-outline")?.hidden !== false,
+      has: by => !!view.pageBeside(by),
+      turn: by => view.turn(by)
+    });
   return {
     settle: () => view.settle(),
     hideCards: () => view.hideCards(),
@@ -216,6 +262,13 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
     holds: id => view.holds(id),
     keepCamera: camera => view.keepCamera(camera),
     thirdLevel: () => view.thirdLevel(),
+    back: whole => view.back(whole),
+    choose: to => view.choose(to),
+    place: () => view.place(),
+    restore: place => view.restore(place),
+    pageBeside: by => view.pageBeside(by),
+    turn: by => view.turn(by),
+    upward: () => view.upward(),
     get showing() {
       return view.showing;
     },
@@ -235,13 +288,7 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
           refConnectorEls: port.lines.refs
         }
       }),
-    paint: () => {
-      view.paint();
-      // The page opens as the map stood: also with the card that was open.
-      const card = first;
-      first = undefined;
-      if (card) view.open(card, false);
-    }
+    paint: () => view.paint()
   };
 }
 

@@ -32,7 +32,9 @@ path.posix = path.win32 = path;
 const modules = {
   obsidian: { ...window.page.names, parseYaml: text => YAML.parse(text), stringifyYaml: value => YAML.stringify(value, null, { nullStr: "", lineWidth: 0, aliasDuplicateObjects: false }) },
   "@codemirror/state": state, "@codemirror/view": editor, path, crypto: absent({ randomUUID: () => crypto.randomUUID(), createHash: () => { let all = ""; const hash = { update(text) { all += text; return hash; }, digest: () => sha256(all) }; return hash; } }),
-  os: absent({ homedir: () => "/home", tmpdir: () => "/tmp", platform: () => "linux" }), fs: absent({ existsSync: () => false, readdirSync: () => [], constants: {} }), buffer: { Buffer: absent({}) }
+  os: absent({ homedir: () => "/home", tmpdir: () => "/tmp", platform: () => "linux" }), fs: absent({ existsSync: () => false, readdirSync: () => [], constants: {} }), buffer: { Buffer: absent({}) },
+  // A page can not ask how much memory its programs use.
+  electron: absent({ remote: undefined })
 };
 window.process = { platform: "linux", env: {}, versions: {}, nextTick: run => queueMicrotask(run), on() {}, once() {}, off() {} };
 window.require = name => modules[name.replace(/^node:/, "")] ?? absent({});

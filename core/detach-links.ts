@@ -37,6 +37,8 @@ const LISTS_THINGS = new RegExp(
 );
 /** `據報：[Site](url)` keeps its first word. */
 const REPORTED = new RegExp(`^(${either("據報 据报 reportedly reported")})[ \\t]{0,3}[:：]?[ \\t]{0,3}${LINKS}$`, "i");
+/** A sentence in bold: its stop stands before the stars. */
+const BOLD_ENDS = /[。！？!?.][*_]+$/;
 const STATEMENT_ENDS = /[。！？!?）)」』]$/;
 const ABBREVIATION = /(?:^|[\s(（])(?:Dr|Mr|Mrs|Ms|Prof|St|Inc|Ltd|Co|Corp|Jr|Sr|vs|No|etc|e\.g|i\.e|[A-Z])\.$/;
 const LINE_START = /^[ \t>]*(?:(?:[-*+]|\d+[.)]|[a-z]\))[ \t]+)?$/i;
@@ -114,8 +116,7 @@ function cleanRuns(line: string, titles: readonly string[]): string {
           (/[。！？）]$/.test(said) && /^[A-Z]/.test(rest)) ||
           numbers.every(index => EMPTY_TITLE.test(titles[index].trim()))
         : numbers.every(index => EMPTY_TITLE.test(titles[index].trim())) &&
-          !start &&
-          (ends || /[。.，,、；;）)]/.test(next));
+          (start ? ends : ends || BOLD_ENDS.test(said) || /[。.，,、；;）)]/.test(next));
     if (!goes) {
       // `一句。[A](a)，[B](b) 則…`: only the last one belongs to the sentence that follows.
       done = before + (sentence && !label ? `\uE000${numbers[numbers.length - 1]}\uE001` : run);

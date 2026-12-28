@@ -15,6 +15,22 @@ const card = (x, y) => ({ x, y, w: 280, h: 160 });
 const saved = { x: 0, y: 0, zoom: 0.7, width: 1600, height: 1000 };
 const seen = (at, box, size) => [at.x + box.x * at.zoom, at.y + box.y * at.zoom, size.width - at.x - (box.x + box.w) * at.zoom, size.height - at.y - (box.y + box.h) * at.zoom].every(edge => edge >= 0);
 
+test('the file opens at the topic of the map, wherever its maker had moved to', () => {
+  const size = { width: 1600, height: 1000 };
+  const topic = card(5000, 4000);
+  // Cards on every side, and a map far larger than the screen.
+  const drawn = [topic, card(0, 0), card(10000, 8000)];
+  for (const at of [{ x: 0, y: 0 }, { x: -6500, y: -5000 }]) {
+    const open = openPosition({ ...saved, ...at }, size, drawn, false, ZOOMS);
+    assert.deepEqual([open.zoom, open.x + (topic.x + topic.w / 2) * open.zoom, open.y + (topic.y + topic.h / 2) * open.zoom].map(Math.round), [1, 800, 500], 'in the middle');
+    assert.equal(open.zoom, 0.7, 'as large as it was');
+  }
+  const side = openPosition(saved, size, [card(0, 4000), card(9000, 0), card(9000, 8000)], false, ZOOMS);
+  assert.equal(side.x, 16, 'nothing is left of the topic: the room goes to what is right of it');
+  const small = openPosition(saved, size, [card(100, 100), card(900, 600)], false, ZOOMS);
+  for (const box of [card(100, 100), card(900, 600)]) assert.ok(seen(small, box, size), 'a map that fits is seen whole');
+});
+
 test('a smaller window shows as much as the maker saw, but never without the summaries the maker saw', () => {
   const drawn = [card(100, 100), card(900, 600)];
   assert.equal(openPosition(saved, { width: 1600, height: 1000 }, drawn, false, ZOOMS).zoom, 0.7);
@@ -23,11 +39,10 @@ test('a smaller window shows as much as the maker saw, but never without the sum
   assert.equal(openPosition({ ...saved, zoom: 0.5 }, { width: 800, height: 1000 }, drawn, false, ZOOMS).zoom, 0.5, 'a maker who saw titles alone keeps that size');
 });
 
-test('a phone opens on the first whole card that was on screen, at the size it had', () => {
+test('a phone opens on the topic, whole, at the size it had', () => {
   const size = { width: 390, height: 700 };
-  const cut = card(-50, 300);
   const first = card(100, 400);
-  const at = openPosition(saved, size, [cut, first, card(900, 600)], true, ZOOMS);
+  const at = openPosition(saved, size, [first, card(-900, 300), card(900, 600)], true, ZOOMS);
   assert.equal(at.zoom, 0.7);
   assert.ok(seen(at, first, size));
   const wide = { ...card(100, 100), w: 560 };
@@ -36,7 +51,7 @@ test('a phone opens on the first whole card that was on screen, at the size it h
   const tall = { ...card(100, 100), h: 1200 };
   const top = openPosition({ ...saved, height: 1200 }, size, [tall], true, ZOOMS);
   assert.equal(Math.round(top.y + tall.y * top.zoom), 16, 'a card higher than the phone starts at its title');
-  assert.equal(openPosition(saved, size, [card(9000, 9000)], true, ZOOMS), null, 'nothing of the file was there');
+  assert.equal(openPosition(undefined, size, [first], true, ZOOMS), null, 'an older file shows everything');
 });
 
 test('查不到來源 travels as a count while the map shows it, and not once it was put away or the text changed', () => {

@@ -34,10 +34,11 @@ import { BookNoteView } from "./experiences/visual-map/book-note-view";
 import { createBookStructurePort } from "./experiences/visual-map/book-structure-port";
 import type { TopicMarker } from "./topic-markers";
 import { registerInternalMarkerPresentation } from "./experiences/markdown-context/internal-markers";
-import { isCardText, playSocialVideos } from "./experiences/markdown-context/social-video-cards";
+import { registerSocialVideos } from "./experiences/markdown-context/social-video-cards";
 import { markPictureParagraphs } from "./experiences/markdown-context/picture-paragraphs";
 import { registerBookPlanView } from "./experiences/visual-map/book-plan-view";
 import { registerBookFigures } from "./experiences/book-figures/register";
+import { registerLiveFigures } from "./experiences/live-figure/register";
 import { registerMermaidZoom, type MermaidZoomHandle } from "./experiences/mermaid-zoom/register";
 import { KnowledgeIndex } from "./experiences/visual-map/knowledge-retrieval";
 import { probeBookImage, VisualAgentMapView, VIEW_TYPE } from "./experiences/visual-map/view";
@@ -147,6 +148,8 @@ import { type MapDocument } from "./map-model";
 import { type MapMoves, ownMoves, rebaseMaps, refilledHolders } from "./experiences/visual-map/rebase-maps";
 import { watchLinkIndex } from "./core/link-index";
 import { relinkAtStartup } from "./experiences/visual-map/merged-card-relink";
+import { moveProgress } from "./ui/move-progress";
+import { OwnDataControl } from "./experiences/visual-map/own-data-control";
 import { MapCopies } from "./experiences/visual-map/map-copy/map-copies";
 import { MapRescue } from "./experiences/visual-map/map-rescue";
 import { lastPlaced, outsideRenames, placedKey, touchedPaths, type QueuedMove } from "./core/rename-batch";
@@ -221,6 +224,8 @@ import { errorMessage } from "./core/error-message";
 import { startFirstTasks } from "./experiences/visual-map/guide/guide-list";
 import { PluginFeedback } from "./ui/feedback/plugin-feedback";
 import { hasLegacyChatModel, settingsFromSaved } from "./settings-from-saved";
+import { cardVault } from "./core/card-vault";
+import { readWholeNote, startCardStore, wholeNoteViews } from "./experiences/visual-map/card-store-host";
 
 export {
   hasLegacyChatModel,
@@ -305,6 +310,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   /** Stage, elapsed time and the unsaved answer preview of research and chart steps in flight, keyed by note path. */
   readonly researchProgress = new ResearchProgressStore();
   readonly mapCopies = new MapCopies(this);
+  readonly ownData = new OwnDataControl(this);
   readonly mapRescue = new MapRescue(this);
   /** Owns the background chart queue. Every port is read on use: tests and onload replace these objects after construction. */
   readonly topicRuns = new TopicRuns({
@@ -354,7 +360,7 @@ export default class VisualAgentMapPlugin extends Plugin {
    */
   /** The write coordinator of the chapter notes: the callouts, the reader's notes and (T6) the rewrite all go through it. */
   private readonly bookNoteWriter = createNoteWriter({
-    openViews: path => this.openMarkdownViews(path),
+    openViews: path => wholeNoteViews(this.repo.cards, path, this.openMarkdownViews(path)),
     canWrite: content => !isLegacyAiCard(content, frontmatter(content)),
     rawGuarded: (path, transform, options) => this.repo.updateNoteRawGuarded(path, transform, options),
     rerender: path =>
@@ -682,13 +688,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       ),
     lockedSkipped: titles => void new Notice(lockedSkippedNotice(titles)),
     notes: {
-      readText: async path => {
-        const open = this.openMarkdownViews(path)[0];
-        if (open) return open.text();
-        const file = this.app.vault.getAbstractFileByPath(path);
-        if (!(file instanceof TFile)) throw new Error("missing");
-        return this.app.vault.read(file);
-      },
+      readText: path => readWholeNote(this.app, path, this.openMarkdownViews(path)[0]),
       write: (path, transform) => this.bookNoteWriter(path, transform),
       keepWords: (...write) => this.repo.userWords.inEdit(...write)
     },
@@ -1029,13 +1029,11 @@ export default class VisualAgentMapPlugin extends Plugin {
     await finishModelMigration(this, saved, hasLegacyChatModel(saved));
     this.applyReadingScale();
     registerInternalMarkerPresentation(this);
-    // Facebook and Instagram videos play in the notes of cards; the user's other notes and canvases keep Obsidian's plain links.
-    this.registerMarkdownPostProcessor((element, { sourcePath }) => {
-      if (isCardText(this.app, sourcePath)) playSocialVideos(element);
-    });
+    registerSocialVideos(this);
     for (const kind of TOPIC_KINDS) addIcon(kindIconId(kind), kindIconSvg(kind));
     this.mermaidZoom = registerMermaidZoom(this);
     registerBookFigures(this);
+    registerLiveFigures(this);
     registerBookPlanView(
       this,
       () => this.settings.language,
@@ -1168,12 +1166,14 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.repo.obsidianMayUpdateLinks(); // note which "update links" setting is on before any dialog changes it
     await this.mapCopies.load();
     await this.mapRescue.load();
+    startCardStore(this);
     this.repo.onUnreadableMaps = failures => this.mapRescue.unreadable(failures);
     // Finishes copies and takes back card notes a crash cut off, before any rebuildDerivedData strips their map id and before a chat
     // batch stages cards (the view awaits `orphansAdopted`). `ready` cannot wait for the layout, which waits for every visible VAM tab,
     // which awaits `ready`: a migrated vault adopts on layout ready (its folder is scanned then), an unmigrated one at once in `ready`.
     const adopt = (): Promise<void> =>
       this.mutate(async () => {
+        await this.ownData.finish();
         await this.mapCopies.finish();
         await relinkAtStartup(this.repo, line => this.logs.appendLog("warn", line), this);
         const adopted = await this.repo.adoptOrphanNodeNotes({
@@ -1253,6 +1253,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       key: "ui.map_chat_toggle_command"
     });
     this.addLocalizedCommand("open-map", "ui.command_open_map", () => void this.activateView().catch(errorNotice));
+    this.localizedCommands.push(...this.ownData.commands());
     this.addLocalizedCommand("import-outline", "ui.command_import_outline", () =>
       this.onCurrentMap(view => view.outlineImport.openOutlineImport())
     );
@@ -1402,9 +1403,13 @@ export default class VisualAgentMapPlugin extends Plugin {
   migrateNoteStyles(): Promise<void> {
     return migrateNoteStyles(this);
   }
-  private dropKnowledgeIndex(file: unknown, oldPath?: string): void {
+  dropKnowledgeIndex(file: unknown, oldPath?: string): void {
     if (file instanceof TFile)
       this.knowledgeIndex.changed(oldPath ? [file.path, oldPath] : [file.path], this.isMap(file));
+  }
+  noteModified(file: TFile): void {
+    this.collectUnsynced(file.path);
+    if (!this.writing) for (const view of this.views()) view.mapSync.changed(file);
   }
   registerVaultEvents(): void {
     // Only a map file or a card's note (a rename also reports the old path) can change which cards exist or are authorised: the next
@@ -1415,8 +1420,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.registerEvent(this.app.vault.on("rename", (file, oldPath) => this.dropKnowledgeIndex(file, oldPath)));
     this.registerEvent(
       this.app.vault.on("modify", file => {
-        if (file instanceof TFile) this.collectUnsynced(file.path);
-        if (!this.writing && file instanceof TFile) for (const view of this.views()) view.mapSync.changed(file);
+        if (file instanceof TFile) this.noteModified(file);
         if (file instanceof TFile && this.repo.renameWatch.watching(file.path))
           this.runMutation(() => this.repo.renameWatch.check(file.path));
       })
@@ -1537,24 +1541,9 @@ export default class VisualAgentMapPlugin extends Plugin {
   private rebaseMaps(...moves: MapMoves): ReturnType<typeof rebaseMaps> {
     return rebaseMaps(this.repo, ...moves);
   }
-  /**
-   * One persistent Notice that follows a multi-topic move: Obsidian may take a while per topic to update links (and asks
-   * for each one when "Automatically update internal links" is off), so say what is being waited for.
-   */
-  private moveProgress(): { report: (done: number, total: number, title: string) => void; done: () => void } {
-    let notice: Notice | null = null;
-    return {
-      report: (done, total, title) => {
-        const message = t("ui.organize_progress_0_1_2", done, total, title);
-        if (notice) notice.setMessage(message);
-        else notice = new Notice(message, 0);
-      },
-      done: () => notice?.hide()
-    };
-  }
   /** Settings-page folder rename: moves the maps with it, keeps open views on their maps, then saves the setting. */
   async changeMapFolder(key: "mindMapsFolder" | "aimFolder", path: string): Promise<void> {
-    const progress = this.moveProgress();
+    const progress = moveProgress();
     let mapping: Map<string, string>;
     try {
       mapping = await this.repo.changeMapFolder(key, path, progress.report);
@@ -1595,7 +1584,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         label: t("ui.organize_start"),
         action: () =>
           this.runMutation(async () => {
-            const progress = this.moveProgress();
+            const progress = moveProgress();
             let mapping: Map<string, string>;
             try {
               mapping = await this.repo.organizeWorkspaceFolders(plan, progress.report);
@@ -1618,7 +1607,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   async offerFixMathFormulas(): Promise<void> {
     const prefix = `${this.settings.workspaceFolder}/`;
     const files = (await this.repo.markedFiles("agent-map-node")).filter(file => file.path.startsWith(prefix));
-    const plan = await planMathRepair(this.app.vault, files);
+    const plan = await planMathRepair(cardVault(this.app), files);
     if (!plan.items.length) {
       new Notice(t("ui.fix_math_none"));
       return;

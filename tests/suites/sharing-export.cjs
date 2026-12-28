@@ -286,6 +286,20 @@ test('share save: nothing is written when the dialog was closed while the system
   assert.deepEqual(plain(log.downloads), []);
 });
 
+test('share save: a file at a chosen place is swapped in whole; a write that fails leaves the old one and no remains', async () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const folder = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'vam-share-'));
+  const file = path.join(folder, 'trip.html');
+  try {
+    fs.writeFileSync(file, 'old');
+    await save.writeWhole(file, '<p>新</p>');
+    assert.equal(fs.readFileSync(file, 'utf8'), '<p>新</p>');
+    fs.mkdirSync(path.join(folder, 'taken.html', 'x'), { recursive: true });
+    await assert.rejects(save.writeWhole(path.join(folder, 'taken.html'), 'x'));
+    assert.deepEqual(fs.readdirSync(folder).sort(), ['taken.html', 'trip.html']);
+  } finally { fs.rmSync(folder, { recursive: true, force: true }); }
+});
+
 // ---- the dialog ----
 
 function modalHarness({ exporter, thresholds, saveEnvironment, writeClipboard } = {}) {
@@ -914,6 +928,21 @@ test('share exporter annotated-image: a map without annotated images, covers or 
   // Other canvas items (an unknown kind, a boundary with no member in the file) add nothing.
   const other = matchMapHarness({ canvasItems: [{ id: 'i1', kind: 'mystery' }, { id: 'bd', kind: 'boundary', members: ['gone'] }] }).exporter.assemble({ includeDetail: true, includeImages: true });
   assert.equal(JSON.stringify(plain({ ...other.payload, exportedAt: 0 })), JSON.stringify(plain({ ...plainRun.payload, exportedAt: 0 })));
+});
+
+test('share exporter figure: the page gets the dark picture of a figure too, no code, and counts it once', async () => {
+  const files = ['Pics/x.png', 'Pics/x.dark.png', 'Pics/x.figure.js', 'Pics/cat.png', 'Pics/cat.dark.png'];
+  const harness = matchMapHarness({ files, unreadable: ['Pics/x.dark.png'], notes: { a: '![[x.png]]', b: '![[cat.png]]' } });
+  await harness.prepare();
+  assert.deepEqual([...harness.exporter.images.keys()].sort(), ['image-1', 'image-1-dark', 'image-2'], 'a picture that only has such a name is no figure');
+  assert.equal(harness.exporter.assemble({ includeDetail: true, includeImages: true }).failedImages, 0, 'without its dark picture the page still shows the figure');
+  harness.exporter.images.set('image-1-dark', 'data:image/webp;base64,dark');
+  const result = harness.exporter.assemble({ includeDetail: true, includeImages: true });
+  assert.equal(result.payload.assets['image-1-dark'], 'data:image/webp;base64,dark');
+  assert.equal(result.counts.images, 2); assert.deepEqual(plain(result.leakCategories), []);
+  assert.equal(result.html.includes('figure.js'), false);
+  const { toEbookPayload } = load('experiences/sharing/share-ebook-format.ts');
+  assert.ok('image-1-dark' in toEbookPayload(plain(result.payload)).assets, 'a book takes it along too');
 });
 
 test('share exporter covers: a cover and an annotated image on a picture a note already embeds share one asset', async () => {

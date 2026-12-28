@@ -1896,6 +1896,21 @@
       "language": "zh-CN",
       "schema": true
     },
+    "service.task-deep-question.en": {
+      "builder": "AiTaskService instructions: 深度研究 that compares the sides (no claims, no source quotes, points as the preview)",
+      "language": "en",
+      "schema": true
+    },
+    "service.task-deep-question.zh": {
+      "builder": "AiTaskService instructions: 深度研究 that compares the sides (no claims, no source quotes, points as the preview)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.task-deep-question.zh-CN": {
+      "builder": "AiTaskService instructions: 深度研究 that compares the sides (no claims, no source quotes, points as the preview)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "service.task-fresh.en": {
       "builder": "AiTaskService instructions: mode task, web research, update mode fresh",
       "language": "en",
@@ -2178,6 +2193,21 @@
     },
     "service.task-quick.zh-CN": {
       "builder": "AiTaskService instructions: Quick AI mode research (knowledge text, Quick source safety, no web, no images)",
+      "language": "zh-CN",
+      "schema": true
+    },
+    "service.task-shallow-question.en": {
+      "builder": "AiTaskService instructions: 淺研究 that looks up and writes in one call (its question, one search round, marks after the sentences, points as the preview, picture slots)",
+      "language": "en",
+      "schema": true
+    },
+    "service.task-shallow-question.zh": {
+      "builder": "AiTaskService instructions: 淺研究 that looks up and writes in one call (its question, one search round, marks after the sentences, points as the preview, picture slots)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.task-shallow-question.zh-CN": {
+      "builder": "AiTaskService instructions: 淺研究 that looks up and writes in one call (its question, one search round, marks after the sentences, points as the preview, picture slots)",
       "language": "zh-CN",
       "schema": true
     },

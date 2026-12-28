@@ -1,6 +1,6 @@
 import { guardInlineHtmlLinks } from "./markdown-blocks";
 import { demoteUnparsableMermaid, neutralizeUnsafeMermaid, type MermaidSyntaxCheck } from "./mermaid-safety";
-import { dedupeImageEmbeds } from "../core/image-keys";
+import { dedupeImageEmbeds, imageKeysIn } from "../core/image-keys";
 import { writeTags } from "../core/note-tags";
 import { dropPlaceholderPictures, type PictureCheck } from "../core/placeholder-pictures";
 import { neutralizeAiMarkdown, topicLineEnds } from "./markdown-neutralize";
@@ -104,4 +104,31 @@ export async function intakeAiMarkdownChecked(
         "unsure"
       );
   }
+}
+
+const WIKI_PICTURE = /!\[\[([^\]|\n]{1,500})/g;
+const INLINE_CODE = /`[^`\n]*`/g;
+/** A tag that loads or runs something, or a query, made text by a zero-width space. */
+const MADE_TEXT =
+  /<\u200b(?:%|\/?(?:script|iframe|frame|object|embed|img|picture|source|video|audio|svg|style|link|form|input|button)(?=[\s/>]))|`[\s>]*\u200b(?=\$?=)/gi;
+/** The opening of a code block in any language but plain text and mermaid (which `mermaidLosses` counts). */
+const CODE_LANGUAGE = /^[ \t>*+-]*(?:`{3,}|~{3,})(?!`|~)[ \t]*(?:\{[ \t]*)?(?!(?:text|mermaid)\b)[A-Za-z][^`\n]*$/gim;
+const countOf = (text: string, pattern: RegExp): number => text.match(pattern)?.length ?? 0;
+const picturesIn = (text: string): Set<string> => {
+  const shown = text.replace(INLINE_CODE, "");
+  return new Set([...imageKeysIn(shown), ...[...shown.matchAll(WIKI_PICTURE)].map(match => match[1].trim())]);
+};
+
+/**
+ * What the checks above took from a text the AI wrote: how many pictures are not shown, and whether a code block or a tag became
+ * plain text. `whole` is the file around an edit: a picture it already shows is not embedded twice.
+ */
+export function blockedParts(written: string, stored: string, whole = stored): { pictures: number; code: boolean } {
+  const shown = picturesIn(whole);
+  return {
+    pictures: [...picturesIn(written)].filter(key => !shown.has(key)).length,
+    code:
+      countOf(stored, MADE_TEXT) > countOf(written, MADE_TEXT) ||
+      countOf(stored, CODE_LANGUAGE) < countOf(written, CODE_LANGUAGE)
+  };
 }

@@ -5,12 +5,13 @@ import type { MapLayout } from "../../../map-layout";
 import type { CanvasItem } from "../../visual-map/canvas-items";
 import type { LevelPlugin, LevelViewHost } from "../../visual-map/levels/level-host";
 import type { MapLine } from "../../visual-map/levels/level-originals";
-import { LevelView } from "../../visual-map/levels/level-view";
+import { MapLevels } from "../../visual-map/levels/map-levels";
 import type { MapViewport } from "../../visual-map/viewport-inset";
 import type { Zone, ZoneTree } from "../../visual-map/tree-zones";
 import type { SharePayload } from "../share-format";
 import { isSplitRef } from "../../visual-map/branch-split/split-ref";
 import type { ViewerRef } from "./text-data";
+import { createPictureReading } from "./picture-reading";
 import { createLevelTexts, type LevelTexts, type LevelTextsHost } from "./level-texts";
 import { createViewerElement } from "./dom";
 import { addObsidianHelpers } from "./obsidian-dom";
@@ -44,6 +45,11 @@ export interface LevelsPort extends LevelTextsHost {
   nodes: readonly MapNode[];
   items(): CanvasItem[];
   textEls: ReadonlyMap<string, HTMLElement>;
+  imageEls: ReadonlyMap<string, HTMLElement>;
+  /** The picture itself; undefined where the file goes without it. */
+  srcOf(imageId: string): string | undefined;
+  /** The name of the map in the language on screen. */
+  title(): string;
   /** The lines between cards and from pictures, as last drawn. */
   relations(): readonly MapLine[];
   refs: readonly ViewerRef[];
@@ -68,7 +74,7 @@ export interface LevelsPort extends LevelTextsHost {
   keysAreLoose(): boolean;
 }
 export interface Levels extends Pick<
-  LevelView,
+  MapLevels,
   "settle" | "hideCards" | "open" | "escape" | "frameAll" | "tookAll" | "boxes" | "holds" | "keepCamera" | "thirdLevel"
 > {
   readonly showing: boolean;
@@ -90,7 +96,9 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
   let texts: LevelTexts | undefined;
   const map = {
     id: mapId,
-    title: "",
+    get title() {
+      return port.title();
+    },
     nodes: port.nodes,
     get canvasItems() {
       return port.items();
@@ -118,6 +126,7 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
     stageEl: port.stage,
     edgesEl: port.edges,
     cardEls: port.cards,
+    canvasImageEls: port.imageEls,
     textEls: port.textEls,
     zoneEls,
     edgeEls: port.lines.edges,
@@ -127,6 +136,7 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
     pointerHeld: false,
     hiddenTab: () => false
   } as unknown as ReturnType<LevelViewHost["mapCanvas"]>;
+  const pictures = createPictureReading(told.pictureTones, port, textsOf);
   const nothing = new Set<string>();
   const host: LevelViewHost = {
     readOnly: true,
@@ -142,6 +152,7 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
       directionOf: () => port.layout.direction
     }),
     cards: (_host, treeOf) => (texts = textsOf(treeOf)),
+    pictures: () => pictures,
     light: none,
     say: none,
     canvasNodes: () => port.nodes.filter(({ id }) => port.cards.has(id)),
@@ -153,7 +164,7 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
     render: () => port.render(),
     select: ({ id }) => port.select(id),
     reading: on => port.reading(on),
-    markdown: (text, into, id) => texts!.draw(text, into, id),
+    markdown: (text, into, id) => (view.pictureId ? pictures.texts()! : texts!).draw(text, into, id),
     linkTarget: href => (href.startsWith("#vam-node-") ? href.slice("#vam-node-".length) : undefined),
     openLink: href => port.goTo(href.slice("#vam-node-".length)),
     picks: () => ({ on: false, ids: nothing, selected: port.selected() }),
@@ -203,7 +214,7 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
     researchAgain: none,
     reportFailure: () => undefined
   };
-  const view = new LevelView(host);
+  const view = new MapLevels(host);
   let first = told.card;
   return {
     settle: () => view.settle(),

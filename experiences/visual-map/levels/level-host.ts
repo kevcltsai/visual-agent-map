@@ -2,6 +2,7 @@
 // has a small host of its own (experiences/sharing/viewer/levels.ts). Types only, so neither loads the other's program.
 import type VisualAgentMapPlugin from "../../../main";
 import type { MapNode } from "../../../map-model";
+import type { AnnotatedImageItem } from "../canvas-items";
 import type { CardMarks } from "../card-marks";
 import type { CardMenu } from "../card-menu";
 import type { CardTextEdit } from "../card-text-edit";
@@ -18,8 +19,10 @@ import type { MapSession } from "../session/map-session";
 import type { SuggestedInView } from "../suggested-cards/in-view";
 import type { LevelCards } from "./level-cards";
 import type { LevelPicture } from "./level-picture";
-import type { LevelTree } from "./level-tree";
+import type { LevelText, LevelTree } from "./level-tree";
 import type { PlannedCards } from "./planned-cards";
+import type { FlowActions } from "./reading-flow";
+import type { ReadingWay } from "./reading-way";
 
 /** What it needs of the plugin, the map's own drawing and the texts; the exported page has its own of each. */
 export type LevelPlugin = Pick<VisualAgentMapPlugin, "saveSettings"> & {
@@ -32,6 +35,7 @@ export type LevelCanvas = Pick<
   | "stageEl"
   | "edgesEl"
   | "cardEls"
+  | "canvasImageEls"
   | "textEls"
   | "zoneEls"
   | "edgeEls"
@@ -43,6 +47,46 @@ export type CardSource = Pick<
   LevelCards,
   "forget" | "still" | "of" | "countNames" | "partsOf" | "titleOf" | "tagOf" | "chipOf" | "markFolded"
 >;
+/** The pictures explained by cards, as they are read: their file, the words of their cards in the tone that shows, and the buttons that choose it. */
+export interface PictureReading {
+  /** Where the picture's file can be shown from; undefined when there is none. */
+  srcOf(image: AnnotatedImageItem): string | undefined;
+  /** The host the cards are read with, for whichever picture is read then. */
+  wordsOf(imageId: () => string, host: LevelViewHost): LevelViewHost;
+  /** Another text whenever what the cards say, or a button over them, is another one. */
+  stamp(imageId: string): string;
+  /** Reads what changed in the notes; true when the page has to be drawn again. */
+  look(imageId: string): Promise<boolean>;
+  paintTones(into: HTMLElement, imageId: string): void;
+  /** Its cards carry marks of a rewrite now, which the map draws for the page and not for the ring. */
+  rewriting(imageId: string): boolean;
+  /** `draw`: another tone was chosen, or one was added, renamed or rewritten. `reading`: the picture that is read now. */
+  attach(draw: () => void, reading: () => string | null): void;
+}
+/** One thing read on a page of its own (a picture, picture-reader.ts), in place of the trees of the map: no whole map stands behind it. */
+export interface ReadingFrame {
+  /** What is read; null when it is gone. */
+  tree(texts: readonly LevelText[]): LevelTree | null;
+  /** Where this view may keep what it draws of a whole map. */
+  layer(viewport: HTMLElement): HTMLElement;
+  stamp(): unknown;
+  /** The cards are drawn in `main`: what stands beside them. */
+  draw(page: HTMLElement, main: HTMLElement, shown: FrameState): void;
+  drawn(): void;
+  bar: Pick<FlowActions, "drawSwitch" | "drawTones">;
+  leave(): boolean;
+}
+export interface FrameState {
+  tree: LevelTree;
+  thin: boolean;
+  /** Free at either side of a very wide screen. */
+  aside: number;
+  /** One text is read, not the cards. */
+  alone: boolean;
+  /** The card one is at. */
+  here: string;
+  way: Pick<ReadingWay, "unfolded" | "asked">;
+}
 export interface LevelViewHost {
   /** The exported page (experiences/sharing/viewer/levels.ts): cards are opened, never ticked or changed. */
   readOnly?: true;
@@ -73,12 +117,20 @@ export interface LevelViewHost {
   plan(): { cards(): readonly PlanGhostSpec[]; paintGhosts(): void };
   /** The tabs of the trees: a tree in another tone shows that tab's texts. */
   plain(): Pick<PlainView, "previewNote" | "lacksSummary">;
+  /** The pictures explained by cards. The exported page has its own. */
+  pictures?(): PictureReading;
+  /** Set where one thing is read on a page of its own. */
+  page?: ReadingFrame;
   transform(): void;
   /** 「顯示全部」 once more, for a canvas of another size. */
   showAll(): void;
   render(): void;
   /** Selects the card, so the chat and the reader beside the map follow. */
   select(node: MapNode): void;
+  /** Moves the map just enough to show it. */
+  reveal?(card: HTMLElement): void;
+  /** No card is the one read any more. */
+  selectNone?(): void;
   /** The legend steps back while a card is read. */
   reading(on: boolean): void;
   markdown(text: string, into: HTMLElement, path: string): Promise<void> | void;

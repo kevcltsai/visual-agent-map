@@ -185,8 +185,13 @@ export const pictureItems = (images: readonly ViewerImage[]): AnnotatedImageItem
     y: image.y,
     w: image.w,
     h: image.h,
+    ...(image.note ? { note: image.note } : {}),
     ...(image.topic !== undefined ? { topicId: image.topic } : {}),
-    anchors: image.anchors.map(anchor => ({ id: anchor.id, at: { kind: "image-2d", x: anchor.x, y: anchor.y } })),
+    anchors: image.anchors.map(({ id, x, y, note }) => ({
+      id,
+      at: { kind: "image-2d", x, y },
+      ...(note ? { note } : {})
+    })),
     relations: image.links.map(link => ({
       kind: "related" as const,
       from: link.anchor,

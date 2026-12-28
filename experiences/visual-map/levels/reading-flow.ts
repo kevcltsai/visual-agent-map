@@ -45,6 +45,9 @@ export interface FlowActions extends Omit<ReadingActions, "open" | "markdown" | 
   up(): void;
   /** From a list back to the card's own page: at a part of its text, or where the text starts. */
   toText(part?: string): void;
+  /** What stands in the line over the page of a picture: the switch back to its ring, and its tones. */
+  drawSwitch?(into: HTMLElement): void;
+  drawTones?(into: HTMLElement): void;
   /** Something of the page whose height is not known yet. */
   waitFor?(settled: Promise<void>): void;
   /** `then`: once the text stands there. */
@@ -126,13 +129,17 @@ function drawPath(root: HTMLElement, page: FlowPage, alone: boolean, actions: Fl
   const { card, path, back } = page;
   const bar = root.createDiv({ cls: "vam-read-path", attr: { role: "navigation", "aria-label": t("ui.level_path") } });
   if (alone && back !== null) drawBackTo(bar, back, () => actions.back());
-  button(bar, `↑ ${t("ui.level_back_whole")}`, () => actions.whole(), "vam-read-whole");
+  if (!actions.drawSwitch) button(bar, `↑ ${t("ui.level_back_whole")}`, () => actions.whole(), "vam-read-whole");
+  else if (!alone) actions.drawSwitch(bar);
   const above = path.length ? path[path.length - 1].line : "";
   const here = (): void => {
     bar.createEl("b", { cls: "vam-read-here", text: card.title, attr: { "aria-hidden": "true" } });
     if (above) bar.createSpan({ cls: "vam-read-above", text: above, attr: { dir: "auto", title: above } });
   };
-  if (alone) return void here();
+  if (alone) {
+    here();
+    return void actions.drawTones?.(bar);
+  }
   // Where the menu beside the text has no room for the topic, or is not there, its name stands here.
   if (path.length === 1) bar.createSpan({ cls: "vam-read-topic", text: path[0].title, attr: { title: path[0].title } });
   for (const up of path.slice(1)) {
@@ -142,6 +149,7 @@ function drawPath(root: HTMLElement, page: FlowPage, alone: boolean, actions: Fl
   here();
   // Over a text they would lead away from it: there they stand at its end.
   drawLists(bar, page, actions);
+  actions.drawTones?.(bar);
 }
 
 function drawHead(flow: HTMLElement, card: LevelCard, actions: FlowActions): HTMLElement {

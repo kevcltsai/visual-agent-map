@@ -18,6 +18,15 @@ import { listedMarks } from "./wander/old-marks.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
+export const TOO_FAINT = "tests/fixtures/color/too-faint.json";
+/** What was too faint to read when the check of light and dark was made may only leave the list. `was` and `now`: its text before and after. */
+export function faintRefusal(was, now) {
+  if (was === null) return "";
+  if (now === null) return `it removes ${TOO_FAINT}, the list of what is still too faint to read`;
+  const before = JSON.parse(was), worse = Object.entries(JSON.parse(now)).filter(([line, now]) => !(now?.[0] >= before[line]?.[0] && now[1] <= before[line][1])).map(([line, now]) => `${line}: ${now}`);
+  return worse.length ? `${worse.length} line(s) of ${TOO_FAINT} are new or fainter than before. Give them a colour that can be read in light and dark instead:\n${worse.join("\n")}` : "";
+}
+
 // pr: GitHub's pull object; runs: the ci.yml runs of the head commit.
 export function refusal(pr, runs) {
   if (pr.state !== "open") return "the PR is not open";
@@ -231,8 +240,13 @@ export function checkSheet(id, read) {
 // The files that test-push.mjs, as it is at the PR's head, names neither as a push check nor as CI only.
 export const unknownTo = (pushSource, files) => files.filter(file => !pushSource.includes(`"${file}"`));
 
+// The push check leaves the slow tests of the screens to CI, and CI has not seen the two together: #981 opened a window by the place of
+// its button and #982 put a button before it. Each was green, main was not.
+export const SCREEN_TESTS = ["tests/steps-screens.cjs", "tests/steps-screen-contrast.cjs", "tests/steps-screen-cover.cjs"];
+const TOGETHER = ["sh", "-c", `npm run verify:push && node --test --test-reporter=dot ${SCREEN_TESTS.join(" ")}`];
+
 // Checks the result of merging `base` into `head`, in a throwaway worktree. Returns "" or why it must not be merged.
-export function checkMerged(repo, head, base, check = ["npm", "run", "verify:push"]) {
+export function checkMerged(repo, head, base, check = TOGETHER) {
   const dir = mkdtempSync(join(tmpdir(), "vam-merge-pr-"));
   const git = (cwd, ...args) => spawnSync("git", args, { cwd, encoding: "utf8" });
   try {
@@ -240,7 +254,7 @@ export function checkMerged(repo, head, base, check = ["npm", "run", "verify:pus
     if (git(dir, "-c", "user.name=merge-pr", "-c", "user.email=merge-pr@localhost", "merge", "-q", "--no-verify", "--no-edit", base).status) return "it conflicts with main. Run: git fetch origin main && git merge origin/main, solve it, push";
     if (git(dir, "diff", "--quiet", git(repo, "rev-parse", "HEAD").stdout.trim(), "--", "package-lock.json").status) return "its packages differ from this checkout. Run it from the PR's branch, up to date with main, after npm ci";
     symlinkSync(join(repo, "node_modules"), join(dir, "node_modules"));
-    return spawnSync(check[0], check.slice(1), { cwd: dir, stdio: "inherit" }).status ? "together with the latest main it fails the push check above. Merge origin/main into the branch, fix it and push" : "";
+    return spawnSync(check[0], check.slice(1), { cwd: dir, stdio: "inherit" }).status ? "together with the latest main it fails the push check or the screen tests above. Merge origin/main into the branch, fix it and push" : "";
   } finally {
     git(repo, "worktree", "remove", "--force", dir);
     rmSync(dir, { recursive: true, force: true });
@@ -266,10 +280,14 @@ async function main(number, checkOnly) {
   if (unpaid) return unpaid;
   const unagreed = removalRefusal(pr.body, goneKeys(words?.patch ?? ""));
   if (unagreed) return unagreed;
-  const at = ref => { try { return Buffer.from(gh(`${repo}/contents/${INVENTORY}?ref=${ref}`).content, "base64").toString("utf8"); } catch (error) { if (/HTTP 404/.test(`${error.stderr}`)) return null; throw error; } };
+  const at = (ref, file = INVENTORY) => { try { return Buffer.from(gh(`${repo}/contents/${file}?ref=${ref}`).content, "base64").toString("utf8"); } catch (error) { if (/HTTP 404/.test(`${error.stderr}`)) return null; throw error; } };
   if (files.some(file => file.filename === INVENTORY || file.previous_filename === INVENTORY)) {
     const lost = goneRefusal(pr.body, at(gh(`${repo}/compare/main...${pr.head.sha}`).merge_base_commit.sha), at(pr.head.sha));
     if (lost) return lost;
+  }
+  if (files.some(file => file.filename === TOO_FAINT || file.previous_filename === TOO_FAINT)) {
+    const fainter = faintRefusal(at(gh(`${repo}/compare/main...${pr.head.sha}`).merge_base_commit.sha, TOO_FAINT), at(pr.head.sha, TOO_FAINT));
+    if (fainter) return fainter;
   }
   const uncounted = beforeRefusal(pr.body, files.some(file => !NOT_PRODUCT.test(file.filename)));
   if (uncounted) return uncounted;

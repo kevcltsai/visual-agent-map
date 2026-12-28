@@ -4,6 +4,8 @@ import { ResearchLevels } from "./research-levels";
 import { BranchRefit } from "./branch-refit/branch-refit";
 import { PlainView } from "./plain-view";
 import { PlainTabBar } from "./plain-tab-bar";
+import { tabRow, type TabRow } from "./plain-tab-buttons";
+import { PictureTones } from "./picture-tones";
 import { plainTemplateStore } from "../../ui/plain-templates-setting";
 import type { MapLayout } from "./map-layout";
 import type { MapCamera } from "./map-camera";
@@ -215,6 +217,9 @@ export class TreeProofControl {
   /** The tab each knowledge tree shows: the tree itself or a tab (plain-view.ts), and the bar that switches them. */
   readonly plain: PlainView;
   readonly plainBar: PlainTabBar;
+  /** The tones of a picture while it is read (picture-tones.ts). */
+  readonly pictureTones: PictureTones;
+  readonly pictureTabs: TabRow;
   private readonly progress = new ProgressRender(() => {
     if (this.closed) return;
     try {
@@ -224,7 +229,9 @@ export class TreeProofControl {
     }
   });
   constructor(private readonly host: TreeProofControlHost) {
-    this.levels = new ResearchLevels(host, (id, tabs) => this.plain.shows(id, tabs));
+    this.levels = new ResearchLevels(host, (id, tabs) =>
+      this.pictureTones.reads(id) ? this.pictureTones.shows(id, tabs) : this.plain.shows(id, tabs)
+    );
     this.refit = new BranchRefit(host, run => void this.hold(true, held => run(held)));
     this.plain = new PlainView({
       session: () => host.session(),
@@ -234,6 +241,7 @@ export class TreeProofControl {
       vault: () => host.noteRecord().vault(),
       render: () => host.render(),
       closed: () => host.closed(),
+      readApart: () => this.pictureTones.readApart(),
       moveView: (dx, dy) => {
         const view = host.session().map?.viewport;
         if (!view) return;
@@ -259,34 +267,57 @@ export class TreeProofControl {
       recount: () => this.plainBar.refresh(),
       mutate: work => host.plugin().mutate(work),
       opened: () => host.plainPorts().opened,
-      shown: cards => {
-        // The selected card's open note goes to the text of that tab (the original's: its top).
-        const id = host.plainPorts().selected;
-        const node = id && cards.has(id) ? host.session().map?.nodes.find(item => item.id === id) : undefined;
-        const plugin = host.plugin();
-        if (node)
-          withNoteFile(plugin.repo, node.path, file =>
-            plugin.openDetails(file, "follow", this.plain.tabOf(node.id)?.id ?? "").catch(error => errorNotice(error))
-          );
-      }
+      shown: cards => this.noteFollows(cards)
     });
-    this.plainBar = new PlainTabBar({
+    this.pictureTones = new PictureTones({
+      session: () => host.session(),
+      vault: () => host.noteRecord().vault(),
+      closed: () => host.closed(),
+      plain: () => this.plain,
+      run: () => this.levels.plainRun,
+      planNodes: () => host.cardContext().subtreePlanNodes(),
+      start: order => this.levels.start("plain", undefined, order),
+      shown: cards => this.noteFollows(cards)
+    });
+    const buttons = {
       app: () => host.plugin().app,
-      plainView: () => this.plain,
       templates: () => plainTemplateStore(host.plugin()),
       editable: () => !host.closed() && !host.plainPorts().presentation && !!host.session().map,
+      running: () => this.levels.plainRunning,
+      title: (id: string) => host.session().notes.get(id)?.title ?? "",
+      rewriting: (rootId: string) => this.levels.plainRunning && this.levels.plainRoots.has(rootId),
+      stopRewrite: () => host.researchAll().stopByUser()
+    };
+    this.pictureTabs = tabRow({
+      ...buttons,
+      // No whole-map run can start beside a book, so a tone can only be chosen there.
+      editable: () => buttons.editable() && host.researchAll().zonesAllowed(),
+      source: () => this.pictureTones,
+      rewrite: (id, all) => void this.pictureTones.rewrite(id, all),
+      pending: (id, tab) => this.pictureTones.pending(id, tab)
+    });
+    this.plainBar = new PlainTabBar({
+      ...buttons,
+      plainView: () => this.plain,
       rewrite: (rootId, all) => void this.rewritePlain([rootId], all),
       pending: (rootId, tab) => this.levels.plainPending(rootId, tab),
-      running: () => this.levels.plainRunning,
-      title: id => host.session().notes.get(id)?.title ?? "",
-      rewriting: rootId => this.levels.plainRunning && this.levels.plainRoots.has(rootId),
-      stopRewrite: () => host.researchAll().stopByUser(),
       view: () => {
         const el = host.plainPorts().mapCamera.mapCanvas.viewportEl,
           view = host.session().map?.viewport;
         return el && view ? { el, x: view.x, y: view.y, zoom: view.zoom } : null;
       }
     });
+  }
+  /** Another text shows on these cards: the selected card's open note goes to it (the original's: its top). */
+  private noteFollows(cards: ReadonlySet<string>): void {
+    const id = this.host.plainPorts().selected;
+    const node = id && cards.has(id) ? this.session.map?.nodes.find(item => item.id === id) : undefined;
+    const plugin = this.host.plugin();
+    // A card on its way out may have lost its file already: nothing of it is open, and nobody asked for it.
+    if (node && this.host.noteRecord().vault().getAbstractFileByPath(node.path))
+      withNoteFile(plugin.repo, node.path, file =>
+        plugin.openDetails(file, "follow", this.tabRead(node.id) ?? "").catch(error => errorNotice(error))
+      );
   }
   /** The rewrite of the tab each of these trees shows (改寫這頁); `redo` also writes the cards that are up to date. */
   rewritePlain(roots = [...this.plain.activeTabs().keys()], redo = false): Promise<void> {
@@ -304,9 +335,16 @@ export class TreeProofControl {
   ): { readOnly: boolean | "plain" | "copy"; folded: boolean; refitOffered: () => boolean } {
     return {
       refitOffered: () => !!node && this.refit.offered(node),
-      readOnly: loading || (ids.some(id => this.plain.holds(id)) && "plain"),
+      readOnly: loading || (ids.some(id => this.plain.locks(id)) && "plain"),
       folded: !!node && !!this.plain.folded([node])[0].collapsed
     };
+  }
+  /** The card has no summary, so one can be typed on the map. While its picture is read, only where both the page and the map show the original. */
+  summaryLacking(id: string, original: string): boolean {
+    return (
+      this.plain.lacksSummary(id, original) &&
+      !(this.pictureTones.reads(id) && (this.plain.holds(id) || this.plain.locks(id)))
+    );
   }
   tabSummary(node: MapNode): { text: string; save(text: string): Promise<void> } | undefined {
     const tab = this.plain.tabOf(node.id);
@@ -443,6 +481,10 @@ export class TreeProofControl {
     const kept = this.keptMarks.of(map, id);
     return kept === "stale" ? undefined : (live ?? kept);
   }
+  /** The tab whose text the user has before them: on the page of a picture the tone chosen there, else what the tree shows. */
+  private tabRead(id: string): string | undefined {
+    return this.pictureTones.reads(id) ? this.pictureTones.tabOf(id) : this.plain.tabOf(id)?.id;
+  }
   /** The card is opened in the right pane: 答案已改變 has been looked at and goes. Returns the tab the card shows (see PlainView). */
   openedCard(id: string): string | undefined {
     const map = this.session.map;
@@ -450,7 +492,7 @@ export class TreeProofControl {
       if (this.proof?.tags.get(id) === "answer") this.proof.tags.delete(id);
       this.progress.soon();
     }
-    return this.plain.tabOf(id)?.id;
+    return this.tabRead(id);
   }
   /** Why a proofread left this card as it is, while the card still reads as it did then; null otherwise (a changed text counts again). */
   manualReasonOf(id: string): ManualReason | null {

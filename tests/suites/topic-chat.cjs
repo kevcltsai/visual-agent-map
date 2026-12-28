@@ -670,7 +670,7 @@ integrationTest('topic chat closes when a tab of the tree shows (no research the
   h.view.topicChatWindows.remountTopicChat(h.view.topicChatWindows.detachTopicChat(), id => id === h.ids.a);
   assert.equal(h.view.topicChatRequest.topicChatOpen, null);
   assert.equal(h.entry('a').session.draftText, 'my draft');
-  assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8'), /remountTopicChat\(topicChatHeld, id => this\.treeProof\.plain\.holds\(id\)\)/);
+  assert.match(fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8'), /remountTopicChat\(topicChatHeld, id => this\.treeProof\.plain\.locks\(id\)\)/);
 });
 
 integrationTest('topic chat opens one window at a time: opening B closes A, A keeps its conversation, a repaint keeps the window and its draft', async () => {

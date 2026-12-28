@@ -158,7 +158,7 @@ export class ResearchBar {
     const every = this.pickableTrees();
     // A tree on a tab is not researched: it is researched on its original.
     const { plain } = this.host.treeProof();
-    const trees = every.filter(tree => !plain.holds(tree.rootId));
+    const trees = every.filter(tree => !plain.locks(tree.rootId));
     const onTab = every.filter(tree => !trees.includes(tree));
     if (every.length && !trees.length) return void plain.refuses(every.map(tree => tree.rootId));
     if (trees.length && !proof && level !== "outline")
@@ -232,7 +232,7 @@ export class ResearchBar {
     if (!this.map || this.rewriting() || this.host.notesLoading() || this.host.owner().cardRuns.treeProofRunning())
       return false;
     const { plain } = this.host.treeProof();
-    return this.pickableTrees().some(tree => !plain.holds(tree.rootId));
+    return this.pickableTrees().some(tree => !plain.locks(tree.rootId));
   }
   /** 「再研究」 of these cards: 全部研究's window with only them ticked. False: it does not list all of them (a card without a tree, a tree on a tab). */
   chooseAgain(ids: readonly string[]): boolean {
@@ -241,7 +241,7 @@ export class ResearchBar {
       return true;
     }
     const { plain } = this.host.treeProof();
-    const trees = this.pickableTrees().filter(tree => !plain.holds(tree.rootId));
+    const trees = this.pickableTrees().filter(tree => !plain.locks(tree.rootId));
     const nodes = this.map?.nodes ?? [];
     const roots = groupByRoot(nodes, ids).keys();
     if (![...roots].every(root => trees.some(tree => tree.rootId === root))) return false;

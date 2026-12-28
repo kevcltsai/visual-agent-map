@@ -137,6 +137,8 @@ test('the setting is written in one place: the switch', () => {
     // An exported page has no settings: it starts as the map stood when it was exported, and writes nothing.
     'experiences/sharing/viewer/levels.ts: mapView: told.shown ? "levels" : "all"',
     'experiences/visual-map/levels/level-view.ts: mapView = view',
+    // The page of a picture is read whichever way the map stands: its own view is told so, and nothing is kept.
+    'experiences/visual-map/levels/picture-reader.ts: mapView: "levels"',
     'settings-from-saved.ts: mapView: saved?.mapView === "all" ? "all" : "levels"'
   ]);
 });

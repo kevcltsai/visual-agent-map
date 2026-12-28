@@ -1,7 +1,7 @@
 // The second half of the push check (scripts/test-push.mjs): the tests that belong to what this branch changes, and the ones that were red in its
 // last CI run. Of the 97 red CI runs of 2026-12-22 to 12-28 none failed in a file the push check ran; most failed in an older test of the file that
 // was changed (vam-ai-team research/2026-12-28-ci-red).
-import { execFile, spawn } from "node:child_process";
+import { execFile, spawn, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -31,17 +31,33 @@ export function namedIn(source) {
   return found;
 }
 
-/** The test files that belong to the changed files, the closest first: a changed test, then one that names a file few others name.
-    `sources`: test file -> its text. */
-export function relatedTests(changed, sources) {
-  const score = new Map(), named = new Map([...sources].map(([test, source]) => [test, namedIn(source)]));
+const WORDS = /[A-Za-z_][\w.-]{6,}|[\u4e00-\u9fff]{3,}/g;
+const RARE = 5; // a word in more test files than this points at none of them
+
+/** The test files that belong to the changed files, the closest first: a changed test; then the more, the fewer other tests name the same file or hold
+    the same word the change took away (an older test that still expects it). `sources`: test file -> its text. `removed`: the lines taken out of the program. */
+export function relatedTests(changed, sources, removed = "") {
+  const score = new Map(), add = (tests, points) => { for (const test of tests) score.set(test, (score.get(test) ?? 0) + points); };
+  const named = [...sources].map(([test, source]) => [test, namedIn(source)]);
   for (const file of changed) {
-    if (sources.has(file)) { score.set(file, 2); continue; }
+    if (sources.has(file)) { add([file], Infinity); continue; }
     if (SILENT.test(file)) continue;
-    const names = [...namesOf(file)], users = [...named].filter(([, inTest]) => names.some(name => inTest.has(name))).map(([test]) => test);
-    for (const test of users) score.set(test, Math.max(score.get(test) ?? 0, 1 / users.length));
+    const names = [...namesOf(file)], users = named.filter(([, inTest]) => names.some(name => inTest.has(name))).map(([test]) => test);
+    add(users, 1 / users.length);
   }
-  return [...score].filter(([test]) => !NOT_ALONE.has(test)).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([test]) => test);
+  const gone = new Set(removed.match(WORDS) ?? []), holders = new Map();
+  if (gone.size) for (const [test, source] of sources) for (const word of new Set(source.match(WORDS) ?? [])) if (gone.has(word)) holders.set(word, [...(holders.get(word) ?? []), test]);
+  for (const tests of holders.values()) if (tests.length <= RARE) add(tests, 1 / tests.length);
+  return [...score].filter(([test]) => !NOT_ALONE.has(test)).sort((a, b) => (a[1] === b[1] ? 0 : b[1] - a[1]) || (a[0] < b[0] ? -1 : 1)).map(([test]) => test);
+}
+
+/** The lines this branch takes out of the program (not out of tests or built files) since it left `base`, also those not committed yet. */
+export function removedLines(root, base, changed) {
+  const files = changed.filter(file => !file.startsWith("tests/") && !SILENT.test(file));
+  if (!files.length) return "";
+  const git = (...args) => spawnSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 }).stdout ?? "";
+  const from = git("merge-base", base, "HEAD").trim();
+  return from ? git("diff", "-U0", "--no-renames", from, "--", ...files).split("\n").filter(line => line.startsWith("-") && !line.startsWith("---")).join("\n") : "";
 }
 
 export const readTests = (root, files) => new Map(files.map(file => [file, readFileSync(join(root, file), "utf8")]));
@@ -58,6 +74,8 @@ function runOne(root, file, killAfterMs) {
   });
 }
 
+const BESIDE_OTHERS = 1.5; // a slow file takes this much longer while three others run (topic-chat.cjs: 99 s alone, over 150 s here)
+
 /** Runs the files, `workers` at a time, until `until` (ms since the epoch). `seconds`: file -> what it takes alone, for the slow ones; one that no
     longer fits is left out. Nothing left out counts as passed: it comes back in `left`. */
 export async function runUntil(files, { root, until, seconds = {}, workers = 4, run = runOne, now = Date.now }) {
@@ -66,7 +84,7 @@ export async function runUntil(files, { root, until, seconds = {}, workers = 4, 
   await Promise.all(Array.from({ length: workers }, async () => {
     for (let file = queue.shift(); file; file = queue.shift()) {
       const rest = until - now();
-      if (rest <= 0 || (seconds[file] ?? 0) * 1000 > rest) { left.push(file); continue; }
+      if (rest <= 0 || (seconds[file] ?? 0) * BESIDE_OTHERS * 1000 > rest) { left.push(file); continue; }
       const result = await run(root, file, rest);
       if (result.stopped) left.push(file); else ran++;
       if (result.failed) failed.push(result);

@@ -6,11 +6,10 @@
 // 2026-12-22: 15 more files that failed in CI on 3 or more commits in the 7 days before and take at most about 9 s alone.
 // Too slow to list: tests/suites/topic-chat.cjs, steps-book-pipeline-view.cjs, steps-research-proof-wiring.cjs, sharing-viewer*.cjs and the other heavy ones; CI covers them.
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { WATCHED } from "./break-tests.mjs";
-import { lastRed, readTests, relatedTests, runUntil } from "./related-tests.mjs";
+import { lastRed, readTests, relatedTests, removedLines, runUntil } from "./related-tests.mjs";
 import { changedFiles, listTestFiles } from "./test-affected.mjs";
 import { guardRun } from "./test-guard.mjs";
 
@@ -379,7 +378,7 @@ else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const red = await lastRed(root, spawnSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: root, encoding: "utf8" }).stdout.trim());
   const run = spawnSync(process.execPath, ["--test", "--test-concurrency=4", "--test-reporter=dot", ...always], { cwd: root, stdio: "inherit" });
   if (run.status !== 0) process.exit(run.status ?? 1);
-  const related = relatedTests(changed, readTests(root, all.filter(file => existsSync(join(root, file)))));
+  const related = relatedTests(changed, readTests(root, all), removedLines(root, "origin/main", changed));
   const extra = [...new Set([...red.filter(file => all.includes(file)), ...related])].filter(file => !always.includes(file));
   const { ran, failed, left } = await runUntil(extra, { root, until: startedAt + TESTS_END_MS, seconds: ciOnly });
   for (const { file, out } of failed) process.stdout.write(`\n${file} failed:\n${out}\n`);

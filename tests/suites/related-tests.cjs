@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test, root } = require('../support.cjs');
+const { spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const mod = name => import(pathToFileURL(path.join(root, 'scripts', name)));
 
@@ -20,6 +21,24 @@ test('push check: the tests that name a changed file run, the closest first', as
   assert.deepEqual(relatedTests(['tests/support-figures.cjs'], sources), ['tests/steps-c.cjs'], 'a changed helper of the tests');
   assert.deepEqual(relatedTests(['experiences/visual-map/guide/guide.ts', 'tests/steps-e.cjs'], sources), ['tests/steps-e.cjs', 'tests/steps-a.cjs'], 'a changed test comes first');
   assert.deepEqual(relatedTests(['main.js', 'docs/x.md', 'core/new.ts', 'tests/gone.cjs'], sources), [], 'a built file, one no test names, a removed one');
+  sources.set('tests/steps-old.cjs', "assert.equal(button.text, '全部研究一次')");
+  assert.deepEqual(relatedTests(['i18n/zh-TW.ts'], sources, "-  run_all: '全部研究一次',"), ['tests/steps-old.cjs'], 'an older test that still expects a text the change took away');
+  for (let i = 0; i < 6; i++) sources.set(`tests/steps-many-${i}.cjs`, 'commonWord');
+  assert.deepEqual(relatedTests(['i18n/en.ts'], sources, '-commonWord'), [], 'a word that stands everywhere points at nothing');
+});
+
+test('push check: the lines a branch takes out of the program are read, committed or not, without those of the tests', async () => {
+  const { removedLines } = await mod('related-tests.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-removed-'));
+  try {
+    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
+    const git = (...args) => assert.equal(spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, env }).status, 0, args.join(' '));
+    const write = (file, text) => fs.writeFileSync(path.join(dir, file), text);
+    git('init', '-q', '-b', 'main'); fs.mkdirSync(path.join(dir, 'tests')); write('a.ts', 'first\nsecond\nthird\n'); write('tests/steps-a.cjs', 'expected\n'); git('add', '.'); git('commit', '-qm', 'x');
+    git('checkout', '-qb', 'work'); write('a.ts', 'second\nthird\n'); write('tests/steps-a.cjs', 'new\n'); git('commit', '-qam', 'y'); write('a.ts', 'second\n');
+    assert.equal(removedLines(dir, 'main', ['a.ts', 'tests/steps-a.cjs']), '-first\n-third');
+    assert.equal(removedLines(dir, 'main', ['tests/steps-a.cjs']), '');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('push check: extra tests stop in time, and what did not run is said and never counts as passed', async () => {

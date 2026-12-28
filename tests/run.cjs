@@ -55,6 +55,7 @@ const suites = [
   'check-test-wiring.cjs',
   'check-workflows.cjs',
   'ci-shard.cjs',
+  'related-tests.cjs',
   'heavy-lock.cjs',
   'obsidian-cdp-trust.cjs',
   'obsidian-cdp-input.cjs',

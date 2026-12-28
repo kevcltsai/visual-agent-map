@@ -263,3 +263,21 @@ test('cards around a picture stay as they are on the map, with their lines: no a
     }, of(data.nodes, images));
   });
 });
+
+test('a phone says that nobody looked the points up: clear of the first card, nothing the reader cannot do, and one press takes it away (headless Chrome)', t =>
+  visit(t, { shown: true }, async ({ evaluate, send }) => {
+    await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 664, deviceScaleFactor: 1, mobile: true });
+    await pageTools(send).reload();
+    await pause(700);
+    const MARK = `[...document.querySelectorAll('.vam-points-unchecked')].find(el => el.getClientRects().length)`;
+    const { mark, card, why, close } = await evaluate(`(() => {
+      const mark = ${MARK}, box = el => { const { left, top, right, bottom } = el.getBoundingClientRect(); return { left, top, right, bottom }; }, { left, right, bottom } = box(mark.querySelector('button'));
+      return { mark: box(mark), card: box(document.querySelector('.vam-level-card')), why: mark.title, close: document.elementFromPoint((left + right) / 2, bottom - 2)?.closest('.vam-points-unchecked') !== null };
+    })()`);
+    assert.ok(mark.bottom <= card.top, `the words end at ${mark.bottom}, the card starts at ${card.top}`);
+    assert.ok(mark.left >= 0 && mark.right <= 390, 'inside the screen');
+    assert.doesNotMatch(why, /research/i, 'a page cannot run one');
+    assert.equal(close, true, 'nothing lies over the ✕');
+    await evaluate(`${MARK}.querySelector('button').click()`);
+    assert.equal(await evaluate(`document.querySelectorAll('.vam-points-unchecked').length`), 0);
+  }, { nodes: payload().nodes.map(item => ({ ...item, uncheckedPoints: true })) }));

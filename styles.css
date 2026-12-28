@@ -3343,7 +3343,12 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-level-menu .vam-level-tag { display: none; }
 /* Outside the box of the switch: whether that is in sight is measured, and a long text must not push it off a narrow window. */
 .vam-points-unchecked { position: absolute; left: 100%; top: 50%; margin-inline-start: 12px; transform: translateY(-50%); color: var(--text-muted); font-size: 13px; }
-@container vam-canvas (max-width: 620px) { .vam-points-unchecked { left: calc(var(--vam-name-width, -12px) * -1 - 12px); top: 100%; margin: 0; transform: none; } }
+/* Under the switch there are 20px down to the first card; the ✕ is pressed on more than it shows. */
+@container vam-canvas (max-width: 620px) {
+  .vam-points-unchecked { left: calc(var(--vam-name-width, -12px) * -1 - 12px); top: 100%; margin: 0; line-height: 18px; transform: none; }
+  .vam-view .vam-points-unchecked > button { position: relative; height: 18px; min-height: 0; line-height: 18px; }
+  .vam-points-unchecked > button::after { content: ""; position: absolute; inset: -6px -8px; }
+}
 .vam-view .vam-points-unchecked > button { margin-inline-start: 2px; padding: 0 6px; border: 0; background: none; box-shadow: none; color: inherit; font-size: 12px; cursor: pointer; }
 .vam-level-switch.is-fixed { left: 12px; top: 10px; z-index: 2; margin: 0; transform: none; }
 /* 完成選取 has the corner while cards are picked. */

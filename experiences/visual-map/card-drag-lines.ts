@@ -355,6 +355,7 @@ export class CardDragLines {
       const box = boxOf(card);
       base.set(id, { x: box.x, y: box.y, w: box.width, h: box.height });
     }
+    const brackets = this.edgeLayer.bracketsNow();
     return moved => {
       const now = new Map(base);
       for (const [id, rect] of moved) now.set(id, rect);
@@ -362,7 +363,8 @@ export class CardDragLines {
         zoneRects(
           trees,
           id => now.get(id),
-          ids => zoneNeighbours(now, ids)
+          ids => zoneNeighbours(now, ids),
+          brackets
         )
       );
     };

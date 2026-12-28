@@ -59,10 +59,19 @@ export function levelsOf(codex: ModelDiscoveryState, model: string): readonly Re
   const own = LEVELS.filter(level => codex.reasoningEfforts?.[model]?.includes(level));
   return own.length ? own : LEVELS;
 }
+/**
+ * The saved model; Claude Sonnet while only Claude Code is there and the owner never chose one. Nothing is saved for that before the
+ * first send: Codex may be installed next, or run on the owner's other computer that shares these settings.
+ */
+function runningModel(plugin: ModelChoicePlugin): string {
+  const found = (id: "codex" | "claude"): string => plugin.modelDiscovery.state(id).status;
+  const claudeOnly = found("codex") === "missing" && found("claude") === "ready";
+  return claudeOnly && !modelChosenExplicitly(plugin.settings) ? CLAUDE_ONLY_MODEL : plugin.settings.cliModel;
+}
 /** The current model and reasoning level, resolved the one way every entry point shares (ADR-021). */
 export function currentModelChoice(plugin: ModelChoicePlugin): ModelChoice {
   const { model, reasoning } = resolveTaskModel({
-    current: { model: plugin.settings.cliModel, reasoning: normalizeReasoningLevel(plugin.settings.cliReasoning) }
+    current: { model: runningModel(plugin), reasoning: normalizeReasoningLevel(plugin.settings.cliReasoning) }
   });
   // A level the model cannot run at becomes the nearest one it has.
   const levels = levelsOf(plugin.modelDiscovery.state("codex"), model);
@@ -86,11 +95,14 @@ export async function refreshModelDiscovery(
   plugin: ModelChoicePlugin,
   provider: "codex" | "claude"
 ): Promise<ModelDiscoveryState> {
+  const shown = currentModelChoice(plugin).model;
   const state = await plugin.modelDiscovery.refresh(provider);
   if (provider === "codex" && state.status === "ready") {
     plugin.settings.models = state.models.join(", ");
     await plugin.saveSettings();
   }
+  // The chat shows the model that will really run as soon as it is known, not only after the first send.
+  if (currentModelChoice(plugin).model !== shown) for (const listener of [...plugin.currentModelListeners]) listener();
   return state;
 }
 export function availableModels(plugin: ModelChoicePlugin): string[] {

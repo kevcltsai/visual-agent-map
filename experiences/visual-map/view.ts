@@ -19,7 +19,7 @@ import { CardBody } from "./card-body";
 import { SelectionState } from "./selection-state";
 import { CardDrop } from "./card-drop";
 import { CardDragDrop } from "./card-drag-drop";
-import { EmptyMap } from "./empty-map";
+import { EmptyMap, restZoomButtons } from "./empty-map";
 import { CanvasChrome } from "./canvas-chrome";
 import { CardBookFace } from "./card-book-face";
 import { CardRunFace } from "./card-run-face";
@@ -455,13 +455,9 @@ export class VisualAgentMapView extends ItemView {
   private get canvasHold(): CanvasHold {
     return (this.canvasHoldState ??= new CanvasHold({
       session: () => this.session,
-      mapCanvas: () => this.mapCanvas,
-      selection: () => this.selection,
       chatHighlight: () => this.chatHighlight,
-      contentEl: () => this.contentEl,
       closed: () => this.closed,
       render: () => this.render(),
-      alignCardTools: card => this.cardToolbar.alignCardTools(card),
       cardKeyAction: (id, node, event) => this.keyboardNav.cardKeyAction(id, node, event)
     }));
   }
@@ -697,6 +693,7 @@ export class VisualAgentMapView extends ItemView {
       this.mapWindow.bind();
     });
     // Presentation keys are taken in the capture phase, before any card or tree key handler can see them.
+    this.canvasHold.listen(this, this.contentEl);
     this.registerDomEvent(this.contentEl, "keydown", event => this.presentationSession.presentationKey(event), {
       capture: true
     });
@@ -855,7 +852,6 @@ export class VisualAgentMapView extends ItemView {
     this.researchAll.stopResearchAll();
     this.treeProof.leaveTreeProof();
     this.researchAll.stopPlanning();
-    this.canvasHold.clickPan?.stop();
     this.branchFocusView.branchFocus = null;
     this.dropCanvasInteractionModes();
     this.summaries.suspendSummaryEdit?.();
@@ -2742,6 +2738,7 @@ export class VisualAgentMapView extends ItemView {
       this.canvasChrome.markCanvasHintSeen();
       this.mapCamera.showAll();
     });
+    if (!this.map.nodes.length && !this.map.canvasItems?.length) restZoomButtons(zoom);
     // After the zoom buttons: Drag | Select (key S), then Layout (key T tidies the whole map).
     if (this.map.nodes.length) this.selectTools.renderSelectToggle(zoom);
     this.layoutControls.renderLayoutButton(zoom, () => this.researchStatus.trust.openInfo());

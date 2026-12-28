@@ -32,9 +32,10 @@ export function judge(step, before, after, files, errors) {
   // Only the switch leaves 逐層看, and the tools a user starts by hand: never the AI, a run, a menu or a key.
   if (before.face !== "全開" && after.face === "全開" && before.map === after.map && after.trees && (after.chose === "levels" ? !after.tool || step.kind === "say" : step.text !== "編輯")) add("自己跳到摘要全開", `${before.face} → 全開`);
   // The text of a frame or bracket is typed on the map's own cards. A press elsewhere or Escape ends the typing, and 逐層看 comes back:
-  // right only then, with nothing else open, and to the place the user was at. Any other tool stays on until its own button ends it.
+  // right only then, with no window or menu open and the search as it was (it does not have the keys while words are typed), and to the place
+  // the user was at. Any other tool stays on until its own button ends it.
   const back = before.tool && !after.tool && /^vam-(summary|boundary-label)-input$/.test(before.typing) && !after.typing && after.chose === "levels" && before.face === "全開" && after.face !== "全開" && before.map === after.map
-    && !before.overlay && !before.popover && !before.panels.search && before.picking === after.picking && (escape || ["cmd", "right", "say"].includes(step.kind))
+    && !before.overlay && !before.popover && !!before.panels.search === !!after.panels.search && before.picking === after.picking && (escape || ["cmd", "right", "say"].includes(step.kind))
     && before.home === after.read;
   if (jump && STAYS.has(step.kind) && !back) add("畫面跳走", jump);
   if (jump && escape && !back && !/^新卡片/.test(before.read) && (before.overlay || before.typing || before.popover || before.picking || before.panels.search)) add("Esc 多做了一步", `本來只該關掉最上面那一層，卻 ${jump}`);

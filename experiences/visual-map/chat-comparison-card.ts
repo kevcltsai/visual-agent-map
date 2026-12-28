@@ -4,6 +4,7 @@ import {
   comparisonMarkdown,
   type MapChatComparison
 } from "../../core/map-chat-comparison";
+import { summaryTextHash } from "../../core/detail-ai-hash";
 import { sanitizeGeneratedTitle } from "../../core/title-safety";
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
@@ -110,17 +111,24 @@ export class ComparisonCard {
         })
       )
     ];
-    const names = table.rows.flatMap(row => (row.title === null ? [] : [row.title])).slice(0, 3);
-    const title =
-      sanitizeGeneratedTitle(
-        names.length
-          ? t("ui.map_chat_comparison_card_title_0", names.join(t("ui.map_chat_count_separator")))
-          : t("ui.new_topic")
-      )
-        // The title becomes the note's H1: no tag, comment or hidden-text marker from a source card's title may reach it.
+    const all = table.rows.flatMap(row => (row.title === null ? [] : [row.title]));
+    const list = (names: string[]): string => names.join(t("ui.map_chat_count_separator"));
+    // Cut: says ui.map_chat_comparison_more_0_1
+    const shown = all.slice(0, 3);
+    const names =
+      all.length > shown.length ? t("ui.map_chat_comparison_more_0_1", list(shown), String(all.length)) : list(shown);
+    // Both stand in the note as text: no tag, comment or hidden-text marker from a source card's title may reach it.
+    const plain = (text: string): string =>
+      text
         .replace(/[<>]/g, "")
         .replace(/%+/g, match => (match.length > 1 ? "%" : match))
-        .trim() || t("ui.new_topic");
+        .trim();
+    const title =
+      plain(sanitizeGeneratedTitle(all.length ? t("ui.map_chat_comparison_card_title_0", names) : t("ui.new_topic"))) ||
+      t("ui.new_topic");
+    // The card says every card and what is compared, so the map tells it without opening the note.
+    const compared = [...new Set(table.columns.map(column => column.name))];
+    const summary = all.length ? plain(t("ui.map_chat_comparison_summary_0_1", list(all), list(compared))) : "";
     const repo = plugin.repo;
     const parent = map.nodes.find(node => !node.parentId) ?? null;
     const model = plugin.currentModelChoice().model;
@@ -128,7 +136,13 @@ export class ComparisonCard {
     const made = await this.host.writeNewBranches(clone(map), null, async copies => {
       const node = await repo.createNote(title, model, map, session.path, parent ? "inherited" : "workspace", {
         detail,
-        complete: { patch: { sourcePaths, status: "completed" } }
+        complete: {
+          patch: {
+            ...(summary ? { summary, summaryTextHash: summaryTextHash(summary) } : {}),
+            sourcePaths,
+            status: "completed"
+          }
+        }
       });
       node.parentId = null;
       copies.push(node);

@@ -20,6 +20,9 @@ export function readScreen() {
   const tools = `.vam-toolbar button,.vam-zoom-controls button,${reading ? "" : ".vam-level-switch button,"}.vam-read-pick button,.vam-map-chat-close`;
   const covered = overlay ? [] : all(tools).flatMap(element => {
     const top = onTop(element);
+    // A switch stands on its tree: moved out of the map's window with it, it is out of sight, not under the row above.
+    const box = element.getBoundingClientRect(), pane = element.closest(".vam-canvas")?.getBoundingClientRect();
+    if (pane && (box.top + Math.min(box.height / 2, 16) < pane.top || box.left + box.width / 2 < pane.left)) return [];
     if (!top || element.contains(top) || top.contains(element) || top.closest(".notice,.tooltip,[class*=popover],.modal-container,.vam-map-sources-panel,.vam-recent-list")) return [];
     return [`${name(element)} ← ${(top.className?.toString() || top.tagName).slice(0, 50)}`];
   });

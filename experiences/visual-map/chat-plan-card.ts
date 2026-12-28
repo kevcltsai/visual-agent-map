@@ -398,21 +398,26 @@ export class ChatPlanCard {
       text: t("ui.map_chat_comparison_title")
     });
     const scroll = box.createDiv("vam-map-chat-comparison-scroll");
-    const grid = scroll.createEl("table", { cls: "vam-map-chat-comparison-table" });
-    const head = grid.createEl("tr");
+    const many = table.columns.length > 4 ? " is-many" : table.columns.length > 2 ? " is-some" : "";
+    const grid = scroll.createEl("table", { cls: `vam-map-chat-comparison-table${many}` });
+    const head = grid.createEl("tr", { cls: "vam-map-chat-comparison-head" });
     head.createEl("th", { text: "", attr: { scope: "col" } });
-    for (const column of table.columns) {
-      const text = comparisonColumnHeader(column, {
+    const names = table.columns.map(column =>
+      comparisonColumnHeader(column, {
         withUnit: (name, unit) => t("ui.map_chat_comparison_header_0_1", name, unit),
         noUnit: name => t("ui.map_chat_comparison_no_unit_0", name)
-      });
-      head.createEl("th", { text, attr: { scope: "col" } });
-    }
+      })
+    );
+    for (const text of names) head.createEl("th", { text, attr: { scope: "col" } });
     for (const line of table.rows) {
       const tr = grid.createEl("tr");
       tr.createEl("th", { text: line.title ?? t("ui.map_chat_comparison_gone"), attr: { scope: "row" } });
-      line.cells.forEach(cell =>
-        tr.createEl("td", { text: cell, cls: cell === unknown ? "vam-map-chat-comparison-unknown" : "" })
+      line.cells.forEach((cell, at) =>
+        tr.createEl("td", {
+          text: cell,
+          cls: cell === unknown ? "vam-map-chat-comparison-unknown" : "",
+          attr: { "data-label": names[at] }
+        })
       );
     }
     if (comparison.truncated?.rows)

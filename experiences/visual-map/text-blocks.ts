@@ -17,6 +17,43 @@ export interface TextBlock<T> {
   left: string;
   top: string;
   width: string | null;
+  /** How much larger its words can be drawn on a map zoomed out ({@link roomToGrow}). */
+  grow: number;
+}
+
+/** The widest a block without a width of its own gets, and what its border and padding take of that (styles.css). */
+const [WIDEST, EDGES] = [300, 14];
+/** The most a card title grows (styles.css), and the height of a line at its own size. */
+const [MOST, LINE] = [2.2, 20];
+/**
+ * How many times larger words can be drawn on a map zoomed out (`--vam-grow` in styles.css) in the `width` they have: one or two short
+ * lines as far as they stay as many lines, longer ones not at all. So nothing is cut and no block grows by more than a line.
+ * Words with `height` px of free room (a bracket's, beside the cards it goes around) may take more lines.
+ */
+export function roomToGrow(text: string, width = WIDEST, height = 0): number {
+  if (width <= EDGES) return 1;
+  // A letter of a full-width script is as wide as the type is high (13 px), any other at most two thirds of it.
+  const long = text
+    .split("\n")
+    .map(line => Array.from(line).reduce((sum, letter) => sum + (letter > "\u2e7f" ? 13 : 8.5), 0));
+  for (let grow = MOST; grow > 1; grow -= 0.1) {
+    const lines = long.reduce((sum, line) => sum + Math.max(1, Math.ceil((line * grow) / (width - EDGES))), 0);
+    if (lines * grow * LINE <= height) return Math.round(grow * 10) / 10;
+  }
+  return long.length > 2 ? 1 : Math.max(1, Math.round((10 * (width - EDGES)) / Math.max(13, ...long)) / 10);
+}
+
+/** The room words have beside a bracket (styles.css): on the left or right, all the height of the cards it goes around. */
+export const setBracketRoom = (
+  el: HTMLElement,
+  text: string,
+  drawn: { side: string; extent: { h: number } }
+): HTMLElement => setRoom(el, text, 200, drawn.side === "left" || drawn.side === "right" ? drawn.extent.h : 0);
+
+/** Tells styles.css how much larger the words of this element can be drawn. */
+export function setRoom<T extends HTMLElement>(el: T, text: string, width: number, height?: number): T {
+  el.style.setProperty("--vam-grow", String(roomToGrow(text, width, height)));
+  return el;
 }
 
 export function textBlocks<T extends BlockText>(
@@ -33,6 +70,16 @@ export function textBlocks<T extends BlockText>(
     const classes = ["vam-text-node", free ? "is-free" : "", width === null ? "" : "has-width"]
       .filter(Boolean)
       .join(" ");
-    return [{ source, free, classes, left: `${source.x}px`, top: `${source.y}px`, width }];
+    return [
+      {
+        source,
+        free,
+        classes,
+        left: `${source.x}px`,
+        top: `${source.y}px`,
+        width,
+        grow: roomToGrow(source.text, source.width)
+      }
+    ];
   });
 }

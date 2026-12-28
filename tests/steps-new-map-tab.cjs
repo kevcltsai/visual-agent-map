@@ -744,7 +744,7 @@ each('N9 chat open_map inside its own turn: other running work opens the map in 
   inTurn(a.view); a.view.cardRuns.startingTasks.set('n1', new AbortController());
   const anchor = { path: 'Maps/A/Map.md', id: 'id-A' };
   const outcome = await withTimeout(a.view.chatTurns.mapSwitch.open('coffee', anchor, () => true));
-  assert.equal(outcome.status, 'done'); assert.equal(outcome.label, 'This map still has AI running; opened “Coffee” in a new tab');
+  assert.equal(outcome.status, 'done'); assert.equal(outcome.label, 'This map still has AI running; opened “Coffee” in a new Obsidian tab');
   assert.deepEqual(w.getLeafCalls, ['tab']); assert.deepEqual(a.calls.openInPlace, []); assert.deepEqual(w.order, ['tab(depth 0)']);
   assert.equal(w.viewStates.at(-1).state.file, coffee.mapPath);
   assert.equal(a.view.path, 'Maps/A/Map.md'); assert.deepEqual(anchor, { path: 'Maps/A/Map.md', id: 'id-A' }, 'the conversation stays with this map');
@@ -766,7 +766,7 @@ each('N9 chat open_map picked from several matches: other running work opens it 
   a.view.outlineAi.task = { controller: new AbortController() };
   await withTimeout(a.view.chatTurns.mapSwitch.pick(coffee)); await w.flush();
   assert.deepEqual(w.getLeafCalls, ['tab']); assert.deepEqual(a.calls.openInPlace, []); assert.equal(a.view.path, 'Maps/A/Map.md');
-  assert.deepEqual(lines.map(l => l.status), ['done']); assert.match(lines[0].text, /opened “Coffee” in a new tab/);
+  assert.deepEqual(lines.map(l => l.status), ['done']); assert.match(lines[0].text, /opened “Coffee” in a new Obsidian tab/);
   assert.equal(a.view.chatTurns.conversation.applying, false); assert.equal(a.view.outlineAi.task.controller.signal.aborted, false);
 
   const idle = makeWorld({ focusNewTab }); const b = idle.makeView('Maps/A/Map.md'); b.view.chat = { isBusy: false, takeQueued: () => [], appendLines() {} }; b.view.chatTurns.records.session.writer = null;

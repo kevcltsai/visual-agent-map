@@ -85,7 +85,7 @@ export function chatResultLines<T extends { status: "done" | "skipped" | "failed
 export function expandFailureLine(title: string, reason: string): MapChatLine {
   return {
     status: "failed",
-    text: t("ui.map_chat_line_failed_0_1", t("ui.map_chat_do_expand_topic_0", title), reason)
+    text: t("ui.map_chat_line_failed_0_1", t("ui.map_chat_do_grow_topic_0", title), reason)
   };
 }
 /** Chips shown before the "＋N 張" button. */

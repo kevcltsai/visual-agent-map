@@ -118,6 +118,8 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .svg-icon { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .vam-app { display: flex; flex-direction: column; height: 100%; }
 /* @@vam-extracted-rules@@ */
+/* A figure brings a dark picture of its own: it needs no light plate. */
+.theme-dark :is(.vam-view, .vam-inspector, .vam-sample-detail) img[data-figure], .theme-dark img[data-figure] { background: none; border-radius: 0; }
 /* Viewer-only parts: the pieces Obsidian would otherwise provide. */
 /* Obsidian's text size around the map; what names no size of its own there has this one. */
 .vam-canvas { font-size: var(--font-ui-medium); }
@@ -376,7 +378,6 @@ html.vam-card-page { --vam-level-side: 20px; --vam-page-foot: env(safe-area-inse
 .vam-card-page .vam-canvas .vam-zoom-controls { right: max(2px, env(safe-area-inset-right, 0px)); bottom: calc(1px + var(--vam-page-foot)); z-index: 1; }
 /* A narrow column keeps its width for the words. */
 .vam-card-page .vam-read-paper-in { padding-inline: 20px; }
-.vam-card-page .vam-read-paper blockquote { margin-inline: 0; padding-inline-start: 14px; border-inline-start: 3px solid var(--background-modifier-border-hover); }
 /* A phone, held up or on its side: whatever is pressed is as large as a finger needs it (44 px), here or in the room around it. */
 @media (max-width: 600px), (max-height: 480px) {
   .vam-zoom-controls { gap: 0; padding: 2px; }

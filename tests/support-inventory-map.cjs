@@ -32,6 +32,9 @@ async function inventoryVault() {
     { id: 'frame', kind: 'boundary', members: ['open'], label: '〔外框的名字〕' }, { id: 'bracket', kind: 'summary', parentId: 'open', members: ['under', 'point'], text: '〔括號的字〕' }
   ];
   map.topicRelations = [{ id: 'relation', from: 'under', to: 'guess', kind: 'supports', description: '〔關係線的說明〕' }];
+  // A picture that can be tried out: the code beside it makes it one.
+  await app.vault.create(`${folder}/Attachments/〔末端卡的圖〕.png`, ' ');
+  await app.vault.create(`${folder}/Attachments/〔末端卡的圖〕.figure.js`, 'figure = { title: "〔圖的名稱〕", width: 320, height: 160, controls: [{ id: "size", label: "〔可以調的〕", min: 0, max: 10, step: 1, value: 3, unit: "〔單位〕" }, { id: "go", button: "〔圖的按鈕〕" }], draw() { return "〔圖說的話〕"; } }');
   await app.vault.create(MAP, core.serializeMap(map));
   await repo.rebuildDerivedData('all');
   return { files: Object.fromEntries([...contents].filter(([, text]) => typeof text === 'string')), map: MAP, settings: { language: 'zh-TW', migrated: true, structureVersion: 2, workspaceInitialized: true } };

@@ -119,6 +119,11 @@ async function walkThrough({ page, note, look, opens, windows }) {
     if (look === EXPORTED) return;
     await again();
     if ((await go("〔議題的標題〕")) && (await go(["讀內文", "內文"]))) await note(`${look}：它的內文`);
+    await again();
+    if (look === "閱讀" && (await go("〔議題的標題〕")) && (await go("〔末端卡的標題〕")) && (await go("動手試"))) {
+      await evaluate("(async () => { for (let i = 0; i < 100 && !document.querySelector('.vam-live-figure-said')?.textContent; i++) await new Promise(done => setTimeout(done, 100)); })()");
+      await note("閱讀：動手試一張圖");
+    }
     return;
   }
   const before = async () => { await go("〔議題的標題〕"); return evaluate(`(${readItems})('body')`); };

@@ -71,6 +71,23 @@ test('duplicateMap: the pictures of the map are copied with it, and the copy poi
   assert.equal((await repo.readMap(mapPath)).canvasItems.find(item => item.id === 'p1').path, picture);
 });
 
+test('duplicateMap: a figure on the map is copied as its three files, under one name that is free for all of them', async () => {
+  const { repo, app, mapPath, child } = await sourceMap();
+  const dir = `${mapPath.replace(/\/Map\.md$/, '')}/Attachments`;
+  await app.vault.createFolder(dir); await app.vault.createFolder(`${dir}/b`);
+  for (const at of [dir, `${dir}/b`]) for (const name of ['x.png', 'x.dark.png', 'x.figure.js']) await app.vault.createBinary(`${at}/${name}`, `${at}/${name}`);
+  await repo.updateNote(child.path, { detail: `![[${dir}/b/x.png]]` });
+  await repo.updateMap(mapPath, m => { for (const [id, at] of [['p1', dir], ['p2', `${dir}/b`]]) m.canvasItems.push({ id, kind: 'image', path: `${at}/x.png`, x: 0, y: 0, w: 10, h: 10 }); });
+  const copyPath = await repo.duplicateMap(mapPath, 'Trip copy'), copy = await repo.readMap(copyPath);
+  for (const [id, at] of [['p1', dir], ['p2', `${dir}/b`]]) {
+    const own = copy.canvasItems.find(item => item.id === id).path, stem = own.slice(0, -'png'.length);
+    assert.ok(own.startsWith(copyPath.replace(/Map\.md$/, 'Attachments/')), own);
+    for (const [name, end] of [['x.png', 'png'], ['x.dark.png', 'dark.png'], ['x.figure.js', 'figure.js']]) assert.equal(await app.vault.readBinary(app.vault.getAbstractFileByPath(stem + end)), `${at}/${name}`);
+  }
+  const own = copy.canvasItems.find(item => item.id === 'p2').path;
+  assert.ok((await repo.readNote(copy.nodes[1].path)).detail.includes(own), 'the figure in the copied note is the one that was copied');
+});
+
 test('duplicateMap: a copy that fails leaves nothing behind: its folder goes to the trash, the original is untouched', async () => {
   const { repo, app, mapPath, trashed } = await sourceMap();
   const real = app.vault.create.bind(app.vault);

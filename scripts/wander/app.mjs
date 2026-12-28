@@ -14,16 +14,16 @@ const j = JSON.stringify;
 /** When something was written says nothing about what changed. */
 const STAMP = /^(updated|last-updated|modified|updated-at|agent-map-updated)/;
 
-/** What a Map.md keeps of its cards since 2026-12-29 (core/card-data.ts): one line for each card, `{ id, props }`. */
+/** What a Map.md keeps of its cards since 2026-12-29 (core/card-data.ts): one line for each card, `{ id, props }`. A damaged line is left out, as the program does. */
 function cardData(text) {
   const lines = /^```agent-map-cards[^\n]*\n([\s\S]*?)^```/m.exec(text)?.[1].split("\n") ?? [];
-  return lines.filter(line => line.trim()).map(line => JSON.parse(line));
+  return lines.flatMap(line => { try { const card = JSON.parse(line); return card?.id && card.props ? [card] : []; } catch { return []; } });
 }
 
 /** The cards AI is on: in a Map.md that keeps the data of its cards, or in the card's own note. */
 export function runningCards(files) {
   return Object.entries(files).flatMap(([path, text]) => {
-    if (path.endsWith("/Map.md")) try { return cardData(text).filter(card => card.props.status?.trim() === "running").map(card => `${path} ${card.id}`); } catch { return []; }
+    if (path.endsWith("/Map.md")) return cardData(text).filter(card => card.props.status?.trim() === "running").map(card => `${path} ${card.id}`);
     return path.endsWith(".md") && /^status: running$/m.test(text) ? [path] : [];
   });
 }

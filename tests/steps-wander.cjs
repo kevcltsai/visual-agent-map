@@ -161,6 +161,7 @@ test('wander: a card AI is on is seen in a map that keeps the data of its cards'
   const { runningCards } = await load('app'), { neverDone } = await load('play');
   const on = { 'W/A/Map.md': writtenMap({ status: ' running' }) }, off = { 'W/A/Map.md': writtenMap({ status: ' completed' }) };
   assert.deepEqual([runningCards(on), runningCards(off)], [['W/A/Map.md n1'], []]);
+  assert.deepEqual(runningCards({ 'W/A/Map.md': on['W/A/Map.md'].replace('{"id":"n1"', '{"id":"n0", damaged\n{"id":"n1"') }), ['W/A/Map.md n1'], 'a damaged line hides no other card');
   const app = list => ({ files: () => (list.length > 1 ? list.shift() : list[0]) });
   assert.equal(await neverDone(app([on]), 1, 3), 1);
   assert.equal(await neverDone(app([on, off]), 1, 3), 0);

@@ -77,6 +77,7 @@ class CheckDesk {
   }
   /** An undo, or the user in the note: what is said of a check holds for the note as it is now. From the first check on. */
   private listen(): void {
+    if (!this.onNote) this.plugin.register(() => this.dispose());
     this.onNote ??= this.plugin.app.vault.on("modify", file => {
       const checks = this.checks.ofNote(file.path);
       if (!checks.length) return;
@@ -143,11 +144,7 @@ class CheckDesk {
 const DESKS = new WeakMap<VisualAgentMapPlugin, CheckDesk>();
 export function checkDeskOf(plugin: VisualAgentMapPlugin): CheckDesk {
   let desk = DESKS.get(plugin);
-  if (!desk) {
-    const made = (desk = new CheckDesk(plugin));
-    DESKS.set(plugin, made);
-    plugin.register(() => made.dispose());
-  }
+  if (!desk) DESKS.set(plugin, (desk = new CheckDesk(plugin)));
   return desk;
 }
 

@@ -12,7 +12,7 @@ export interface Legend {
   /** Draws it in the language on screen, open or shut as it was. */
   draw(): void;
   /** While a card is read an open legend steps back to its button, until it is asked for. */
-  stepBack(reading: boolean): void;
+  stepBack(reading: boolean, forgets?: boolean): void;
 }
 
 /**
@@ -106,10 +106,13 @@ export function createLegend(host: {
   return {
     root,
     draw,
-    stepBack: reading => {
+    // On a phone it covers half the map: closed by turning a page, it stays closed.
+    stepBack: (reading, forgets = false) => {
       if (reading === aside) return;
       aside = reading;
-      if (wanted) draw();
+      const was = wanted;
+      if (reading && forgets) wanted = false;
+      if (was) draw();
     }
   };
 }

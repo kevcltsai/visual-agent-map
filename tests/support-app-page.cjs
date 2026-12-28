@@ -36,7 +36,8 @@ async function onAppPage(chrome, directory, given, drive) {
     await send('Emulation.setDeviceMetricsOverride', { width: 1700, height: given.height ?? 1200, deviceScaleFactor: given.sharp ?? 1, mobile: false });
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: given.theme ?? 'light' }] });
     if (given.before) { await given.before(send); await send('Page.reload'); }
-    const start = async () => { while (!(await evaluate('typeof startApp === "function" && !!window.GIVEN && !window.app').catch(() => false))) await new Promise(done => setTimeout(done, 50)); await evaluate('startApp(GIVEN)'); await quiet(); };
+    /** `settings`: what this start has different from `given`. */
+    const start = async (settings = {}) => { while (!(await evaluate('typeof startApp === "function" && !!window.GIVEN && !window.app').catch(() => false))) await new Promise(done => setTimeout(done, 50)); await evaluate(`startApp({ ...GIVEN, settings: { ...GIVEN.settings, ...${JSON.stringify(settings)} } })`); await quiet(); };
     /** Leaves the app for a page made by it, as a file of its own. */
     const openHtml = async html => {
       const file = path.join(directory, 'exported.html'); fs.writeFileSync(file, html);

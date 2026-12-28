@@ -7,7 +7,7 @@ const dom = require('./support-dom.cjs');
 
 const base = 'experiences/visual-map/levels';
 const { LevelTree } = replay.load(`${base}/level-tree.ts`);
-const { wholeLayout, LEVEL_TOP, LEVEL_FOOT } = replay.load(`${base}/whole-layout.ts`);
+const { titleLines, wholeLayout, LEVEL_TOP, LEVEL_FOOT } = replay.load(`${base}/whole-layout.ts`);
 const { farTitle } = replay.load(`${base}/level-face.ts`, { obsidian });
 const { menuLayout } = replay.load(`${base}/menu-layout.ts`);
 const plain = value => JSON.parse(JSON.stringify(value));
@@ -81,6 +81,20 @@ test('whole map to the right: it fits between the name above and the buttons bel
   assert.equal(whole(cards(8, 12), 'right', { height: 640 }).layout.folded, true);
   const small = whole(cards(5, 5), 'right', { width: 1140 }).layout;
   assert.ok(small.width * small.zoom <= 1140 + 1);
+});
+
+test('on a phone a long title has the lines it needs inside its card, clear of the number of its cards; a wide window is as before', () => {
+  const title = () => 'Say what you want before you say how', count = () => '12 cards';
+  const phone = whole(cards(5, 3), 'right', { width: 390, height: 560, title, count });
+  const wide = whole(cards(5, 3), 'right', { title, count });
+  assert.equal(phone.layout.countBelow, true, 'the number leaves the line of the title');
+  assert.equal(wide.layout.countBelow, undefined);
+  for (const id of ['a0', 'a1']) {
+    const box = phone.layout.boxes.get(id), lines = titleLines(title(), phone.layout.fonts[1], box.w - 30);
+    assert.ok(lines > 1 && box.h >= lines * 21, `${id}: ${lines} lines in ${box.h}`);
+  }
+  const boxes = ['a0', 'a1'].map(id => phone.layout.boxes.get(id));
+  assert.ok(boxes[0].y + boxes[0].h <= boxes[1].y, 'no card on another');
 });
 
 test('one long title does not change the whole map: the third level stays, in the same places, and only that title is cut', () => {

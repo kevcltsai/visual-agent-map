@@ -137,6 +137,11 @@ export interface ShareViewerUi {
   /** The tone tabs beside a tree: their name, and the first one, which is the tree as it was written. */
   tonesLabel: string;
   toneOriginal: string;
+  /** The buttons at the lower edge of a phone while a card is read: their row, the page before, one level up, the next page. */
+  pageBar: string;
+  pageBefore: string;
+  pageUp: string;
+  pageAfter: string;
   /** The map's legend: its name, its two groups, what each number of sheets and each frame colour means. */
   legend: string;
   legendDepth: string;
@@ -303,6 +308,10 @@ export const SHARE_VIEWER_UI_DEFAULT: Readonly<ShareViewerUi> = {
   },
   tonesLabel: "Original and tabs of this tree",
   toneOriginal: "Original",
+  pageBar: "Turn pages",
+  pageBefore: "Previous",
+  pageUp: "Up",
+  pageAfter: "Next",
   legend: "Legend",
   legendDepth: "Inside the card",
   legendDepthSummary: "Summary only",

@@ -158,6 +158,39 @@ onPage('exported: the same page, without anything to write', {}, async p => {
   assert.equal(await p.evaluate("document.querySelector('.vam-canvas').classList.contains('is-level-reading')"), false, 'its tools are back');
   await p.click(READ); assert.ok((await p.texts(CARD('belt'))).join().includes('皮帶，白話說'), 'the tone is kept while it is open');
 }, { share: { tabs: { root: [{ id: 't1', name: '白話', instruction: '用白話說' }] }, texts: { belt: { t1: { summary: '皮帶，白話說', preview: '- 白話重點', detail: '白話內文' } } } } });
+onPage('exported, on a phone: the whole page scrolls to the last card, also from the picture, which stays in sight at one size', {}, async ({ click, evaluate, quiet, send }) => {
+  const at = () => evaluate("(() => { const box = document.querySelector('.vam-picture-figure').getBoundingClientRect(); return { y: Math.round(scrollY), end: document.documentElement.scrollHeight - innerHeight, top: Math.round(box.top), h: Math.round(box.height) }; })()");
+  await evaluate(`document.querySelector('${READ}').click()`); await quiet();
+  const opened = await at();
+  assert.ok(opened.y === 0 && opened.end > 300, JSON.stringify(opened));
+  const swipe = async (y, by) => {
+    await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 195, y }] });
+    for (let i = 1; i <= 8; i++) await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 195, y: y + (by * i) / 8 }] });
+    await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await new Promise(done => setTimeout(done, 250));
+  };
+  await swipe(200, -120);
+  assert.ok((await at()).y > 40, 'a finger on the picture');
+  for (let i = 0; i < 20 && (await at()).y < opened.end - 1; i++) await swipe(600, -300);
+  const last = await at();
+  assert.deepEqual([last.y >= last.end - 1, last.h, last.top >= 0 && last.top < 80], [true, opened.h, true], JSON.stringify(last));
+  await evaluate("document.querySelector('.vam-read-card[data-level-id=\"belt\"]').click()"); await quiet();
+  assert.equal((await at()).h, opened.h, 'drawn again while the page scrolls: no larger');
+}, { size: [390, 664], share: {} });
+onPage('exported, on a phone: the bar turns the pages beside the picture, and the way back of the browser finds each of them', {}, async p => {
+  const { evaluate, quiet, until } = p, has = words => evaluate(`!!document.querySelector('${PAGE}')?.textContent.includes('${words}')`);
+  const bar = n => evaluate(`document.querySelectorAll('.vam-page-bar button')[${n}].click()`).then(quiet);
+  await evaluate(`document.querySelector('${READ}').click()`); await quiet();
+  const cards = await p.names();
+  await evaluate(`document.querySelector('${CARD('watch')}').click()`); await quiet();
+  assert.ok(await has('錶的內文'));
+  await bar(1); assert.deepEqual(await p.names(), cards, 'one level up');
+  await evaluate(`document.querySelector('${CARD('watch')}').click()`); await quiet();
+  await evaluate('history.back()'); await until(`document.querySelectorAll('${PAGE} .vam-read-card').length > 3`, 'the cards beside the picture');
+  assert.deepEqual(await p.names(), cards);
+  await evaluate('history.forward()'); await until(`document.querySelector('${PAGE}')?.textContent.includes('錶的內文')`, 'the text again');
+  for (let n = 0; n < 6 && await p.shown(); n++) { await evaluate('history.back()'); await new Promise(done => setTimeout(done, 150)); await quiet(); }
+  assert.equal(await p.shown(), false, 'and at last the map');
+}, { size: [390, 664], share: {} });
 onPage('exported without its picture: the place says so, and the cards are read all the same', { old: true }, async p => {
   await p.click(READ); assert.ok((await p.texts('.vam-picture-missing')).join().length > 0); assert.deepEqual(await p.names(), TREE);
 }, { share: { withPicture: false } });

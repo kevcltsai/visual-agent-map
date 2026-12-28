@@ -9,8 +9,8 @@ import type { ViewerKind } from "./topic-shapes";
 import type { Make } from "./legend";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
-/** What stays free on both sides of the card a phone opens on. */
-const PHONE_EDGE = 16;
+/** What stays free around the map, or the card, that the page opens on. */
+const OPEN_EDGE = 16;
 interface Box {
   x: number;
   y: number;
@@ -42,10 +42,10 @@ export function holdHeights(viewport: HTMLElement, cards: readonly HTMLElement[]
 }
 
 /**
- * The part of the map that was on screen when the file was made, at the size it had there: the same middle, zoomed out as far as a
- * smaller window needs to show as much, but never so far that the summaries its maker saw go. A phone keeps the size and stands on
- * the first whole card that was on screen: the middle of a large screen may hold none. Null when the file does not say, or when
- * nothing of the file is there (one tree of several was shared). `drawn`: the cards in the map's order, parents first.
+ * Where 「全部卡片」 opens: at the map's topic, never at the part its maker happened to look at. The cards have the size they had on the
+ * maker's screen, smaller as far as a smaller window needs to show as much, but never so small that the summaries its maker saw go. The
+ * topic stands in the middle, or closer to an edge where the map has nothing beyond it. Null when the file does not say a size, or when
+ * nothing is drawn. `drawn`: the cards in the map's order, parents first.
  */
 export function openPosition(
   saved: Partial<SharePayload["viewport"]> | undefined,
@@ -54,29 +54,49 @@ export function openPosition(
   narrow: boolean,
   zooms: { min: number; max: number }
 ): { x: number; y: number; zoom: number } | null {
-  const [x, y, zoom, width, height] = [saved?.x, saved?.y, saved?.zoom, saved?.width, saved?.height].map(value =>
+  const [zoom, width, height] = [saved?.zoom, saved?.width, saved?.height].map(value =>
     typeof value === "number" ? value : NaN
   );
-  if (![x, y, zoom, width, height].every(Number.isFinite) || zoom <= 0 || width <= 0 || height <= 0) return null;
-  const middle = { x: (width / 2 - x) / zoom, y: (height / 2 - y) / zoom };
+  if (![zoom, width, height].every(Number.isFinite) || zoom <= 0 || width <= 0 || height <= 0) return null;
+  const [topic] = drawn;
+  if (!topic) return null;
   const room = narrow ? 1 : Math.min(1, size.width / width, size.height / height);
-  let scale = Math.min(zooms.max, Math.max(zooms.min, zoom * room, Math.min(zoom, OVERVIEW_IN)));
-  const whole = ({ x: left, y: top, w, h }: Box): boolean =>
-    left * zoom + x >= 0 && top * zoom + y >= 0 && (left + w) * zoom + x <= width && (top + h) * zoom + y <= height;
-  const first = narrow ? drawn.find(whole) : undefined;
-  if (first) {
-    scale = Math.max(zooms.min, Math.min(scale, (size.width - 2 * PHONE_EDGE) / first.w));
-    middle.x = first.x + first.w / 2;
-    // A card higher than the phone starts at its title.
-    middle.y = first.y + Math.min(first.h / 2, (size.height / 2 - PHONE_EDGE) / scale);
-  }
-  const at = { x: size.width / 2 - middle.x * scale, y: size.height / 2 - middle.y * scale, zoom: scale };
-  const seen = drawn.some(box => {
-    const left = at.x + box.x * scale;
-    const top = at.y + box.y * scale;
-    return left < size.width && top < size.height && left + box.w * scale > 0 && top + box.h * scale > 0;
-  });
-  return seen ? at : null;
+  const wanted = Math.min(zooms.max, Math.max(zooms.min, zoom * room, Math.min(zoom, OVERVIEW_IN)));
+  const scale = Math.max(zooms.min, Math.min(wanted, (size.width - 2 * OPEN_EDGE) / topic.w));
+  /** One axis: `from`/`to` the ends of the map, `at` and `long` the topic. */
+  const place = (screen: number, from: number, to: number, at: number, long: number): number => {
+    const free = screen - (to - from) * scale;
+    if (free >= 2 * OPEN_EDGE) return free / 2 - from * scale;
+    // A card larger than the window starts at its title.
+    if (long * scale > screen - 2 * OPEN_EDGE) return OPEN_EDGE - at * scale;
+    const middle = screen / 2 - (at + long / 2) * scale;
+    return Math.min(OPEN_EDGE - from * scale, Math.max(screen - OPEN_EDGE - to * scale, middle));
+  };
+  const ends = (start: (box: Box) => number, long: (box: Box) => number): [number, number] => [
+    Math.min(...drawn.map(start)),
+    Math.max(...drawn.map(box => start(box) + long(box)))
+  ];
+  return {
+    x: place(
+      size.width,
+      ...ends(
+        ({ x }) => x,
+        ({ w }) => w
+      ),
+      topic.x,
+      topic.w
+    ),
+    y: place(
+      size.height,
+      ...ends(
+        ({ y }) => y,
+        ({ h }) => h
+      ),
+      topic.y,
+      topic.h
+    ),
+    zoom: scale
+  };
 }
 
 /** The named areas behind the trees, by the map's own rules (tree-zones.ts). `drawn`: those of before, kept while the trees are the same. */

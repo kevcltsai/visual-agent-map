@@ -79,14 +79,16 @@ const WINDOWS = [
 const EXPORTED = "匯出的網頁";
 
 /** The way through the screens, as a user goes it. A new screen or menu gets its step here. */
-async function walkThrough({ page, note, look, opens, windows, chosen }) {
+async function walkThrough({ page, note, look, opens, windows }) {
   const { press, evaluate, send } = page;
   /** Where to press what has one of these names, if the mouse can reach it. */
   const find = names => evaluate(`(() => { for (const name of ${JSON.stringify([names].flat())}) for (const element of [...document.querySelectorAll('body *')].reverse()) { if (![element.getAttribute('aria-label'), element.textContent.trim()].includes(name)) continue; const box = element.getBoundingClientRect(), x = box.left + Math.min(24, box.width / 2), y = box.top + box.height / 2, top = document.elementFromPoint(x, y); if (top && getComputedStyle(element).visibility !== 'hidden' && (element.contains(top) || top.contains(element))) return [x, y]; } return null; })()`);
   const go = async (names, how) => { const at = await find(names); if (at) await press(...at, how); return !!at; };
-  const again = async () => { await send("Page.reload"); await page.start(); };
+  const again = async settings => { await send("Page.reload"); await page.start(settings); };
+  // The legend closed: by itself it opens 0.6 s after the map stood still, so a slow machine would list it here and a fast one not.
+  const noteWhole = async name => { await again({ legendSeen: 1000 }); await note(`${name}：整張圖`); await again(); };
   if (look === "圖片展開") {
-    await note("圖片展開：整張圖");
+    await noteWhole("圖片展開");
     if (await go("〔有下層的部位〕", { button: "right" })) await note("圖片展開：卡片的右鍵選單", ".menu");
     await again();
     // Its own switch; an ordinary tree has none here.
@@ -109,7 +111,8 @@ async function walkThrough({ page, note, look, opens, windows, chosen }) {
     await evaluate("window.wrong = []; window.addEventListener('error', event => wrong.push(event.message)); 0");
   }
   if (look !== "編輯") {
-    await note(`${look}：整張圖`);
+    if (look === EXPORTED) await note(`${look}：整張圖`);
+    else await noteWhole(look);
     if (await go("〔議題的標題〕")) await note(`${look}：打開有下層的卡`);
     if (await go("〔末端卡的標題〕")) await note(`${look}：打開沒有下層的卡`);
     if (look === "閱讀" && (await go(["更多卡片動作"]))) await note("閱讀：卡片的 ⋯", ".menu");
@@ -123,14 +126,7 @@ async function walkThrough({ page, note, look, opens, windows, chosen }) {
     }
     return;
   }
-  // 說明 opens by itself once the map stood still for 600 ms, and `quiet` waits 400 ms: a busy machine read the screen now before it, now after it.
-  const choose = async () => {
-    if (!(await go("〔議題的標題〕"))) return false;
-    await evaluate("(async () => { for (let i = 0; i < 100 && !document.querySelector('.vam-map-legend.is-open'); i++) await new Promise(done => setTimeout(done, 50)); })()");
-    await page.quiet();
-    return true;
-  };
-  const before = async () => { await choose(); return evaluate(`(${readItems})('body')`); };
+  const before = async () => { await go("〔議題的標題〕"); return evaluate(`(${readItems})('body')`); };
   if (opens) {
     for (const [screen, names] of opens) {
       const known = await before();
@@ -141,7 +137,7 @@ async function walkThrough({ page, note, look, opens, windows, chosen }) {
   }
   if (windows) {
     for (const [name, how, more] of windows) {
-      await choose();
+      await go("〔議題的標題〕");
       if (typeof how === "string") await evaluate(`void ${how}`);
       else for (const [at, one] of how.entries()) if (!(await go(one, at === 0 && more === "right" ? { button: "right" } : undefined))) throw new Error(`the way to the window ${name} stops at ${one}`);
       // By its name: a new line in the list moves the others down.
@@ -152,15 +148,12 @@ async function walkThrough({ page, note, look, opens, windows, chosen }) {
     }
     return;
   }
-  if (chosen) {
-    if (await choose()) await note("編輯：選了一張卡");
-    return;
-  }
-  await note("編輯：整張圖");
+  await noteWhole("編輯");
   if (await go("〔議題的標題〕", { button: "right" })) await note("編輯：卡片的右鍵選單", ".menu");
   await again();
   await press(1500, 700, { button: "right" }); await note("編輯：空白處的右鍵選單", ".menu");
   await again();
+  if (await go("〔議題的標題〕")) await note("編輯：選了一張卡");
   // Every setting and command by its name: Obsidian draws these lists itself.
   await note("設定", { list: `(() => { const names = []; const walk = value => { if (Array.isArray(value)) return value.forEach(walk); if (!value || typeof value !== 'object' || value instanceof Node) return; for (const name of ['name', 'heading']) if (typeof value[name] === 'string') names.push(value[name]); for (const inside of ['items', 'page', 'settings', 'children']) walk(value[inside]); }; walk(plugin.tab.getSettingDefinitions()); return names; })()` });
   await note("指令", { list: "plugin.commands.map(({ name }) => name)" });
@@ -174,11 +167,11 @@ export async function listScreens({ chrome, from = root, pictures, look: alsoLoo
   if (pictures) mkdirSync(pictures, { recursive: true });
   const settingsOf = { 閱讀: { mapView: "levels" }, 原本的閱讀: { mapView: "levels", readingLook: "tabs" }, 編輯: { mapView: "all" }, 圖片展開: { mapView: "levels" }, [EXPORTED]: { mapView: "levels" } };
   // Several pages at once; the menus are shared out, as each of them starts the map anew.
-  const ways = [...Object.keys(settingsOf).map(look => ({ look })), { look: "編輯", chosen: true }, ...[0, 1, 2].map(part => ({ look: "編輯", opens: OPENS.filter((_, at) => at % 3 === part) })), ...[0, 1].map(part => ({ look: "編輯", windows: WINDOWS.filter((_, at) => at % 2 === part) }))];
-  await Promise.all(ways.filter(({ look }) => !only || only === look).map(async ({ look, opens, windows, chosen }) => {
+  const ways = [...Object.keys(settingsOf).map(look => ({ look })), ...[0, 1, 2].map(part => ({ look: "編輯", opens: OPENS.filter((_, at) => at % 3 === part) })), ...[0, 1].map(part => ({ look: "編輯", windows: WINDOWS.filter((_, at) => at % 2 === part) }))];
+  await Promise.all(ways.filter(({ look }) => !only || only === look).map(async ({ look, opens, windows }) => {
     const directory = mkdtempSync(join(tmpdir(), "vam-screens-"));
     try {
-      await onAppPage(chrome, directory, { ...(look === "圖片展開" ? picture : given), from, settings: { ...given.settings, ...settingsOf[look], legendSeen: opens || windows || chosen ? 0 : 1 } }, async page => {
+      await onAppPage(chrome, directory, { ...(look === "圖片展開" ? picture : given), from, settings: { ...given.settings, ...settingsOf[look] } }, async page => {
         /** `within`: the part of the page that is this screen; `known`: what stood there before it opened. */
         const note = async (name, within = "body", known = []) => {
           const items = within.list ? (await page.evaluate(within.list)).filter(text => !text.includes("。")).map(text => `按鈕：${text}`) : await page.evaluate(`(${readItems})(${JSON.stringify(within)})`);
@@ -186,7 +179,7 @@ export async function listScreens({ chrome, from = root, pictures, look: alsoLoo
           if (!within.list) await alsoLook?.(page, name);
           if (pictures) writeFileSync(join(pictures, `${name.replace(/[：\s]/g, "-")}.jpg`), Buffer.from((await page.send("Page.captureScreenshot", { format: "jpeg", quality: 70 })).data, "base64"));
         };
-        await walkThrough({ page, note, look, opens, windows, chosen });
+        await walkThrough({ page, note, look, opens, windows });
         const wrong = await page.evaluate("wrong");
         if (wrong.length) throw new Error(`The page of ${look} went wrong: ${wrong[0]}`);
       });

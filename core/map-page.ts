@@ -86,11 +86,16 @@ function ownLines(list: readonly string[], maps: readonly Named[]): (line: strin
       : shown(nameOf(target)) === name && folders.has(target.slice(0, target.lastIndexOf("/") + 1));
     return own ? name : undefined;
   };
-  const linked = new Set(list.map(linkOf));
+  const linked = list.map(linkOf);
+  // The program writes a name without a link for each card it cannot link: more cards of that name than links to them.
+  const unlinked = (name: string): boolean => {
+    const cards = maps.map(map => map.nodes.filter(node => shown(nameOf(node.path)) === name).length);
+    return Math.max(...cards) > linked.filter(other => other === name).length;
+  };
   return line => {
     const item = read(line);
     if (!item) return false;
-    return item.target === undefined ? names.has(item.name) && !linked.has(item.name) : linkOf(line) !== undefined;
+    return item.target === undefined ? names.has(item.name) && unlinked(item.name) : linkOf(line) !== undefined;
   };
 }
 

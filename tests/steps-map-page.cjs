@@ -92,6 +92,13 @@ test('a line of the list the user changed or typed is theirs, also when it names
   assert.equal(writeMapContent(bare, map, path => path !== N('甲')), bare); assert.equal(writeMapContent(bare, map, () => true), text);
 });
 
+test('two cards of one name, one of them without its note: the list does not grow with every write', () => {
+  const map = mapOf([card('甲'), { ...card('x'), path: 'M/別處/甲.md' }]), has = path => path === N('甲');
+  let text = page(map, has); assert.deepEqual(list(text), ['- [[M/Notes/甲|甲]]', '- 甲']);
+  for (let i = 0; i < 3; i++) { const next = writeMapContent(text, map, has); assert.equal(next, text); text = next; }
+  assert.deepEqual(list(writeMapContent(text, map, () => true)), ['- [[M/Notes/甲|甲]]', '- [[M/別處/甲|甲]]']);
+});
+
 test('a card that an older VAM took off the map, which knows no list, leaves the list with the next write', () => {
   const map = mapOf([card('a'), card('b', 'a')]), text = page(map), less = mapOf([card('a')]);
   const old = text.replace(/```agent-map\n[\s\S]*?\n```/, () => '```agent-map\n' + JSON.stringify(less, null, 2) + '\n```');

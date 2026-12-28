@@ -1,6 +1,6 @@
 import { detailAiHash, isPureAiDetail, matchesAiHash, summaryOwner, writtenBy } from "./detail-ai-hash";
 import { childContribution } from "./integration-content";
-import { shownChecked, shownCompared } from "./research-checked";
+import { shownChecked, shownCompared, shownOwnCheck } from "./research-checked";
 import { shownUnsourced } from "./research-unsourced";
 import type { ResearchProofOutcome } from "./steps/research-proof/outcome";
 import type { Note } from "./repository-note-types";
@@ -24,6 +24,7 @@ import { textChange, type TextChange } from "./text-change";
  *  weakest card it was made from, and never above 2. Texts from before that key are told apart by `lookedUp`.
  *  3  a full research whose proofread found every number that is left on a page it read (`research-checked`), text unchanged since. A
  *     number no page has was taken out (core/unfound-numbers.ts).
+ *  A 核對 (core/note-check.ts) compares any card the same way, also one the user wrote: its record alone says 2 or 3.
  */
 export type TrustLevel = 1 | 2 | 3;
 
@@ -85,6 +86,9 @@ export function trustLevel(note: TrustNote | undefined): TrustLevel | undefined 
 
 /** The level of exactly this text. */
 function levelOfText(note: TrustNote): TrustLevel {
+  // The user had every sentence of this text compared, their own too: who wrote it and how it was made decide nothing then.
+  const own = note.researchOutline ? undefined : shownOwnCheck(note);
+  if (own) return own === "all" ? 3 : 2;
   if (note.status !== "completed" || note.researchOutline) return 1; // also a card the user wrote: no web check was ever done
   const basis = webBasisNow(note);
   if (basis === undefined ? editedSinceAi(note) : basis === "edited" || summaryOwner(note) === "user") return 1;

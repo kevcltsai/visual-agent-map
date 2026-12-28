@@ -22,6 +22,10 @@ const headingOf = (line: string, level: 3 | 4): string | undefined => {
 const HEADINGS = new Set(LOCALES.map(locale => lower(translateNote(locale, "note.searched_pages"))));
 /** Until 2026-12-24 the line said that quick research opens no page. Since the program reads them for pictures it no longer does; notes written before keep it. */
 const EXPLAINED_BEFORE = [
+  // Until 2026-12-28 only a new research could check them.
+  "淺研究沒有拿這些網頁核對內文，所以分不出哪句話出自哪一頁。要逐項核對，請做「深度研究」。",
+  "浅研究没有拿这些网页核对内文，所以分不出哪句话出自哪一页。要逐项核对，请做“深度研究”。",
+  "Quick research did not check the text against these pages, so it cannot tell which sentence comes from which page. To check them one by one, run Full research.",
   // Until 2026-12-28 the two kinds of research were called 快速研究 and 完整研究.
   "快速研究沒有拿這些網頁核對內文，所以分不出哪句話出自哪一頁。要逐項核對，請做「完整研究」。",
   "快速研究没有拿这些网页核对内文，所以分不出哪句话出自哪一页。要逐项核对，请做“完整研究”。",

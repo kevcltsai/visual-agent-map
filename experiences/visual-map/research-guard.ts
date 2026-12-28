@@ -75,12 +75,26 @@ export function stopWindow(controller: Pick<AbortController, "signal">, limit: n
   };
 }
 
+/** A call that ended by itself: an answer nobody can read, a text too long to send, or anything else. */
+const endedReason = (error: unknown): ProofSkipReason =>
+  !(error instanceof Error) || error.name !== "BookStepError"
+    ? "failed"
+    : error.message === OVER_BUDGET_MESSAGE
+      ? "too_long"
+      : "bad_reply";
 export function proofReason(own: ReturnType<typeof stopWindow>, caught: unknown): ProofSkipReason {
   const reason = own.why(caught);
-  const error = own.error(caught);
-  if (reason !== "failed" || !(error instanceof Error) || error.name !== "BookStepError") return reason;
-  return error.message === OVER_BUDGET_MESSAGE ? "too_long" : "bad_reply";
+  return reason === "failed" ? endedReason(own.error(caught)) : reason;
 }
+/** The same of a step whose calls have a time limit of their own. */
+export const stepReason = (signal: AbortSignal, error: unknown): ProofSkipReason =>
+  signal.aborted
+    ? "stopped"
+    : isTimeoutError(error)
+      ? "timeout"
+      : isBudgetExhausted(error)
+        ? "budget"
+        : endedReason(error);
 
 /**
  * What 深摘要 and 用 AI 重寫摘要 write of one card. Of a researched card only the summary is written.
@@ -111,6 +125,8 @@ export type FollowUpPatch = Pick<
   | "autoPreview"
   | "previewEdits"
   | "previewSection"
+  | "previewAutoHash"
+  | "letGo"
   | "detail"
   | "researchOutline"
   | "aiDetail"

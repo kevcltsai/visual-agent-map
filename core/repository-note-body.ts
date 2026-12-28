@@ -885,6 +885,27 @@ export function proofreadPreview(
   return { preview: [text, ...paragraphs.slice(matched)].join("\n\n"), hash: previewHash(text) };
 }
 
+/**
+ * A preview after a change the user pressed for (`edit`), and the hash to store: what the AI wrote of it stays the AI's, so it goes on
+ * following the summary.
+ */
+export function editedPreview(
+  current: string,
+  hash: string,
+  edit: (text: string) => string
+): { text: string; hash: string } {
+  const paragraphs = normalizePreviewText(current).split("\n\n");
+  const matched = /^v1:/.test(hash)
+    ? paragraphs.findIndex((_, at) => previewHash(paragraphs.slice(0, at + 1).join("\n\n")) === hash) + 1
+    : 0;
+  if (!matched) return { text: edit(current), hash };
+  const next = edit(normalizePreviewText(current));
+  const rest = paragraphs.slice(matched).join("\n\n");
+  // The user's own paragraphs under the AI's: when the change was in those, the AI's are as they were.
+  if (rest && !next.endsWith(rest)) return { text: next, hash };
+  return { text: next, hash: previewHash(rest ? next.slice(0, -rest.length) : next) };
+}
+
 /** What a new summary does to the preview: the new preview text (null = leave it) and the hash to store. */
 export function followedPreview(
   current: string,

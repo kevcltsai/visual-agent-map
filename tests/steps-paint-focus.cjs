@@ -565,6 +565,21 @@ test('a press that ends the composition keeps its button until the click is over
   assert.ok(h.view.paintCount > before, 'redrawn after the release');
 });
 
+test('the line in the header that a run or a check left keeps the button being pressed until the click is over', async () => {
+  const h = await harness();
+  h.view.render();
+  const paint = h.view.researchPaint, drawn = () => paint.meter.el, before = drawn(), id = h.view.map.id;
+  assert.ok(before.isConnected);
+  h.view.cardTextEdit.onPointerPress(true);
+  paint.followDone(id);
+  paint.followDone(id);
+  await new Promise(resolve => setTimeout(resolve, 120));
+  assert.equal(drawn(), before, 'not drawn again under the pressed button');
+  h.view.cardTextEdit.onPointerPress(false);
+  await new Promise(resolve => setTimeout(resolve, 120));
+  assert.notEqual(drawn(), before, 'drawn after the release');
+});
+
 test('a repaint that could not wait ends the hold: later redraws are not blocked', async () => {
   const h = await harness();
   h.view.mapFind.mapSearch = { query: 'le', currentId: null, announceTimer: null };

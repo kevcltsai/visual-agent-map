@@ -373,12 +373,10 @@ const ACTIONS: readonly CardAction[] = [
     order: 25,
     group: 2,
     // The one place that says a card can be expanded, researched, integrated or merged. It starts nothing itself: a pick puts the
-    // sentence in the chat window, so the chat stays the one place to talk to AI.
+    // sentence in the chat window, so the chat stays the one place to talk to AI. On a locked card it opens too: 核對 writes nothing
+    // there, and every other row says why it is off.
     applies: ctx => !!ctx.node && !!ctx.note(ctx.node.id),
-    available: ctx =>
-      then(gate(ctx, [...CARD, "bookAi"]), () =>
-        ctx.note(card(ctx).id)?.aiLocked ? off(CARD_ACTION_REASONS.aiLock) : OK
-      ),
+    available: ctx => gate(ctx, [...CARD, "bookAi"]),
     run: (ctx, options) => ctx.host.openAiMenu(card(ctx), options?.opener)
   },
   {

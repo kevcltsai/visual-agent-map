@@ -79,7 +79,7 @@ export interface ResearchSwitches {
   briefCharts?: boolean;
   /** 快速研究 pressed by the user, with finding pictures on: pictures of the pages its search found may be used; absent: off. */
   briefPictures?: boolean;
-  /** 快速研究 with the user's 「和來源網頁核對」 on: its notes are compared with the pages they cite, as a full research; absent: off. */
+  /** 快速研究 with the user's 「寫完自動核對」 on: its notes are compared with the pages they cite, as a full research; absent: off. */
   briefProof?: boolean;
   /**
    * Each depth answers its own question (`Settings.depthQuestions`): 淺研究 what the title asks, looked up and written in one call,

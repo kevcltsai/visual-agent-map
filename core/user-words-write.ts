@@ -128,10 +128,10 @@ export function userWordsWrite(
     // The program's own step (a chart, a number put right): a sentence it changes stays whose it was, one it takes away comes back.
     if (patch.detail === undefined) return { stamp: () => undefined };
     return {
-      ...putBackTaken(before, patch.detail, language),
+      ...(patch.letGo ? {} : putBackTaken(before, patch.detail, language)),
       stamp: (fm, saved) => {
         if (!before.detailAiHash) return;
-        const now = recordOver(before.detail, record, pure, saved);
+        const now = recordOver(before.detail, record, pure, saved, patch.letGo ? patch.previewEdits : undefined);
         mark(fm, matchesAiHash(before) ? detailAiHash(saved) : mixedDetailHash(saved), now);
       }
     };

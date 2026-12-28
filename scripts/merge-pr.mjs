@@ -240,8 +240,13 @@ export function checkSheet(id, read) {
 // The files that test-push.mjs, as it is at the PR's head, names neither as a push check nor as CI only.
 export const unknownTo = (pushSource, files) => files.filter(file => !pushSource.includes(`"${file}"`));
 
+// The push check leaves the slow tests of the screens to CI, and CI has not seen the two together: #981 opened a window by the place of
+// its button and #982 put a button before it. Each was green, main was not.
+export const SCREEN_TESTS = ["tests/steps-screens.cjs", "tests/steps-screen-contrast.cjs", "tests/steps-screen-cover.cjs"];
+const TOGETHER = ["sh", "-c", `npm run verify:push && node --test --test-reporter=dot ${SCREEN_TESTS.join(" ")}`];
+
 // Checks the result of merging `base` into `head`, in a throwaway worktree. Returns "" or why it must not be merged.
-export function checkMerged(repo, head, base, check = ["npm", "run", "verify:push"]) {
+export function checkMerged(repo, head, base, check = TOGETHER) {
   const dir = mkdtempSync(join(tmpdir(), "vam-merge-pr-"));
   const git = (cwd, ...args) => spawnSync("git", args, { cwd, encoding: "utf8" });
   try {
@@ -249,7 +254,7 @@ export function checkMerged(repo, head, base, check = ["npm", "run", "verify:pus
     if (git(dir, "-c", "user.name=merge-pr", "-c", "user.email=merge-pr@localhost", "merge", "-q", "--no-verify", "--no-edit", base).status) return "it conflicts with main. Run: git fetch origin main && git merge origin/main, solve it, push";
     if (git(dir, "diff", "--quiet", git(repo, "rev-parse", "HEAD").stdout.trim(), "--", "package-lock.json").status) return "its packages differ from this checkout. Run it from the PR's branch, up to date with main, after npm ci";
     symlinkSync(join(repo, "node_modules"), join(dir, "node_modules"));
-    return spawnSync(check[0], check.slice(1), { cwd: dir, stdio: "inherit" }).status ? "together with the latest main it fails the push check above. Merge origin/main into the branch, fix it and push" : "";
+    return spawnSync(check[0], check.slice(1), { cwd: dir, stdio: "inherit" }).status ? "together with the latest main it fails the push check or the screen tests above. Merge origin/main into the branch, fix it and push" : "";
   } finally {
     git(repo, "worktree", "remove", "--force", dir);
     rmSync(dir, { recursive: true, force: true });

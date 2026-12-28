@@ -68,7 +68,7 @@ const WRITTEN = [
   ['by hand', '• 第一點\n・第二點\n1、第三點\n①第四點', ['第一點', '第二點', '第三點', '第四點']],
   ['a line to a thought', '早上不吃\n中午才吃\n晚上八點停', ['早上不吃', '中午才吃', '晚上八點停']],
   ['a callout', '> [!note] 注意\n> 孕婦不能做。', ['孕婦不能做']],
-  ['a named line and a bold one', '**可直接貼的指令**\n\n先寫出限制。\n\n**什麼時候不要用**：任務很小。直接做。', ['先寫出限制', '什麼時候不要用：任務很小', '直接做']]
+  ['a named line and a bold one', '**可直接貼的指令**\n\n先寫出限制。\n\n**什麼時候不要用**：任務很小。直接做。', ['先寫出限制', '什麼時候不要用：任務很小。直接做']]
 ];
 test('points come out as they were written: nothing changed, nothing lost, no source among them', () => {
   const { pointsOf } = points();

@@ -111,6 +111,8 @@ export type FollowUpPatch = Pick<
   | "autoPreview"
   | "previewEdits"
   | "previewSection"
+  | "previewAutoHash"
+  | "letGo"
   | "detail"
   | "researchOutline"
   | "aiDetail"

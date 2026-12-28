@@ -109,3 +109,17 @@ export function costliestTrees(cards: number, basis: ResearchCallBasis = {}): nu
   if (plansFirst(basis) && cards > FAST_FLOW_MAX_CARDS) return Array<number>(cards).fill(1);
   return [...Array<number>(Math.floor(cards / 2)).fill(2), ...(cards % 2 ? [1] : [])];
 }
+
+/**
+ * The most calls each step of one 核對 makes (experiences/visual-map/note-check-run.ts keeps to it): the sentences against the pages the card cites, one round
+ * of search for what those do not have, the same comparison with what it found, better sentences, and those held against the pages once
+ * more. Not a researched card's: `researchCardSteps` stays as it is.
+ */
+export const NOTE_CHECK_STEPS = {
+  compare: MAX_PROOF_GROUPS,
+  search: 1,
+  compareFound: MAX_PROOF_GROUPS,
+  fix: 1,
+  recheck: 1
+} as const;
+export const noteCheckCalls = (): number => Object.values(NOTE_CHECK_STEPS).reduce((sum: number, calls) => sum + calls, 0);

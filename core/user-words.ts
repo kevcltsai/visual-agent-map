@@ -530,7 +530,14 @@ export const joinedRecord = (detail: string, from: readonly (readonly OwnedUnit[
 };
 
 /** The record of a text the program changed in place (a chart, a number put right, a source renumbered): a changed sentence stays whose it was. */
-export function recordOver(before: string, record: WordsRecord | undefined, pure: boolean, now: string): WordsRecord {
+export function recordOver(
+  before: string,
+  record: WordsRecord | undefined,
+  pure: boolean,
+  now: string,
+  /** Which words became which, where that is known: a sentence changed beyond recognition stays whose it was too. */
+  became: ReadonlyArray<{ old: string; new: string }> = []
+): WordsRecord {
   const units = ownedUnits(before, record, pure);
   const left = units.filter(unit => unit.owner !== "ai");
   if (!left.length) return recordAfter(now, left);
@@ -541,7 +548,16 @@ export function recordOver(before: string, record: WordsRecord | undefined, pure
   const moved = left
     .filter(unit => !codes.has(unit.code))
     .flatMap(unit => {
-      const next = made.find(item => item.kind === unit.kind && sameSentence(unit.words, item.words));
+      const next =
+        made.find(item => item.kind === unit.kind && sameSentence(unit.words, item.words)) ??
+        made.find(item =>
+          became.some(
+            edit =>
+              !!edit.new &&
+              unit.words.includes(comparedWords(edit.old)) &&
+              item.words.includes(comparedWords(edit.new))
+          )
+        );
       return next ? [{ ...unit, code: next.code }] : [];
     });
   return recordAfter(now, [...left, ...moved]);

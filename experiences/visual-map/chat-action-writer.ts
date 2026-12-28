@@ -20,7 +20,7 @@ import type { Transaction, TransactionEntry } from "./map-transaction";
 import { randomUUID } from "node:crypto";
 import { t, type TranslationKey } from "../../i18n";
 import type { App, Editor, TFile } from "obsidian";
-import { addedMermaidBlocks, dropMermaidColors, mermaidLosses } from "../../ai/mermaid-safety";
+import { addedMermaidBlocks, dropMermaidColors, hasDiagramColors, mermaidLosses } from "../../ai/mermaid-safety";
 import { frontmatter } from "../../core/repository-frontmatter";
 import { errorMessage } from "../../core/error-message";
 import { BRIEF_MAX_CHARS } from "../../core/map-chat-plan";
@@ -698,8 +698,7 @@ export class ChatActionWriter {
         if (!source) return skipped("ui.map_chat_skip_file_missing");
         if (isMdStale(hashes, action.path, source.text)) return skipped("ui.map_chat_skip_stale");
         // The colours of a new diagram go. Those of one the edit works on are the user's: it is judged as it is, below.
-        const replace =
-          dropMermaidColors(action.find) === action.find ? dropMermaidColors(action.replace) : action.replace;
+        const replace = hasDiagramColors(action.find) ? action.replace : dropMermaidColors(action.replace);
         const raw = applyMdEdit(source.text, action.find, replace);
         if (raw === null) return skipped("ui.map_chat_skip_find_failed");
         // A line the replacement starts with an inline tag gets a harmless lead; fence and frontmatter state come from the

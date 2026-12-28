@@ -1354,7 +1354,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.fix_math_unsaved_0": "有 {0} 份無法備份，所以沒有更動。",
   "ui.fix_math_undone_0": "已復原 {0} 份筆記。",
   "ui.fix_math_undone_0_1": "已復原 {0} 份筆記；有 {1} 份之後又改過，沒有動。",
-  "ui.fix_diagrams_none": "卡片筆記裡沒有需要畫回來的圖解。",
+  "ui.fix_diagrams_none": "卡片筆記裡沒有找到能畫回來的圖解。",
   "ui.fix_diagrams_preview_0":
     "有 {0} 則筆記的圖解可以畫回來，配色會拿掉。你故意放成程式碼的彩色圖解也會一起變成圖。其他內容不動，做完可以復原。",
   "ui.fix_diagrams_start": "畫回來",
@@ -3318,9 +3318,9 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_chat_start_file": "匯入其他心智圖檔…",
   "ui.map_chat_start_file_when": "從 OPML、FreeMind 搬過來",
   "ui.map_chat_diagram_plain_0":
-    "，{0} 張圖解的寫法畫不出來（寫在開頭的配色、連結、網頁標籤、圖示，或語法有錯），只存成文字",
+    "，{0} 張圖解的寫法畫不出來（有拿不掉的配色、連結、網頁標籤、圖示，或語法有錯），只存成文字",
   "ui.map_chat_diagram_colors_0": "，{0} 張圖解拿掉了配色，照樣畫得出來",
-  "ui.map_chat_pictures_blocked_0": "，{0} 張圖片沒有顯示，因為無法確認圖片來源",
+  "ui.map_chat_pictures_blocked_0": "，{0} 張圖片沒有顯示，因為找不到圖檔或無法確認來源",
   "ui.map_chat_code_blocked": "，部分程式碼區塊或網頁標籤只存成一般文字",
   "ui.map_growing_0_1": "已長出 {0} 張，正在寫「{1}」這一支",
   "ui.map_growing_stopped_0": "已停止。寫好的 {0} 張留在圖上，這張圖還不完整。",

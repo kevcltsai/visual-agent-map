@@ -1452,7 +1452,7 @@ export const en = {
   "ui.fix_math_unsaved_0": "{0} note(s) could not be backed up, so they were not changed.",
   "ui.fix_math_undone_0": "Put {0} note(s) back as they were.",
   "ui.fix_math_undone_0_1": "Put {0} note(s) back as they were; {1} changed since, so they were left alone.",
-  "ui.fix_diagrams_none": "No card note has a diagram to draw again.",
+  "ui.fix_diagrams_none": "No diagram that can be drawn again was found in the card notes.",
   "ui.fix_diagrams_preview_0":
     "Diagrams come back in {0} note(s), without their colours. A coloured diagram you kept as code on purpose is drawn too. Nothing else changes, and you can undo it.",
   "ui.fix_diagrams_start": "Draw them",
@@ -3556,9 +3556,10 @@ export const en = {
   "ui.map_chat_start_file": "Import a mind map file…",
   "ui.map_chat_start_file_when": "Bring one over from OPML or FreeMind",
   "ui.map_chat_diagram_plain_0":
-    ". Diagrams kept as text, because VAM cannot draw them as written (colours set at the top, a link, a web tag, an icon, or a mistake in the code): {0}",
+    ". Diagrams kept as text, because VAM cannot draw them as written (a way of colouring it cannot take out, a link, a web tag, an icon, or a mistake in the code): {0}",
   "ui.map_chat_diagram_colors_0": ". Colours taken out of diagrams, which are drawn without them: {0}",
-  "ui.map_chat_pictures_blocked_0": ". Pictures not shown, because VAM could not confirm where they come from: {0}",
+  "ui.map_chat_pictures_blocked_0":
+    ". Pictures not shown, because the file is missing or VAM could not confirm where they come from: {0}",
   "ui.map_chat_code_blocked": ". Some code blocks or web tags are kept as plain text",
   "ui.map_growing_0_1": "{0} cards so far. Writing the branch “{1}”",
   "ui.map_growing_stopped_0": "Stopped. The {0} finished cards stay on the map; it is not complete.",

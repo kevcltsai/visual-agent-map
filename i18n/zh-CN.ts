@@ -1353,7 +1353,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.fix_math_unsaved_0": "有 {0} 份无法备份，所以没有更动。",
   "ui.fix_math_undone_0": "已恢复 {0} 份笔记。",
   "ui.fix_math_undone_0_1": "已恢复 {0} 份笔记；有 {1} 份之后又改过，没有动。",
-  "ui.fix_diagrams_none": "卡片笔记里没有需要画回来的图解。",
+  "ui.fix_diagrams_none": "卡片笔记里没有找到能画回来的图解。",
   "ui.fix_diagrams_preview_0":
     "有 {0} 则笔记的图解可以画回来，配色会拿掉。你故意放成代码的彩色图解也会一起变成图。其他内容不动，做完可以撤销。",
   "ui.fix_diagrams_start": "画回来",
@@ -3318,9 +3318,9 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_start_file": "导入其他心智图文件…",
   "ui.map_chat_start_file_when": "从 OPML、FreeMind 搬过来",
   "ui.map_chat_diagram_plain_0":
-    "，{0} 张图解的写法画不出来（写在开头的配色、链接、网页标签、图标，或语法有错），只存成文字",
+    "，{0} 张图解的写法画不出来（有拿不掉的配色、链接、网页标签、图标，或语法有错），只存成文字",
   "ui.map_chat_diagram_colors_0": "，{0} 张图解拿掉了配色，照样画得出来",
-  "ui.map_chat_pictures_blocked_0": "，{0} 张图片没有显示，因为无法确认图片来源",
+  "ui.map_chat_pictures_blocked_0": "，{0} 张图片没有显示，因为找不到图片文件或无法确认来源",
   "ui.map_chat_code_blocked": "，部分代码块或网页标签只存成普通文字",
   "ui.map_growing_0_1": "已长出 {0} 张，正在写“{1}”这一支",
   "ui.map_growing_stopped_0": "已停止。写好的 {0} 张留在图上，这张图还不完整。",

@@ -1243,4 +1243,8 @@ test('chat action writer: a text that is not stored as the AI wrote it says so i
   w = world({ files: { 'notes.md': `one\n\n${his}\n` } });
   const outcome = (await apply(w, { kind: 'edit_md_file', path: 'notes.md', find: `one\n\n${his}`, replace: `two\n\n${his}` }, w.baseline({ mdHashes: { 'notes.md': contentHash(`one\n\n${his}\n`) } }))).outcome;
   assert.deepEqual([outcome, w.files.get('notes.md')], [{ status: 'done' }, `two\n\n${his}\n`]);
+  const linked = diagram('  style A fill:red\n  click A "x"\n');
+  w = world({ files: { 'notes.md': linked } });
+  const cut = (await apply(w, { kind: 'edit_md_file', path: 'notes.md', find: linked, replace: his }, w.baseline({ mdHashes: { 'notes.md': contentHash(linked) } }))).outcome;
+  assert.deepEqual([cut.status, w.files.get('notes.md')], ['skipped', linked], 'his colours are not taken out on the way');
 });

@@ -133,8 +133,15 @@ function withoutColors(body: readonly string[]): (string | null)[] | null {
   const classes = new Set(
     texts.flatMap(line => (STYLE_LINE.test(line) ? (CLASS_NAMES.exec(line)?.[1].split(/\s*,\s*/) ?? []) : []))
   );
+  // The sentences of a note over several lines are words, whatever they start with.
+  let inNote = false;
   const out = body.map((line, index) => {
     const text = texts[index];
+    if (inNote) {
+      inNote = !/^end note$/i.test(text);
+      return line;
+    }
+    inNote = /^note\s+(?:left|right)\s+of\s+[^:]+$/i.test(text);
     if (INIT_LINE.test(text)) return null;
     if (!styled) return line;
     if (STYLE_LINE.test(text)) return null;
@@ -147,6 +154,8 @@ function withoutColors(body: readonly string[]): (string | null)[] | null {
 const BR_TAG = /<br\s*\/?>/gi;
 /** A `<br>` line break in a label becomes a space: the HTML-tag rule would refuse the whole diagram for it. */
 const spaced = (line: string): string => line.replace(BR_TAG, " ");
+/** Stands for a `<br>` while the colours are looked for, so that it is no part of a name and comes back as it was. */
+const BR_MARK = "\uE000";
 // CRLF and a lone CR are line breaks to the renderer too; split on all of them so no fence, header or directive hides.
 const linesOf = (markdown: string): string[] => markdown.replace(/\r\n?/g, "\n").split("\n");
 
@@ -176,24 +185,35 @@ function topFences(lines: readonly string[]): TopFence[] {
 const drawnFences = (lines: readonly string[]): TopFence[] =>
   topFences(lines).filter(({ language }) => /^mermaid\b/i.test(language));
 
-/** The lines of one block without its colours when these are the only thing it is refused for, else null. A null entry is a line that goes. */
+/** The lines of one block without its colours when these are the only thing it is refused for, else null. A null entry is a line that goes; a `<br>` stays. */
 function blockWithoutColors(lines: readonly string[], { from, to }: TopFence): (string | null)[] | null {
-  const raws = lines.slice(from, to).map(spaced);
-  const texts = raws.map(core);
-  if (!unsafeMermaid(texts)) return null;
+  const raws = lines.slice(from, to);
+  if (raws.some(raw => raw.includes(BR_MARK)) || !unsafeMermaid(raws.map(raw => core(spaced(raw))))) return null;
+  const marked = raws.map(raw => raw.replace(BR_TAG, BR_MARK));
+  const texts = marked.map(core);
   const clean = withoutColors(texts);
-  if (!clean || unsafeMermaid(clean.filter(text => text !== null))) return null;
+  if (!clean || unsafeMermaid(clean.flatMap(text => (text === null ? [] : [text.replaceAll(BR_MARK, " ")]))))
+    return null;
   return clean.map((text, index) => {
-    const raw = raws[index];
-    return text === null ? null : raw.slice(0, raw.length - texts[index].length) + text;
+    if (text === null) return null;
+    const tags = raws[index].match(BR_TAG) ?? [];
+    let next = 0;
+    const lead = marked[index].slice(0, marked[index].length - texts[index].length);
+    return (lead + text).replaceAll(BR_MARK, () => tags[next++]);
   });
+}
+
+/** Whether a diagram of this text has colours, also when it has more that is refused. */
+export function hasDiagramColors(markdown: string): boolean {
+  const lines = linesOf(markdown);
+  return drawnFences(lines).some(({ from, to }) => withoutColors(lines.slice(from, to).map(core)) !== null);
 }
 
 /** What a diagram says, to find it again in the text that was stored. */
 const said = (body: readonly (string | null)[]): string =>
   body
     .map(line =>
-      core(line ?? "")
+      core(spaced(line ?? ""))
         .replace(/\u200b/g, "")
         .trim()
     )

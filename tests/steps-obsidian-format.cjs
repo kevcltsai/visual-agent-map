@@ -481,6 +481,8 @@ test('a diagram that is refused only for its colours loses the colours, not the 
   assert.equal(neutralizeUnsafeMermaid(fenced(note)), fenced(note, 'text'));
   const guide = ['stateDiagram-v2', '  note right of A', '    style guide says: use blue', '  end note', '  classDef x fill:red'];
   assert.equal(neutralizeUnsafeMermaid(fenced(guide)), fenced(guide, 'text'));
+  const kept = ['stateDiagram-v2', '  A --> B', '  note right of A', '    style guide color: use blue', '  end note'];
+  assert.notEqual(neutralizeUnsafeMermaid(fenced([...kept, '  classDef x fill:red'])).indexOf('style guide color: use blue'), -1);
   const shown = `~~~~md\n${fenced(COLOURED.style[0])}\n~~~~`;
   assert.equal(neutralizeUnsafeMermaid(shown), shown.replace('```mermaid', '```text'));
   // A line that only looks like one, and a diagram with more than colours, are judged as before.
@@ -513,7 +515,8 @@ test('a diagram that was made text for its colours is drawn again; nothing else 
   ]) assert.equal(await restoreColoredDiagrams(note, ok), note, note);
   // A <br> on the line of a colour, and line ends that are not all the same.
   const breaks = fenced(['flowchart LR', '  A --> B["甲<br/>乙"]:::hot', '  Foo[x<br>y]:::hot --> A'], 'text');
-  assert.equal(await restoreColoredDiagrams(breaks, ok), fenced(['flowchart LR', '  A --> B["甲 乙"]', '  Foo[x y] --> A']));
+  assert.equal(await restoreColoredDiagrams(breaks, ok), fenced(['flowchart LR', '  A --> B["甲<br/>乙"]', '  Foo[x<br>y] --> A']), 'the line breaks of a label stay');
+  assert.equal(neutralizeUnsafeMermaid(breaks.replace('```text', '```mermaid')), fenced(['flowchart LR', '  A --> B["甲 乙"]', '  Foo[x y] --> A']));
   const mixed = `a\r\nb\n${fenced(COLOURED.style[0], 'text')}\r\nc\n`;
   assert.equal(await restoreColoredDiagrams(mixed, ok), `a\r\nb\n${fenced(COLOURED.style[1])}\r\nc\n`);
   const two = `${fenced(COLOURED.style[0], 'text')}\n\ntext <br> here\n\n${fenced(COLOURED.classes[0], 'text')}\n`;

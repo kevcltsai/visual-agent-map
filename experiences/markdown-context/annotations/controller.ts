@@ -934,8 +934,12 @@ export class MarkdownAnnotations extends Component {
     const file = this.app.vault.getAbstractFileByPath(path);
     return file instanceof TFile ? this.app.vault.read(file) : undefined;
   }
-  /** Writes `after` when the note still says `before`. An editing editor takes it as one step of its undo; a reading view's Mod+Z takes it back too. */
-  async writeText(path: string, before: string, after: string): Promise<"written" | "edited" | "failed"> {
+  /** AI may not write this note: it is locked, or a map keeps it. */
+  async isLocked(path: string, text: string): Promise<boolean> {
+    return (await this.locked(path, text)) !== null;
+  }
+  /** Writes `after` when the note still says `before`. An editing editor takes it as one step of its undo; a reading view's Mod+Z takes it back too, unless it is an undo itself. */
+  async writeText(path: string, before: string, after: string, undo = false): Promise<"written" | "edited" | "failed"> {
     const cm = this.sourceEditor(path);
     if (cm) {
       if (cm.state.doc.toString() !== before) return "edited";
@@ -958,7 +962,8 @@ export class MarkdownAnnotations extends Component {
       return same ? after : data;
     });
     if (!same) return "edited";
-    this.fileUndos.set(path, { text: { before, after }, gone: [] });
+    if (undo) this.fileUndos.delete(path);
+    else this.fileUndos.set(path, { text: { before, after }, gone: [] });
     return "written";
   }
 

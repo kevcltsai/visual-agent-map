@@ -3640,6 +3640,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.note_check_did_kept": "没有改",
   "ui.note_check_undo_hint": "改了可以复原。",
   "ui.note_check_locked": "这张卡锁住了。先解除锁定，才能改字和更新可信度。",
+  "ui.note_check_locked_note": "这篇笔记锁住了，AI 不能改。先解除锁定，才能在这里改字。",
   "ui.note_check_press_edited": "没有改：笔记里那个地方已经不一样了。",
   "ui.note_check_press_failed": "没有写进去，什么都没改。请再按一次。",
   "ui.note_check_nothing": "没有需要和网页比的句子。",

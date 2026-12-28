@@ -3907,6 +3907,7 @@ export const en = {
   "ui.note_check_did_kept": "Left as it is",
   "ui.note_check_undo_hint": "You can undo any change.",
   "ui.note_check_locked": "This card is locked. Unlock it first to change the text or update its trust.",
+  "ui.note_check_locked_note": "This note is locked against AI. Unlock it first to change the text here.",
   "ui.note_check_press_edited": "Nothing was changed: the note is no longer the same there.",
   "ui.note_check_press_failed": "It could not be written. Nothing was changed. Try again.",
   "ui.note_check_nothing": "There is no sentence to compare with a page.",

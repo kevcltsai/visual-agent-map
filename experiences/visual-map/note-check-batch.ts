@@ -16,7 +16,12 @@ export interface CheckBatch {
   now: Set<string>;
   /** What its last check of a card came to, by id. */
   ended: Map<string, NoteCheck>;
+  /** Until its last card has ended, also after Stop. */
   running: boolean;
+  /** No further card is begun: Stop, the usage limit, or too many failures. */
+  ending: boolean;
+  /** What was known of its cards when it began to compare them, by id. */
+  was: Map<string, NoteCheck | undefined>;
   /** The user put its line away. */
   seen: boolean;
 }
@@ -25,7 +30,7 @@ export interface CheckBatch {
 export class NoteCheckBatches {
   private readonly batches = new Map<string, CheckBatch>();
   constructor(
-    private readonly checks: Pick<NoteChecks, "start" | "stop" | "result" | "of" | "isRunning" | "see">,
+    private readonly checks: Pick<NoteChecks, "start" | "stop" | "of" | "isRunning" | "see">,
     /** Told of every change of a batch. */
     private readonly told: (batch: CheckBatch) => void,
     /** A check has sentences left that can be compared. */
@@ -45,8 +50,10 @@ export class NoteCheckBatches {
   /** Its cards that are not through: not begun, or ended early. */
   left(batch: CheckBatch): CheckedCard[] {
     return batch.cards.filter(card => {
-      if (batch.waiting.includes(card)) return true;
       const check = this.checks.of(card.id);
+      // Checked as a whole by itself since then, it is through.
+      const alone = !!check && check !== batch.was.get(card.id) && !check.picked && !check.gone && !this.hasRest(check);
+      if (batch.waiting.includes(card)) return !alone;
       if (!check) return false;
       if (this.hasRest(check)) return true;
       // It came to nothing, and the result before it was opened: that one is the check of the card again.
@@ -72,6 +79,8 @@ export class NoteCheckBatches {
       now: new Set<string>(),
       ended: new Map<string, NoteCheck>(),
       running: false,
+      ending: false,
+      was: new Map<string, NoteCheck | undefined>(),
       seen: false
     };
     this.batches.set(mapId, batch);
@@ -89,31 +98,36 @@ export class NoteCheckBatches {
     if (left.length) await this.run(batch, left, new Set(begun));
   }
   private async run(batch: CheckBatch, cards: readonly CheckedCard[], begun: ReadonlySet<CheckedCard>): Promise<void> {
-    Object.assign(batch, { waiting: [...cards], running: true, seen: false });
+    const was = new Map(cards.map(({ id }) => [id, this.checks.of(id)]));
+    Object.assign(batch, { waiting: [...cards], running: true, ending: false, was, seen: false });
     let failures = 0;
     const work = async (): Promise<void> => {
-      while (batch.running && batch.waiting.length) {
-        const [card, ...others] = batch.waiting;
-        batch.waiting = others;
-        // Checked by itself meanwhile.
-        if (this.checks.isRunning(card.id)) continue;
+      while (!batch.ending) {
+        // One that is being checked by itself waits; at the end it is told as not done, unless that check does all of it.
+        const card = batch.waiting.find(({ id }) => !this.checks.isRunning(id));
+        if (!card) return;
+        batch.waiting = batch.waiting.filter(other => other !== card);
         batch.now.add(card.id);
         const check = await this.checks.start(card, begun.has(card));
         batch.now.delete(card.id);
         if (check) batch.ended.set(card.id, check);
         failures = check?.why === "failed" || check?.why === "timeout" ? failures + 1 : 0;
-        if (check?.why === "budget" || failures >= FAILURES) batch.running = false;
-        this.told(batch);
+        if (check?.why === "budget" || failures >= FAILURES) batch.ending = true;
+        this.tell(batch);
       }
     };
     await Promise.all(Array.from({ length: AT_ONCE }, work));
     batch.running = false;
-    this.told(batch);
+    this.tell(batch);
+  }
+  /** Obsidian closed, or the plugin did: nobody is there to be told. */
+  private tell(batch: CheckBatch): void {
+    if (this.batches.get(batch.mapId) === batch) this.told(batch);
   }
   stop(mapId: string): void {
     const batch = this.batches.get(mapId);
     if (!batch?.running) return;
-    batch.running = false;
+    batch.ending = true;
     for (const id of batch.now) this.checks.stop(id);
   }
   /** Its line is put away; what it found stays. */
@@ -125,7 +139,7 @@ export class NoteCheckBatches {
     this.told(batch);
   }
   dispose(): void {
-    for (const batch of this.batches.values()) batch.running = false;
+    for (const batch of this.batches.values()) batch.ending = true;
     this.batches.clear();
   }
 }

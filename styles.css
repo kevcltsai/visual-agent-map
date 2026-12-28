@@ -3081,7 +3081,6 @@ summary.vam-check-kind { width: fit-content; cursor: pointer; }
 .vam-check-row + .vam-check-row { margin-top: 14px; }
 .vam-check-said { font-weight: var(--font-semibold); }
 .vam-check-why, .vam-check-did, .vam-check-page { color: var(--text-muted); font-size: var(--font-ui-small); }
-.vam-check-many-off { color: var(--text-muted); font-size: var(--font-ui-small); }
 .vam-check-page a { margin-inline-start: 8px; color: color-mix(in srgb, var(--text-accent) 70%, var(--text-normal)); white-space: nowrap; }
 .vam-check-new { padding: 6px 10px; border-inline-start: 3px solid var(--interactive-accent); background: var(--background-secondary); }
 .vam-check-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

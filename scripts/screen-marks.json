@@ -504,6 +504,7 @@
     "ui.note_check_rest",
     "ui.note_check_off_running",
     "ui.note_check_pick",
+    "ui.note_check_kind_left",
     "ui.note_check_many_off_running",
     "ui.note_check_off_ai",
     "ui.note_check_off_empty",

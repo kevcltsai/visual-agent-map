@@ -65,8 +65,7 @@ export class CheckSelection {
   private timer = 0;
   constructor(private readonly plugin: VisualAgentMapPlugin) {}
 
-  register(owner: Pick<Plugin, "registerDomEvent" | "registerEvent" | "register">): void {
-    const doc = activeDocument;
+  private listen(owner: Pick<Plugin, "registerDomEvent">, doc: Document): void {
     const soon = (): void => {
       window.clearTimeout(this.timer);
       this.timer = window.setTimeout(() => this.follow(), 0);
@@ -87,7 +86,13 @@ export class CheckSelection {
           // Only this goes: the reading screen would leave its page.
           event.preventDefault();
           event.stopPropagation();
-        } else if (event.key === "Tab" && !event.shiftKey && doc.activeElement !== this.button) {
+        } else if (
+          event.key === "Tab" &&
+          !event.shiftKey &&
+          doc.activeElement !== this.button &&
+          // In an editor Tab indents.
+          !doc.activeElement?.closest("[contenteditable='true'], input, textarea")
+        ) {
           event.preventDefault();
           event.stopPropagation();
           return this.button.focus();
@@ -99,6 +104,10 @@ export class CheckSelection {
     // What it stands beside moves away under it.
     owner.registerDomEvent(doc, "scroll", () => this.hide(), true);
     owner.registerDomEvent(doc, "wheel", () => this.hide(), { capture: true, passive: true });
+  }
+  register(owner: Pick<Plugin, "registerDomEvent" | "registerEvent" | "register">): void {
+    this.listen(owner, activeDocument);
+    owner.registerEvent(this.plugin.app.workspace.on("window-open", ({ doc }) => this.listen(owner, doc)));
     owner.registerEvent(
       this.plugin.app.workspace.on("editor-menu", (menu, editor, info) => {
         if (!(info instanceof MarkdownView) || !info.file || !editor.somethingSelected()) return;
@@ -200,8 +209,8 @@ export class CheckSelection {
     });
     const { offsetWidth: width, offsetHeight: height } = button;
     const below = rect.bottom + 6;
-    button.style.left = `${Math.max(12, Math.min(rect.right - width / 2, window.innerWidth - width - 12))}px`;
-    button.style.top = `${below + height < window.innerHeight - 8 ? below : Math.max(8, rect.top - height - 6)}px`;
+    button.style.left = `${Math.max(12, Math.min(rect.right - width / 2, activeWindow.innerWidth - width - 12))}px`;
+    button.style.top = `${below + height < activeWindow.innerHeight - 8 ? below : Math.max(8, rect.top - height - 6)}px`;
     this.button = button;
   }
   private hide(): void {

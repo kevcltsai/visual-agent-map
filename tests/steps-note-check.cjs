@@ -72,6 +72,7 @@ async function world({ summary = 'Towers.', detail = '', preview, pages = {}, ju
     writer: () => new AiNoteWriter({ repository: () => repo, mutate: () => async work => { if (it.broken) throw new Error('disk'); return work(); }, clearOtherHistory() {} }),
     plain: () => ({
       read: async path => { if (!contents.has(path)) throw new Error('gone'); return contents.get(path); },
+      locked: async path => it.lockedNote === path,
       write: async (path, before, after) => { if (contents.get(path) !== before) return 'edited'; contents.set(path, after); return 'written'; }
     }),
     readRaw: async path => (await repo.readNoteSnapshot(path)).content,
@@ -80,6 +81,7 @@ async function world({ summary = 'Towers.', detail = '', preview, pages = {}, ju
   const card = { id: node.id, path: node.path, title, mapId: map.id, mapPath: MAP };
   const how = { origin: null, record: (path, before, after, exact) => log.steps.push(noteUndoStep({ repo, path, before, after, label: 'x', followsAligned: true, exact })) };
   const it = {
+    lock: path => { it.lockedNote = path; },
     repo, contents, node, log, hooks, fixes, checks, card, raw, note: () => read(node.path),
     start: rest => checks.start(card, rest),
     count: () => plain(log.calls.reduce((all, { kind }) => ({ ...all, [kind]: (all[kind] ?? 0) + 1 }), {})),
@@ -600,6 +602,28 @@ test('picked and stopped at once: the result there was can still be opened', asy
   assert.deepEqual(states(w.checks.look(w.node.id)), whole);
 });
 
+test('one sentence, then another, then the first again: a press on one of them leaves the other word for word', async () => {
+  const other = 'The gate was built in 1530 too.';
+  const w = await world({ detail: `${TOWER} [a](${A})\n\n${other} [a](${A})\n\n${GUILD}`, pages: { [A]: 'The tower was built in 1503. The gate was built in 1503.' }, judge: { 1530: wrongYear }, fixes: { 'The tower': RIGHT, 'The gate': 'The gate was built in 1503 too.' } });
+  for (const words of ['tower was', 'gate was', 'tower was']) await checkPicked(w, words);
+  const { items } = w.checks.of(w.node.id);
+  assert.deepEqual([items.length, new Set(items.map(item => item.id)).size], [2, 2]);
+  const press = items.find(item => item.text === other);
+  assert.equal(await w.checks.press(w.node.id, [press.id], 'fix', { origin: null, record() {} }), 'written');
+  assert.ok(w.raw().includes(TOWER) && !w.raw().includes(other), w.raw());
+});
+test('a whole check that stopped, some sentences picked, then the rest: it is a whole check again and the level follows', async () => {
+  const w = await world({ detail: `${TOWER} [a](${A})\n\n${GUILD} [a](${A})`, pages: { [A]: `The tower was built in 1503. ${GUILD} Towers.` }, judge: { 1530: wrongYear } });
+  w.hooks.fix = () => { throw new Error('down'); };
+  await w.start();
+  assert.ok(w.checks.of(w.node.id).why);
+  w.hooks.fix = undefined;
+  await checkPicked(w, 'met every');
+  await w.start(true);
+  const check = w.checks.of(w.node.id);
+  assert.deepEqual([check.picked ?? false, check.left.length], [false, 0]);
+});
+
 // ---- a note that is no card ------------------------------------------------------------------------------------------------------------------
 const NOTE = { id: 'note:Notes/Rome.md', path: 'Notes/Rome.md', title: 'Rome', mapId: '', mapPath: 'Notes/Rome.md', plain: true };
 const noteWorld = async text => {
@@ -627,4 +651,17 @@ test('a note that is no card, changed or deleted meanwhile: nothing is written o
   w.contents.delete(NOTE.path);
   assert.equal(await w.pressNote(), 'failed');
   assert.equal(w.checks.of(NOTE.id).gone, true);
+});
+test('a note locked against AI is compared, and a press writes nothing', async () => {
+  const text = `${TOWER} [a](${A})\n`, w = await noteWorld(text);
+  await checkPicked(w, '1530', NOTE);
+  w.lock(NOTE.path);
+  assert.equal(await w.pressNote(), 'locked');
+  assert.equal(w.contents.get(NOTE.path), text);
+  assert.equal((await w.checks.refresh(NOTE.id)).locked, true);
+});
+test('a selection that begins inside a link still finds its sentence', async () => {
+  const w = await world({ detail: `The [old tower](${A}) has nine floors. ${GUILD}` });
+  const all = w.raw(), at = all.indexOf('tower](');
+  assert.equal((await w.checks.keysOf(w.card, { before: all.slice(0, at), text: all.slice(at, all.indexOf(' has nine')), after: all.slice(all.indexOf(' has nine')) })).length, 1);
 });

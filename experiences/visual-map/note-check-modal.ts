@@ -16,6 +16,8 @@ import type { Action } from "./session/map-session";
 
 /** The cards of one check of several, as the window lists them. */
 export interface ManyCards {
+  /** All of them. */
+  ids: readonly string[];
   /** With something to look at, the most first. */
   look: readonly ManyCard[];
   /** Nothing to look at: one line for all of them. */
@@ -31,6 +33,8 @@ interface ManyCard {
   open: number;
   /** It has a result to show. */
   shown: boolean;
+  /** What became of it, when nothing of it is to look at. */
+  note: string;
 }
 export interface ManyChecked {
   cards(): ManyCards;
@@ -70,10 +74,8 @@ export class NoteCheckModal extends Modal {
   private status: HTMLElement | null = null;
   private foot: HTMLElement | null = null;
   private unwatch: (() => void) | null = null;
-  /** The step of the last press here, while it is the newest. */
-  private step: Action | undefined;
-  /** The card it changed. */
-  private stepOf = "";
+  /** What was pressed here, the newest last, each with the card it changed. */
+  private readonly steps: { step: Action; of: string }[] = [];
   private busy = false;
   /** A button here changes the text. */
   private changes = false;
@@ -94,7 +96,7 @@ export class NoteCheckModal extends Modal {
     this.status = actionStatus(this.foot);
     this.unwatch = this.checks.watch(check => {
       if (this.busy) return;
-      if (check.card.id === this.id || this.actions.many) this.draw();
+      if (check.card.id === this.id || this.actions.many?.cards().ids.includes(check.card.id)) this.draw();
     });
     this.look(this.id);
   }
@@ -139,7 +141,7 @@ export class NoteCheckModal extends Modal {
     head.createDiv({ text: many?.words ?? this.actions.words(check) });
     if (many && (check.why || check.gone)) head.createDiv({ cls: "vam-check-why", text: this.actions.words(check) });
     if (check.part) head.createDiv({ cls: "vam-check-why", text: t("ui.note_check_part_only") });
-    if (check.locked) head.createDiv({ cls: "vam-check-warn", text: t("ui.note_check_locked") });
+    if (check.locked) head.createDiv({ cls: "vam-check-warn", text: lockedWords(check) });
     if (!check.items.length && !check.left.length && !check.why) head.createDiv({ text: t("ui.note_check_nothing") });
     const body = contentEl.createDiv("vam-check-body");
     if (many) this.cards(body.createDiv("vam-check-cards"), many);
@@ -178,7 +180,7 @@ export class NoteCheckModal extends Modal {
       el.addEventListener("click", () => this.look(card.id, true));
     };
     for (const card of look) row(parent, card, t("ui.note_check_many_open_0", card.open));
-    for (const card of left) row(parent, card, t("ui.note_check_kind_left"));
+    for (const card of left) row(parent, card, card.note);
     if (!fine.length) return;
     const more = parent.createEl("details");
     more.open = this.finesOpen || fine.some(card => card.id === this.id);
@@ -408,7 +410,7 @@ export class NoteCheckModal extends Modal {
     const el = parent.createEl("button", { text: t(key, items.length), attr: { type: "button" } });
     el.disabled = check.locked;
     this.changes = true;
-    if (check.locked) el.title = t("ui.note_check_locked");
+    if (check.locked) el.title = lockedWords(check);
     el.addEventListener("click", () => void this.press(items, action));
     return el;
   }
@@ -429,21 +431,15 @@ export class NoteCheckModal extends Modal {
       this.busy = false;
     }
     const step = this.actions.newest();
-    if (answer === "written") {
-      this.step = step === before ? undefined : step;
-      this.stepOf = id;
-    }
+    if (answer === "written" && step && step !== before) this.steps.push({ step, of: id });
     this.draw(items[0]?.id);
+    const said = this.checks.of(id);
     this.status?.setText(
       answer === "written"
         ? ""
-        : t(
-            answer === "locked"
-              ? "ui.note_check_locked"
-              : answer === "edited"
-                ? "ui.note_check_press_edited"
-                : "ui.note_check_press_failed"
-          )
+        : answer === "locked" && said
+          ? lockedWords(said)
+          : t(answer === "edited" ? "ui.note_check_press_edited" : "ui.note_check_press_failed")
     );
   }
 
@@ -455,13 +451,14 @@ export class NoteCheckModal extends Modal {
     foot.empty();
     foot.append(status);
     status.setText("");
-    const { step } = this;
-    if (step && this.actions.newest() === step)
+    // Only while nothing else was done since; after an undo the press before it can go too.
+    const last = this.steps.at(-1);
+    if (last && this.actions.newest() === last.step)
       foot.createEl("button", { text: t("ui.undo"), attr: { type: "button" } }).addEventListener("click", () => {
-        this.step = undefined;
-        this.actions.undo(step, async () => {
+        this.steps.pop();
+        this.actions.undo(last.step, async () => {
           // The user sees what comes back, also when another card is shown now.
-          this.id = this.stepOf;
+          this.id = last.of;
           await this.checks.refresh(this.id);
           this.draw();
         });
@@ -481,10 +478,12 @@ export class NoteCheckModal extends Modal {
       const every = many ? "ui.note_check_fix_all_card" : "ui.note_check_fix_all";
       this.button(foot, check, all ? every : "ui.note_check_fix_some_0", ready, "fix").addClass("mod-cta");
     }
-    if (!check.locked && (this.changes || step)) status.setText(t("ui.note_check_undo_hint"));
+    if (!check.locked && (this.changes || last)) status.setText(t("ui.note_check_undo_hint"));
   }
 }
 
+const lockedWords = ({ card }: NoteCheck): string =>
+  t(card.plain ? "ui.note_check_locked_note" : "ui.note_check_locked");
 /** A piece of a line as the reader sees it; the space at its ends stays. */
 function asReadIn(text: string): string {
   const [, before, , after] = /^(\s*)([\s\S]*?)(\s*)$/.exec(text)!;

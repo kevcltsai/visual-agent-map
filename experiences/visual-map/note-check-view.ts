@@ -63,13 +63,9 @@ export function checkWords(check: NoteCheck): string {
 export const hasRest = (check: NoteCheck): boolean =>
   !check.running && !check.gone && (check.left.length > 0 || !!check.why);
 
-/** The cards of a batch with a sentence nobody compared: not through, or changed by the user since. */
-function openCards({ batches, checks }: CheckDesk, batch: CheckBatch): Set<CheckedCard> {
-  const left = new Set(batches.left(batch));
-  for (const card of batch.cards)
-    if (checks.result(card.id)?.items.some(item => item.done === "edited")) left.add(card);
-  return left;
-}
+/** The cards of a batch that are not through; one whose note is gone cannot be, and is named all the same. */
+const openCards = ({ batches, checks }: CheckDesk, batch: CheckBatch): Set<CheckedCard> =>
+  new Set([...batches.left(batch), ...batch.cards.filter(({ id }) => checks.of(id)?.gone)]);
 /** What became of several cards checked with one press. */
 export function batchWords(desk: CheckDesk, batch: CheckBatch): string {
   const { batches, checks } = desk;
@@ -160,12 +156,11 @@ export class CheckDesk {
     });
     // A card finds its note by its map; a note that is no card is followed here.
     this.onRename = this.plugin.app.vault.on("rename", (file, old) => {
-      for (const id of this.checks.ofNote(old)) {
-        const card = this.checks.of(id)?.card;
-        if (card?.plain) Object.assign(card, { path: file.path, title: titleOf(file.path) });
-      }
+      for (const { card } of this.checks.allOf(old))
+        if (card.plain) Object.assign(card, { path: file.path, title: titleOf(file.path) });
     });
   }
+  private notes = 0;
   private onNote: EventRef | undefined;
   private onRename: EventRef | undefined;
   private readonly touched = new Set<string>();
@@ -252,9 +247,10 @@ export class CheckDesk {
   startPlain(path: string, pick: CheckPick): void {
     const { plugin } = this;
     if (plugin.settings.webResearch === false) return void new Notice(t("ui.research_needs_web"));
-    const known = this.lastPlain(path)?.card;
+    const known = this.checks.allOf(path).find(check => check.card.plain)?.card;
     const card: CheckedCard = known ?? {
-      id: `note:${path}`,
+      // Not its path: another note may have that later.
+      id: `note:${++this.notes}`,
       path,
       title: titleOf(path),
       mapId: "",
@@ -470,14 +466,20 @@ export class NoteCheckHere {
     batches.see(batch.mapId);
     const cards = (): ManyCards => {
       const left = openCards(this.desk, batch);
-      const rows = batch.cards.map(({ id, title }) => {
-        const check = checks.result(id);
-        return { id, title, open: check ? openIn(check) : 0, shown: !!check && !check.running && !!check.items.length };
+      const rows = batch.cards.map(card => {
+        const check = checks.result(card.id);
+        const shown = !!check && !check.running && !!check.items.length;
+        const open = check ? openIn(check) : 0;
+        // A sentence the user changed since is not compared either.
+        const waits = left.has(card) || !!check?.items.some(item => item.done === "edited");
+        const note = check && (shown || check.gone) ? checkWords(check) : t("ui.note_check_kind_left");
+        return { id: card.id, title: card.title, open, shown, note, waits };
       });
       return {
+        ids: rows.map(row => row.id),
         look: rows.filter(row => row.shown && row.open).sort((a, b) => b.open - a.open),
-        fine: rows.filter((row, at) => row.shown && !row.open && !left.has(batch.cards[at])),
-        left: rows.filter((row, at) => !(row.shown && row.open) && left.has(batch.cards[at])),
+        fine: rows.filter(row => !(row.shown && row.open) && !row.waits),
+        left: rows.filter(row => !(row.shown && row.open) && row.waits),
         words: batchWords(this.desk, batch),
         hasRest: batches.left(batch).length > 0
       };
@@ -589,8 +591,10 @@ export class NoteCheckHere {
           if (batch) desk.batches.see(batch.mapId);
           for (const { card } of all) checks.see(card.id);
         });
-    // Several cards checked with one press are one line.
-    if (batch && !batch.seen) {
+    // One at a time, the newest: with it seen the one before it comes up; the ✕ puts all of them away.
+    const check = all.filter(item => !item.seen).at(-1);
+    // Several cards checked with one press are one line, in the place of theirs.
+    if (batch && !batch.seen && (!check || batch.ended.get(check.card.id) === check)) {
       const text = batchWords(desk, batch);
       const el = chip(text);
       if (hasItems(desk, batch))
@@ -605,8 +609,6 @@ export class NoteCheckHere {
         );
       return close(el);
     }
-    // One at a time, the newest: with it seen the one before it comes up; the ✕ puts all of them away.
-    const check = all.filter(item => !item.seen).at(-1);
     if (!check) return;
     const text = checkWords(check);
     // A narrow row cuts the words short.

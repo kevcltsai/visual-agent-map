@@ -89,6 +89,8 @@ export interface NoteCheck {
 /** A note that is no card, as its file is. */
 export interface PlainNotes {
   read(path: string): Promise<string>;
+  /** AI may not write it. */
+  locked(path: string, text: string): Promise<boolean>;
   /** Writes `after` when the note still says `before`; an editor that shows the note takes it as a step of its own undo. */
   write(path: string, before: string, after: string): Promise<"written" | "edited" | "failed">;
 }
@@ -162,6 +164,8 @@ export class NoteChecks {
   private readonly controllers = new Map<string, AbortController>();
   /** The texts a check or its buttons left, by their hash: only those may carry what the check found. */
   private readonly known = new WeakMap<NoteCheck, Set<string>>();
+  /** Tells the items of one run from those of another in the same result. */
+  private runs = 0;
   private readonly watchers = new Set<(check: NoteCheck) => void>();
   constructor(private readonly host: NoteCheckHost) {}
 
@@ -245,7 +249,8 @@ export class NoteChecks {
     const last = this.checks.get(card.id);
     // Nothing of it was compared: it begins again.
     const before = rest && (last?.items.length || last?.left.length) ? last : undefined;
-    const picked = !!keys || before?.picked === true;
+    // The rest of a whole check that took picked sentences in stays a whole one.
+    const picked = !!keys || (before?.picked === true && (before.part === true || !before.items.length));
     const latest = this.result(card.id);
     // Picked sentences join the result there is.
     const onto = !picked ? before : before?.items.length ? before : latest?.items.length ? latest : undefined;
@@ -297,6 +302,7 @@ export class NoteChecks {
     keys: readonly string[] | undefined
   ): Promise<void> {
     const { card } = check;
+    const nth = ++this.runs;
     const map = await this.mapOf(card);
     let saved: Checked;
     let high = false;
@@ -486,9 +492,9 @@ export class NoteChecks {
     );
     const reasked = redone.flatMap(item => itemKeys(item).map((key, at) => ({ key, text: item.places[at].core })));
     for (const item of [...(before?.left ?? []), ...reasked])
-      if (!there.has(item.key)) earlier.push(editedMeanwhile(item, `${earlier.length}-edited`));
+      if (!there.has(item.key)) earlier.push(editedMeanwhile(item, `${nth}-${earlier.length}-edited`));
     const show = (): void => {
-      check.items = [...earlier, ...items.map(item => ({ ...item, id: `${earlier.length}-${item.id}` }))];
+      check.items = [...earlier, ...items.map(item => ({ ...item, id: `${nth}-${item.id}` }))];
     };
     show();
     leave(
@@ -564,7 +570,11 @@ export class NoteChecks {
     map: MapDocument | undefined,
     card?: (note: Note) => void
   ): Promise<Checked> {
-    if (plain) return plainNote(path, await this.host.plain().read(path));
+    if (plain) {
+      const text = await this.host.plain().read(path);
+      const aiLocked = await this.host.plain().locked(path, text);
+      return { ...plainNote(path, text), ...(aiLocked ? { aiLocked } : {}) };
+    }
     const note = await this.host.repository().readNote(path, map);
     card?.(note);
     return note;
@@ -593,10 +603,14 @@ export class NoteChecks {
     return check;
   }
 
+  /** The checks of this note, running or not. */
+  allOf(path: string): NoteCheck[] {
+    return [...this.checks.values()].filter(check => check.card.path === path);
+  }
   /** The cards with a finished check whose note this is. */
   ofNote(path: string): string[] {
-    return [...this.checks.values()]
-      .filter(check => !check.running && check.card.path === path)
+    return this.allOf(path)
+      .filter(check => !check.running)
       .map(({ card }) => card.id);
   }
   /** The note changed: who shows the check is told when that changes what it says. */
@@ -706,12 +720,13 @@ export class NoteChecks {
     items: readonly string[],
     action: CheckAction,
     how: CheckPress
-  ): Promise<"written" | "edited" | "failed"> {
+  ): Promise<"written" | "edited" | "locked" | "failed"> {
     const { card } = check;
     const wanted = new Set(items);
     let answer: "written" | "edited" | "failed" = "edited";
     try {
       const before = await this.host.plain().read(card.path);
+      if (await this.host.plain().locked(card.path, before)) return "locked";
       const saved = plainNote(card.path, before);
       const chosen = check.items.filter(item => wanted.has(item.id));
       const next = pressed(textsOf(saved), chosen, action, check.language);

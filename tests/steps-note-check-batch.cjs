@@ -81,7 +81,7 @@ test('Obsidian closes: nothing more is started', async () => {
   w.batches.dispose();
   await w.all();
   await run;
-  assert.deepEqual([w.log.started.length, w.batches.all().length], [3, 0]);
+  assert.deepEqual([w.log.started.length, w.batches.all().length, w.log.told], [3, 0, 0], 'and nobody is told');
 });
 test('checked before, then stopped at once: opening the old result does not make it a finished one, and the rest checks the whole card', async () => {
   const w = world(), run = w.batches.start(cardsOf(1)), old = { card: { id: 'c0' }, items: [{ id: '1' }], left: [] };
@@ -96,4 +96,23 @@ test('checked before, then stopped at once: opening the old result does not make
   await w.all();
   await rest;
   assert.deepEqual([plain(w.log.started), w.batches.left(w.batch()).length], [[['c0', false]], 0]);
+});
+test('the usage limit while others still run: it is told as ended only when they ended, and cannot be started again before', async () => {
+  const w = world(), run = w.batches.start(cardsOf(5));
+  await settled();
+  await w.end('c0', { why: 'budget' });
+  await w.batches.rest('m');
+  assert.deepEqual([w.batch().running, w.log.started.length], [true, 3]);
+  await w.all();
+  await run;
+  assert.deepEqual([w.batch().running, w.batches.left(w.batch()).map(card => card.id).join()], [false, 'c0,c3,c4']);
+});
+test('a card that waits and was checked by itself meanwhile is not checked again; one of which only sentences were picked is', async () => {
+  const w = world(), run = w.batches.start(cardsOf(5));
+  await settled();
+  w.batches.stop('m');
+  await run;
+  w.results.set('c3', { items: [], left: [] });
+  w.results.set('c4', { items: [], left: [], picked: true });
+  assert.equal(w.batches.left(w.batch()).map(card => card.id).join(), 'c0,c1,c2,c4');
 });

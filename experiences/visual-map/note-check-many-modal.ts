@@ -29,7 +29,7 @@ export class CheckManyModal extends Modal {
     for (const { card, off } of this.cards) {
       const row = names.createDiv({ cls: "vam-multi-research-topic", attr: { dir: "auto" } });
       row.createSpan({ text: card.title });
-      if (off !== null) row.createDiv({ cls: "vam-check-many-off", text: t("ui.note_check_many_skipped_0", off) });
+      if (off !== null) row.createDiv({ cls: "vam-check-why", text: t("ui.note_check_many_skipped_0", off) });
     }
     const actions = modalActions(this);
     if (count)

@@ -26,9 +26,22 @@ export const lettersOf = (text: string): string =>
     .replace(/[^\p{L}\p{N}]/gu, "")
     .toLowerCase();
 
+/** A selection that begins or ends inside a link takes all of it: half a link leaves letters of its address behind. */
+function wholeLinks({ before, text, after }: CheckPick): CheckPick {
+  const all = before + text + after;
+  let from = before.length;
+  let to = from + text.length;
+  for (const { 0: link, index } of all.matchAll(/!?\[[^\]\n]*\]\([^)\n]*\)|!?\[\[[^\]\n]*\]\]/g)) {
+    const end = index + link.length;
+    if (index < from && from < end) from = index;
+    if (index < to && to < end) to = end;
+  }
+  return { before: all.slice(0, from), text: all.slice(from, to), after: all.slice(to) };
+}
 /** The keys of the sentences the selection touches, in the order given. */
 export function pickedKeys(pick: CheckPick, sentences: readonly { key: string; raw: string }[]): string[] {
-  const [before, text, after] = [pick.before, pick.text, pick.after].map(lettersOf);
+  const { before: start, text: middle, after: rest } = wholeLinks(pick);
+  const [before, text, after] = [start, middle, rest].map(lettersOf);
   const all = before + text + after;
   const from = before.length;
   const to = from + text.length;

@@ -13,6 +13,7 @@ export function plainNotesOf(plugin: VisualAgentMapPlugin): PlainNotes {
       if (text === undefined) throw new Error(t("ui.note_check_why_gone_note"));
       return text;
     },
+    locked: async (path, text) => (await plugin.markdownAnnotations?.isLocked(path, text)) ?? false,
     write: async (path, before, after) => (await plugin.markdownAnnotations?.writeText(path, before, after)) ?? "failed"
   };
 }
@@ -24,15 +25,15 @@ export function plainUndo(plugin: VisualAgentMapPlugin): {
   show: (file: TFile, sentence: string) => Promise<void>;
 } {
   const steps: Action[] = [];
-  const write = async (path: string, from: string, to: string): Promise<void> => {
-    if ((await plugin.markdownAnnotations?.writeText(path, from, to)) !== "written")
+  const write = async (path: string, from: string, to: string, undo = false): Promise<void> => {
+    if ((await plugin.markdownAnnotations?.writeText(path, from, to, undo)) !== "written")
       throw new Error(t("ui.annotation_undo_edited"));
   };
   return {
     record: (path, before, after) => {
       const step: Action = {
         undo: async () => {
-          await write(path, after, before);
+          await write(path, after, before, true);
           steps.splice(steps.indexOf(step), 1);
         },
         redo: () => write(path, before, after)

@@ -31,7 +31,8 @@ function fakeChat() {
 /** A map of three cards (root, a, b) and its chat. */
 async function chatHarness() {
   const { repo, app } = fixture('en');
-  const settings = { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'claude:sonnet', mapChatRecords: false };
+  // The step behind a new map (key points) needs an AI of its own: tests/steps-quick-points.cjs turns it on and has one.
+  const settings = { ...DEFAULT_SETTINGS, quickPoints: false, language: 'en', cliModel: 'claude:sonnet', mapChatRecords: false };
   repo.settings = settings;
   const doc = { id: 'map-a', title: 'Steak', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
   await repo.ensureTopicFolders('Agent Workspace/Topics/map-a');

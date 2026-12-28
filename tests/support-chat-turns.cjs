@@ -36,7 +36,8 @@ async function turnWorld(start = STEAK) {
   const { repo, app, contents, files } = fixture('en');
   app.vault.configDir = '.obsidian';
   app.workspace = { getLeavesOfType: () => [], getActiveViewOfType: () => null };
-  const settings = { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'claude:haiku', mapChatRecords: false };
+  // The step behind a new map (key points) needs an AI of its own: tests/steps-quick-points.cjs turns it on and has one.
+  const settings = { ...DEFAULT_SETTINGS, quickPoints: false, language: 'en', cliModel: 'claude:haiku', mapChatRecords: false };
   repo.settings = settings;
   const doc = { id: 'map-a', title: start.title, version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
   await repo.ensureTopicFolders('Agent Workspace/Topics/map-a');

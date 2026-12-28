@@ -170,16 +170,20 @@ export function attachmentCard(
   return card;
 }
 
-/** On a dark page the picture shows `dark` (styles.css, ebook.css); undefined: always its own. */
-function showDark(image: HTMLImageElement, dark: string | undefined): void {
-  image.classList.toggle("vam-has-dark", !!dark);
-  if (dark) image.style.setProperty("--vam-dark-picture", `url(${JSON.stringify(dark)})`);
-}
-/** The enlarged copy of a picture shows what the picture itself shows. */
-export function showSame(copy: HTMLImageElement, image: HTMLImageElement): void {
-  copy.src = image.currentSrc || image.src;
-  const dark = /^url\("(.*)"\)$/.exec(image.style.getPropertyValue("--vam-dark-picture"))?.[1];
-  showDark(copy, dark);
+/** The pages whose figures already change with the theme. */
+const themed = new WeakSet<Document>();
+/** Every figure in `root` shows the picture of the page's theme, also after the theme changes (`data-figure` holds its asset name). */
+function followTheme(doc: Document, root: ParentNode, assets: Readonly<Record<string, string>>): void {
+  // Asked of the page, not left to the browser: a book inside Obsidian follows Obsidian (ebook/hosted.ts), not the system.
+  const query = doc.defaultView?.matchMedia("(prefers-color-scheme: dark)");
+  const show = (within: ParentNode): void => {
+    for (const image of Array.from(within.querySelectorAll<HTMLImageElement>("img[data-figure]")))
+      image.src = assetSource(assets, `${image.dataset.figure}${query?.matches ? DARK_ASSET : ""}`) ?? image.src;
+  };
+  show(root);
+  if (themed.has(doc) || !root.querySelector("img[data-figure]")) return;
+  themed.add(doc);
+  query?.addEventListener("change", () => show(doc));
 }
 
 /**
@@ -232,10 +236,9 @@ export function fillDetailRoot(
     if (src.startsWith("vam-asset:")) {
       const name = src.slice("vam-asset:".length);
       const data = assetSource(assets, name);
-      const dark = assetSource(assets, name + DARK_ASSET);
       if (data) image.setAttribute("src", data);
       else image.replaceWith(omitted());
-      if (data && dark) showDark(image, dark);
+      if (data && assetSource(assets, name + DARK_ASSET)) image.setAttribute("data-figure", name);
     } else if (/^https?:\/\//i.test(src)) {
       image.setAttribute("referrerpolicy", "no-referrer");
       image.setAttribute("loading", "lazy");
@@ -263,6 +266,7 @@ export function fillDetailRoot(
     wrap.append(table);
   }
   target.append(...Array.from(root.childNodes).map(child => doc.importNode(child, true)));
+  followTheme(doc, target, assets);
   // Controls with click handlers are built on the live page: importNode copies nodes, never their listeners.
   for (const card of Array.from(target.querySelectorAll("a.vam-attachment-card")))
     card.replaceWith(attachmentCard(doc, card, assets, ui));

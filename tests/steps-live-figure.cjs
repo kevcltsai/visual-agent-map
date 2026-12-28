@@ -57,6 +57,9 @@ test('a picture of the user with such a name is never thrown away: the figure is
   assert.deepEqual([has('cat.dark.png'), has('cat.figure.js'), has('x.figure.js'), has('x.dark.png'), trashed], [true, false, true, true, []]);
   await app.vault.rename(file('cat.png'), `${DIR}/x.png`); await settle();
   assert.deepEqual([has('x.figure.js'), has('x.dark.png'), has('cat.dark.png')], [true, true, true]);
+  await app.vault.rename(file('x.png'), `${DIR}/cat.png`); await settle();
+  await app.vault.rename(file('cat.png'), `${DIR}/dog.png`); await settle();
+  assert.deepEqual([has('dog.figure.js'), has('dog.dark.png'), has('x.figure.js'), has('cat.dark.png'), trashed], [true, true, false, true, []]);
 });
 
 test('a name that only changes its capitals keeps the code; one that cannot follow does not hold up the next', async () => {

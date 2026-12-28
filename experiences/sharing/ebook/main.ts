@@ -9,7 +9,7 @@ import { renderAtlas } from "./atlas";
 import { createAtlasPager } from "./atlas-pager";
 import { needsSqueeze, squeezePunctuation } from "./punctuation";
 import { pageAt, paginate, watchSize, type EbookPage } from "./paginate";
-import { fillDetail, fillTranslatedDetail, linkRow, showSame } from "../viewer/detail";
+import { fillDetail, fillTranslatedDetail, linkRow } from "../viewer/detail";
 import { createViewerElement } from "../viewer/dom";
 import { pickShareLanguage, shareLanguageKey, shareReadKey } from "../viewer/language";
 import { createScaleControl } from "../viewer/scale-control";
@@ -1315,7 +1315,7 @@ export function startEbook(doc: Document): void {
     const caption = image.closest("figure")?.querySelector(".eb-captext")?.textContent?.trim() || image.alt.trim();
     boxClose.textContent = ui.close;
     boxPicture.alt = image.alt;
-    showSame(boxPicture, image);
+    boxPicture.src = image.currentSrc || image.src;
     boxCaption.textContent = caption;
     boxCaption.hidden = !caption;
     box.setAttribute("aria-label", caption || ui.enlargeImage);

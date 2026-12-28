@@ -12,17 +12,21 @@ export function keepFigureFilesTogether(plugin: Plugin, done: () => void): void 
   let events: { from: string; to: string | null }[] = [];
   let timer: number | undefined;
   let work = Promise.resolve();
+  /** A figure whose name the others could not take -> the name they still have. */
+  const apart = new Map<string, string>();
   const follow = async (from: string, to: string | null): Promise<void> => {
-    const had = figureFilesOf(from)!;
+    const had = figureFilesOf(apart.get(from) ?? from)!;
     if (!vault.getFileByPath(had.code)) return;
     // Taken away only to be written anew (Sync, an editor of pictures): still the picture of this figure.
     if (to === null && vault.getFileByPath(from)) return;
+    const kept = apart.get(from) ?? from;
+    apart.delete(from);
     const next = to === null ? null : figureFilesOf(to);
     // A dark picture without code there is an ordinary picture of the user's: this one stays an ordinary picture too, until it has a
     // name of its own again.
     const inTheWay =
       next && next.code !== had.code && !vault.getFileByPath(next.code) && vault.getFileByPath(next.dark);
-    if (inTheWay && next.dark !== had.dark) return;
+    if (inTheWay && next.dark !== had.dark) return void apart.set(to!, kept);
     for (const part of ["dark", "code"] as const) {
       const file = vault.getFileByPath(had[part]);
       if (!file) continue;

@@ -29,9 +29,9 @@ function figureOf(app: App, embed: HTMLElement, notePath: string): Figure | null
 function addPlay(app: App, embed: HTMLElement, { picture, code, dark }: Figure): void {
   let figure: LiveFigure | undefined;
   embed.addClass("vam-live-figure");
-  embed.toggleClass("vam-has-dark", !!dark);
+  embed.toggleClass("has-dark", !!dark);
   // Shown in place of the picture's own file, so that everything that can be done with the picture stays as it is.
-  if (dark) embed.setCssProps({ "--vam-dark-picture": `url(${JSON.stringify(app.vault.getResourcePath(dark))})` });
+  if (dark) embed.setCssProps({ "--vam-live-figure-dark": `url(${JSON.stringify(app.vault.getResourcePath(dark))})` });
   const play = embed.createEl("button", { cls: "vam-live-figure-play", attr: { type: "button" } });
   setIcon(play.createSpan(), "play");
   play.createSpan({ text: t("ui.live_figure_try") });

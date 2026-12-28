@@ -81,6 +81,7 @@
   }
   /* A light plate behind pictures, so a black drawing on a transparent background (a chapter icon) stays visible. Opaque photos cover it. */
   .vam-sample-detail img, .vam-read-lightbox-figure img, .vam-view .vam-canvas-image img { background: #f2f2f2; border-radius: 4px; }
+  .vam-sample-detail img[data-figure] { background: none; border-radius: 0; }
   /* The same plate behind a diagram drawn by the Mermaid of Obsidian before 1.15: its dark lines are fixed in the drawing, and letters without a colour of their own must stay dark on it. */
   svg[aria-roledescription]:not(.pele) { background: #f2f2f2; color: #1f1f1f; border-radius: 4px; }
 }

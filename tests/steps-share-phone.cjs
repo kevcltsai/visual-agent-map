@@ -54,7 +54,19 @@ const onPhone = (t, phone, levels, drive) =>
       const card = id => `document.querySelector('.vam-node[data-level-id="${id}"]')`;
       const words = text => `[...document.querySelectorAll('button')].find(el => el.getClientRects().length && el.textContent.includes(${JSON.stringify(text)}))`;
       const back = async () => { await evaluate('window.history.back()'); await pause(500); };
-      await drive({ evaluate, send, swipe, tap, at, bar, card, words, back });
+      /** Two fingers apart (or together) around this point. */
+      const pinch = async (x, y, from, to) => {
+        const both = gap => [{ x: x - gap, y, id: 0 }, { x: x + gap, y, id: 1 }];
+        await touch('touchStart', both(from));
+        for (let i = 1; i <= 8; i++) {
+          await touch('touchMove', both(from + ((to - from) * i) / 8));
+          await pause(16);
+        }
+        await touch('touchEnd', []);
+        await pause(300);
+        return evaluate('visualViewport.scale');
+      };
+      await drive({ evaluate, send, pinch, swipe, tap, at, bar, card, words, back });
     });
   });
 
@@ -191,6 +203,29 @@ test('all cards: a finger on a card moves the map, resting on it first moves the
     assert.equal(await evaluate(`document.querySelector('.vam-inspector').hidden`), false, 'a tap opens its note');
     await back();
     assert.equal(await evaluate(`document.querySelector('.vam-inspector').hidden`), true, 'back closes it');
+  }));
+
+test('two fingers make a text larger, also on a card, and small again on the map; a turned phone keeps the page and the place on it (headless Chrome)', t =>
+  onPhone(t, PHONES.upright, { shown: true, tabs: true }, async ({ evaluate, send, pinch, tap, at, bar, card }) => {
+    await tap(card('heat'));
+    const large = await pinch(195, 330, 15, 100);
+    assert.ok(large > 1.5, `larger: ${large}`);
+    // Pressed from the program: enlarged, the button stands somewhere else under the finger.
+    await evaluate(`${bar('up')}.click()`);
+    await pause(400);
+    assert.equal((await at()).title, null);
+    assert.ok((await pinch(60, 100, 100, 5)) < 1.05, 'the map lets go of it');
+    await tap(card('heat'));
+    await tap(bar('after'));
+    await tap(`document.querySelectorAll('.vam-read-pick button')[1]`);
+    const { title, end } = await at();
+    await evaluate(`scrollTo(0, ${end / 2})`);
+    await pause(200);
+    await send('Emulation.setDeviceMetricsOverride', { width: 750, height: 342, deviceScaleFactor: 1, mobile: true });
+    await pause(500);
+    const side = await at();
+    assert.equal(side.title, title, 'on its side: the same page');
+    assert.ok(Math.abs(side.y / side.end - 0.5) < 0.1, `where it was being read: ${JSON.stringify(side)}`);
   }));
 
 test('on a wide screen nothing of this shows, and back leaves the page as on any other (headless Chrome)', t =>

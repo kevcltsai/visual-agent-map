@@ -314,6 +314,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .vam-view .vam-canvas-image { cursor: inherit; touch-action: none; }
 .vam-view .vam-canvas-image img { pointer-events: none; }
 .vam-view .vam-canvas-image .vam-anchor { touch-action: none; }
+.vam-view .vam-viewport.is-page-enlarged, .vam-view .vam-viewport.is-page-enlarged * { touch-action: auto; }
 .vam-view .vam-annotated-pill { white-space: nowrap; }
 .vam-view .vam-canvas-image-name { overflow-wrap: anywhere; word-break: normal; }
 .vam-view .vam-anchor:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }

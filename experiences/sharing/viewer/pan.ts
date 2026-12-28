@@ -35,7 +35,13 @@ export function setupPan({ viewport, moveBy, zoomBy, tapped }: PanHost): Pan {
     viewport.setPointerCapture(id);
     viewport.classList.add("is-panning");
   };
+  // The browser made the whole page larger (two fingers on a text): on the map its own fingers have to be able to make it small again,
+  // or the reader stays in there.
+  const eye = window.visualViewport;
+  const enlarged = (): boolean => !!eye && eye.scale > 1.02;
+  eye?.addEventListener("resize", () => viewport.classList.toggle("is-page-enlarged", enlarged()));
   viewport.addEventListener("pointerdown", event => {
+    if (event.pointerType === "touch" && enlarged()) return;
     const target = event.target as Element;
     // While the whole map is read its cards stay where they are and fill most of the screen: a drag that starts on one pans too.
     // A finger moves the map wherever it lands, also on a card that can be moved: there it has to rest first (main.ts, dragCard).

@@ -21,6 +21,10 @@ export function createPageScroll(viewport: HTMLElement): PageScroll {
   const small = view.matchMedia(SMALL);
   let box: HTMLElement | null = null;
   let width = view.innerWidth;
+  /** How far down the page is read, 0 to 1, and the same kept while the phone is turned. */
+  let read = 0;
+  let turned: number | null = null;
+  const room = (): number => Math.max(1, root.scrollHeight - view.innerHeight);
   /** What stays at the top while the page scrolls. */
   const bar = (): number => doc.querySelector<HTMLElement>(".vam-toolbar")?.offsetHeight ?? 0;
   const topOf = (el: HTMLElement): number => el.getBoundingClientRect().top + view.scrollY - bar();
@@ -50,11 +54,19 @@ export function createPageScroll(viewport: HTMLElement): PageScroll {
     root.classList.remove(ON);
     viewport.style.removeProperty("height");
   }
-  view.addEventListener("scroll", () => box?.dispatchEvent(new Event("scroll")), { passive: true });
+  view.addEventListener(
+    "scroll",
+    () => {
+      if (view.innerWidth === width && root.classList.contains(ON)) read = view.scrollY / room();
+      box?.dispatchEvent(new Event("scroll"));
+    },
+    { passive: true }
+  );
   view.addEventListener("resize", () => {
     if (view.innerWidth === width) return;
     width = view.innerWidth;
-    // Turned round: the map is measured again, and the card drawn for it.
+    // Turned round: the map is measured again, and the card drawn for it, where it was being read.
+    if (box) turned = read;
     leave();
   });
   return {
@@ -64,6 +76,9 @@ export function createPageScroll(viewport: HTMLElement): PageScroll {
       enter();
       if (part) answer(part);
       else box = null;
+      read = turned ?? 0;
+      if (turned !== null) view.requestAnimationFrame(() => view.scrollTo(0, read * room()));
+      turned = null;
     },
     leave
   };

@@ -101,13 +101,7 @@ async function walkThrough({ page, note, look, opens, windows }) {
   }
   if (look === EXPORTED) {
     // The file a user would save, opened by itself, as PR 969 was not: there every card but the first was gone, while the map was right.
-    await evaluate("window.saved = []; window.showSaveFilePicker = async () => ({ createWritable: async () => ({ write: async blob => void saved.push(blob), close: async () => {}, abort: async () => {} }) }); 0");
-    for (const names of [["匯出或分享心智圖"], ["網頁（HTML）"]]) if (!(await go(names))) throw new Error(`the way to the exported page stops at ${names[0]}`);
-    await evaluate("(async () => { for (let i = 0; i < 100; i++) { const button = [...document.querySelectorAll('.modal button')].find(one => one.textContent.trim() === '存成檔案'); if (button && !button.disabled) return; await new Promise(done => setTimeout(done, 100)); } })()");
-    if (!(await go(["存成檔案"]))) throw new Error("the exported page can not be saved");
-    const html = await evaluate("(async () => { for (let i = 0; i < 100; i++) { const page = window.saved.find(blob => /html/.test(blob.type)); if (page) return page.text(); await new Promise(done => setTimeout(done, 100)); } return null; })()");
-    if (!html) throw new Error("no exported page was saved");
-    await page.openHtml(html);
+    await page.openHtml(await page.savedHtml());
     await evaluate("window.wrong = []; window.addEventListener('error', event => wrong.push(event.message)); 0");
   }
   if (look !== "編輯") {

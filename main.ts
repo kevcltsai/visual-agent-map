@@ -222,6 +222,7 @@ import { startFirstTasks } from "./experiences/visual-map/guide/guide-list";
 import { PluginFeedback } from "./ui/feedback/plugin-feedback";
 import { hasLegacyChatModel, settingsFromSaved } from "./settings-from-saved";
 import { cardVault } from "./core/card-vault";
+import { readWholeNote, startCardStore, wholeNoteViews } from "./experiences/visual-map/card-store-host";
 
 export {
   hasLegacyChatModel,
@@ -355,11 +356,7 @@ export default class VisualAgentMapPlugin extends Plugin {
    */
   /** The write coordinator of the chapter notes: the callouts, the reader's notes and (T6) the rewrite all go through it. */
   private readonly bookNoteWriter = createNoteWriter({
-    openViews: path =>
-      this.openMarkdownViews(path).map(view => ({
-        text: () => this.repo.cards.joined(path, view.text()),
-        replace: next => view.replace(this.repo.cards.edited(path, next))
-      })),
+    openViews: path => wholeNoteViews(this.repo.cards, path, this.openMarkdownViews(path)),
     canWrite: content => !isLegacyAiCard(content, frontmatter(content)),
     rawGuarded: (path, transform, options) => this.repo.updateNoteRawGuarded(path, transform, options),
     rerender: path =>
@@ -687,13 +684,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       ),
     lockedSkipped: titles => void new Notice(lockedSkippedNotice(titles)),
     notes: {
-      readText: async path => {
-        const open = this.openMarkdownViews(path)[0];
-        if (open) return this.repo.cards.joined(path, open.text());
-        const file = this.app.vault.getAbstractFileByPath(path);
-        if (!(file instanceof TFile)) throw new Error("missing");
-        return cardVault(this.app).read(file);
-      },
+      readText: path => readWholeNote(this.app, path, this.openMarkdownViews(path)[0]),
       write: (path, transform) => this.bookNoteWriter(path, transform),
       keepWords: (...write) => this.repo.userWords.inEdit(...write)
     },
@@ -1173,7 +1164,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     this.repo.obsidianMayUpdateLinks(); // note which "update links" setting is on before any dialog changes it
     await this.mapCopies.load();
     await this.mapRescue.load();
-    this.startCards();
+    startCardStore(this);
     this.repo.onUnreadableMaps = failures => this.mapRescue.unreadable(failures);
     // Finishes copies and takes back card notes a crash cut off, before any rebuildDerivedData strips their map id and before a chat
     // batch stages cards (the view awaits `orphansAdopted`). `ready` cannot wait for the layout, which waits for every visible VAM tab,
@@ -1408,35 +1399,11 @@ export default class VisualAgentMapPlugin extends Plugin {
   migrateNoteStyles(): Promise<void> {
     return migrateNoteStyles(this);
   }
-  private dropKnowledgeIndex(file: unknown, oldPath?: string): void {
+  dropKnowledgeIndex(file: unknown, oldPath?: string): void {
     if (file instanceof TFile)
       this.knowledgeIndex.changed(oldPath ? [file.path, oldPath] : [file.path], this.isMap(file));
   }
-  /** Maps that keep their own data (core/card-store.ts) are read and written as such from here on. */
-  private startCards(): void {
-    const { cards } = this.repo;
-    const { vault, metadataCache } = this.app;
-    const touch = (file: { path: string }): void => cards.touch(file.path);
-    this.registerEvent(vault.on("create", touch));
-    this.registerEvent(vault.on("modify", touch));
-    this.registerEvent(vault.on("delete", touch));
-    this.registerEvent(vault.on("rename", (file, from) => cards.renamed(from, file.path)));
-    this.registerEvent(metadataCache.on("changed", touch));
-    cards.spare = path => this.mapRescue.cardsOf(path);
-    cards.keepDamaged = content => this.mapRescue.keepDamaged(content);
-    cards.failed = (path, error) => this.recordFailure(path, error);
-    // What a map keeps of a card changed: whoever goes by the note's file is told as if that had changed.
-    cards.changed = paths => {
-      for (const path of paths) {
-        const file = vault.getAbstractFileByPath(path);
-        if (!(file instanceof TFile)) continue;
-        this.dropKnowledgeIndex(file);
-        this.noteModified(file);
-      }
-    };
-    cards.start();
-  }
-  private noteModified(file: TFile): void {
+  noteModified(file: TFile): void {
     this.collectUnsynced(file.path);
     if (!this.writing) for (const view of this.views()) view.mapSync.changed(file);
   }

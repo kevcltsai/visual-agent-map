@@ -17,6 +17,12 @@ export function cardVault(app: App): App["vault"] {
 /** The whole text of the note at `path` whose open editor holds `text`. */
 export const cardText = (app: App, path: string, text: string): string =>
   stores.get(app)?.store.joined(path, text) ?? text;
+/** What a card's note will read as once `text` was written to it. */
+export const settledCard = (app: App, path: string, text: string): string =>
+  stores.get(app)?.store.settled(path, text) ?? text;
+/** What goes in the open editor of the note at `path` for the whole text `text`; the map gets the rest. */
+export const editedCard = (app: App, path: string, text: string): string =>
+  stores.get(app)?.store.edited(path, text) ?? text;
 /** What the map keeps of the note at `path`, for whoever goes by the look of the file whether a note changed. */
 export const cardStamp = (from: App | App["vault"], path: string): string => stores.get(from)?.store.stamp(path) ?? "";
 /** The properties of a note as Obsidian has them indexed, with what its map keeps. */

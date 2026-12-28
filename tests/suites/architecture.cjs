@@ -100,7 +100,7 @@ const OVERSIZED = new Map([
   // ---
   ['main.ts', 2466],
   // ---
-  ['repository.ts', 2770],
+  ['repository.ts', 2715],
   // ---
   // ---
   ['experiences/sharing/viewer/main.ts', 2152],

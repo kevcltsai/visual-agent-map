@@ -1,4 +1,4 @@
-import { cardVault } from "../../core/card-vault";
+import { cardText, cardVault, editedCard, settledCard } from "../../core/card-vault";
 import { clip as clipLine } from "../../core/clip";
 import { summaryAtRisk, type KeptOfUser } from "../../core/user-words-write";
 import type { OnBookSave } from "../../map-history";
@@ -754,7 +754,7 @@ export class ChatActionWriter {
           said: run.message ?? "",
           kept: found => (kept = found)
         });
-        next = this.plugin.repo.cards.settled(source.file.path, next);
+        next = settledCard(this.app, source.file.path, next);
         const card = this.map?.nodes.find(item => item.path === editKey);
         const edited = async (): Promise<ChatOutcome> => {
           const drawn = storedNote(action.replace, next.slice(at, next.length - tail), next);
@@ -772,7 +772,7 @@ export class ChatActionWriter {
           // The dedupe can drop a line whose newline belongs to the tail; then the changed range is found from the two texts,
           // so the editor ends up exactly as `next`, which the undo entry compares against.
           const before = source.editor.getValue();
-          const after = this.plugin.repo.cards.edited(source.file.path, next);
+          const after = editedCard(this.app, source.file.path, next);
           let from = at;
           let to = at + action.find.length;
           let inserted = next.slice(at, next.length - tail);
@@ -1388,9 +1388,8 @@ export class ChatActionWriter {
     if (!source || source.text !== expected || source.file.path !== path) throw this.ports.chatUndoRefusal();
     if (source.editor) {
       // No await between the live editor comparison and replacement.
-      const { cards } = this.plugin.repo;
-      if (cards.joined(path, source.editor.getValue()) !== expected) throw this.ports.chatUndoRefusal();
-      source.editor.setValue(cards.edited(path, text));
+      if (cardText(this.app, path, source.editor.getValue()) !== expected) throw this.ports.chatUndoRefusal();
+      source.editor.setValue(editedCard(this.app, path, text));
     } else {
       await cardVault(this.app).process(source.file, current => {
         // Vault.process may wait behind another writer. Compare the actual preimage.

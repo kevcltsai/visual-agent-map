@@ -1,5 +1,6 @@
-import { stringifyYaml } from "obsidian";
+import { parseYaml, stringifyYaml } from "obsidian";
 import type { MapDocument } from "../map-model";
+import { piecesOf } from "./card-data";
 import { frontmatter } from "./repository-frontmatter";
 import { noteLink } from "./repository-note-references";
 
@@ -9,7 +10,7 @@ import { noteLink } from "./repository-note-references";
  */
 export const CONTENTS_START = "<!-- visual-agent-map:contents:start -->";
 export const CONTENTS_END = "<!-- visual-agent-map:contents:end -->";
-const MARKER = /^<!-- visual-agent-map:contents:(start|end) -->[ \t]*$/;
+const MARKER = /^\s*<!-- visual-agent-map:contents:(start|end) -->\s*$/;
 
 const PROGRAMS =
   /(<!-- visual-agent-map:contents:start -->[\s\S]*?<!-- visual-agent-map:contents:end -->|^```agent-map[^\n]*\n[\s\S]*?^```)/m;
@@ -27,7 +28,7 @@ const shown = (name: string): string =>
   name.replace(/[[\]|]/g, char => ({ "[": "［", "]": "］", "|": "｜" })[char] ?? char).replace(/%%/g, "％％");
 
 /** No link of Obsidian can hold these. */
-const UNLINKABLE = /[[\]|#^]/;
+const UNLINKABLE = /[[\]|#^]|%%/;
 
 /** One line a card, below the card it hangs on, in the order the map keeps them. A card no link can lead to has its name only. */
 export function contentsLines({ nodes }: Pick<MapDocument, "nodes">, hasNote: (path: string) => boolean): string[] {
@@ -54,27 +55,47 @@ export function contentsLines({ nodes }: Pick<MapDocument, "nodes">, hasNote: (p
 interface Named {
   nodes: readonly { path: string }[];
 }
-/** Whether a line of the list is the program's: it names a card of one of `maps`, wherever Obsidian made its link point meanwhile. */
-function ownLine(maps: readonly Named[]): (line: string) => boolean {
-  const names = new Set(maps.flatMap(map => map.nodes.map(node => shown(nameOf(node.path)))));
-  return line => {
+/**
+ * Which lines of `list` are the program's: as it writes them for a card of one of `maps`, also where Obsidian wrote the link its own way,
+ * and for a card an older VAM took off the map without knowing the list. A line the user changed or typed is not one.
+ */
+function ownLines(list: readonly string[], maps: readonly Named[]): (line: string) => boolean {
+  const paths = maps.flatMap(map => map.nodes.map(node => node.path.replace(/\.md$/i, "")));
+  const targets = new Set(paths.flatMap(path => [path, nameOf(path)]));
+  const names = new Set(paths.map(path => shown(nameOf(path))));
+  const folders = new Set(paths.map(path => path.slice(0, path.lastIndexOf("/") + 1)));
+  const read = (line: string): { target?: string; name: string } | null => {
     const text = /^\s*- (.*?)\s*$/.exec(line)?.[1];
-    if (text === undefined) return !line.trim();
-    const wiki = /^\[\[([^\]|]+?)(?:\\?\|([^\]]*))?\]\]$/.exec(text);
-    const link = /^\[([^\]]*)\]\(<?([^)>]+)>?\)$/.exec(text);
-    if (!wiki && !link) return names.has(text);
-    let target = wiki ? wiki[1] : link![2];
+    if (text === undefined) return null;
+    const wiki = /^\[\[([^\]|]+)\|([^\]]*)\]\]$/.exec(text);
+    if (wiki) return { target: wiki[1].replace(/\.md$/i, ""), name: wiki[2] };
+    const link = /^\[([^\]]*)\]\(<?(.+?)>?\)$/.exec(text);
+    if (!link) return { name: text };
     try {
-      if (link) target = decodeURIComponent(target);
+      return { target: decodeURIComponent(link[2]).replace(/\.md$/i, ""), name: link[1] };
     } catch {
-      // As it is written.
+      return { target: link[2], name: link[1] };
     }
-    return [nameOf(target), wiki?.[2], link?.[1]].some(name => name !== undefined && names.has(shown(name)));
+  };
+  const linkOf = (line: string): string | undefined => {
+    const item = read(line);
+    if (item?.target === undefined) return undefined;
+    const { target, name } = item;
+    const own = targets.has(target)
+      ? names.has(name)
+      : shown(nameOf(target)) === name && folders.has(target.slice(0, target.lastIndexOf("/") + 1));
+    return own ? name : undefined;
+  };
+  const linked = new Set(list.map(linkOf));
+  return line => {
+    const item = read(line);
+    if (!item) return false;
+    return item.target === undefined ? names.has(item.name) && !linked.has(item.name) : linkOf(line) !== undefined;
   };
 }
 
 /** The place in the file for the list: in front of the program's part. */
-const PROGRAM_PART = /(?:^%%[ \t]*\r?\n)?^```agent-map[ \t]*\r?$/m;
+const PROGRAM_PART = /(?:^%%[ \t]*\n\s*)?^```agent-map[ \t]*$/m;
 
 /** `content` with the list of `map`. What the user typed between its lines moves below it; every other line stays. */
 function withContents(
@@ -85,18 +106,27 @@ function withContents(
 ): string {
   const program = PROGRAM_PART.exec(content)?.index ?? content.length;
   const head = content.slice(0, program).split("\n");
-  const own = ownLine([before, map]);
   const edge = (name: string): number => head.findIndex(line => MARKER.exec(line)?.[1] === name);
   let start = edge("start");
   let end = edge("end");
+  const own = ownLines(start >= 0 && end > start ? head.slice(start, end) : head, [before, map]);
   // One of the two was deleted: the lines next to the other one are the list.
   if (start >= 0 && end < start) for (end = start + 1; end < head.length && own(head[end]);) end++;
   else if (start < 0 && end >= 0) for (start = end; start > 0 && own(head[start - 1]);) start--;
   const block = [CONTENTS_START, ...contentsLines(map, hasNote), CONTENTS_END];
   if (start < 0) return [...trimmed(head), "", ...block, "", content.slice(program)].join("\n");
-  const typed = head.slice(start, end).filter(line => !MARKER.test(line) && !own(line));
+  // What stood apart, with lines of the list between, stays apart.
+  const typed = trimmed(head.slice(start, end).map(line => (MARKER.test(line) || own(line) ? "" : line)));
+  const apart = typed.filter((line, index) => line.trim() || typed[index - 1]?.trim());
   const rest = head.slice(end).filter(line => !MARKER.test(line));
-  const next = [...head.slice(0, start), ...block, ...(typed.length ? ["", ...typed] : []), ...rest].join("\n");
+  const next = [
+    ...head.slice(0, start),
+    ...(start && head[start - 1].trim() ? [""] : []),
+    ...block,
+    ...(apart.length ? ["", ...apart] : []),
+    ...(rest[0]?.trim() ? [""] : []),
+    ...rest
+  ].join("\n");
   return `${next}${content.slice(program)}`;
 }
 function trimmed(lines: string[]): string[] {
@@ -105,35 +135,75 @@ function trimmed(lines: string[]): string[] {
   return lines.slice(0, end);
 }
 
-const FRONT = /^(---\r?\n)([\s\S]*?)(\r?\n---(?:\r?\n|$))/;
-/** The map's title among the names Obsidian finds the file by; the title it had before goes, the user's own names stay. */
+const FRONT = /^(---\n)([\s\S]*?\n)(---(?:\n|$))/;
+/**
+ * The map's title among the names Obsidian finds the file by; the title it had before goes, the user's own names stay. Only the line of
+ * that name changes where the names stand in a list. When the result could not be read back, nothing is changed.
+ */
 function withAlias(content: string, before: string, title: string): string {
   const front = FRONT.exec(content);
-  if (!front) return content;
-  let known: unknown;
+  const name = title.replace(/\s+/g, " ").trim();
+  const old = before.replace(/\s+/g, " ").trim();
+  if (!front || !name) return content;
   try {
-    known = frontmatter(content).aliases;
+    const names = namesIn(content);
+    if (names.includes(name) && (old === name || !names.includes(old))) return content;
+    const add = !names.includes(name);
+    const item = stringifyYaml([name]).trim();
+    const pieces = piecesOf(front[2]);
+    const at = pieces.findIndex(piece => piece.key === "aliases");
+    if (at < 0) pieces.push({ text: `aliases:\n  ${item}\n` });
+    else {
+      const lines = pieces[at].text.split("\n");
+      const first = lines.findIndex((line, index) => index && /^\s*- /.test(line));
+      const mine = lines.findIndex((line, index) => index && old !== name && String(itemIn(line)) === old);
+      if (mine > 0)
+        lines.splice(
+          mine,
+          1,
+          ...(add
+            ? [
+                lines[mine].replace(
+                  /^(\s*)- (?:"[^"]*"|'[^']*'|.*?)(\s+#.*)?$/,
+                  (_, indent: string, note = "") => `${indent}${item}${note}`
+                )
+              ]
+            : [])
+        );
+      else if (first > 0) lines.splice(first, 0, ...(add ? [`${/^\s*/.exec(lines[first])![0]}${item}`] : []));
+      else {
+        const note = /\s#.*$/.exec(lines[0])?.[0] ?? "";
+        const next = [...(add ? [name] : []), ...names.filter(own => own !== old)];
+        lines.splice(0, lines.length, `aliases:${note}`, ...next.map(own => `  ${stringifyYaml([own]).trim()}`), "");
+      }
+      pieces[at].text = lines.join("\n");
+    }
+    const result = front[1] + pieces.map(piece => piece.text).join("") + front[3] + content.slice(front[0].length);
+    const kept = namesIn(result);
+    return kept.includes(name) && names.every(own => own === old || kept.includes(own)) ? result : content;
   } catch {
     return content;
   }
-  const names = (Array.isArray(known) ? known : known === undefined || known === null ? [] : [known]).map(String);
-  const name = title.replace(/\n/g, " ").trim();
-  if (!name || (names.includes(name) && (before === title || !names.includes(before)))) return content;
-  const at = names.indexOf(before.replace(/\n/g, " ").trim());
-  const next = [...new Set(at < 0 ? [name, ...names] : names.map((item, index) => (index === at ? name : item)))];
-  const lines = stringifyYaml({ aliases: next }).trimEnd();
-  // The property with the lines that belong to it, as whoever wrote it left them.
-  const own = /^["']?aliases["']?[ \t]*:.*(?:\r?\n(?:[ \t]+\S.*|-(?:[ \t].*|$)))*/m;
-  const props = own.test(front[2]) ? front[2].replace(own, () => lines) : `${front[2]}\n${lines}`;
-  return front[1] + props + front[3] + content.slice(front[0].length);
 }
+function namesIn(content: string): string[] {
+  const known = frontmatter(content).aliases;
+  return (Array.isArray(known) ? known : known === undefined || known === null ? [] : [known]).map(String);
+}
+const itemIn = (line: string): unknown => {
+  const list = /^\s*- /.test(line) ? (parseYaml(line.trim()) as unknown) : undefined;
+  return Array.isArray(list) ? list[0] : undefined;
+};
 
-/** The program's part in a comment, so a reader of the file sees the list and not the data. */
+/** The program's part in a comment, so a reader of the file sees the list and not the data. A sign of it that is there stays. */
 function hidden(content: string): string {
-  return content.replace(
-    /(^%%[ \t]*\r?\n)?(^```agent-map[ \t]*\r?\n[\s\S]*?\n```[ \t]*$)/m,
-    (all, open: string | undefined, block: string) => (open ? all : `%%\n${block}\n%%`)
-  );
+  const block = /^```agent-map[ \t]*\n[\s\S]*?\n```[ \t]*$/m.exec(content);
+  if (!block) return content;
+  const before = content.slice(0, block.index);
+  const after = content.slice(block.index + block[0].length);
+  const open = /(?:^|\n)%%[ \t]*\n\s*$/.test(before) ? "" : "%%\n";
+  // The next one may open the comment of the cards' data.
+  const close = /^\s*\n%%[ \t]*(?:\n(?!\s*```agent-map-cards)|$)/.test(after) ? "" : "\n%%";
+  return before + open + block[0] + close + after;
 }
 /** `%%` would end that comment. It only stands inside the strings of the data, where this means the same. */
 export const mapJson = (map: MapDocument): string => JSON.stringify(map, null, 2).replace(/%(?=%)/g, "\\u0025");

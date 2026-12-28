@@ -1,5 +1,7 @@
 import { translate, type NoteLanguage } from "../i18n";
 import type { MapDocument, TopicRelationKind } from "../map-model";
+import { splitFrontmatter } from "./link-rewrite";
+import { frontmatter } from "./repository-frontmatter";
 import { aliasFallback, linkAlias } from "./repository-names";
 import { REFERENCE_START, REFERENCE_END, section, placeholder, withoutReference } from "./repository-note-body";
 
@@ -197,7 +199,16 @@ function withoutPlaceLines(content: string): string {
  * Whether two texts of a note are the same but for those lines. A note loses them with its next write and is not written for them alone: on
  * another computer it may be the older one, and would then replace what the user typed there.
  */
-export const differOnlyInPlace = (a: string, b: string): boolean => withoutPlaceLines(a) === withoutPlaceLines(b);
+export function differOnlyInPlace(a: string, b: string): boolean {
+  const parts = (content: string): [string, string] => {
+    const { head, body } = splitFrontmatter(withoutPlaceLines(content));
+    // The user's comments and quotes in the properties are no change: written anew they would be gone.
+    return [JSON.stringify(Object.entries(frontmatter(head)).sort(([x], [y]) => (x < y ? -1 : 1))), body];
+  };
+  const [propsA, bodyA] = parts(a);
+  const [propsB, bodyB] = parts(b);
+  return bodyA === bodyB && propsA === propsB;
+}
 
 /** The lines a note's block of references has now, without its sources: a note of a map that keeps its own data has them nowhere else. */
 function writtenReferences(body: string): string[] {

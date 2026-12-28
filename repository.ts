@@ -2373,7 +2373,7 @@ export class Repository {
     };
     // Each note is derived from its own text and the maps, so a few are written at a time.
     await writePool([...nodeFiles.values()], NOTE_READS, async file => {
-      if (!(await inScope(file))) return;
+      if (!(await inScope(file)) || (await this.cards.waits(file))) return;
       // Notes inside an unreadable map's folder are not judged without that map: leave them exactly as they are.
       if (scan.skippedRoots.some(root => file.path.startsWith(`${root}/`) && !ownership.has(file.path))) return;
       // Compare against the in-memory copy, then derive again from the file's current content inside the write,

@@ -194,6 +194,15 @@ export class CardStore {
     return this.entered.has(path) && !!this.cardAt(path);
   }
 
+  /**
+   * Whether a note has nothing of its record while its map cannot be gone by: the map's data is damaged, or it was given back to notes
+   * that are not here yet. It is left as it is until one of the two has arrived.
+   */
+  async waits(file: TFile): Promise<boolean> {
+    const card = this.on ? this.cardAt(file.path) : undefined;
+    if (!card || !this.maps.get(card.mapPath)?.readOnly) return false;
+    return !holdsRecord(await this.app.vault.cachedRead(file));
+  }
   /** Whether the note at `path` is a card of such a map that is written only for a change in it (see `differOnlyInPlace`). */
   staysAsIs(path: string): boolean {
     const card = this.on ? this.cardAt(path) : undefined;

@@ -106,10 +106,11 @@ export const sameApartFromCards = (a: string, b: string): boolean =>
 export function withoutCardBlock(content: string): string {
   const block = blockOf(content);
   if (!block) return content;
-  const before = content.slice(0, block.start).replace(/(?:%%[ \t]*\r?\n)?[^\n]*\n$/, "");
+  const before = content.slice(0, block.start).replace(/(?:%%[ \t]*\r?\n\s*)?[^\n]*\n$/, "");
   const inside = content.slice(block.start, block.end < 0 ? undefined : block.end);
   const own = inside.split(/\r?\n/).filter(line => line.trim() && !/^(?:[{%]|"|```)/.test(line));
-  const after = block.end < 0 ? "" : content.slice(block.end).replace(/^```[ \t]*\r?\n?(?:%%[ \t]*(?:\r?\n|$))?/, "");
+  const after =
+    block.end < 0 ? "" : content.slice(block.end).replace(/^```[ \t]*\r?\n?(?:\s*%%[ \t]*(?:\r?\n|$))?/, "");
   return `${before.trimEnd()}\n${own.length ? `\n${own.join("\n")}\n` : ""}${after.trim() ? `\n${after.trimStart()}` : ""}`;
 }
 
@@ -218,7 +219,7 @@ interface Piece {
   text: string;
 }
 /** The properties of a front matter block, and what stands between them (comments, empty lines), in order. */
-function piecesOf(block: string): Piece[] {
+export function piecesOf(block: string): Piece[] {
   const pieces: Piece[] = [];
   // Empty lines and comments belong to the value before them only when more of it follows.
   let waiting = "";

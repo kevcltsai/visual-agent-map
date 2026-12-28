@@ -1,6 +1,7 @@
 import type { TFile, Vault } from "obsidian";
 import { parseMap, type MapDocument } from "../map-model";
 import { mapCards, readCardData } from "./card-data";
+import { splitFrontmatter } from "./link-rewrite";
 import { mapJson, writeMapPage } from "./map-page";
 import { rebaseLegacyAimNotePaths } from "./legacy-aim-paths";
 
@@ -37,12 +38,16 @@ export function moveNotePath(oldPath: string, newPath: string): (path: string) =
 /** `hasNote`: which cards of a map that keeps its own data can be linked in its list. */
 export function writeMapContent(content: string, map: MapDocument, hasNote: (path: string) => boolean): string {
   const keeps = readCardData(content).state !== "none";
-  const text = content
-    .replace(/^# .*$/m, () => `# ${map.title.replace(/\n/g, " ")}`)
-    .replace(
-      /```agent-map\s*\n[\s\S]*?\n```/,
-      () => `\`\`\`agent-map\n${keeps ? mapJson(map) : JSON.stringify(map, null, 2)}\n\`\`\``
-    );
+  // Another program may have turned the line ends of the file: read as one kind, and written as it has them.
+  if (keeps && content.includes("\r\n")) {
+    const text = writeMapContent(content.replace(/\r\n/g, "\n"), map, hasNote);
+    return /^[^\n]*\r\n/.test(content) ? text.replace(/\n/g, "\r\n") : text;
+  }
+  // The first line that starts so may be a comment in the properties.
+  const { head, body } = splitFrontmatter(content);
+  const title = body.replace(/^# .*$/m, () => `# ${map.title.replace(/\n/g, " ")}`);
+  const data = keeps ? mapJson(map) : JSON.stringify(map, null, 2);
+  const text = head + title.replace(/```agent-map\s*\n[\s\S]*?\n```/, () => `\`\`\`agent-map\n${data}\n\`\`\``);
   return keeps ? writeMapPage(text, mapCards(content), map, hasNote) : text;
 }
 /**

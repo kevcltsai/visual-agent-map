@@ -66,16 +66,21 @@ export const hasRest = (check: NoteCheck): boolean =>
 /** The cards of a batch that are not through; one whose note is gone cannot be, and is named all the same. */
 const openCards = ({ batches, checks }: CheckDesk, batch: CheckBatch): Set<CheckedCard> =>
   new Set([...batches.left(batch), ...batch.cards.filter(({ id }) => checks.of(id)?.gone)]);
-/** Those of them this batch did not get to: a result such a card has is of an earlier time. */
-const notBegun = (batch: CheckBatch, left: ReadonlySet<CheckedCard>): Set<CheckedCard> =>
-  new Set(batch.waiting.filter(card => left.has(card)));
+/** Those of them this batch did not get to, or not to one sentence: a result such a card has is of an earlier time. */
+const notBegun = ({ checks }: CheckDesk, batch: CheckBatch, left: ReadonlySet<CheckedCard>): Set<CheckedCard> =>
+  new Set(
+    [...left].filter(card => {
+      const before = batch.ended.get(card.id)?.previous;
+      return batch.waiting.includes(card) || (!!before && before === checks.result(card.id) && !hasRest(before));
+    })
+  );
 /** What became of several cards checked with one press. */
 export function batchWords(desk: CheckDesk, batch: CheckBatch): string {
   const { batches, checks } = desk;
   const count = batch.cards.length;
   if (batch.running) return t("ui.note_check_many_running_0_1", batches.done(batch), count);
   const missing = openCards(desk, batch);
-  const later = notBegun(batch, missing);
+  const later = notBegun(desk, batch, missing);
   const open = batch.cards.reduce((sum, card) => {
     const check = later.has(card) ? undefined : checks.result(card.id);
     return sum + (check ? openIn(check) : 0);
@@ -479,7 +484,7 @@ export class NoteCheckHere {
     batches.see(batch.mapId);
     const cards = (): ManyCards => {
       const left = openCards(this.desk, batch);
-      const later = notBegun(batch, left);
+      const later = notBegun(this.desk, batch, left);
       const rows = batch.cards.map(card => {
         const check = checks.result(card.id);
         const shown = !!check && !check.running && !!check.items.length;

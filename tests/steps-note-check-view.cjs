@@ -120,19 +120,22 @@ test('a check pressed in the note of a card, with the map behind that tab: a Not
 });
 test('several cards stopped half-way: one that was not begun is named so, its earlier result neither counts nor passes for this one', () => {
   const w = world(), { batches, checks } = w.desk;
-  const cards = ['a', 'b', 'c'].map(id => ({ id, path: `${id}.md`, title: id, mapId: 'm', mapPath: 'Map.md' }));
+  const cards = ['a', 'b', 'c', 'd'].map(id => ({ id, path: `${id}.md`, title: id, mapId: 'm', mapPath: 'Map.md' }));
   const result = (card, change) => ({ card, running: false, seen: false, items: [wrong], left: [], texts: {}, ...change });
   checks.checks.set('a', result(cards[0], {}));
   checks.checks.set('b', result(cards[1], { why: 'stopped', left: [{ key: 'k' }] }));
   const old = result(cards[2], {});
   checks.checks.set('c', old);
-  batches.batches.set('m', { mapId: 'm', mapPath: 'Map.md', cards, waiting: [cards[2]], now: new Set(), ended: new Map(), running: false, ending: true, was: new Map([['c', old]]), seen: false });
+  // Cut off before its first sentence was compared.
+  const older = result(cards[3], {}), cut = result(cards[3], { items: [], why: 'stopped', previous: older });
+  checks.checks.set('d', cut);
+  batches.batches.set('m', { mapId: 'm', mapPath: 'Map.md', cards, waiting: [cards[2]], now: new Set(), ended: new Map([['d', cut]]), running: false, ending: true, was: new Map([['c', old]]), seen: false });
   let many;
   w.here.show = (_id, given) => { many = given.cards(); };
   w.here.openBatch();
   assert.deepEqual(plain(many.look.map(row => [row.id, row.waits])), [['a', false], ['b', true]]);
-  assert.deepEqual(plain(many.left.map(row => [row.id, row.shown, /last result/.test(row.note)])), [['c', true, true]]);
-  assert.match(many.words, /2.*2/, 'two cards not through, two sentences to look at');
+  assert.deepEqual(plain(many.left.map(row => [row.id, row.shown, /last result/.test(row.note)])), [['c', true, true], ['d', true, true]]);
+  assert.match(many.words, /3.*2/, 'three cards not through, two sentences to look at');
 });
 
 test('what became of a check is said on the open map; closing it afterwards says it no second time', () => {

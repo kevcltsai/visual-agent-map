@@ -74,7 +74,6 @@ test('artifact gate rejects invalid manifests, version drift and missing distrib
   for (const file of ['main.js', 'styles.css', 'manifest.json', 'LICENSE', 'README.md', 'README.zh-TW.md', 'INSTALL.md']) {
     cases.push({ change: directory => rmSync(join(directory, file)), message: file });
   }
-  cases.push({ change: directory => writeFileSync(join(directory, 'main.js'), `${readFileSync(join(directory, 'main.js'), 'utf8')}\n//${'x'.repeat(5 * 1024 * 1024)}`), message: 'over the 5 MB the Obsidian scan allows' });
   cases.push({ change: directory => { const path = join(directory, 'NOTICE'); writeFileSync(path, `${readFileSync(path, 'utf8')}One more line.\n`); }, message: 'main.js is missing the complete NOTICE text' });
   cases.push({ change: directory => { const path = join(directory, '.github/workflows/release.yml'); writeFileSync(path, readFileSync(path, 'utf8').replace('styles.css --title', 'styles.css LICENSE --title')); }, message: 'A release carries exactly main.js, manifest.json, styles.css' });
   try {

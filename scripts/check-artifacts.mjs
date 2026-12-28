@@ -6,10 +6,9 @@ for (const path of ["README.md", "LICENSE"]) if (!existsSync(path)) throw new Er
 for (const path of required) if (!existsSync(path)) throw new Error(`Missing release artifact: ${path}`);
 if (!existsSync("response-schema.json")) throw new Error("Missing response-schema.json source.");
 const productionBundle = readFileSync("main.js", "utf8");
-// The Obsidian scan warns above 5 MB, and Obsidian Sync Standard does not sync such a file: 0.38.0 (5,233,680 bytes) passed, 0.39.0 (5,545,746) did not.
-const LARGEST_MAIN_JS = 5 * 1024 * 1024;
-const mainJsSize = Buffer.byteLength(productionBundle);
-if (mainJsSize > LARGEST_MAIN_JS) throw new Error(`main.js is ${mainJsSize} bytes, ${mainJsSize - LARGEST_MAIN_JS} over the 5 MB the Obsidian scan allows. Make the program smaller; taking a feature away needs the owner's words.`);
+// Only written down, never a refusal: the owner took the limit away on 2026-12-28 (「拿掉5mb上限」). Above 5,242,880 bytes the Obsidian scan warns and
+// Obsidian Sync Standard does not sync the plugin; nothing else changes for a user.
+process.stdout.write(`main.js: ${Buffer.byteLength(productionBundle)} bytes.\n`);
 for (const smokeMarker of ["VAM_SMOKE_PROFILE_ACTIVE", "Test overrides active", "flow-limits.smoke"]) if (productionBundle.includes(smokeMarker)) throw new Error(`Production main.js contains the smoke test marker "${smokeMarker}".`);
 if (!readFileSync("main.js", "utf8").includes("https://json-schema.org/draft/2020-12/schema")) throw new Error("main.js does not contain the embedded response schema.");
 

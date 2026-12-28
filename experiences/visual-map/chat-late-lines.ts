@@ -16,12 +16,12 @@ export function addLateLines(
   return true;
 }
 
-/** Takes away the lines that are no longer true; the answers that had one. */
-export function dropLateLines(
-  messages: readonly MapChatMessage[],
-  over: (line: MapChatLine) => boolean
-): MapChatMessage[] {
+/** Takes away the lines that are no longer true, also from the record; false when there was none. */
+export function dropLateLines(messages: readonly MapChatMessage[], over: (line: MapChatLine) => boolean): boolean {
   const had = messages.filter(message => message.lines.some(over));
-  for (const message of had) message.lines = message.lines.filter(line => !over(line));
-  return had;
+  for (const message of had) {
+    message.lines = message.lines.filter(line => !over(line));
+    message.relines?.();
+  }
+  return had.length > 0;
 }

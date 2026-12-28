@@ -92,7 +92,7 @@ async function built({ on = true, tree = TREE, reply = answer } = {}) {
   const begin = h.chat.begin;
   h.chat.begin = (...args) => { const turn = begin(...args); turn.assistant = { role: 'assistant' }; return turn; };
   h.chat.appendLines = lines => later.push(...lines);
-  h.chat.dropLines = over => { const gone = later.filter(over); for (const line of gone) later.splice(later.indexOf(line), 1); return gone.length ? [h.chat.turnsList.at(-1).assistant] : []; };
+  h.chat.dropLines = over => { const gone = later.filter(over); for (const line of gone) later.splice(later.indexOf(line), 1); if (gone.length) h.chat.turnsList.at(-1).assistant.relines(); };
   let saved = 0; h.view.chatTurns.state.chatLastRecord = { event() {}, relines() { saved++; } };
   h.control.reply = async () => ({ reply: 'Here it is', actions: tree, rejected: [], remaining: '' });
   await h.send('Why is my coffee sour?');

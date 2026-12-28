@@ -11,7 +11,7 @@ import type { CardRuns } from "./card-runs";
 import type { CardTaskContext } from "./card-task-context";
 import { drawnOnce, type HeldRepaints } from "./chat-write-batch";
 import type { MapChatPanel } from "./map-chat";
-import type { MapChatLine, MapChatMessage } from "./map-chat-types";
+import type { MapChatLine } from "./map-chat-types";
 import type { MadeMap } from "./chat-turns";
 import { errorNotice } from "./note-style-picker";
 import type { MapSession } from "./session/map-session";
@@ -123,16 +123,13 @@ export class ConcludeMap {
     if (written) lines.push({ status: "done", text: t(line, written) });
     if (error) lines.push({ status: "failed", text: unfinished(label, error) });
     if (!lines.length) return;
-    if (error) this.unfinishedIn.set(answer, record);
+    if (error) answer.relines = () => record?.relines();
     this.host.chat()?.appendLines(lines, answer);
     record?.relines();
   }
-  /** The answers with a line that a step did not finish, and their record. */
-  private readonly unfinishedIn = new WeakMap<MapChatMessage, MadeMap["record"]>();
   /** Run again without a failure: the chat no longer says that it is still to be done. */
   private finished(label: TranslationKey): void {
-    for (const answer of this.host.chat()?.dropLines(isUnfinished(label)) ?? [])
-      this.unfinishedIn.get(answer)?.relines();
+    this.host.chat()?.dropLines(isUnfinished(label));
   }
   /** It runs behind the map, so the map says so and has its Stop. */
   renderBar(parent: HTMLElement): void {

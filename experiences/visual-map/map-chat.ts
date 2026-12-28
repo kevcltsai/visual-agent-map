@@ -1373,11 +1373,9 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   appendLines(lines: MapChatLine[], onlyTo?: MapChatMessage): void {
     if (addLateLines(this.messages.at(-1), lines, onlyTo)) this.renderLog();
   }
-  /** Takes away result lines that are no longer true (a step that failed was done after all); the answers that had one. */
-  dropLines(over: (line: MapChatLine) => boolean): MapChatMessage[] {
-    const had = dropLateLines(this.messages, over);
-    if (had.length) this.renderLog();
-    return had;
+  /** Takes away result lines that are no longer true (a step that failed was done after all), also from the record. */
+  dropLines(over: (line: MapChatLine) => boolean): void {
+    if (dropLateLines(this.messages, over)) this.renderLog();
   }
   /**
    * An expansion that started with the last reply failed. The basis of its start line no longer counts that card: `next` is the
@@ -1556,7 +1554,8 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
         text: turn.reply,
         lines: turn.lines.map(restoredLine),
         modelLabel: turn.modelLabel || undefined,
-        stale: true
+        stale: true,
+        recordTurn: turn.turn
       };
       if (turn.stalePlan) {
         // What the plan was left as: waiting (no plan line), cancelled, or applied (stopped midway counts) with its result lines.

@@ -60,6 +60,12 @@ export class MapChatTurnRecord {
     private readonly log: (message: string) => void
   ) {}
 
+  /** Of a turn whose end is in the file already. */
+  static ended(...of: ConstructorParameters<typeof MapChatTurnRecord>): MapChatTurnRecord {
+    const record = new MapChatTurnRecord(...of);
+    record.ended = true;
+    return record;
+  }
   /** The turn has not written its end yet. */
   get isOpen(): boolean {
     return !this.ended;

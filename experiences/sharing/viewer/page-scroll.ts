@@ -2,6 +2,7 @@
 // the reading page of a book (viewer.css, `vam-card-page`). The reading view goes on asking the box how far it was scrolled; the box answers for
 // the page.
 import type { LevelViewHost } from "../../visual-map/levels/level-host";
+import type { Make } from "./legend";
 
 const ON = "vam-card-page";
 /** Too narrow, or too low (a phone on its side), for a box that scrolls under a title that does not. */
@@ -85,4 +86,15 @@ export function createPageScroll(viewport: HTMLElement): PageScroll {
     },
     leave
   };
+}
+
+/** A diagram wider than a phone slides sideways in a box of its own (viewer.css); elsewhere the box looks like nothing. */
+export function boxDiagrams(note: HTMLElement, make: Make): void {
+  for (const diagram of Array.from(note.querySelectorAll<SVGElement>("svg.pele, svg[aria-roledescription]"))) {
+    const box = make("span", "vam-wide");
+    // Its own style says that a finger only scrolls the page up and down.
+    diagram.style.removeProperty("touch-action");
+    diagram.replaceWith(box);
+    box.append(diagram);
+  }
 }

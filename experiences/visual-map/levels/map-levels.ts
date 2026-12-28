@@ -171,9 +171,8 @@ export class MapLevels extends LevelView {
   override turn(by: 1 | -1): boolean {
     return this.front ? this.front.turn(by) : super.turn(by);
   }
-  override upward(): void {
-    if (this.front) this.front.upward();
-    else super.upward();
+  override upward(whole = false): boolean {
+    return this.front ? this.front.upward(whole) : super.upward(whole);
   }
   override frameAll(whole = false, foot = 0): boolean {
     if (this.front) this.leavePicture();

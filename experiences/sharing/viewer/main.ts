@@ -1,4 +1,3 @@
-import type { LevelPlace } from "../../visual-map/levels/level-place";
 import { cardSummary } from "../../../core/deep-summary";
 import {
   applyCollapseLevel,
@@ -7,7 +6,6 @@ import {
   clampCardWidth,
   childIndex,
   branchSizeResolver,
-  walkDescendants,
   type MapNode
 } from "../../../map-graph";
 import { arrangeMap, medianHeight } from "../../../map-layout";
@@ -16,7 +14,7 @@ import { isBranchDirection } from "../../../layouts/compose";
 import { SMALLEST_ZOOM, withTextParents } from "../../../map-graph";
 import { boundaryBounds, type AnnotatedImageItem, type CanvasItem, type TextItem } from "../../visual-map/canvas-items";
 import { pictureTopics, ringMembers } from "../../visual-map/image-ring";
-import { dockImageRoots, imageRootBar, imageRootFollowers } from "../../visual-map/image-root";
+import { dockImageRoots, imageRootBar } from "../../visual-map/image-root";
 import { type RelationBox } from "../../visual-map/relation-geometry";
 import { edgeBoxReader } from "../../visual-map/tree-edge-rules";
 import { anchorLineAt, anchorLines, relationLines } from "../../visual-map/link-lines";
@@ -54,7 +52,9 @@ import { createHoverPreview } from "./hover-preview";
 import { ICONS } from "./icons";
 import { createLegend } from "./legend";
 import { createPageBar } from "./page-bar";
-import { createPageHistory, type PageHistory } from "./page-history";
+import { createCardDrag } from "./card-drag";
+import { boxDiagrams } from "./page-scroll";
+import { followPlaces, type PageHistory } from "./page-places";
 import { lightRelations, linkShapes, pictureLinks, treeLineShapes, type DrawnRelation } from "./map-lines";
 import { firstIn, headTags, holdHeights, markTrust, openPosition, refCard, speak, drawTreeAreas } from "./map-look";
 import { fill, readJson, readUiExtras, uiFrom } from "./ui-text";
@@ -82,7 +82,6 @@ const NARROW_QUERY = "(max-width: 600px)";
 const PANEL_DEFAULT = 300;
 const PANEL_MIN = 240;
 const ZOOM_MAX = 2;
-const DRAG_THRESHOLD = 4;
 
 const isText = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 
@@ -101,9 +100,6 @@ function storageSet(key: string, value: string): void {
   }
 }
 
-/** How long a finger rests on a card to take it along, and how far it may slip meanwhile. */
-const FINGER_RESTS = 400;
-const FINGER_STILL = 8;
 /** A phone held on its side. */
 const LOW_QUERY = "(max-height: 480px)";
 const isNarrow = (): boolean => window.matchMedia(NARROW_QUERY).matches;
@@ -1279,108 +1275,25 @@ export function startViewer(doc: Document): void {
       if (focusButton) after.querySelector<HTMLElement>(".vam-collapse-button")?.focus({ preventScroll: true });
     }
   }
-  /** A mouse drags a card at once. A finger moves the map, as on every map; resting on a card first it takes the card. */
-  function pressCard(event: PointerEvent, node: MapNode, card: HTMLElement): void {
-    if (event.pointerType !== "touch") return dragCard(event, node, card);
-    if ((event.target as Element).closest("button") || tones.holds(node.id)) return;
-    const { clientX: x, clientY: y } = event;
-    const off = (): void => {
-      window.clearTimeout(rests);
-      viewport.removeEventListener("pointermove", moved, true);
-      for (const end of ["pointerup", "pointercancel"]) viewport.removeEventListener(end, off, true);
-    };
-    const moved = (e: PointerEvent): void => {
-      if (e.pointerId !== event.pointerId || Math.hypot(e.clientX - x, e.clientY - y) > FINGER_STILL) off();
-    };
-    const rests = window.setTimeout(() => {
-      off();
-      pan.release(event.pointerId);
-      card.classList.add("is-dragging");
-      dragCard(event, node, card);
-    }, FINGER_RESTS);
-    viewport.addEventListener("pointermove", moved, true);
-    for (const end of ["pointerup", "pointercancel"]) viewport.addEventListener(end, off, true);
-  }
-  /** Moves one card for this visit only; nothing is saved and Auto layout puts it back. */
-  function dragCard(event: PointerEvent, node: MapNode, card: HTMLElement): void {
-    if (event.button !== 0 || !event.isPrimary || (event.target as Element).closest("button")) return;
-    // As on the map: the cards of a tab stand where the tab puts them.
-    if (tones.holds(node.id)) return;
-    const startX = event.clientX,
-      startY = event.clientY,
-      originX = node.x,
-      originY = node.y;
-    // The bar of a picture takes the whole picture with it, the parts below the root and every picture whose root is among them, at any depth
-    // (the map's rule, imageRootFollowers); any other card moves alone.
-    const carried = imageRootFollowers(
-      images.map(image => ({
-        id: image.id,
-        root: image.topic,
-        members: image.links.filter(link => link.ring).map(link => link.topic)
-      })),
-      id => {
-        const below = new Set<string>();
-        walkDescendants(graphChildren, id, below);
-        return below;
-      },
-      { topics: [node.id] }
-    );
-    const followers: Array<{ node: MapNode; x: number; y: number }> = [];
-    for (const id of carried.topics) {
-      const each = id === node.id ? undefined : byId.get(id);
-      if (each) followers.push({ node: each, x: each.x, y: each.y });
+  const pressCard = createCardDrag({
+    viewport,
+    images,
+    byId,
+    graphChildren,
+    zoom: () => view.zoom,
+    held: id => tones.holds(id),
+    release: pointerId => pan.release(pointerId),
+    place,
+    placeImages,
+    lines: () => scheduleEdges(),
+    started: () => (viewTouched = true),
+    moved: (ids, pictures) => {
+      originalPlaces = null;
+      tones.moved(ids, pictures as unknown as Spot[]);
+      suppressClick = true;
+      window.setTimeout(() => (suppressClick = false), 0);
     }
-    const pictures = images
-      .filter(image => carried.images.has(image.id))
-      .map(image => ({ image, x: image.x, y: image.y }));
-    let dragging = false;
-    const move = (e: PointerEvent): void => {
-      const dx = e.clientX - startX,
-        dy = e.clientY - startY;
-      if (!dragging) {
-        if (Math.hypot(dx, dy) <= DRAG_THRESHOLD) return;
-        dragging = true;
-        viewTouched = true;
-        card.classList.add("is-dragging");
-        card.setPointerCapture(e.pointerId);
-      }
-      node.x = originX + dx / view.zoom;
-      node.y = originY + dy / view.zoom;
-      // The pictures first: a root's card is placed from its picture.
-      if (pictures.length) {
-        for (const picture of pictures) {
-          picture.image.x = picture.x + dx / view.zoom;
-          picture.image.y = picture.y + dy / view.zoom;
-        }
-        placeImages();
-      }
-      for (const follower of followers) {
-        follower.node.x = follower.x + dx / view.zoom;
-        follower.node.y = follower.y + dy / view.zoom;
-        place(follower.node.id);
-      }
-      place(node.id);
-      scheduleEdges();
-    };
-    const up = (): void => {
-      card.removeEventListener("pointermove", move);
-      card.removeEventListener("pointerup", up);
-      card.removeEventListener("pointercancel", up);
-      card.classList.remove("is-dragging");
-      if (dragging) {
-        originalPlaces = null;
-        tones.moved(
-          [node.id, ...followers.map(one => one.node.id)],
-          pictures.map(one => one.image) as unknown as Spot[]
-        );
-        suppressClick = true;
-        window.setTimeout(() => (suppressClick = false), 0);
-      }
-    };
-    card.addEventListener("pointermove", move);
-    card.addEventListener("pointerup", up);
-    card.addEventListener("pointercancel", up);
-  }
+  });
 
   // ---- side panel
   const clampPanel = (width: number): number =>
@@ -1506,14 +1419,7 @@ export function startViewer(doc: Document): void {
     if (typeof item.detailHtml !== "string" || !item.detailHtml.trim()) return false;
     if (item.compact) fillTranslatedDetail(doc, container, item.detailHtml, item.compact, assets, ui);
     else fillDetail(doc, container, item.detailHtml, assets, ui);
-    // A diagram wider than a phone slides sideways in a box of its own (viewer.css); elsewhere the box looks like nothing.
-    for (const diagram of Array.from(container.querySelectorAll<SVGElement>("svg.pele, svg[aria-roledescription]"))) {
-      const box = make("span", "vam-wide");
-      // Its own style says that a finger only scrolls the page up and down.
-      diagram.style.removeProperty("touch-action");
-      diagram.replaceWith(box);
-      box.append(diagram);
-    }
+    boxDiagrams(container, make);
     return true;
   }
   const preview = createHoverPreview({
@@ -2210,56 +2116,18 @@ export function startViewer(doc: Document): void {
   const hashChapter = bookOpen ? chapterFromHash() : null;
   if (bookOpen === "read" || (bookOpen && hashChapter)) enterReading(hashChapter ?? undefined, false);
   else updateReadButton();
-  // What lies over the map on a phone is a place of its own; on a wide screen the note and the contents stand beside it.
-  const NOTE = "note:",
-    CARD = "card:",
-    TEXT = "text:",
-    PICTURE = "picture:",
-    MENU = "menu",
-    BOOK = "book",
-    ALL = "all";
   if (levels) legend.root.after(pageBar.root);
-  /** Pages read beside a picture, as they were left: a card alone does not say which picture. */
-  const besidePicture = new Map<string, LevelPlace>();
   if (levels)
-    history = createPageHistory(window, {
-      on: isPhone,
-      here: () => {
-        if (mode === "reading") return BOOK;
-        if (isPhone() && !outline.hidden) return MENU;
-        if (isPhone() && !inspector.hidden && selected) return NOTE + selected;
-        const page = levels?.place();
-        if (page?.picture) {
-          const key = `${PICTURE}${page.picture}:${page.show}:${page.id}`;
-          besidePicture.set(key, page);
-          return key;
-        }
-        return page ? (page.show === "text" ? TEXT : CARD) + page.id : levels?.showing ? "" : ALL;
-      },
-      lies: place => place === MENU || place.startsWith(NOTE),
-      passing: place => place === MENU,
-      go: place => {
-        if (!levels) return;
-        if (place === BOOK) return enterReading();
-        if (mode === "reading") enterMap();
-        const id = place.slice(place.indexOf(":") + 1);
-        const text = place.startsWith(TEXT);
-        if (isPhone()) setOutlineOpen(place === MENU, false);
-        if (place === MENU) return;
-        if (place.startsWith(NOTE)) return select(id);
-        if (!inspector.hidden) closeInspector();
-        if (place.startsWith(PICTURE)) {
-          const left = besidePicture.get(place);
-          return left && levels.restore(left);
-        }
-        if (levels.place()?.picture) levels.back(true);
-        if (place === ALL) {
-          if (levels.showing) levels.choose("all");
-          return;
-        }
-        if (!levels.showing) levels.choose("levels");
-        if (place) levels.open(id, true, { back: true, text, group: !text });
-        else levels.back(true);
+    history = followPlaces(window, levels, {
+      phone: isPhone,
+      reads: () => mode === "reading",
+      read: on => (on ? enterReading() : enterMap()),
+      menu: () => !outline.hidden,
+      openMenu: on => setOutlineOpen(on, false),
+      note: () => (inspector.hidden ? null : selected),
+      openNote: id => {
+        if (id) select(id);
+        else if (!inspector.hidden) closeInspector();
       }
     });
   const fonts = (doc as Document & { fonts?: { ready: Promise<unknown> } }).fonts;

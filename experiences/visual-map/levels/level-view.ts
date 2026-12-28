@@ -13,7 +13,8 @@ import { drawLevelLines, wholeLines } from "./level-lines";
 import type { CardSource, LevelViewHost } from "./level-host";
 import { WholeMeasure } from "./whole-measure";
 import { LevelTree } from "./level-tree";
-import { sameCamera, fadeCut, placesOf, slide, turnPage } from "./level-motion";
+import { sameCamera, fadeCut, placesOf, Rested, slideBetween, turnPage } from "./level-motion";
+import { pageNextTo } from "./page-turns";
 import { endReading, leavingAt, type Camera, type LevelPlace, type ShownTree } from "./level-place";
 import { KeptPictures, pictureStamp } from "./level-picture";
 import { LevelSwitch, TwoLevels } from "./level-switch";
@@ -58,8 +59,6 @@ const LOOSE_LIST = 3;
 const DOUBLE_MS = 500;
 /** How far an arrow key moves a text, in px. */
 const ARROW_SCROLL = 60;
-/** Pictures that change in this time after one was drawn are drawn together. */
-const PICTURE_REST_MS = 600;
 export class LevelView {
   private trees = new Map<string, ShownTree>();
   private rootOf = new Map<string, string>();
@@ -546,21 +545,12 @@ export class LevelView {
     if (!node || !this.holds(node.id) || !this.layer?.isConnected) return;
     const known = this.pictured.get(node.id);
     if (known === undefined || known === pictureStamp(this.cards.of(node.id))) return;
-    // The first one shows at once. Hundreds of covers can come or go together, and each drawing is of the whole map.
-    if (this.pictureRest) this.pictureOwed = true;
-    else this.drawPicture();
+    this.repaint.ask();
   }
-  private pictureRest = false;
-  private pictureOwed = false;
-  private drawPicture(): void {
-    this.pictureOwed = false;
-    this.pictureRest = true;
-    this.draw();
-    window.setTimeout(() => {
-      this.pictureRest = false;
-      if (this.pictureOwed && this.layer?.isConnected) this.drawPicture();
-    }, PICTURE_REST_MS);
-  }
+  private readonly repaint = new Rested(
+    () => this.draw(),
+    () => !!this.layer?.isConnected
+  );
   private stampOf(id: string): string {
     const stamp = this.pictured.get(id) ?? pictureStamp(this.cards.of(id));
     this.pictured.set(id, stamp);
@@ -681,14 +671,9 @@ export class LevelView {
           count: id => t("ui.level_cards_0", tree.there(id).length)
         });
       const cards = this.host.canvasNodes().filter(node => tree.has(node.id));
-      const area = {
-        x: Math.min(...cards.map(node => node.x)),
-        y: Math.min(...cards.map(node => node.y)),
-        w: shown.layout.width,
-        h: shown.layout.height
-      };
       const xs = cards.map(node => node.x),
         ys = cards.map(node => node.y);
+      const area = { x: Math.min(...xs), y: Math.min(...ys), w: shown.layout.width, h: shown.layout.height };
       shown.home = { x: (area.x + Math.max(...xs)) / 2, y: (area.y + Math.max(...ys)) / 2 };
       // It stands where the tree stands; only what is not this tree's can push it down.
       if (!this.flows) pushClear(area, taken);
@@ -1130,9 +1115,7 @@ export class LevelView {
       this.links.pop();
       if (this.open(link.from, true, { back: true, text: true })) return true;
     }
-    const to = !whole && this.readsText ? this.way.back(this.treeOf(id), id) : null;
-    if (to) return this.open(id, true, { back: true, to });
-    return this.up(whole);
+    return this.upward(whole);
   }
   /** The link that led to this card, while it is the last one followed. */
   private linkTo(id: string): { from: string; to: string } | null {
@@ -1157,25 +1140,13 @@ export class LevelView {
     this.showLast(root);
     this.draw(true);
     const { tree, layout } = this.trees.get(root)!;
-    this.faces.get(layout ? lastShown(tree, layout, last) : root)?.focus({
-      preventScroll: true
-    });
+    this.faces.get(layout ? lastShown(tree, layout, last) : root)?.focus({ preventScroll: true });
     return true;
-  }
-  /** Every page that is read, in the order of the map: the cards of a tree from its topic down, or with groups those, or the texts alone. */
-  private pages(): string[] {
-    const { flows, readsText } = this;
-    return [...this.trees].flatMap(([rootId, { tree }]) => {
-      const under = (id: string): string[] => [id, ...tree.reads(id).flatMap(under)];
-      if (flows && !readsText) return [rootId, ...tree.reads(rootId)].filter(id => tree.there(id).length);
-      return flows ? under(rootId).filter(id => this.cards.of(id).own) : under(rootId);
-    });
   }
   /** The page before the one being read, or after it; null at either end. */
   pageBeside(by: 1 | -1): string | null {
-    const pages = this.pages();
-    const at = this.at === null ? -1 : pages.indexOf(this.at);
-    return at < 0 ? null : (pages[at + by] ?? null);
+    const { flows, readsText } = this;
+    return pageNextTo(this.trees, { flows, readsText, own: id => !!this.cards.of(id).own }, this.at, by);
   }
   /** Turns to it: at its top, whatever was read there before. */
   turn(by: 1 | -1): boolean {
@@ -1185,11 +1156,10 @@ export class LevelView {
     return this.open(next, true, { fresh: true, ...(this.readsText ? { text: true } : { group: true }) });
   }
   /** One level up: from a text to its group, from a card to the one above it or the whole map. */
-  upward(): void {
-    if (!this.reading) return;
-    const to = this.readsText ? this.way.back(this.treeOf(this.at!), this.at!) : null;
-    if (to) this.open(this.at!, true, { back: true, to });
-    else this.up();
+  upward(whole = false): boolean {
+    if (!this.reading) return false;
+    const to = !whole && this.readsText ? this.way.back(this.treeOf(this.at!), this.at!) : null;
+    return to ? this.open(this.at!, true, { back: true, to }) : this.up(whole);
   }
   private onReadingKey(event: KeyboardEvent, tree: LevelTree): void {
     if (!this.at || event.isComposing) return;
@@ -1521,13 +1491,10 @@ export class LevelView {
     this.scrolls.putBack(texts);
     if (page) this.pagePlace.drawn(page, wanted, texts);
   }
-  /** Between the map and a card only the card itself moves, unless the map runs to the right. */
   private move(before: ReadonlyMap<string, DOMRect>): void {
     const id = this.at ?? this.was;
     if (!id) return;
     const { tree, direction } = this.trees.get(this.rootOf.get(id)!) ?? {};
-    const inside = this.at !== null && this.was !== null && before.has(this.at) && before.has(this.was);
-    const moves = [...this.faces].filter(([key]) => tree?.has(key) && (inside || direction === "right" || key === id));
-    slide(moves, before, this.at ? 1 : this.map!.viewport.zoom);
+    slideBetween(this.faces, before, { at: this.at, was: this.was, tree, direction, zoom: this.map!.viewport.zoom });
   }
 }

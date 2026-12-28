@@ -5,6 +5,7 @@ import { debugLog } from "../../../log-manager";
 import { clone, type MapDocument } from "../../../map-model";
 import { isManagedMapPath, type RebuildScope, type Repository } from "../../../repository";
 import type VisualAgentMapPlugin from "../../../main";
+import { withoutPlaceLines } from "../../../core/repository-note-references";
 import { withBooksOf } from "../../../core/book-pipeline/books";
 import { type Choice, ChoiceModal } from "../../../ui/modals/choice-modal";
 import {
@@ -217,6 +218,11 @@ export class MapFile {
     await host.app.vault.create(deleted.path, deleted.content);
     deleted.deleted = false;
     await this.rememberDeleted(host.plugin.repo.topicRoot(deleted.path), false);
+    // The trash holds notes that say everything themselves; a map that keeps its own data takes it out of them again. Each card reads
+    // the same either way: a note that cannot be written now holds back nothing.
+    await host.plugin.repo.cards
+      .takeAgain(deleted.path, withoutPlaceLines)
+      .catch(error => debugLog.appendLog("error", `Restored notes keep their record: ${String(error)}`));
     host.session.open(deleted.path, clone(deleted.map));
     await host.plugin.rebuildDerivedData(ofMap(deleted.map));
     await host.hydrate();

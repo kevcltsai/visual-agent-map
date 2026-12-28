@@ -20,6 +20,7 @@ import {
 } from "./card-data";
 import { isShared } from "./card-props";
 import { isMarkedMap } from "./map-file-in";
+import { NOTE_READS, writePool } from "./map-pool";
 import { frontmatter } from "./repository-frontmatter";
 import { withUsersSummary } from "./users-summary";
 
@@ -242,6 +243,23 @@ export class CardStore {
       this.queue(card, changeOf(this.propsOf(card), { ...this.propsOf(card), ...props }));
       return change(note);
     });
+  }
+  /**
+   * The map file at `mapPath` came back as it was, while leaving gave its notes everything ({@link giveBack}): they let go of it again.
+   * What a note says itself is the newer of the two, so it goes to the map. `change` is done to the note that is left.
+   */
+  async takeAgain(mapPath: string, change: (note: string) => string): Promise<void> {
+    if ((await this.stateOf(mapPath)) !== "own") return;
+    const paths = [...this.byNote].flatMap(([path, card]) => (card.mapPath === mapPath ? path : []));
+    try {
+      await writePool(paths, NOTE_READS, async path => {
+        const file = this.app.vault.getAbstractFileByPath(path);
+        if (file instanceof TFile && holdsRecord(await this.readFile(file))) await this.takeRecord(file, change);
+      });
+    } finally {
+      // Also when one could not be written: what the others let go of is on its way.
+      await this.settle(mapPath);
+    }
   }
   /** Notes that were just put on a map with their record still in them: the next write takes it out. */
   enter(paths: Iterable<string>): void {

@@ -34,10 +34,11 @@ import { BookNoteView } from "./experiences/visual-map/book-note-view";
 import { createBookStructurePort } from "./experiences/visual-map/book-structure-port";
 import type { TopicMarker } from "./topic-markers";
 import { registerInternalMarkerPresentation } from "./experiences/markdown-context/internal-markers";
-import { isCardText, playSocialVideos } from "./experiences/markdown-context/social-video-cards";
+import { registerSocialVideos } from "./experiences/markdown-context/social-video-cards";
 import { markPictureParagraphs } from "./experiences/markdown-context/picture-paragraphs";
 import { registerBookPlanView } from "./experiences/visual-map/book-plan-view";
 import { registerBookFigures } from "./experiences/book-figures/register";
+import { registerLiveFigures } from "./experiences/live-figure/register";
 import { registerMermaidZoom, type MermaidZoomHandle } from "./experiences/mermaid-zoom/register";
 import { KnowledgeIndex } from "./experiences/visual-map/knowledge-retrieval";
 import { VisualAgentMapView, VIEW_TYPE } from "./experiences/visual-map/view";
@@ -1028,13 +1029,11 @@ export default class VisualAgentMapPlugin extends Plugin {
     await finishModelMigration(this, saved, hasLegacyChatModel(saved));
     this.applyReadingScale();
     registerInternalMarkerPresentation(this);
-    // Facebook and Instagram videos play in the notes of cards; the user's other notes and canvases keep Obsidian's plain links.
-    this.registerMarkdownPostProcessor((element, { sourcePath }) => {
-      if (isCardText(this.app, sourcePath)) playSocialVideos(element);
-    });
+    registerSocialVideos(this);
     for (const kind of TOPIC_KINDS) addIcon(kindIconId(kind), kindIconSvg(kind));
     this.mermaidZoom = registerMermaidZoom(this);
     registerBookFigures(this);
+    registerLiveFigures(this);
     registerBookPlanView(
       this,
       () => this.settings.language,

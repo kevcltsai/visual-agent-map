@@ -3,6 +3,8 @@
     {
       "why": "opened",
       "files": [
+        "experiences/live-figure/player.ts",
+        "experiences/live-figure/register.ts",
         "experiences/markdown-context/annotations/controller.ts",
         "experiences/markdown-context/image-translate-action.ts",
         "experiences/markdown-context/markdown-context-ai.ts",

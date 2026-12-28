@@ -5250,6 +5250,9 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.unused_pictures_trash_0": "把 {0} 張移到垃圾桶",
   "ui.unused_pictures_done_0": "已把 {0} 張圖移到垃圾桶。",
   "ui.unused_pictures_done_kept_0_1": "已把 {0} 張圖移到垃圾桶。另外 {1} 張剛剛又被用到，留著。",
+  "ui.live_figure_try": "動手試",
+  "ui.live_figure_close": "回到圖片",
+  "ui.live_figure_stopped": "這張圖跑不動，已經停下。圖片還在，一樣看得懂。",
   "ui.closed_with_work_0":
     "「{0}」的 Obsidian 分頁關掉了，它正在做的 AI 工作也停了。寫好的都留著。要接著做，重新打開這張圖，再按一次。",
   "ui.closed_with_work_reopen": "重新打開",

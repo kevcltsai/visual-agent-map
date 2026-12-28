@@ -48,6 +48,16 @@ test('a card tells what its page shows; without the notes nothing of them travel
   assert.ok(!/Why|How|text|preview/.test(without), without);
 });
 
+test('points read from the text of a card stand on its right, and its page begins with the text', () => {
+  const { pointsFromMark } = load('core/points-from.ts');
+  const detail = 'A green button stood there. Nobody pressed it. Years went by. Then it spoke.';
+  const summary = 'So it is.\n\n- One thing\n- Two things\n- Three things';
+  const { nodes } = file({ shown: true, tabs: false, two: false }, { a: note({ summary, detail, pointsFrom: pointsFromMark(summary, detail) }), b: note({ summary, detail }) });
+  const [a, b] = ['a', 'b'].map(id => nodes.find(item => item.id === id).reading);
+  assert.deepEqual([a.bullets, a.over, a.preview], [['One thing', 'Two things', 'Three things'], undefined, undefined]);
+  assert.deepEqual([b.bullets, b.over, b.preview], [a.bullets, true, true], 'points that came with a detailed summary stay over the text');
+});
+
 test('a new card with an empty conclusion part keeps its sentence on the page; one that says it in the text does not say it twice', () => {
   const detail = said => `### 核心結論\n\n${said}\n\n### 背景與機制\n\n本次無新增內容。\n`;
   const { nodes } = file({ shown: true, tabs: false, two: false }, { a: note({ detail: detail('本次無新增內容。') }), b: note({ detail: detail('先算，再談，因為租金最難改。') }) });

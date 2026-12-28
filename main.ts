@@ -709,8 +709,8 @@ export default class VisualAgentMapPlugin extends Plugin {
       clear: path => this.bookCallouts.clear(path),
       clearNotes: (path, runId, cards) => this.bookCallouts.clearNotes(path, runId, cards)
     },
-    // A drive is over: a rewrite the reader queued behind it may run now.
-    settled: mapPath => void this.bookHandEdits.drain(mapPath)
+    settled: (path, at) =>
+      void this.bookHandEdits.drain(path).then(() => this.views().forEach(view => view.conclude.bookWritten(path, at)))
   });
   /** A card note as the picture-book runner reads it (fields, text and the raw file); the chat's chief editor reads cards the same way. */
   async readBookCardForChat(path: string): Promise<PipelineCard> {

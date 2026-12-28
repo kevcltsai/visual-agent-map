@@ -5557,6 +5557,9 @@ export const en = {
   "ui.quick_points_done_0": "Added key points to {0} cards. One undo takes them all back.",
   "ui.quick_points_none":
     "No card needs key points. Cards that have some, that you wrote yourself, or that are locked stay as they are.",
+  "ui.quick_points_ask_go": "Read and write",
+  "ui.quick_points_ask_0_1_2":
+    "{0} cards have a text but no key points yet. AI reads their texts and writes three points for each: {1} calls, about {2}M tokens (an estimate, not a limit). The texts are not changed, and one undo takes all points back.",
   "ui.saved_card_0": "Saved as a new card: {0}",
   "ui.saved_card_failed_0": "New card not saved: {0}",
   "ui.saved_chat_0": "Chat saved as a note: {0}",

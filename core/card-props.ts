@@ -63,6 +63,7 @@ export const MOVED_PROPS: readonly string[] = [
   "aligned-to",
   "research-overview",
   "research-outline",
+  "points-from",
   "researched-as",
   "research-checked",
   "research-unsourced",

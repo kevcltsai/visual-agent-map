@@ -65,6 +65,11 @@ export interface Note extends PipelineFields {
    */
   researchOutline?: boolean;
   /**
+   * Frontmatter `points-from` (see core/points-from.ts): the points of the Summary were written from the text of this card. Absent: they were
+   * not. The record is never shared, exported or sent to an AI.
+   */
+  pointsFrom?: string;
+  /**
    * Frontmatter `research-unsourced` (see core/research-unsourced.ts): for each recent proofread that found claims no source confirms,
    * how many (0: none of the cited sources opened) and the hash of the prose it judged. The record is never shared, exported or sent to an AI.
    */

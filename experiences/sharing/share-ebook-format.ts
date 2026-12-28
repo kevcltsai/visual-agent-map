@@ -8,6 +8,9 @@ import type {
 import { isStoredBookKind, type StoredBookKind } from "../../core/book-pipeline/book-kind";
 import { bookParentOf } from "../../core/book-pipeline/structure-edit";
 import { ATTACHMENT_HREF_PREFIX } from "./share-node-links";
+import { summaryLead } from "../../core/deep-summary";
+import { pointsFromText } from "../../core/points-from";
+import type { Note } from "../../repository";
 import { DARK_ASSET } from "./viewer/image-data";
 
 /** The `vam-ebook` v1 file format: the reading projection of a share payload, with no map geometry at all. */
@@ -139,5 +142,21 @@ export function toEbookPayload(
     nodes,
     assets,
     ...(attachments.length ? { attachments: [...attachments] } : {})
+  };
+}
+
+/** The book has the text itself: points that were read from it (core/points-from.ts) stay on the map. In a translation too. */
+export function withoutMapPoints(book: EbookPayload, notes: ReadonlyMap<string, Note>): EbookPayload {
+  const lead = <T extends { summary?: string }>(text: T): T =>
+    text.summary ? { ...text, summary: summaryLead(text.summary) } : text;
+  return {
+    ...book,
+    nodes: book.nodes.map(node => {
+      const note = notes.get(node.id);
+      if (!note || !pointsFromText(note)) return node;
+      const translations: Record<string, ShareNodeTranslation> = {};
+      for (const [language, text] of Object.entries(node.translations ?? {})) translations[language] = lead(text);
+      return { ...lead(node), ...(node.translations ? { translations } : {}) };
+    })
   };
 }

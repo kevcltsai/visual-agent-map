@@ -3,6 +3,7 @@ import type { MapDocument, MapNode } from "../../../map-model";
 import { cardSummary, unsaidSummary } from "../../../core/deep-summary";
 import { cardDepth } from "../../../core/card-depth";
 import { trustLevel } from "../../../core/card-trust";
+import { pointsFromText } from "../../../core/points-from";
 import { hasUncheckedPoints } from "../../../core/unchecked-points";
 import { t } from "../../../i18n";
 import type { TextItem } from "../canvas-items";
@@ -96,7 +97,10 @@ export class LevelCards {
     const said = shown?.preview.trim() === shown?.summary.trim();
     const preview = shown ? this.ownText(id, "preview", shown.preview, shown.summary) : "";
     const summary = shown && !plain.lacksSummary(id, note.summary) ? shown.summary : "";
-    const points = shown && !said ? [unsaidSummary(summary, shown.preview), preview].filter(Boolean).join("\n\n") : "";
+    // Points read from the text itself stand beside the card; its page has the text and does not say them first.
+    const again = !!note && !!pointsFromText(note);
+    const points =
+      shown && !said ? [again ? "" : unsaidSummary(summary, shown.preview), preview].filter(Boolean).join("\n\n") : "";
     const body =
       note && this.once(`${id}|more`, [note.detail, summary], () => saysMore(note.detail, summary))
         ? [
@@ -124,7 +128,7 @@ export class LevelCards {
       kind: drawn?.querySelector(".vam-hypothesis-tag")?.textContent ?? "",
       below,
       bullets,
-      ...(over ? { over } : {}),
+      ...(over && !again ? { over } : {}),
       parts: this.template.beside(this.wordsOf(id, note?.detail ?? ""), this.titleOf(id)),
       trust: trustLevel(note),
       depth: cardDepth(note),

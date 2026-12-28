@@ -6,7 +6,11 @@ import { logErrorNotice } from "../../ui/error-notice-log";
 import { renderBackgroundStatus } from "../../ui/background-run";
 import type { MapNode } from "../../map-model";
 import { plainNotice, providerReason, rawErrorText } from "../../ai/plain-error";
+import { readBookPipeline } from "../../core/book-pipeline/model";
+import { takeBooksOf } from "../../core/book-pipeline/books";
 import { t, type TranslationKey } from "../../i18n";
+import { ChoiceModal } from "../../ui/modals/choice-modal";
+import { bookTokensNumber } from "./book-tokens-text";
 import type { CardRuns } from "./card-runs";
 import type { CardTaskContext } from "./card-task-context";
 import { drawnOnce, type HeldRepaints } from "./chat-write-batch";
@@ -22,7 +26,7 @@ import {
   type ConcludeResult,
   type ParentConclusionsHost
 } from "./parent-conclusions";
-import { QuickPoints } from "./quick-points";
+import { QuickPoints, type PointsPlan, type PointsScope } from "./quick-points";
 import type { RunAvailability } from "./run-availability";
 
 /** What a step behind the map did not finish, why, that no card lost anything, and how to run it again. */
@@ -74,6 +78,10 @@ export class ConcludeMap {
       held: node =>
         host.cardRuns().holds(node, "write") || runs().isMerging(node.id) || runs().treeRunActive() || host.onTab(node),
       locked: (id, fresh) => !!runs().aiLockReason("write", [id], fresh),
+      bookAtWork: id => {
+        const { path } = host.session();
+        return host.plugin().bookPipelineRuns.isRunning(path) || runs().bookLock([id]).ai;
+      },
       isFinalQuestion: id => host.cardContext().isFinalQuestionId(id),
       language: asked => {
         const { map } = host.session();
@@ -101,6 +109,32 @@ export class ConcludeMap {
         );
       if (settings.quickPoints)
         await this.behind(made, this.points, "ui.command_quick_points", "ui.map_chat_line_quick_points_0");
+    })().catch(error => this.failed(error));
+  }
+  /**
+   * A run of the picture book on this map, begun at `since`, is over. A book it finished gets its points, as the cards of a new map do. In
+   * a book that was finished before, only the points of a chapter written anew: the others would spend tokens nobody was asked about.
+   */
+  bookWritten(path: string, since: number): void {
+    const label = "ui.command_quick_points";
+    const same = this.host.captureSession();
+    void (async () => {
+      const plugin = this.host.plugin();
+      if (!plugin.settings.quickPoints || this.host.session().path !== path) return;
+      const saved = await plugin.repo.readMap(path);
+      const { map } = this.host.session();
+      if (!same() || saved.id !== map?.id) return;
+      // The view may hold the book as it was before the last write of the run.
+      takeBooksOf(map, saved);
+      const read = readBookPipeline(map);
+      if (read.kind !== "usable" || read.data.phase !== "done" || read.data.status === "stopped") return;
+      const { error } = await this.points.run(
+        { only: new Set(read.data.order), model: this.host.runAvailability().runChoice(), label: t(label) },
+        Date.parse(read.data.phaseStartedAt) >= since ? "texts" : "again"
+      );
+      if (!error) return;
+      this.failed(error);
+      if (same()) new Notice(unfinished(label, error), 12000);
     })().catch(error => this.failed(error));
   }
   private async behind(
@@ -154,26 +188,45 @@ export class ConcludeMap {
   asked(points: boolean): void {
     void (points ? this.wholeMapPoints() : this.wholeMap()).catch(errorNotice);
   }
-  wholeMap(): Promise<void> {
-    return this.whole(this.sentences, "ui.command_parent_conclusions", {
+  async wholeMap(): Promise<void> {
+    const count = await this.sentences.count();
+    return this.whole(this.sentences, count, "ui.command_parent_conclusions", {
       none: t("ui.parent_conclusions_none"),
       started: count => t("ui.parent_conclusions_started_0", count),
       done: count => t("ui.parent_conclusions_done_0", count)
     });
   }
-  wholeMapPoints(): Promise<void> {
-    return this.whole(this.points, "ui.command_quick_points", {
+  async wholeMapPoints(): Promise<void> {
+    const plan = await this.points.plan();
+    const say = {
       none: t("ui.quick_points_none"),
-      started: count => t("ui.quick_points_started_0", count),
-      done: count => t("ui.quick_points_done_0", count)
+      started: (count: number) => t("ui.quick_points_started_0", count),
+      done: (count: number) => t("ui.quick_points_done_0", count)
+    };
+    const run = (count: number, scope: PointsScope) =>
+      this.whole(this.points, count, "ui.command_quick_points", say, scope);
+    if (!plan.texts || this.wholeRunning.has(this.points)) return run(plan.cards, "all");
+    const same = this.host.captureSession();
+    this.ask(plan, () => {
+      if (same()) void run(plan.cards, "all").catch(errorNotice);
     });
+  }
+  /** Reading whole texts costs far more than three lines for a new card: the user is told how much, and presses. */
+  ask({ texts, calls, tokens }: PointsPlan, go: () => void): void {
+    // Less than one step of the number would read as nothing.
+    const step = Number(t("ui.book_tokens_scale")) / 10 ** Number(t("ui.book_tokens_decimals"));
+    const cost = t("ui.quick_points_ask_0_1_2", texts, calls, bookTokensNumber(Math.max(tokens, step)));
+    new ChoiceModal(this.host.plugin().app, t("ui.command_quick_points"), cost, [
+      { label: t("ui.quick_points_ask_go"), action: go }
+    ]).open();
   }
   private async whole(
     writer: ParentConclusions | QuickPoints,
+    count: number,
     label: TranslationKey,
-    say: { none: string; started: (count: number) => string; done: (count: number) => string }
+    say: { none: string; started: (count: number) => string; done: (count: number) => string },
+    scope: PointsScope = "new"
   ): Promise<void> {
-    const count = await writer.count();
     if (!count) {
       this.finished(label);
       return void new Notice(say.none);
@@ -186,7 +239,7 @@ export class ConcludeMap {
       const same = this.host.captureSession();
       this.wholeRunning.add(writer);
       try {
-        const { written, error, stopped }: ConcludeResult = await writer.run({ model, label: t(label) });
+        const { written, error, stopped }: ConcludeResult = await writer.run({ model, label: t(label) }, scope);
         if (!same()) return;
         if (!error && !stopped) this.finished(label);
         if (written || !(error || stopped)) new Notice(written ? say.done(written) : say.none);

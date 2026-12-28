@@ -1,0 +1,139 @@
+'use strict';
+// The points beside a card that has a text but no conclusion (a chapter of a book): read from the text by the AI, only after the user was told
+// how much that uses. The text, the sentence and who owns it stay; anything the user did wins. Prepared replies only, no AI.
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { load, obsidian, plain } = require('./support.cjs');
+const { chatHarness } = require('./support-chat-harness.cjs');
+
+const core = load('core/text-points.ts');
+const from = load('core/points-from.ts');
+const { summaryOwner, summaryTextHash } = load('core/detail-ai-hash.ts');
+const same = (actual, expected, message) => assert.deepEqual(plain(actual), expected, message);
+const tick = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms));
+const until = async ready => { for (const end = Date.now() + 4000; !ready();) { if (Date.now() > end) throw new Error('condition not reached'); await tick(5); } };
+
+const STORY = 'A green button stood on the table. Nobody had pressed it for years. The old engineer smiled at the visitors. Then the lights went out in the hall. Someone laughed. The machine answered in 1950 words.';
+const SAID = ['A fitting answer can come without understanding', 'Ask it to explain itself, then judge', 'Every test leaves out what nobody asked', 'People trust a voice too early'];
+const target = (more = {}) => core.textPointsTarget({ id: 't', title: 'Machines', now: 'Machines can seem to think.', detail: STORY, ...more });
+const cardsOf = prompt => JSON.parse(prompt.split('Cards (JSON array):\n')[1]);
+const answer = prompt => ({ cards: cardsOf(prompt).map(c => ({ id: c.id, points: SAID })) });
+
+test('what the AI reads: the words without pictures, comments and addresses; of a very long text its start and its end', () => {
+  same(target({ detail: 'One ![[a.png]]two.\n\n%%hidden%%\n\n[a page](https://x.example/y_(z)) says so.[^1]\n\n[^1]: https://x.example' }).text, 'One two.\n\na page says so.');
+  const long = target({ detail: `START ${'字'.repeat(30000)} END` });
+  assert.match(long.text, /^START 字+\n\[…\]\n字+ END$/);
+  const calls = core.textPointsCalls([target(), target({ id: 'l' }), long, target({ id: 'm' }), target({ id: 'n' }), target({ id: 'o' })]);
+  same(calls.map(call => call.targets.length), [4, 2]);
+  assert.ok(core.textPointsTokens(calls) > 15000);
+});
+
+test('what is used of a reply: numbers of the text only, never the sentence again, three or none', () => {
+  const [call] = core.textPointsCalls([target()]);
+  const used = points => [...core.textPointsOfReply(new Map([['c1', points]]), call).values()][0];
+  same(used(SAID), SAID.slice(0, 3));
+  same(used(['It took 73 years to build one', ...SAID.slice(0, 2), 'The machine wrote 1950 words'])?.at(-1), 'The machine wrote 1950 words');
+  assert.equal(used(['Machines can seem to think', 'It costs 12 dollars', ...SAID.slice(0, 2)]), undefined);
+});
+
+test('the mark says that the points come from this text, and nothing once the points or the text are others', () => {
+  const summary = 'S.\n\n- a\n- b\n- c';
+  const note = { summary, detail: STORY, pointsFrom: from.pointsFromMark(summary, STORY) };
+  assert.equal(from.pointsFromText(note), 'now');
+  assert.equal(from.pointsFromText({ ...note, detail: 'Other.' }), 'before');
+  assert.equal(from.pointsFromText({ ...note, summary: 'S.\n\n- a\n- mine\n- c' }), undefined);
+  assert.equal(from.withoutTextPoints(note), 'S.');
+  assert.equal(from.withoutTextPoints({ ...note, pointsFrom: undefined }), summary, 'a detailed summary keeps its points');
+  // An old chapter from before the owner was recorded: the points do not turn the sentence into the user's.
+  assert.equal(summaryOwner({ ...note, status: 'idea' }), 'unknown');
+  assert.equal(summaryOwner({ summary, status: 'idea' }), 'user');
+});
+
+async function built(cards, { reply = answer, on = false } = {}) {
+  const h = await chatHarness(), calls = [], asked = [], logs = [];
+  h.view.plugin.logs = { appendLog: (level, text) => logs.push([level, text]) };
+  h.view.plugin.settings.quickPoints = on;
+  h.view.plugin.bookPipelineRuns = { isRunning: () => false };
+  h.view.plugin.getBookPipelineProgress = () => undefined;
+  h.view.plugin.aiCalls = { capabilitiesFor: () => ({}), run: async (prepared, options, finish) => {
+    calls.push(prepared.prompt);
+    return finish(JSON.stringify(await reply(prepared.prompt, options.signal)), { signal: options.signal, parsed() {}, fail() {} });
+  } };
+  h.view.conclude.ask = (plan, go) => asked.push({ ...plan, go });
+  for (const [key, patch] of Object.entries(cards)) await h.repo.updateNote(h.view.map.nodes.find(n => n.id === h.ids[key]).path, patch);
+  await h.view.mapWrite.hydrate();
+  const node = key => h.view.map.nodes.find(n => n.id === h.ids[key]);
+  const note = key => h.repo.readNote(node(key).path);
+  const settled = async () => { await tick(20); await until(() => !h.view.conclude.points.busy); await h.view.plugin.mutate(async () => {}); await tick(); };
+  return { ...h, calls, asked, logs, node, note, settled };
+}
+const ours = summary => ({ summary, summaryTextHash: summaryTextHash(summary) });
+const CHAPTER = { ...ours('Machines can seem to think.'), detail: STORY };
+
+test('on request: told how much first, nothing is sent before the press; then three points, the text and the sentence stay', async () => {
+  const h = await built({ a: CHAPTER, b: { ...ours('Has its conclusion.'), detail: '## Conclusion\n\n- One thing.\n- Another thing.\n\n## More\n\nText. Text two. Text three. Text four.' } });
+  await h.view.conclude.wholeMapPoints();
+  same([h.asked.length, h.calls.length], [1, 0]);
+  same([h.asked[0].texts, h.asked[0].calls], [1, 1]);
+  assert.ok(h.asked[0].tokens > 2000);
+  h.asked[0].go(); await h.settled();
+  assert.equal(h.calls.length, 1);
+  assert.equal(cardsOf(h.calls[0]).length, 1, 'a card with a conclusion needs none');
+  const note = await h.note('a');
+  assert.equal(note.summary, `Machines can seem to think.\n\n${SAID.slice(0, 3).map(p => `- ${p}`).join('\n')}`);
+  same([note.detail.trim(), summaryOwner(note), from.pointsFromText(note)], [STORY, 'ai', 'now']);
+  await h.view.conclude.wholeMapPoints(); await h.settled();
+  same([h.asked.length, h.calls.length], [1, 1], 'pressed again: nothing left to do');
+  await h.view.historyTravel.travel(false);
+  assert.equal((await h.note('a')).summary, 'Machines can seem to think.');
+});
+
+test('its text was changed after: read again; the user wrote the points or the sentence: left alone', async () => {
+  const h = await built({ a: CHAPTER });
+  await h.view.conclude.wholeMapPoints(); h.asked[0].go(); await h.settled();
+  await h.repo.updateNote(h.node('a').path, { detail: `${STORY} One more thing happened.` });
+  await h.view.conclude.wholeMapPoints();
+  assert.equal(h.asked.length, 2);
+  await h.repo.updateNote(h.node('a').path, { summary: 'Mine.\n\n- My point', summaryTextHash: 'manual' });
+  h.asked[1].go(); await h.settled();
+  assert.equal((await h.note('a')).summary, 'Mine.\n\n- My point');
+  await h.view.conclude.wholeMapPoints();
+  assert.equal(h.asked.length, 2);
+});
+
+test('a card locked, or whose text changes while the AI reads, is left as it is', async () => {
+  let open; const gate = new Promise(resolve => { open = resolve; });
+  const h = await built({ a: CHAPTER, b: CHAPTER }, { reply: async prompt => { await gate; return answer(prompt); } });
+  await h.app.vault.process(h.app.vault.getAbstractFileByPath(h.node('b').path), text => text.replace('---\n', '---\nai-locked: true\n'));
+  await h.view.conclude.wholeMapPoints();
+  assert.equal(h.asked[0].texts, 1);
+  h.asked[0].go(); await until(() => h.calls.length === 1);
+  await h.repo.updateNote(h.node('a').path, { detail: 'Written anew by the user meanwhile. It is short.' });
+  open(); await h.settled();
+  assert.equal((await h.note('a')).summary, 'Machines can seem to think.');
+});
+
+test('a book: finished in this run, its chapters get their points by themselves; finished before, nothing is read', async () => {
+  const at = '2026-12-29T00:00:00.000Z';
+  const { newBookPipeline } = load('core/book-pipeline/machine.ts');
+  for (const [since, calls, on] of [[Date.parse(at) - 1000, 1, true], [Date.parse(at) + 1000, 0, true], [Date.parse(at) - 1000, 0, false]]) {
+    const h = await built({ a: CHAPTER }, { on });
+    const read = h.repo.readMap.bind(h.repo);
+    h.repo.readMap = async path => ({ ...(await read(path)), bookPipeline: bookOf(newBookPipeline, h.ids.a, at) });
+    h.view.conclude.bookWritten(h.view.path, since); await h.settled();
+    same([h.calls.length, h.asked.length], [calls, 0], String(since));
+  }
+});
+function bookOf(newBookPipeline, id, now) {
+  return { ...plain(newBookPipeline({ runId: 'r', order: [id], now })), phase: 'done', status: 'running', phaseStartedAt: now };
+}
+
+test('the book to read has the text itself: its points stay on the map, also in a translation', () => {
+  const { withoutMapPoints } = load('experiences/sharing/share-ebook-format.ts', { obsidian });
+  const summary = 'S.\n\n- a\n- b\n- c';
+  const note = { summary, detail: STORY, pointsFrom: from.pointsFromMark(summary, STORY) };
+  const nodes = ['x', 'y'].map(id => ({ id, parentId: null, title: id, summary, translations: { ja: { summary } } }));
+  const out = withoutMapPoints({ nodes }, new Map([['x', note], ['y', { summary, detail: STORY }]])).nodes;
+  same(out.map(n => [n.summary, n.translations.ja.summary]), [['S.', 'S.'], [summary, summary]]);
+});

@@ -3,6 +3,7 @@ import { DEPTH_KEY, readDepthMark } from "./card-depth";
 import { patchChecked, readChecked } from "./research-checked";
 import { patchUnsourced, readUnsourced } from "./research-unsourced";
 import { patchWebBasis, readWebBasis } from "./web-basis";
+import { POINTS_FROM_KEY, readPointsFrom } from "./points-from";
 import { detailWithOpenItems, section } from "./repository-note-body";
 
 const OVERVIEW_KEY = "research-overview";
@@ -21,8 +22,10 @@ export function readResearchMarks(
   | "researchChecked"
   | "webBasis"
   | "researchRetrievedAt"
+  | "pointsFrom"
 > {
   const retrieved = fm[RETRIEVED_KEY];
+  const pointsFrom = readPointsFrom(fm[POINTS_FROM_KEY]);
   return {
     ...readWebBasis(fm),
     ...(retrieved instanceof Date
@@ -33,6 +36,7 @@ export function readResearchMarks(
     ...readUnsourced(fm),
     ...readChecked(fm),
     ...readDepthMark(fm),
+    ...(pointsFrom ? { pointsFrom } : {}),
     ...(fm[OVERVIEW_KEY] === true ? { researchOverview: true } : {}),
     ...(fm[OUTLINE_KEY] === true ? { researchOutline: true } : {})
   };
@@ -77,6 +81,7 @@ export function patchResearchMarks(
     () => prose(before),
     () => prose(after())
   );
+  if (patch.pointsFrom) fm[POINTS_FROM_KEY] = patch.pointsFrom;
   if (patch.researchOutline) fm[OUTLINE_KEY] = true;
   else if (patch.researchOutline === false || patch.summary !== undefined) delete fm[OUTLINE_KEY];
 }

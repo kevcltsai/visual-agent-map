@@ -74,7 +74,7 @@ import {
 import { renderEbookHtml, renderEbookShell, renderShareHtml, renderShareShell, serializeEbookJson } from "./share-html";
 import { withLevels } from "./share-levels";
 import { bookKindOfSource, bookLeftOutIds, illustratedBookTitle, isIllustratedBook, sharedAsBook } from "./share-book";
-import { toEbookPayload, type EbookPayload } from "./share-ebook-format";
+import { toEbookPayload, withoutMapPoints, type EbookPayload } from "./share-ebook-format";
 import { ebookViewerUiFor } from "./share-ebook-text";
 import {
   forbiddenStringsFor,
@@ -1377,8 +1377,9 @@ export class ShareExporter {
     return this.asEbook(payload);
   }
   private asEbook(payload: SharePayload): EbookPayload {
-    const { map, ownCovers } = this.source;
-    return toEbookPayload(payload, bookLeftOutIds(map), bookKindOfSource(this.source).kind, ownCovers);
+    const { map, notes, ownCovers } = this.source;
+    const book = toEbookPayload(payload, bookLeftOutIds(map), bookKindOfSource(this.source).kind, ownCovers);
+    return withoutMapPoints(book, notes);
   }
 
   /**

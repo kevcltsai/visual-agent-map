@@ -27,7 +27,7 @@ function world({ settings = {}, holds = () => false, agrees = true, lock = false
     topicRuns: { noteRuns: { holds: (_path, what) => holds(what) }, noteWriter: {}, proofPorts() {} }, repo: {}, bookAiBlocked: () => false,
     currentModelChoice: () => ({ model: 'gpt-6-luna', reasoning: 'low' }),
     confirmAiUsage: async (model, run) => { log.asked.push(model); if (agrees) await run(); return agrees; },
-    openMapInNewTab: async path => { log.opened.push(path); return views[0] ?? view; }, recordFailure() {}
+    openMapInNewTab: async path => { log.opened.push(path); return views[0] ?? view; }, recordFailure() {}, register() {}
   };
   const here = new NoteCheckHere({ session: () => ({ map, path: 'Map.md', notes: new Map([['a', { title: 'Card A', summary: 'S.', detail }]]) }), plugin: () => plugin, runAvailability: () => ({ bookLock: () => ({ ai: lock }) }), cardRuns: () => ({ holds: (_card, what) => holds(what) }), researchPaint: () => ({ followDone() {} }), chat: () => null });
   const view = { map, closed: false, noteCheck: { moved() {}, open: id => log.opened.push(id) } };

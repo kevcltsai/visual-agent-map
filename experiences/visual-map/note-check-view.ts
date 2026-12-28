@@ -143,7 +143,11 @@ class CheckDesk {
 const DESKS = new WeakMap<VisualAgentMapPlugin, CheckDesk>();
 export function checkDeskOf(plugin: VisualAgentMapPlugin): CheckDesk {
   let desk = DESKS.get(plugin);
-  if (!desk) DESKS.set(plugin, (desk = new CheckDesk(plugin)));
+  if (!desk) {
+    const made = (desk = new CheckDesk(plugin));
+    DESKS.set(plugin, made);
+    plugin.register(() => made.dispose());
+  }
   return desk;
 }
 

@@ -3,8 +3,8 @@
 // real repository and the real write path; the AI and the web are doubles. The judge below answers from what the test says each page holds.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { load, core, fixture, DEFAULT_SETTINGS } = require('./support.cjs');
-const { NoteChecks } = load('experiences/visual-map/note-check-run.ts');
+const { load, core, fixture, obsidian, DEFAULT_SETTINGS } = require('./support.cjs');
+const { NoteChecks } = load('experiences/visual-map/note-check-run.ts', { obsidian });
 const { AiNoteWriter } = load('experiences/visual-map/ai-note-write.ts');
 const { noteUndoStep } = load('experiences/visual-map/note-undo.ts');
 const { trustLevel } = load('core/card-trust.ts');

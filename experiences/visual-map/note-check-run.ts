@@ -26,6 +26,7 @@ import {
   type CheckItem,
   type CheckTexts
 } from "../../core/note-check";
+import { recordOwnCheck, type RawNoteWrite } from "../../core/own-check-record";
 import { editedPreview } from "../../core/repository-note-body";
 import { unsourcedHash } from "../../core/research-unsourced";
 import { CITED_MAX, wasRead, type SourceAnswer } from "../../core/source-check";
@@ -80,10 +81,11 @@ export interface NoteCheck {
 /** What the checks need from the plugin; read on every use. */
 export interface NoteCheckHost {
   proof(): ProofPorts;
-  repository(): GuardedNoteStore & {
-    readMap(path: string): Promise<MapDocument>;
-    markOwnCheck(path: string, as: "own" | "own-part", expected: string, clean: boolean): Promise<void>;
-  };
+  repository(): GuardedNoteStore &
+    RawNoteWrite & {
+      readMap(path: string): Promise<MapDocument>;
+      readNoteSnapshot(path: string, map?: MapDocument): Promise<{ note: Note; content: string }>;
+    };
   writer(): AiNoteWriter;
   /** Another AI run is on the note. */
   busy(path: string): boolean;
@@ -431,21 +433,18 @@ export class NoteChecks {
   private async finish(check: NoteCheck, map: MapDocument | undefined, whole: boolean): Promise<void> {
     const { card } = check;
     const repo = this.host.repository();
-    let now: Note;
-    let raw: string;
+    let read: { note: Note; content: string };
     try {
-      // First the file, then what it says: when it changes between the two, the record is not written.
-      raw = await this.host.readRaw(card.path);
-      now = await repo.readNote(card.path, map);
+      read = await repo.readNoteSnapshot(card.path, map);
     } catch {
       check.gone = true;
       return;
     }
-    this.hold(check, now);
-    const as = whole && !check.locked ? this.record(check, now, check.items) : undefined;
+    this.hold(check, read.note);
+    const as = whole && !check.locked ? this.record(check, read.note, check.items) : undefined;
     if (!as) return;
     try {
-      await repo.markOwnCheck(card.path, as, raw, clearsUnsourced(check.items, as));
+      await recordOwnCheck(repo, card.path, read, as, clearsUnsourced(check.items, as));
     } catch (error) {
       this.host.recordFailure(error);
     }

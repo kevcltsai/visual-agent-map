@@ -1,7 +1,6 @@
 import { openMapTab } from "./experiences/visual-map/map-tab";
 import { historyShelfOf } from "./experiences/visual-map/session/history-shelf";
 import { justDoneOf } from "./experiences/visual-map/just-done";
-import { checkDeskOf } from "./experiences/visual-map/note-check-view";
 import { stopAtAppExit } from "./experiences/app-exit";
 import {
   availableModels,
@@ -41,7 +40,7 @@ import { registerBookPlanView } from "./experiences/visual-map/book-plan-view";
 import { registerBookFigures } from "./experiences/book-figures/register";
 import { registerMermaidZoom, type MermaidZoomHandle } from "./experiences/mermaid-zoom/register";
 import { KnowledgeIndex } from "./experiences/visual-map/knowledge-retrieval";
-import { probeBookImage, VisualAgentMapView, VIEW_TYPE } from "./experiences/visual-map/view";
+import { VisualAgentMapView, VIEW_TYPE } from "./experiences/visual-map/view";
 import { CARD_COMMANDS, commandTitleKey } from "./experiences/visual-map/card-actions";
 import { NodeDetailsSidebar, type PaneIntent } from "./experiences/visual-map/node-details-sidebar";
 import { plainFailure } from "./ai/plain-error";
@@ -188,7 +187,7 @@ import { CodexAppServerRuntime, type CodexWebSearchEvent } from "./ai/runtime/co
 import { ClaudeCodeCliRuntime } from "./ai/runtime/claude-code-cli";
 import { type PreparedStep } from "./core/step-runner";
 import type { ImageCandidate } from "./core/image-candidates";
-import { loadableImages } from "./ui/image-candidates";
+import { loadableImages, probeBookImage } from "./ui/image-candidates";
 import { prepareImageSearch } from "./core/steps/research-image/slots-step";
 import { AiCalls } from "./core/ai-calls";
 import type { AiRuntimeId } from "./core/ai-runtime";
@@ -1936,7 +1935,6 @@ export default class VisualAgentMapPlugin extends Plugin {
   }
   onunload(): void {
     justDoneOf(this).close();
-    checkDeskOf(this).dispose();
     this.mapRescue.dispose();
     this.releaseReadingSize();
     // Background diagram jobs stop before the repository does, so none can apply a result after the vault is released.

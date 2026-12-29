@@ -1,10 +1,13 @@
-// 全部重新研究: every card of the chosen trees is researched again, offered by the arrow menu and by 全部研究 when nothing is left.
+// 「全部」 in 全部研究's window: every card of the trees is researched again. Until 0.41 this was an entry of its own, 全部重新研究.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const dom = require('./support-dom.cjs');
 const { fast, raHarness, answer, poll: until, settled, notices } = require('./support-research-plan.cjs');
 
-const AGAIN = 'Re-research all';
+const { load, obsidian } = require('./support.cjs');
+const { detailAiHash } = load('core/detail-ai-hash.ts', { obsidian });
+/** What a start with every card of the map chosen does. */
+const allAgain = h => h.view.researchAll.startResearchAll(undefined, false, new Set(h.view.map.nodes.map(node => node.id)));
 const running = h => h.view.researchBar.researchAllRunning();
 const ended = async h => { await until(() => !running(h), 'the run ends'); await settled(); };
 const titles = h => h.asks.map(entry => entry.title).sort();
@@ -57,17 +60,14 @@ test('完整研究 of the arrow menu with every card researched opens the window
   assert.equal(h.asks.length, 0);
 });
 
-test('the arrow menu offers it at any time; its window ticks every card, and a start takes researched and unresearched cards alike, under the switches as they are now', async () => {
+test('全部研究 opens the one window; a start with every card takes researched and unresearched cards alike, under the switches as they are now', async () => {
   const h = await tree();
   researched(h);
   h.view.notes.get(h.kids[1].id).status = 'idea';
   h.host.settings.webResearch = false;
-  const opened = menus(h);
-  openArrow(h);
   let options;
   h.view.uiParts.openMapModal = modal => { options = modal.options; };
-  pick(opened[0], AGAIN).run();
-  assert.equal(options.all, true);
+  h.view.researchBar.pressResearchAll(dom.element('button'));
   assert.equal(h.asks.length, 0, 'nothing runs before its start');
   options.start('full', options.trees[0].cards.map(card => card.id));
   await until(() => h.asks.length === 3, 'every card is asked');
@@ -78,7 +78,7 @@ test('the arrow menu offers it at any time; its window ticks every card, and a s
 
 test('a question tree: the leaves are researched again and the parent integrates them', async () => {
   const h = await tree({ knowledge: false });
-  await h.view.researchAll.startResearchAll(undefined, true);
+  await allAgain(h);
   await ended(h);
   assert.deepEqual(titles(h), ['Kid1', 'Kid2', 'Root']);
 });
@@ -87,48 +87,80 @@ test('a single card left to write is still rewritten whole, with its backup', as
   const h = await tree({ children: 1 });
   await h.repo.writeAiLocked(h.root.path, true);
   h.view.notes.get(h.root.id).aiLocked = true;
-  await h.view.researchAll.startResearchAll(undefined, true);
+  await allAgain(h);
   await ended(h);
   assert.deepEqual(titles(h), ['Kid1'], 'the locked card is skipped');
   assert.equal(backups(h).length, 1);
 });
 
-test('two trees: both are in the window, for the whole map, whatever card is selected', async () => {
+test('two trees: both are in the window, whatever card is selected', async () => {
   const h = await tree({ extraTree: true });
   h.view.selection.replaceMulti([h.other.id]);
-  const opened = menus(h);
   let options;
   h.view.uiParts.openMapModal = modal => { options = modal.options; };
-  openArrow(h);
-  pick(opened[0], AGAIN).run();
+  h.view.researchBar.pressResearchAll(dom.element('button'));
   assert.equal(options.trees.length, 2);
-  assert.deepEqual([options.all, options.only], [true, undefined]);
+  assert.equal(options.only, undefined);
   options.start('full', [h.other.id, h.otherKid.id]);
   await until(() => h.asks.length === 2, 'the picked tree');
   await ended(h);
   assert.deepEqual(titles(h), ['Other', 'OtherKid']);
 });
 
-test('not offered while a run is on, nor on a map without tree areas; the narrow ⋯ has it too', async () => {
+test('no second entry for it: the arrow menu and the narrow ⋯ list the levels and the check, and neither while a run is on', async () => {
   const h = await tree({ holds: ['ask'] });
   const header = { querySelector: selector => (selector.includes('vam-research-all') ? {} : null) };
   const narrow = () => h.view.headerLayout.narrowHeaderItems(header, undefined).map(item => item.title);
-  assert.ok(narrow().includes(AGAIN));
   const opened = menus(h);
-  const run = h.view.researchAll.startResearchAll(undefined, true);
+  openArrow(h);
+  assert.equal(opened[0].length, 5, `three levels, the check, the settings: ${opened[0].map(item => item.title)}`);
+  assert.ok(opened[0].every(item => !/again|re-research/i.test(item.title)) && narrow().every(title => !/again|re-research/i.test(title)));
+  const run = allAgain(h);
   await until(() => h.write.hit.length > 0, 'running');
   openArrow(h);
-  assert.equal(pick(opened[0], AGAIN), undefined);
-  assert.equal(narrow().includes(AGAIN), false);
+  assert.equal(opened[1].length, 1, 'only the settings');
   h.write.open();
   await run;
   await ended(h);
 });
 
+test('nothing left: the notice names the button and the row that do them all again', async () => {
+  const h = await tree();
+  notices.length = 0;
+  await h.view.researchAll.startResearchAll();
+  assert.match(notices.join(), /press “Research all” and choose “All”/);
+  assert.equal(h.asks.length, 0);
+});
+
+test('a quick research over a text keeps the old version too, as the window says', async () => {
+  const h = await tree({ children: 1 });
+  await h.repo.updateNote(h.kids[0].path, { detail: 'An earlier text.', detailAiHash: detailAiHash('An earlier text.') });
+  Object.assign(h.view.notes.get(h.kids[0].id), { researchOverview: true });
+  await h.view.treeProof.levels.start('preview', undefined, undefined, new Set([h.kids[0].id]));
+  await until(() => h.asks.length > 0, 'asked');
+  await ended(h);
+  assert.equal(backups(h).length, 1);
+});
+
+test('a quick research over words of the user leaves them and adds to them, as the window and the AI menu say', async () => {
+  const h = await tree({ children: 1 });
+  await h.repo.updateNote(h.kids[0].path, { detail: 'Words of my own.' });
+  Object.assign(h.view.notes.get(h.kids[0].id), { researchOverview: true, detail: 'Words of my own.' });
+  let options;
+  h.view.uiParts.openMapModal = modal => { options = modal.options; };
+  h.view.researchBar.pressResearchAll(dom.element('button'));
+  assert.equal(options.trees[0].cards.find(card => card.id === h.kids[0].id).kept, true);
+  options.start('quick', [h.kids[0].id]);
+  await until(() => h.asks.length > 0, 'asked');
+  await ended(h);
+  const { detail } = await h.note(h.kids[0]);
+  assert.ok(detail.includes('Words of my own.') && detail.length > 'Words of my own.'.length, detail);
+});
+
 test('a card whose call fails keeps its old note; the others are rewritten', async () => {
   const h = await tree({ ask: entry => { if (entry.title === 'Kid1') throw new Error('broke'); return answer(entry); } });
   const before = (await h.note(h.kids[0])).detail;
-  await h.view.researchAll.startResearchAll(undefined, true);
+  await allAgain(h);
   await ended(h);
   assert.equal((await h.note(h.kids[0])).detail, before);
   assert.notEqual((await h.note(h.kids[1])).detail, before);

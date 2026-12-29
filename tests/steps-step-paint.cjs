@@ -105,6 +105,50 @@ for (const [name, settings, zoom] of [['the whole map', { mapView: 'all' }, 0.8]
     } finally { fs.rmSync(directory, { recursive: true, force: true }); }
   });
 
+test('what the user moved or sized by hand goes back when nothing came of it, and a card added is not opened for its name when the user went to another', { timeout: 120000 }, async t => {
+  const chrome = findChrome();
+  assert.ok(chrome || !process.env.CI, 'CI has no Chrome to look at the map with');
+  if (!chrome) return t.skip('no Chrome on this machine; CI has one');
+  const { onAppPage } = require('./support-app-page.cjs'), { inventoryVault } = require('./support-inventory-map.cjs');
+  const given = await inventoryVault(), directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-hand-'));
+  try {
+    await onAppPage(chrome, directory, { ...given, settings: { ...given.settings, mapView: 'all' } }, async ({ evaluate }) => {
+      await evaluate(`(${tools})()`);
+      const drag = await evaluate(`scene(async ({ view, node, wait }) => {
+        const card = view.mapCanvas.cardEls.get('leaf'), at = card.getBoundingClientRect(), { left } = card.style, { mapChange } = view.mapWrite;
+        card.setPointerCapture = () => {};
+        const fire = (type, far) => card.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX: at.x + 20 + far, clientY: at.y + 8 + far }));
+        // The layout puts the card where it was: a card of a timeline dropped at its own place does this.
+        view.mapWrite.mapChange = function () { return mapChange.call(this, () => {}); };
+        fire('pointerdown', 0); fire('pointermove', 60); await wait(60); window.away = card.style.left !== left; fire('pointerup', 60); await wait(600);
+        view.mapWrite.mapChange = mapChange;
+      })`);
+      assert.ok(await evaluate('window.away'), 'the card was dragged');
+      assert.deepEqual(drag.differs, [], 'a card dropped where the layout puts it back');
+      const sized = await evaluate(`scene(async ({ view, plugin, wait }) => {
+        const { saveMap } = plugin.repo;
+        view.cardResize.drawCardSize(['leaf'], { width: 520 });
+        plugin.repo.saveMap = async () => { throw new Error('the disk is full'); };
+        try { await view.mapWrite.mapChange(map => { map.nodes.find(({ id }) => id === 'leaf').width = 520; }); } catch { /* told to the user */ } finally { plugin.repo.saveMap = saveMap; }
+        await wait(400);
+      })`);
+      assert.deepEqual(sized.differs, [], 'a size that could not be saved');
+      const seen = await evaluate(`(async () => {
+        const { view } = app.workspace.activeLeaf, open = view.map.nodes.find(({ id }) => id === 'open');
+        view.render(); view.render();
+        const { mapChangeSnapshots } = view.mapWrite; let field = false;
+        const { focusInlineName } = view.cardTextEdit;
+        view.cardTextEdit.focusInlineName = function () { focusInlineName.call(this); field ||= !!view.contentEl.querySelector('.vam-card-title-input'); };
+        view.mapWrite.mapChangeSnapshots = function (...given) { view.selection.click('failed'); return mapChangeSnapshots.apply(this, given); };
+        await view.topicCreate.addNode(open); view.mapWrite.mapChangeSnapshots = mapChangeSnapshots;
+        await new Promise(done => setTimeout(done, 600));
+        return { field, selected: view.selection.state.selected };
+      })()`);
+      assert.deepEqual(seen, { field: false, selected: 'failed' });
+    });
+  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+});
+
 test('what VAM itself wrote late into Map.md takes no undo step away; a change from outside does', { timeout: 120000 }, async t => {
   const chrome = findChrome();
   assert.ok(chrome || !process.env.CI, 'CI has no Chrome to look at the map with');

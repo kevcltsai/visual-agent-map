@@ -417,6 +417,7 @@ export class KnowledgeRefLayer {
       const move = (e: PointerEvent): void => {
         dx = (e.clientX - start.x) / zoom;
         dy = (e.clientY - start.y) / zoom;
+        this.mapCanvas.byHand = true;
         el.style.left = `${origin.x + dx}px`;
         el.style.top = `${origin.y + dy}px`;
         this.placeRefConnector(ref.id);

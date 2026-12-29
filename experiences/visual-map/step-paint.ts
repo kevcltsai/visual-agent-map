@@ -107,6 +107,8 @@ export class StepPaint {
   private timer: number | null = null;
   /** Null while no step is being followed. */
   private sweep: Sweep | null = null;
+  /** The card the keyboard is to go to. */
+  private focus: string | null = null;
   /** A step came while one was being followed. */
   private again = false;
 
@@ -115,6 +117,7 @@ export class StepPaint {
   /** The whole map is drawn now. `keep`: it is slow to draw, so how each card is built is kept for the steps to come. */
   begins(keep: boolean): void {
     this.stop();
+    this.host.mapCanvas().byHand = false;
     this.built = keep ? new Map() : null;
     this.topEl = this.itemsEl = this.lateEl = null;
   }
@@ -193,6 +196,7 @@ export class StepPaint {
   follow(): boolean {
     const shown = this.shown();
     if (!shown) return false;
+    this.focus = this.host.mapCanvas().focusNodeId ?? this.focus;
     if (this.sweep) {
       const now = new Map(shown.map(node => [node.id, node]));
       this.sweep.left = this.sweep.left.flatMap(node => now.get(node.id) ?? []);
@@ -216,6 +220,9 @@ export class StepPaint {
     this.shift(shown, came);
     if (came.length) this.host.membersDrawn();
     this.header();
+    // Who asked for it may have stopped waiting while a press or a word went first.
+    this.host.mapCanvas().focusNodeId ??= this.focus;
+    this.focus = null;
     this.host.focusAsked();
     // What the user is doing is looked at first.
     const first = new Set([this.host.naming()?.id, this.host.mapCanvas().describeCard(), ...came]);
@@ -273,7 +280,7 @@ export class StepPaint {
     const canvas = host.mapCanvas();
     if (!this.built || !map || map !== this.map || canvas.stageEl !== this.stage || !this.stage?.isConnected)
       return null;
-    if (!this.topEl || !this.itemsEl || !host.calm() || host.frame() !== this.frame) return null;
+    if (canvas.byHand || !this.topEl || !this.itemsEl || !host.calm() || host.frame() !== this.frame) return null;
     const nodes = host.canvasNodes();
     const naming = host.naming();
     if (!nodes.length || !canvas.cardEls.size || (naming && !nodes.some(node => node.id === naming.id))) return null;
@@ -283,6 +290,7 @@ export class StepPaint {
     if (this.timer !== null) window.clearTimeout(this.timer);
     this.timer = null;
     this.sweep = null;
+    this.focus = null;
     this.again = false;
   }
   private next(wait: number): void {

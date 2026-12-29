@@ -68,6 +68,8 @@ export interface MapWriteHost {
   syncHold(): number;
   syncPending(): boolean;
   render(): void;
+  /** A change that failed: what was already shown of it is put back. */
+  renderWhole(): void;
   /** Cards moved because one grew: shown without redrawing the others where that takes long (step-paint.ts). */
   showMove(): void;
   updateHistoryButtons(): void;
@@ -374,7 +376,7 @@ export class MapWrite {
           tidy: map => this.host.crossMapPaste().sayLeft(this.carryBrackets(map, map)),
           restore: snapshot => {
             this.adoptSavedMap(snapshot);
-            this.render();
+            this.host.renderWhole();
           },
           changed: () => this.render()
         }
@@ -413,7 +415,7 @@ export class MapWrite {
         this.map.viewport = clone(after.viewport);
     } catch (error) {
       for (const card of cards) this.notes.delete(card.node.id);
-      this.render();
+      this.host.renderWhole();
       throw error;
     }
     await this.readMadeNotes(cards);
@@ -429,7 +431,7 @@ export class MapWrite {
           paths: [...new Set(changedNotePaths(before, after).concat(created))]
         });
     } catch (error) {
-      this.render();
+      this.host.renderWhole();
       throw error;
     }
     this.render();
@@ -491,7 +493,7 @@ export class MapWrite {
       await this.hydrate();
       this.render();
     } catch {
-      this.render();
+      this.host.renderWhole();
       new Notice(t("ui.change_saved_refresh_failed"));
     }
   }

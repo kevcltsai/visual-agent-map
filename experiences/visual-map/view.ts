@@ -455,6 +455,7 @@ export class VisualAgentMapView extends ItemView {
       syncHold: () => this.mapDiskSync.syncHold,
       syncPending: () => this.mapDiskSync.syncPending,
       render: () => this.renderChanged(),
+      renderWhole: () => this.render(),
       showMove: () => this.renderChanged(),
       updateHistoryButtons: () => this.historyTravel.updateHistoryButtons(),
       captureViewSession: () => this.mapQueue.captureViewSession()
@@ -1057,7 +1058,9 @@ export class VisualAgentMapView extends ItemView {
         !this.canvasImageLayer.noteEdit &&
         !this.cardStyle.styleOpen &&
         !this.treeProofMenu.treePicker &&
-        !this.topicChatRequest.topicChatOpen,
+        !this.topicChatRequest.topicChatOpen &&
+        // The branches a search opened stay open only for the map they were opened on.
+        (!this.mapFind.searchOpen || (!!this.map && this.mapFind.searchOpen.signature === mapSignature(this.map))),
       frame: () =>
         JSON.stringify([
           Object.entries(this.map ?? {})
@@ -1088,7 +1091,13 @@ export class VisualAgentMapView extends ItemView {
         const { inlineName, inlineNameInput: input } = this.cardTextEdit;
         if (inlineName?.target !== "card") return null;
         const card = this.mapCanvas.cardEls.get(inlineName.id);
-        return { id: inlineName.id, live: !!input && !!card?.contains(input) };
+        const live = !!input && !!card?.contains(input);
+        // The user went to another card before this one was drawn: they are not taken back to it.
+        if (!live && inlineName.left?.()) {
+          this.cardTextEdit.inlineName = null;
+          return null;
+        }
+        return { id: inlineName.id, live };
       },
       focusName: () => this.cardTextEdit.focusInlineName(),
       placed: () => {
@@ -4221,6 +4230,7 @@ export class VisualAgentMapView extends ItemView {
       const groupFollow = group ? this.canvasImageLayer.ringDragPreview({ topics: [...group.keys()] }) : null;
       const groupEdges = group && !groupFollow ? this.cardDragLines.groupDragEdges(group) : null;
       const placeGroup = (dx: number, dy: number): void => {
+        this.mapCanvas.byHand = true;
         for (const [id, el] of group ?? []) {
           const from = groupOrigins.get(id);
           if (!from) continue;
@@ -4237,6 +4247,7 @@ export class VisualAgentMapView extends ItemView {
           placeGroup(delta.x, delta.y);
           return;
         }
+        this.mapCanvas.byHand = true;
         card.style.left = `${position.x}px`;
         card.style.top = `${position.y}px`;
         edges?.update(position.x, position.y);

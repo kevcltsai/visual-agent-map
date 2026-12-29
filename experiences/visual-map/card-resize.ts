@@ -113,6 +113,7 @@ export class CardResize {
       handle.setPointerCapture?.(event.pointerId);
       const move = (e: PointerEvent): void => {
         width = clampCardWidth(from + (e.clientX - startX) / zoom) ?? from;
+        this.mapCanvas.byHand = true;
         card.style.width = `${width}px`;
         sync(width);
       };
@@ -180,6 +181,7 @@ export class CardResize {
    * repaints the old sizes.
    */
   drawCardSize(ids: Iterable<string>, change: BatchSizeChange): Set<string> {
+    this.mapCanvas.byHand = true;
     const grew = new Set<string>();
     for (const id of ids) {
       const card = this.mapCanvas.cardEls.get(id),
@@ -238,6 +240,7 @@ export class CardResize {
       let height = from;
       handle.setPointerCapture?.(event.pointerId);
       const show = (): void => {
+        this.mapCanvas.byHand = true;
         if (height === from && before === undefined) card.style.removeProperty("height");
         else {
           card.style.height = `${height}px`;
@@ -321,6 +324,7 @@ export class CardResize {
         height = fromHeight;
       handle.setPointerCapture?.(event.pointerId);
       const paint = (): void => {
+        this.mapCanvas.byHand = true;
         if (width === fromWidth && beforeWidth === undefined) card.style.removeProperty("width");
         else card.style.width = `${width}px`;
         if (height === fromHeight && beforeHeight === undefined) card.style.removeProperty("height");

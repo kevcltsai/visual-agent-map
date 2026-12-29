@@ -305,6 +305,7 @@ export class CanvasImageLayer {
       const anchorLines = resize && isAnnotatedImage(image) ? this.imageAnchors.resizeAnchorLines(image) : null;
       el.setPointerCapture?.(event.pointerId);
       const move = (e: PointerEvent): void => {
+        this.mapCanvas.byHand = true;
         dx = (e.clientX - start.x) / zoom;
         dy = (e.clientY - start.y) / zoom;
         if (resize) {
@@ -396,6 +397,7 @@ export class CanvasImageLayer {
     const edges = this.cardDragLines.groupDragEdges(group, follow.images);
     return {
       update: (dx, dy) => {
+        this.mapCanvas.byHand = true;
         for (const [id, el] of group) {
           const from = origins.get(id)!;
           el.style.left = `${from.x + dx}px`;

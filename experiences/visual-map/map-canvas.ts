@@ -45,6 +45,8 @@ let typed: { field: EventTarget | null; at: number } | null = null;
 
 /** The drawn map: its elements by id, where the keyboard is on it, and handing focus back after a repaint. */
 export class MapCanvas {
+  /** The user dragged or resized something where it stands: only a redraw of the whole map puts back what is not kept. */
+  byHand = false;
   viewportEl: HTMLElement | null = null;
   stageEl: HTMLElement | null = null;
   edgesEl: SVGSVGElement | null = null;

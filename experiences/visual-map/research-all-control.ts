@@ -20,7 +20,6 @@ import {
   planPicked,
   planResearchAll,
   splitResearchAll,
-  asUnresearched,
   hasResearchedBasis,
   joinChains,
   joinKnowledge,
@@ -149,14 +148,12 @@ export class ResearchAllControl {
   }
   /**
    * 全部研究 (map level): unresearched leaves of every tree through multi-research, then each parent bottom-up, each root last.
-   * `again` (全部重新研究): every card of the trees, researched or not, each note rewritten whole.
    * `onlyNew` (全部研究筆記): researched cards are left alone, parents included.
    * `picked` (the cards ticked in 全部研究's window): these and no others, researched or not, each note rewritten whole.
-   * Resolves true when nothing was left to research on trees that get areas: the caller offers 全部重新研究.
+   * Resolves true when nothing was left to research on trees that get areas: the notice says how to do them again.
    */
   async startResearchAll(
     roots?: readonly string[],
-    again = false,
     onlyNew = false,
     picked?: ReadonlySet<string>
   ): Promise<boolean | void> {
@@ -174,14 +171,11 @@ export class ResearchAllControl {
     try {
       // The toolbar key turns into 「■ 停止全部研究」 now, and back when the run ends.
       this.render();
-      return await this.runTrees(this.session.map, controller, roots, again, onlyNew, picked);
+      return await this.runTrees(this.session.map, controller, roots, onlyNew, picked);
     } catch (error) {
       errorNotice(error);
     } finally {
-      history.collapseSince(
-        mark,
-        t(again ? "ui.research_all_again" : onlyNew || picked ? "ui.research_all_notes" : "ui.research_all")
-      );
+      history.collapseSince(mark, t(onlyNew || picked ? "ui.research_all_notes" : "ui.research_all"));
       this.inWork = null;
       this.researchAllRuns.end(key, controller);
       if (!this.closed) this.render();
@@ -191,7 +185,6 @@ export class ResearchAllControl {
     { id: mapId }: MapDocument,
     controller: AbortController,
     roots: readonly string[] | undefined,
-    again: boolean,
     onlyNew: boolean,
     picked?: ReadonlySet<string>
   ): Promise<boolean> {
@@ -204,14 +197,14 @@ export class ResearchAllControl {
     const choice = this.runAvailability.runChoice();
     const batchChoice = { batchModel: choice.model, batchReasoning: choice.reasoning };
     // Every card is written whole: a researched one is only here because it was asked for again.
-    const whole = again || !!picked;
+    const whole = !!picked;
     let nothingLeft = false;
     // Older notes the planned parents' integrations read as summaries only.
     let summaryOnly = 0;
     // Two flows: the question trees keep the chain below; every card of a knowledge tree is written at once from one outline.
     const nodesNow = this.cardContext.subtreePlanNodes();
     const split = splitResearchAll(
-      picked ? asPicked(nodesNow, picked) : again ? asUnresearched(nodesNow) : nodesNow,
+      picked ? asPicked(nodesNow, picked) : nodesNow,
       this.cardContext.basisRelations(),
       id => this.isQuestionRootId(id),
       roots
@@ -232,13 +225,7 @@ export class ResearchAllControl {
     const isFinal = (id: string): boolean => this.cardContext.isFinalQuestionId(id);
     const plan = picked
       ? planPicked(nodesNow, this.cardContext.basisRelations(), isFinal, split.questionRoots, picked)
-      : planResearchAll(
-          again ? asUnresearched(nodesNow) : nodesNow,
-          this.cardContext.basisRelations(),
-          isFinal,
-          split.questionRoots,
-          onlyNew
-        );
+      : planResearchAll(nodesNow, this.cardContext.basisRelations(), isFinal, split.questionRoots, onlyNew);
     const wanted = new Set([...split.knowledgeIds, ...plan.leafIds, ...plan.parentIds]);
     // Why a card was left alone, as far as it is known.
     const leftAlone = new Map<string, SkipReason>();
@@ -344,7 +331,6 @@ export class ResearchAllControl {
         };
         const ports: ResearchAllPorts = {
           roots: chainRoots,
-          again,
           onlyNew,
           ...(picked ? { picked } : {}),
           preflight,
@@ -573,13 +559,15 @@ export class ResearchAllControl {
     if (!wanted.size) {
       // Every card is researched, or there is no tree: said at once, with what to choose to do them again where that is offered.
       const offered = !!treeCards.length && this.zonesAllowed();
-      // At the top: the menu with 全部重新研究 opens below the header and would cover it there.
+      // At the top: the menu beside 全部研究 opens below the header and would cover it there.
       new Notice(
         treeCards.length
           ? [
               t("ui.research_all_nothing_left_0", treeCards.length),
               ...([...leftAlone.values()].includes("filled") ? [t("ui.research_filled_next")] : []),
-              ...(offered ? [t("ui.research_all_redo_0", t("ui.research_all_again"))] : [])
+              ...(offered
+                ? [t("ui.research_all_redo_0_1", t("ui.research_all"), t("ui.research_pick_again_short"))]
+                : [])
             ].join(" ")
           : t("ui.research_all_no_tree"),
         12000

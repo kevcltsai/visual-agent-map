@@ -10,6 +10,7 @@ import type { PlanNode } from "./subtree-plan";
 import {
   choiceForest,
   firstScope,
+  possibleCards,
   researchScopes,
   scopeCards,
   type ChoiceNode,
@@ -54,10 +55,12 @@ export interface ResearchPickCard {
   parentId?: string;
   /** It has a text already, from a look-up or not: 「還沒研究的」 leaves it. */
   written: false | "researched" | "filled";
-  /** Its text is or may be the user's. 完整研究 would replace it, so only a tick of its own or 全部重新研究 takes it there; 快速研究 leaves that text. */
+  /** Its text is or may be the user's. 完整研究 would replace it, so only a tick of its own or a row that says so takes it there; 快速研究 leaves that text. */
   own: boolean;
   /** 快速研究 does not take it: a short note never replaces a full text, and a final question rests on the other cards. */
   fullOnly: boolean;
+  /** 快速研究 leaves the text it has and adds the new one. 完整研究 from this window rewrites it, with a backup. */
+  kept?: boolean;
 }
 export interface ResearchPickTree {
   rootId: string;
@@ -71,7 +74,8 @@ export function researchPickTrees(
   nodes: readonly PlanNode[],
   notes: ReadonlyMap<string, Note>,
   barred: (id: string) => boolean,
-  isFinalQuestion: (id: string) => boolean
+  isFinalQuestion: (id: string) => boolean,
+  kept: (note: Note) => boolean = () => false
 ): ResearchPickTree[] {
   const below = new Map<string, PlanNode[]>();
   for (const node of nodes)
@@ -91,7 +95,8 @@ export function researchPickTrees(
               ...(parentId ? { parentId } : {}),
               written: !node.researched ? false : noWebSource(note) ? "filled" : "researched",
               own: ownText(note),
-              fullOnly: isFinalQuestion(node.id) || (node.researched && !node.overview)
+              fullOnly: isFinalQuestion(node.id) || (node.researched && !node.overview),
+              ...(kept(note) ? { kept: true } : {})
             }
           ]
         : [];
@@ -122,8 +127,6 @@ export interface ResearchPickOptions {
   tree?: string;
   /** The depth the user pressed by name; without one the window picks it (`firstDepth`). The user can change it there. */
   depth?: ResearchDepth;
-  /** 全部重新研究: the whole map again is chosen at first. */
-  all: boolean;
   /** The list opens with only these cards ticked, written or not: 「再研究」 of cards a research found nothing on the web for. */
   only?: readonly string[];
   /** The names of the trees that show a tab now, whose cards are not listed. */
@@ -219,9 +222,9 @@ export class ResearchPickModal extends Modal {
     private readonly options: ResearchPickOptions
   ) {
     super(app);
-    const { trees, depth, all, tree, only, selected } = options;
+    const { trees, depth, tree, only, selected } = options;
     this.cards = trees.flatMap(item => item.cards);
-    this.groups = researchScopes(trees, { selected, tree, all });
+    this.groups = researchScopes(trees, { selected, tree });
     const listed = new Set(this.cards.map(card => card.id));
     const asked = only && [{ ...trees[0], cards: this.cards.filter(card => only.includes(card.id)) }];
     const possible = firstDepth(asked ?? trees, tree && !asked ? [tree] : (asked ?? trees).map(item => item.rootId));
@@ -235,6 +238,9 @@ export class ResearchPickModal extends Modal {
   }
   /** The group chosen under a depth: the user's own choice, else the first one that depth can do something for. */
   private groupAt(depth: ResearchDepth): ResearchScope | "own" | undefined {
+    // Quick takes the user's cards of the selection anyway: the row that adds them is only there for the full one.
+    if (depth === "quick" && this.group !== "own" && this.group?.ownToo)
+      return this.groups[this.groups.indexOf(this.group) - 1];
     return this.touched ? this.group : firstScope(this.groups, depth);
   }
   /** What the sentence under the choice is about: the group chosen, or the one that would be if the depth did not leave all of its cards. */
@@ -249,7 +255,7 @@ export class ResearchPickModal extends Modal {
   private left(): ResearchPickCard[] {
     const scope = this.meant();
     const cards = scope === "own" ? this.cards.filter(card => this.picked.has(card.id)) : (scope?.cards ?? []);
-    const taken = new Set(this.chosen());
+    const taken = new Set(scope && scope !== "own" ? possibleCards(scope, this.depth) : this.chosen());
     return cards.filter(card => !taken.has(card));
   }
   /** The cards a start would take, in the map's order. */
@@ -273,7 +279,7 @@ export class ResearchPickModal extends Modal {
   }
   onOpen(): void {
     const { contentEl, options } = this;
-    this.titleEl.setText(t(this.options.all ? "ui.research_all_again" : "ui.research_all"));
+    this.titleEl.setText(t("ui.research_all"));
     this.modalEl.addClass("vam-trust-modal", "vam-research-pick");
     if (!options.trees.length) {
       contentEl.createEl("p", { cls: "vam-modal-intro", text: t("ui.research_pick_none") });
@@ -363,30 +369,36 @@ export class ResearchPickModal extends Modal {
   /** Under the choice, only when it matters: which cards are done again or replaced, and which stay as they are. */
   private said(): string {
     const scope = this.meant();
+    const ownRow = !!scope && scope !== "own" && this.groups[this.groups.indexOf(scope) + 1]?.ownToo;
     const chosen = this.chosen();
     const left = this.left().length;
     const full = this.depth === "full";
-    const mine = chosen.filter(card => card.own).length;
-    const own = full ? mine : 0;
-    const redone = chosen.filter(card => card.written && !card.own).length;
+    const above = full ? [] : chosen.filter(card => card.kept);
+    const changed = chosen.filter(card => !above.includes(card));
+    const own = changed.filter(card => card.own);
+    const redone = changed.filter(card => card.written).length;
     // Cards the depth leaves are said, not only greyed: on a phone nothing can be pointed at.
     const stay = !left
       ? ""
       : !full
         ? t("ui.research_pick_stay_0", left)
-        : chosen.length || !this.options.quick
-          ? t("ui.research_pick_own_stay_0", left)
-          : t("ui.research_pick_own_all_stay_0_1", left, t("ui.research_all_again"));
-    // A group that is named after it needs no count of the cards done again.
-    const named = scope !== "own" && !!scope?.again;
+        : chosen.length
+          ? t(ownRow ? "ui.research_pick_own_stay_selected_0" : "ui.research_pick_own_stay_0", left)
+          : ownRow
+            ? t("ui.research_pick_own_stay_selected_0", left)
+            : t("ui.research_pick_own_all_stay_0_1", left, t("ui.research_pick_again_short"));
+    // How many are written again, and that nothing is lost by it, for every choice and both depths.
     return [
-      !redone || (named && (!full || own))
-        ? ""
-        : named
-          ? t("ui.research_pick_rewrites")
-          : t(full ? "ui.research_pick_redo_full_0" : "ui.research_pick_redo_0", redone),
-      own && (own === chosen.length ? t("ui.research_pick_rewrites_own") : t("ui.research_pick_rewrites_own_0", own)),
-      !full && mine && t("ui.research_pick_keeps_own_0", mine),
+      redone && t("ui.research_pick_redo_0", redone),
+      // 「其中」 only while it is true: a card nobody researched can hold the user's text too.
+      own.length &&
+        t(
+          redone && own.every(card => card.written)
+            ? "ui.research_pick_keeps_own_of_0"
+            : "ui.research_pick_keeps_own_0",
+          own.length
+        ),
+      above.length && t("ui.research_pick_kept_0", above.length),
       stay
     ]
       .filter(Boolean)
@@ -394,13 +406,21 @@ export class ResearchPickModal extends Modal {
   }
   /** The groups, each with how many cards a press on it would take; last 「自己挑」. */
   private scopeChoice(parent: HTMLElement, update: (kept: readonly ResearchPickCard[]) => void): () => void {
+    parent.createDiv({
+      cls: "vam-research-pick-ask",
+      text: t("ui.research_pick_which"),
+      attr: { "aria-hidden": "true" }
+    });
     const group = parent.createDiv({
       cls: "vam-research-pick-which",
       attr: { role: "radiogroup", "aria-label": t("ui.research_pick_which") }
     });
-    const row = (label: string, scope: ResearchScope | "own"): (() => void) => {
+    const row = (label: string, scope: ResearchScope | "own", head = ""): (() => void) => {
       const el = group.createEl("label", { cls: "vam-research-pick-which-row" });
+      el.toggleClass("is-under", !!head);
       const box = el.createEl("input", { attr: { type: "radio", name: "vam-research-pick-which" } });
+      // The same words stand under every heading: heard alone, a row has to say which one it is under.
+      if (head) box.setAttr("aria-label", `${head} ${label}`);
       el.createSpan({ cls: "vam-trust-pick-title", text: label, attr: { dir: "auto" } });
       const side = el.createSpan({ cls: "vam-research-pick-count" });
       box.addEventListener("change", () => {
@@ -417,17 +437,25 @@ export class ResearchPickModal extends Modal {
         box.checked = this.group === scope && !!count;
         el.toggleClass("is-chosen", box.checked);
         if (scope === "own") return;
+        el.hidden = !!scope.ownToo && (this.depth === "quick" || !scope.cards.some(card => card.own));
         // Nothing it could do: why, in place of the number.
         box.disabled = !count && !this.allMine(scope);
         el.toggleClass("is-disabled", box.disabled);
         side.setText(
           count
             ? t("ui.research_pick_count_0", count)
-            : t(this.depth === "quick" ? "ui.research_pick_full_only" : "ui.research_pick_own_group")
+            : !scope.cards.length
+              ? t("ui.research_pick_count_0", 0)
+              : t(this.depth === "quick" ? "ui.research_pick_full_only" : "ui.research_pick_own_group")
         );
       };
     };
-    const rows = this.groups.map(scope => row(scope.label, scope));
+    const heads = new Set(this.groups.map(scope => scope.head));
+    const rows = this.groups.map((scope, at) => {
+      if (heads.size > 1 && scope.head && scope.pair !== this.groups[at - 1]?.pair)
+        group.createDiv({ cls: "vam-research-pick-head", text: scope.head, attr: { dir: "auto" } });
+      return row(scope.label, scope, (heads.size > 1 && scope.head) || "");
+    });
     if (this.cards.length > 1) rows.push(row(t("ui.research_pick_by_hand"), "own"));
     return () => rows.forEach(run => run());
   }
@@ -449,7 +477,7 @@ export class ResearchPickModal extends Modal {
   }
   /** 完整研究 leaves every card of the group: each may hold a text of the user's. */
   private allMine(scope: ResearchScope): boolean {
-    return this.depth === "full" && !scopeCards(scope, "full").length;
+    return this.depth === "full" && scope.cards.length > 0 && !scopeCards(scope, "full").length;
   }
   /** Opens every branch that holds one of these cards. */
   private reveal(node: ChoiceNode, cards: ReadonlySet<ResearchPickCard>): void {

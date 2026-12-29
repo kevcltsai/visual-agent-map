@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.41.0] - 2026-12-30
+
 This version changes how AI writes for you: key points fit what each card needs, and research explains a card before comparing or judging.
 
 ### Key points and research, written to be understood
@@ -28,7 +30,7 @@ This version changes how AI writes for you: key points fit what each card needs,
 - "Read" shows key points on the right of each card.
 - "Read" can also explain a picture card by card.
 - Exported pages work well on a phone: scroll anywhere, swipe to turn pages.
-- Translated shares now translate diagrams and linked notes, in one press.
+- Translated shares take one press and now translate diagrams and linked notes. State diagrams and the axes and quadrants of quadrant charts still keep their words.
 
 ### Easier to manage large maps
 
@@ -41,7 +43,7 @@ This version changes how AI writes for you: key points fit what each card needs,
 
 - If you open a new map on another computer too, update VAM there first. VAM 0.40.0 can open it, but writes its data back into the notes it changes.
 - Earlier versions of notes are kept only until you close Obsidian. VAM asks before deleting the ones you already have.
-- Asking the chat to research now runs the quick research. Ask for checked facts to get the full one.
+- Asking the chat to research now runs the quick research. Ask it to verify, and it runs the full research and compares with web pages.
 - New keys: Tab adds a subcard, Enter a card beside it, F2 changes the title. Maintenance commands are now one, "Maintenance and diagnostics…", so set your hotkey again.
 
 ### Also new

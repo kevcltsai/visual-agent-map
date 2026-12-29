@@ -7,7 +7,7 @@ This version changes how AI writes for you: key points fit what each card needs,
 ### Key points and research, written to be understood
 
 - Key points beside a card lead with what that card needs: a conclusion, concepts or steps, and they can mix.
-- Research and Expand first explain what the card's summary says.
+- Research and Expand first explain what the card's summary says, and only then compare or judge.
 - New cards from the chat get key points by themselves (a setting turns this off).
 - Points a card already has are not rewritten.
 
@@ -57,6 +57,8 @@ This version changes how AI writes for you: key points fit what each card needs,
 
 ### Fixed
 
+- A detailed summary that research updates no longer ends in half a sentence.
+- Quick research no longer leaves web page names as loose words in the text.
 - "#" words that AI wrote no longer turn into tags. Older ones are cleaned once.
 - AI no longer throws away what you added or changed while it was writing.
 - Undo keeps working after you switch maps, and during a picture book.

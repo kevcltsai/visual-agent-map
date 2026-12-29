@@ -980,6 +980,7 @@ export class CardResearchRun {
         ...(anchorText ? { anchorContext: anchorText } : {}),
         ...(mapTree ? { mapTree: mapTree.text } : {}),
         ...(mapTree?.near ? { nearCards: mapTree.near } : {}),
+        ...(overrides.followSummary && mapTree?.concepts ? { conceptCards: mapTree.concepts } : {}),
         workingFindings: note.newFindings,
         sourceContext: "",
         mode: "task",

@@ -114,7 +114,7 @@ test('a conclusion that stays as it is has nothing in the log but the check, in 
     }
   const { runLog, settledTexts } = load('core/conclusion-base.ts', { obsidian });
   const wrong = parse({ changes: [row(1, 'changed', '創作是模仿。')] });
-  assert.match(runLog(wrong, 'zh-TW', true), /該改（查到的不是這樣）/, 'the user wrote the conclusion: it stays, and the log says what is wrong');
+  assert.match(runLog(wrong, 'zh-TW', true), /這次查到的是「創作是模仿」（查到的不是這樣）/, 'the user wrote the conclusion: it stays, and the log says what is wrong');
   const refused = parse({ changes: [row(2, 'changed', CHECK)] }, { summary: '成本主要是人工。例如甲店很貴。' });
   assert.equal(settledTexts(refused.summaryChanges, false).length, 0, 'a refused correction gives no example of the Detail up');
   const [first, second] = CHECK.split('，');

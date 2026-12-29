@@ -1,0 +1,1 @@
+A value with an address holds only what the title or the summary of that very search result says; do not add a number, a year or a method the result does not give. What you already know but no result says is not a fact here, and gets no address: write in notFound what the section lacks.

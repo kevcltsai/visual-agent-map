@@ -8,6 +8,7 @@ const { load, obsidian, plain } = require('./support.cjs');
 const { chatHarness } = require('./support-chat-harness.cjs');
 
 const core = load('core/text-points.ts');
+const core2 = load('core/quick-points.ts');
 const from = load('core/points-from.ts');
 const { summaryOwner, summaryTextHash } = load('core/detail-ai-hash.ts');
 const same = (actual, expected, message) => assert.deepEqual(plain(actual), expected, message);
@@ -64,7 +65,8 @@ test('the titles over a card go along, the nearest last, and a card without any 
   await h.view.conclude.wholeMapPoints(); h.asked[0].go(); await h.settled();
   const [sent] = cardsOf(h.calls[0]);
   const titles = []; for (let up = h.view.map.nodes.find(n => n.id === h.node('a').parentId); up; up = h.view.map.nodes.find(n => n.id === up.parentId)) titles.unshift((await h.repo.readNote(up.path)).title);
-  same(sent.above ?? [], titles.slice(-3));
+  same(sent.above ?? [], plain(core2.titlesAbove(titles)));
+  assert.equal(JSON.parse(h.calls[0].split('trees (JSON array):\n')[1].split('\n\nCards')[0])[0].topic, titles[0]);
   assert.ok(titles.length, 'this card has one over it');
 });
 
@@ -239,6 +241,21 @@ test('a book: finished in this run, its chapters get their points by themselves;
 function bookOf(newBookPipeline, id, now) {
   return { ...plain(newBookPipeline({ runId: 'r', order: [id], now })), phase: 'done', status: 'running', phaseStartedAt: now };
 }
+
+test('the chat writes the points of a chapter another way: the sentence stays, they are still points of its text, and one undo brings the old ones back', async () => {
+  const h = await built({ a: CHAPTER });
+  await h.view.conclude.wholeMapPoints(); h.asked[0].go(); await h.settled();
+  const { summary } = await h.note('a');
+  const steps = 'Machines can seem to think.\n\n- First ask it to explain\n- Then ask what it never saw';
+  h.control.reply = async () => ({ reply: 'Done', actions: [{ kind: 'update_summary', nodeId: h.ids.a, summary: steps }], rejected: [], remaining: '' });
+  h.view.selection.selected = h.ids.a;
+  await h.send('Turn the points of this card into steps'); await h.settled();
+  const now = await h.note('a');
+  same([now.summary, from.pointsFromText(now), from.withoutTextPoints(now)], [steps, 'now', 'Machines can seem to think.']);
+  await h.view.historyTravel.travel(false);
+  const back = await h.note('a');
+  same([back.summary, from.pointsFromText(back)], [summary, 'now']);
+});
 
 test('a chapter whose points the user took out of the file gets none while its text is the same; written anew it is read again', async () => {
   const h = await built({ a: CHAPTER });

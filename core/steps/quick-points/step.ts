@@ -3,6 +3,8 @@ import { instructionLanguageOf, type ContentLanguage } from "../../../i18n";
 import { clip } from "../../clip";
 import { estimateMapChatTokens } from "../../map-chat-tokens";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
+import aimEn from "./aim.en.md";
+import aimZh from "./aim.zh.md";
 import promptEn from "./prompt.en.md";
 import promptZh from "./prompt.zh.md";
 
@@ -11,55 +13,71 @@ export interface QuickPointsCard {
   id: string;
   title: string;
   now: string;
-  /** The titles over the card, the top one first. */
+  /** The titles over the card: its root topic first, then the nearest ones. */
   above: string[];
   under: string[];
+}
+/** A tree the cards of a call stand in: what the map asks decides what its cards are for. Untrusted, quoted as data. */
+export interface PointsTree {
+  /** The title of the root topic. */
+  topic: string;
+  /** Its sentence. */
+  says?: string;
+  /** The titles right under it. */
+  parts?: string[];
+  /** What the whole map has to answer. */
+  question?: string;
+  /** Of a picture book: whom it is for and what it wants to reach. */
+  reader?: string;
+  goal?: string;
+}
+/** A point of the AI: a concept has a name; "" for everything else. */
+export interface SaidPoint {
+  name: string;
+  says: string;
 }
 export interface QuickPointsRequest {
   /** Trusted: the map file this request belongs to, for token-usage accounting only; never serialized into a prompt. */
   usageMapPath?: string;
   /** What the user asked the map for; "" when the map was not made just now. Untrusted, quoted as data. */
   asked: string;
+  trees: PointsTree[];
   cards: QuickPointsCard[];
   language: ContentLanguage;
   model: string;
   reasoning: ReasoningLevel;
 }
 /** The points of a reply by the short name of the card, as the AI wrote them. */
-export type QuickPointsReply = Map<string, string[]>;
+export type QuickPointsReply = Map<string, SaidPoint[]>;
 
 /** The largest prompt of one call, by the map chat's own count (Chinese counted as Chinese). */
-export const QUICK_POINTS_TOKEN_BUDGET = 8_000;
+export const QUICK_POINTS_TOKEN_BUDGET = 15_500;
 const ASKED_CHARS = 600;
 
 const text = { type: "string" };
-export const QUICK_POINTS_SCHEMA = {
+const listOf = (properties: Record<string, unknown>) => ({
+  type: "array",
+  items: { type: "object", additionalProperties: false, properties, required: Object.keys(properties) }
+});
+export const POINTS_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  properties: {
-    cards: {
-      type: "array",
-      items: {
-        type: "object",
-        additionalProperties: false,
-        properties: { id: text, points: { type: "array", items: text } },
-        required: ["id", "points"]
-      }
-    }
-  },
+  properties: { cards: listOf({ id: text, points: listOf({ name: text, says: text }) }) },
   required: ["cards"]
 };
 
+const pointOf = (value: unknown): SaidPoint | undefined => {
+  const { name, says } = (value ?? {}) as { name?: unknown; says?: unknown };
+  return typeof says === "string"
+    ? { name: typeof name === "string" ? name.trim() : "", says: says.trim() }
+    : undefined;
+};
 /** Only cards that were sent, the first answer of each. An empty list is an answer: the AI is sure of none. */
-export function parsePoints<Point>(
-  raw: string,
-  sent: readonly string[],
-  pointOf: (value: unknown) => Point | undefined
-): Map<string, Point[]> {
+export function parsePoints(raw: string, sent: readonly string[]): Map<string, SaidPoint[]> {
   const cards = (JSON.parse(raw) as { cards?: unknown } | null)?.cards;
   if (!Array.isArray(cards)) throw new Error("The reply has no list");
   const left = new Set(sent);
-  const said = new Map<string, Point[]>();
+  const said = new Map<string, SaidPoint[]>();
   for (const item of cards as ({ id?: unknown; points?: unknown } | null)[]) {
     if (typeof item?.id !== "string" || !Array.isArray(item.points) || !left.delete(item.id)) continue;
     const points = item.points.map(pointOf).filter(point => point !== undefined);
@@ -69,15 +87,19 @@ export function parsePoints<Point>(
   if (cards.length && !said.size) throw new Error("The reply names no card that was sent");
   return said;
 }
-export const parseQuickPoints = (raw: string, sent: readonly string[]): QuickPointsReply =>
-  parsePoints(raw, sent, point => (typeof point === "string" ? point.trim() : undefined));
+
+/** What both prompts share: what a reader wants of a card in its map decides which kind of point leads (the owner, 2026-12-29). */
+export const pointsAim = (language: ContentLanguage): string =>
+  (instructionLanguageOf(language) === "zh" ? aimZh : aimEn).trimEnd();
 
 /** 淺摘要: the key points beside the sentence a new card came with. The sentence itself is not in its reach. */
 export const quickPointsStep: StepDefinition<QuickPointsRequest, QuickPointsReply> = {
   id: "quick-points",
-  version: 3,
+  version: 4,
   render: request =>
     renderTemplate(instructionLanguageOf(request.language) === "zh" ? promptZh : promptEn, {
+      aim: pointsAim(request.language),
+      trees: JSON.stringify(request.trees),
       asked: JSON.stringify(clip(request.asked, ASKED_CHARS)),
       cards: JSON.stringify(
         request.cards.map(({ id, title, now, above, under }) => ({
@@ -89,14 +111,14 @@ export const quickPointsStep: StepDefinition<QuickPointsRequest, QuickPointsRepl
         }))
       )
     }),
-  schema: QUICK_POINTS_SCHEMA,
+  schema: POINTS_SCHEMA,
   policy: (prompt, request) => {
     if (!request.cards.length) throw new Error("No cards to write for");
     if (estimateMapChatTokens(prompt) > QUICK_POINTS_TOKEN_BUDGET)
       throw new Error("The request for the points is over budget");
   },
   parse: (raw, request) =>
-    parseQuickPoints(
+    parsePoints(
       raw,
       request.cards.map(card => card.id)
     )

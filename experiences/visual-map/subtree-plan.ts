@@ -3,6 +3,7 @@
  * how many AI calls each depth choice costs, the order a bottom-up integration runs in, and the budgeted outline of the topics
  * below the direct subtopics that the root's integration prompt carries. No view, no I/O.
  */
+import { isPlaceholder } from "../../core/note-placeholder";
 import { summaryLead } from "../../core/deep-summary";
 import { researchBatchCalls, type ResearchCallBasis } from "../../core/research-calls";
 
@@ -268,6 +269,8 @@ export interface CardTree {
   refs: Record<string, string>;
   /** What the parent, the subtopics and the siblings say now, one line each; absent when none of them has a summary. */
   near?: string;
+  /** What other cards say about the concepts this one names ({@link conceptCards}); absent when it names none. */
+  concepts?: string;
 }
 
 /** The near cards' block and the longest summary in it, in characters: it goes into every look-up of the card. */
@@ -292,6 +295,58 @@ function nearCards(
     if (next.length <= NEAR_CARDS_MAX_CHARS) text = next;
   }
   return text;
+}
+
+/** How many concept cards a research takes along; their summaries are cut like those of the near cards. */
+// Cut: inside, only reference for the AI; the cards themselves stay as they are
+export const CONCEPT_CARDS_MAX = 5;
+
+/** The name a card's title gives before its colon or bracket: 「外部觀點：先看同類的結果」 is 外部觀點. */
+const conceptName = (title: string): string => title.split(/[：:（(｜|—]/)[0].trim();
+
+/**
+ * What the map already says about the concepts `cardId` names: the cards whose name stands in its title or summary, in the order they
+ * are named. Not the cards above it (their summaries go along anyway) nor a name inside a longer one that is there too. Untrusted
+ * single-line data.
+ */
+export function conceptCards(nodes: readonly PlanNode[], cardId: string): string {
+  const byId = new Map(nodes.map(node => [node.id, node]));
+  const card = byId.get(cardId);
+  if (!card) return "";
+  const above = new Set<string>();
+  for (let id: string | null = cardId; id && !above.has(id); id = byId.get(id)?.parentId ?? null) above.add(id);
+  const text = `${card.title}\n${card.summary}`.toLocaleLowerCase();
+  const word = /[\p{L}\p{N}]/u;
+  const at = (name: string): number => {
+    // A Latin name counts as a word of its own only; Chinese has no space to tell by.
+    for (let from = text.indexOf(name); from >= 0; from = text.indexOf(name, from + 1))
+      if (
+        !/^[\p{Script=Latin}\p{N}]/u.test(name) ||
+        (!word.test(text[from - 1] ?? "") && !word.test(text[from + name.length] ?? ""))
+      )
+        return from;
+    return -1;
+  };
+  const named = nodes.flatMap(node => {
+    const name = conceptName(node.title).toLocaleLowerCase();
+    if (above.has(node.id) || name.length < 2 || !node.summary.trim() || isPlaceholder(node.summary)) return [];
+    const from = at(name);
+    return from < 0 ? [] : [{ node, name, from }];
+  });
+  const seen = new Set<string>();
+  return (
+    named
+      .filter(({ name }) => !named.some(other => other.name !== name && other.name.includes(name)))
+      .sort((a, b) => a.from - b.from)
+      .filter(({ name }) => !seen.has(name) && !!seen.add(name))
+      // Cut: inside, only reference for the AI; the cards themselves stay as they are
+      .slice(0, CONCEPT_CARDS_MAX)
+      .map(
+        ({ node }) =>
+          `- ${clip(node.title, CARD_TREE_TITLE_CHARS)}: ${clip(summaryLead(node.summary), NEAR_SUMMARY_CHARS)}`
+      )
+      .join("\n")
+  );
 }
 
 /**
@@ -338,6 +393,7 @@ export function buildCardTree(
   const rest = [...(index.get(rootId) ?? []).map(n => n.id)];
   rest.push(...[...distance.keys()].sort((a, b) => distance.get(a)! - distance.get(b)! || order(a) - order(b)));
   const near = nearCards(byId.get(cardId)!.node, index.get(cardId) ?? [], path.at(-2), siblings);
+  const concepts = conceptCards(nodes, cardId);
   const text = CARD_TREE_TEXT[instruction];
   const render = (shown: ReadonlySet<string>): CardTree => {
     const lines: string[] = [];
@@ -359,7 +415,7 @@ export function buildCardTree(
       if (hidden) lines.push(`${"  ".repeat(depth + 1)}- ${text.more(hidden)}`);
     };
     visit(rootId, 0);
-    return { text: lines.join("\n"), refs, ...(near ? { near } : {}) };
+    return { text: lines.join("\n"), refs, ...(near ? { near } : {}), ...(concepts ? { concepts } : {}) };
   };
   // Parents come before children in every list, so any prefix is a connected tree.
   const fill = (ids: readonly string[], required: number): CardTree => {

@@ -971,8 +971,8 @@ integrationTest('multi research runs selected topics in the background with the 
   await until(() => h.runs.length === 2);
   assert.deepEqual(plain(h.confirms), ['gpt-6-luna']);
   const [a, b] = h.runs;
-  assert.match(a.options.task, /A/); assert.match(a.options.task, /Focus on 2025$/);
-  assert.match(b.options.task, /^Custom prompt for B\n\nFocus on 2025$/);
+  assert.match(a.options.task, /A/); assert.match(a.options.task, /Focus on 2025\n\nMake the card "A" understood\./);
+  assert.match(b.options.task, /^Custom prompt for B\n\nFocus on 2025\n\nMake the card "B" understood\./);
   for (const run of h.runs) { assert.equal(run.options.researchMode, 'research', 'no local run any more (requirement change D-2026-12-02)'); assert.equal(run.options.searchOptional, true); assert.equal(run.options.researchDepth, 'deep'); assert.equal(run.options.visualMode, 'off', 'the chat said no pictures this time'); assert.deepEqual(plain(run.options.referenceGroups), []); }
   assert.equal(h.plugin.expansionBatches.get(h.key).total, 2);
   assert.ok(!h.nodes.some(n => h.plugin.expansionBatches.has(n.path)), 'no per-node batch badge');
@@ -2705,7 +2705,7 @@ integrationTest('multi research without overrides (requirement change D-2026-12-
   const shape = options => plain([options.researchMode, options.researchDepth, options.visualMode, options.mapAiMode, options.searchOptional, options.addCharts]);
   for (const run of h.runs) {
     assert.deepEqual(shape(run.options), ['research', 'normal', 'on', 'standard', true, true], `${run.title}: research, web optional`);
-    assert.match(run.options.task, /Be brief$/);
+    assert.match(run.options.task, /Be brief\n\nMake the card "(?:Quick|Old|Standard) note" understood\./);
   }
   for (const name of h.finish.keys()) h.finish.get(name)();
   await until(() => h.plugin.expansionBatches.get(h.key).status === 'completed');

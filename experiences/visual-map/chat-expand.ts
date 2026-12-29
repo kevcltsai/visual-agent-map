@@ -8,6 +8,7 @@ import { type ReferenceGroup } from "../../ai/reference-materials";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { DEFAULT_OUTLINE_PRESET_ID } from "../../ai/prompt-presets";
 import { errorNotice } from "./note-style-picker";
+import { isCardTaskSentence } from "./chat-card-task";
 import { expandFailureLine } from "./map-chat";
 import { expandBasisOf, type MapChatBasis } from "../../core/map-chat-basis";
 import { type MapChatAction } from "../../core/steps/map-chat/step";
@@ -125,6 +126,8 @@ export class ChatExpander {
       noSources?: boolean;
     } = {}
   ): Promise<ChatExpandOutcome> {
+    // The button's own sentence is no request of the user's: the content decides whether the card is split at all.
+    if (isCardTaskSentence("expand", direction)) direction = "";
     // A batch that is still reading its sources has marked the parent but not registered yet.
     if (this.plugin.topicRuns.noteRuns.holds(parent.path, "expandNow")) {
       new Notice(t("ui.ai_running_ai"));

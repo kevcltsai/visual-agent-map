@@ -1,0 +1,1 @@
+Full research: make the reader understand first, then able to judge. Only after the explanation, write what each side says, where they differ and on what grounds, when it does not hold, and what to go by in one's own case. When all sides agree, say so; do not hunt for an opposition.

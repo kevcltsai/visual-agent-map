@@ -34,7 +34,14 @@ export function movePagesToEnd(
   const top = input.updateMode === "top";
   const found = new Set(searchedUrlsFromEvents(events).map(webUrlKey));
   const reply = takeSearchedPages(pages ? result.detail : withoutMarks(result.detail, input.detail));
-  const body = detachLinks(reply.detail, keys => keys.some(key => kept.has(key)), markers, template, old.detail);
+  const body = detachLinks(
+    reply.detail,
+    keys => keys.some(key => kept.has(key)),
+    markers,
+    template,
+    old.detail,
+    pages ?? []
+  );
   const cited = body.links.filter(link => found.has(webUrlKey(link.url)));
   result.detail = listSearchedPages(
     body.text,

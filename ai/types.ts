@@ -212,6 +212,13 @@ export interface TaskContext {
   aiSections?: "decide" | "follow" | "general";
   /** Trusted (never serialized): a note that follows the look-up's outline is written by the shared writing rules. Set by the service from its option. */
   writingCore?: true;
+  /**
+   * Trusted (never serialized): this card's own research makes its title and summary understood before it reports what was found
+   * (`Settings.followSummary`). Acted on where `explainsCard` allows it.
+   */
+  followSummary?: true;
+  /** What other cards of the map say about the concepts this card names, one line each. Untrusted, no evidence. */
+  conceptCards?: string;
   /** The detail is intermediate evidence for a later call, never shown to the reader: no Obsidian syntax rules. */
   intermediateDetail?: boolean;
   /** Content template for fixed-section details (trusted; Standard when absent). */

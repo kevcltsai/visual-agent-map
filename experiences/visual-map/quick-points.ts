@@ -6,10 +6,13 @@ import {
   pointsCalls,
   pointsOfReply,
   pointsTargets,
+  pointsTree,
   runQuickPoints,
+  titlesAbove,
   type PointsCard,
   type PointsTarget
 } from "../../core/quick-points";
+import type { PointsTree } from "../../core/steps/quick-points/step";
 import { pointsFromMark, pointsFromText, textIsAnother } from "../../core/points-from";
 import {
   runTextPoints,
@@ -42,6 +45,12 @@ export type PointsScope = "new" | "texts" | "again" | "all";
 type Writing = Pick<PointsTarget, "id" | "title" | "now"> & Partial<Pick<TextPointsTarget, "hash">>;
 /** One call: what it answers by card. */
 type Ask = (options: ConcludeOptions, signal: AbortSignal) => Promise<ReadonlyMap<Writing, readonly string[]>>;
+/** The cards of a run, and what the AI is told of the trees some of them stand in. */
+interface PointsWork {
+  cards: PointsTarget[];
+  texts: TextPointsTarget[];
+  trees: (of: readonly { id: string }[]) => PointsTree[];
+}
 /** What the user is told before a run that reads texts. */
 export interface PointsPlan {
   cards: number;
@@ -127,7 +136,7 @@ export class QuickPoints {
     return { written, cleared, ...(!alive() ? { stopped: true as const } : failure ? { error: failure } : {}) };
   }
 
-  private asks({ cards, texts }: { cards: PointsTarget[]; texts: TextPointsTarget[] }): Ask[] {
+  private asks({ cards, texts, trees }: PointsWork): Ask[] {
     const by = ({ asked = "", model }: ConcludeOptions) => ({
       language: this.host.language(asked),
       model: model.model,
@@ -137,11 +146,12 @@ export class QuickPoints {
     return [
       ...pointsCalls(cards).map((call): Ask => async (options, signal) => {
         const { asked = "" } = options;
-        const request = { asked, cards: call.cards, ...by(options) };
-        return pointsOfReply(await runQuickPoints(this.host.aiCalls(), request, signal), call, asked);
+        const request = { asked, trees: trees(call.targets), cards: call.cards, ...by(options) };
+        const given = `${asked}\n${JSON.stringify(request.trees)}`;
+        return pointsOfReply(await runQuickPoints(this.host.aiCalls(), request, signal), call, given);
       }),
       ...textPointsCalls(texts).map((call): Ask => async (options, signal) => {
-        const request = { cards: call.cards, ...by(options) };
+        const request = { trees: trees(call.targets), cards: call.cards, ...by(options) };
         return textPointsOfReply(await runTextPoints(this.host.aiCalls(), request, signal), call);
       })
     ];
@@ -168,14 +178,12 @@ export class QuickPoints {
   private get map(): MapDocument | null {
     return this.host.session().map;
   }
-  private async targets(
-    scope: PointsScope,
-    only?: ReadonlySet<string>
-  ): Promise<{ cards: PointsTarget[]; texts: TextPointsTarget[] }> {
+  private async targets(scope: PointsScope, only?: ReadonlySet<string>): Promise<PointsWork> {
     const { map } = this;
-    if (!map) return { cards: [], texts: [] };
+    if (!map) return { cards: [], texts: [], trees: () => [] };
     const notes = await this.host.freshNotesOf(map.nodes.map(node => node.id));
     const byId = new Map(map.nodes.map(node => [node.id, node]));
+    const titleOf = ({ id }: MapNode): string => notes.get(id)?.title.trim() ?? "";
     const asked = map.nodes.filter(({ id }) => !only || only.has(id));
     const bare = new Set(
       scope === "texts" || scope === "again" ? [] : asked.filter(node => this.writable(node, notes, byId))
@@ -195,10 +203,30 @@ export class QuickPoints {
               .map(node => {
                 const { id } = node;
                 const { title, summary, detail } = notes.get(id)!;
-                const above = titlesOver(node, byId, notes);
+                const above = titlesAbove(cardsOver(node, byId).map(titleOf).filter(Boolean));
                 return textPointsTarget({ id, title, now: summaryLead(summary).trim(), detail, above });
-              })
+              }),
+      trees: of => {
+        const roots = new Set(of.map(({ id }) => byId.get(id)!).map(node => cardsOver(node, byId)[0] ?? node));
+        return [...roots].map(root => this.treeOf(root, map, notes));
+      }
     };
+  }
+  /** What the AI is told of the tree under this root topic. */
+  private treeOf(root: MapNode, map: MapDocument, notes: ReadonlyMap<string, Note>): PointsTree {
+    const wordsOf = (node: MapNode): PointsCard => cardOf(node, notes.get(node.id));
+    const { title, text } = wordsOf(root);
+    // With several of them nobody can tell which one this tree is for.
+    const questions = map.nodes.filter(node => node.id !== root.id && this.host.isFinalQuestion(node.id));
+    const { reader, goal } = (isBookRoot(root) && notes.get(root.id)?.bookSettings) || {};
+    return pointsTree({
+      topic: title,
+      says: summaryLead(text),
+      parts: map.nodes.filter(node => node.parentId === root.id).map(node => wordsOf(node).title),
+      question: questions.length === 1 ? wordsOf(questions[0]).title : "",
+      reader,
+      goal
+    });
   }
   /**
    * A card with a text whose place on the right has no points: neither its own nor a conclusion in the text. Also one whose text was
@@ -227,13 +255,7 @@ export class QuickPoints {
     if (note.preview.trim() && note.preview.trim() !== note.summary.trim()) return false;
     if (summaryOwner(note) !== "ai" || sentenceWithList(note.summary) || hasDetailSummary(note)) return false;
     if (/[\r\n]/.test(note.summary.trim()) || note.topicKind === "evidence") return false;
-    let root = node;
-    const seen = new Set([node.id]);
-    for (let up = byId.get(root.parentId ?? ""); up && !seen.has(up.id); up = byId.get(up.parentId ?? "")) {
-      seen.add(up.id);
-      root = up;
-    }
-    if (isBookRoot(root) || this.host.isFinalQuestion(node.id)) return false;
+    if (isBookRoot(cardsOver(node, byId)[0] ?? node) || this.host.isFinalQuestion(node.id)) return false;
     return !this.host.locked(node.id, notes) && !this.host.held(node);
   }
 
@@ -316,16 +338,15 @@ export class QuickPoints {
   }
 }
 
-/** The nearest titles over a card tell what the book and the chapter ask. */
-const ABOVE = 3;
-function titlesOver(node: MapNode, byId: ReadonlyMap<string, MapNode>, notes: ReadonlyMap<string, Note>): string[] {
-  const titles: string[] = [];
+/** The root topic of a card first, then what stands between it and the card. */
+function cardsOver(node: MapNode, byId: ReadonlyMap<string, MapNode>): MapNode[] {
+  const over: MapNode[] = [];
   const seen = new Set([node.id]);
   for (let up = byId.get(node.parentId ?? ""); up && !seen.has(up.id); up = byId.get(up.parentId ?? "")) {
     seen.add(up.id);
-    titles.unshift(notes.get(up.id)?.title.trim() ?? "");
+    over.unshift(up);
   }
-  return titles.filter(Boolean).slice(-ABOVE);
+  return over;
 }
 
 function cardOf(node: MapNode, note: Note | undefined): PointsCard {

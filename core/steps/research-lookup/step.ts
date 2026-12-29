@@ -26,6 +26,7 @@ import mediaVideosBriefEn from "./media-videos-brief.en.md";
 import mediaVideosBriefZh from "./media-videos-brief.zh.md";
 import outlineFirstEn from "./outline-first.en.md";
 import outlineFirstZh from "./outline-first.zh.md";
+import { allowExplaining, FOUND_ONLY, OUTLINE_POINTS } from "../card-question";
 import outlineThinkEn from "./outline-think.en.md";
 import outlineThinkZh from "./outline-think.zh.md";
 import outlineValueEn from "./outline-value.en.md";
@@ -77,6 +78,8 @@ export interface ResearchLookupRequest {
   others?: string[];
   /** `scope` holds what the cards next to this one say: a doubt they raise about the same thing is looked up from both sides. */
   nearCards?: boolean;
+  /** Each thing the card's summary says gets a section of its own (`explainsCard`). */
+  explains?: true;
   /** The pages it may open; absent: the whole card's. */
   pages?: number;
   /** The most web searches this call may make, held by the program. Absent: a quick research's own limit, none for a full one. */
@@ -134,6 +137,8 @@ export interface LookupReply {
   notFound: string[];
   /** Only when the request asked for an outline. */
   question?: string;
+  /** What the card has to do, for whom: only for a card that is explained first ({@link explaining}). */
+  purpose?: string;
   outline?: OutlineSection[];
 }
 
@@ -248,6 +253,7 @@ export function parseLookupReply(raw: string): LookupReply {
     ...(Array.isArray(value.outline)
       ? {
           question: str(value, "question"),
+          ...(str(value, "purpose") ? { purpose: str(value, "purpose") } : {}),
           outline: value.outline.filter(isRecord).map(item => ({
             section: str(item, "section"),
             shows: str(item, "shows"),
@@ -257,6 +263,11 @@ export function parseLookupReply(raw: string): LookupReply {
       : {})
   };
 }
+
+const outlineThink = (request: ResearchLookupRequest, zh: boolean): string =>
+  [(zh ? outlineThinkZh : outlineThinkEn).trimEnd(), request.explains ? OUTLINE_POINTS[zh ? "zh" : "en"] : ""]
+    .filter(Boolean)
+    .join("\n");
 
 export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupReply> = {
   id: "research-lookup",
@@ -291,15 +302,20 @@ export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupRep
           : mediaNoneEn
       ).trimEnd()
     };
+    const foundOnly = request.explains && request.searchOnly ? FOUND_ONLY[zh ? "zh" : "en"] : "";
     if (request.searchOnly && request.outline)
       return renderTemplate(zh ? outlineZh : outlineEn, {
         outline: renderTemplate(zh ? outlineFirstZh : outlineFirstEn, {
-          think: (zh ? outlineThinkZh : outlineThinkEn).trimEnd(),
-          value: (zh ? outlineValueZh : outlineValueEn).trimEnd()
+          think: outlineThink(request, zh),
+          value: [(zh ? outlineValueZh : outlineValueEn).trimEnd(), foundOnly].filter(Boolean).join("\n")
         }).trimEnd(),
         ...brief
       });
-    if (request.searchOnly) return renderTemplate(zh ? briefZh : briefEn, brief);
+    if (request.searchOnly)
+      return renderTemplate(zh ? briefZh : briefEn, {
+        ...brief,
+        media: [foundOnly, brief.media].filter(Boolean).join(zh ? "" : " ")
+      });
     const outline = request.settled
       ? renderTemplate(zh ? outlineSettledZh : outlineSettledEn, {
           outline: request.settled,
@@ -342,7 +358,7 @@ export const researchLookupDraftStep: StepDefinition<ResearchLookupRequest, Look
   render: request => {
     const zh = instructionLanguageOf(request.contentLanguage ?? request.language) === "zh";
     return renderTemplate(zh ? draftZh : draftEn, {
-      think: (zh ? outlineThinkZh : outlineThinkEn).trimEnd(),
+      think: outlineThink(request, zh),
       title: JSON.stringify(request.title),
       scope: JSON.stringify(request.scope)
     });
@@ -363,9 +379,27 @@ export const researchLookupDraftStep: StepDefinition<ResearchLookupRequest, Look
   }
 };
 
+/**
+ * `step` for a card that is explained first: the model settles what the card has to do and for whom before it lists sections, in a field
+ * of its own, so that it is thought through and the writer reads the same.
+ */
+export function explaining<Request, Reply>(step: StepDefinition<Request, Reply>): StepDefinition<Request, Reply> {
+  const { question, ...others } = (step.schema as { properties: Record<string, unknown> }).properties;
+  const { required } = step.schema as { required: string[] };
+  return {
+    ...step,
+    schema: {
+      ...(step.schema as object),
+      properties: { question, purpose: text(), ...others },
+      required: ["question", "purpose", ...required.filter(name => name !== "question")]
+    }
+  };
+}
+
 const LABELS = {
   zh: {
     question: "這張卡片的問題：",
+    purpose: "這張卡要做到：",
     outline: "大綱（段名｜形式｜要讓讀者看到什麼）：",
     facts: "有來源網頁的事實（可附連結）：",
     leads: "線索（來源沒打開，不附連結）：",
@@ -379,6 +413,7 @@ const LABELS = {
   },
   en: {
     question: "The question of this card:",
+    purpose: "What this card has to do:",
     outline: "Outline (section | form | contents):",
     facts: "Facts from pages (cite with the link):",
     leads: "Leads, not opened (no link):",
@@ -424,10 +459,12 @@ export function outlineText(reply: LookupReply, language: ContentLanguage): stri
   const lines = (reply.outline ?? [])
     .map(item => ({ ...item, section: plain(item.section, 80).replace(/[#|]/g, "").trim() }))
     .filter(item => item.section)
-    .slice(0, 6)
+    // Cut: inside, a guard against a runaway list; a card that is explained first has a section for each thing its summary says
+    .slice(0, reply.purpose ? 10 : 6)
     .map(item => `- ${item.section} | ${item.form} | ${plain(item.shows)}`);
   if (!lines.length) return "";
-  return `${labels.question} ${plain(reply.question ?? "")}\n${labels.outline}\n${lines.join("\n")}`;
+  const purpose = plain(reply.purpose ?? "", 800);
+  return `${labels.question} ${plain(reply.question ?? "")}\n${purpose ? `${labels.purpose} ${purpose}\n` : ""}${labels.outline}\n${lines.join("\n")}`;
 }
 
 /** The pages a search-only look-up named for its facts, once each, in their order; only addresses its own search returned. */
@@ -456,9 +493,12 @@ export function lookupText(
   events: readonly unknown[],
   language: ContentLanguage,
   onlyFound = false,
-  searchLinks = false
+  searchLinks = false,
+  /** For a card that is explained first: the note does not tell its reader that nothing was opened. */
+  explains = false
 ): string {
   const labels = LABELS[instructionLanguageOf(language)];
+  const searchedLabel = explains ? allowExplaining(labels.searched, language) : labels.searched;
   const opened = new Map<string, string>();
   for (const url of openedUrlsFromEvents(events)) if (!opened.has(webUrlKey(url))) opened.set(webUrlKey(url), url);
   const searched = new Map(searchedUrlsFromEvents(events).map(url => [webUrlKey(url), url]));
@@ -490,7 +530,7 @@ export function lookupText(
   }
   const sections: Array<[string, string[]]> = [
     [labels.facts, confirmed],
-    [searchLinks ? labels.searched : labels.leads, leads],
+    [searchLinks ? searchedLabel : labels.leads, leads],
     [labels.pictures, pictures],
     [searchLinks ? labels.searchedVideos : labels.videos, videos],
     [labels.notFound, onlyFound ? [] : missing.map(item => `- ${item}`)]

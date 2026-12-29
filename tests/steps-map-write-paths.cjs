@@ -33,7 +33,7 @@ const WAYS = {
   [`${MAP}image-drop.ts`]: ['same: the viewport'],
   [`${MAP}map-copy/copy-map.ts`]: ['same: a note of a copy that was cut off'],
   [`${MAP}map-transaction.ts`]: ['door: commit', 'back: a commit that failed', 'back: undo and redo'],
-  [`${MAP}map-write.ts`]: ['same: what is on the screen', 'door: changeStored', 'same: places of cards', 'same: places of cards', 'door: mapChange', 'door: notes in one step'],
+  [`${MAP}map-write.ts`]: ['same: what is on the screen', 'door: changeStored', 'same: places of cards', 'same: places of cards', 'same: places of cards', 'door: mapChange', 'door: notes in one step'],
   [`${MAP}merge-flow.ts`]: ['scene: merge into a new card', 'scene: merge into the card above'],
   [`${MAP}merged-card-relink.ts`]: ['same: paths'],
   [`${MAP}outline-import-run.ts`]: ['adds: an outline'],

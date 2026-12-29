@@ -214,7 +214,8 @@ export class StepPaint {
   /** Behind another tab nobody sees the cards, and the map is drawn anew when it is shown: only what lists the cards elsewhere follows. */
   private behind(): boolean {
     const { host, built, map } = this;
-    if (!host.mapCanvas().hiddenTab() || !built || !map || map !== host.session().map) return false;
+    // A closed map is hidden too, but lists its cards nowhere any more.
+    if (host.closed() || !host.mapCanvas().hiddenTab() || !built || !map || map !== host.session().map) return false;
     if (host.frame() !== this.frame) return false;
     host.behind();
     return true;

@@ -194,7 +194,9 @@ export function stepPaintIn(host: StepPaintInViewHost): StepPaint {
 
     behind: () => {
       host.drawLater();
-      host.outline();
+      // As a whole redraw: not from half-read notes, and no keyboard kept for when the tab is shown.
+      if (!host.parts().noteLoading.noteLoad) host.outline();
+      host.mapCanvas().focusNodeId = null;
       host.afterPaint();
     },
     finish: () => {

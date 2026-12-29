@@ -119,11 +119,12 @@ test('a map behind another tab waits; what the user moved or sized by hand goes 
         let listed = 0; const { syncOutline } = plugin; plugin.syncOutline = function (...given) { listed++; return syncOutline.apply(this, given); };
         await plugin.mutate(() => plugin.repo.updateNote(node('leaf').path, { summary: '〔寫在背景分頁的結論〕' }));
         view.mapCanvas.renderForRun(); await wait(400);
-        window.behind = { listed: listed > 0, drawn: view.contentEl.textContent.includes('〔寫在背景分頁的結論〕') };
+        const before = listed; view.closed = true; view.stepPaint.follow(); const closed = listed - before; view.closed = false;
+        window.behind = { closed, listed: listed > 0, drawn: view.contentEl.textContent.includes('〔寫在背景分頁的結論〕') };
         plugin.syncOutline = syncOutline; view.contentEl.isShown = isShown; view.drawWhenShown(); await wait(300);
         window.behind.after = view.contentEl.textContent.includes('〔寫在背景分頁的結論〕');
       })`);
-      assert.deepEqual(await evaluate('window.behind'), { listed: true, drawn: false, after: true }, 'behind another tab the map waits, the outline does not');
+      assert.deepEqual(await evaluate('window.behind'), { closed: 0, listed: true, drawn: false, after: true }, 'behind another tab the map waits, the outline does not; a closed map is not listed again');
       assert.deepEqual([hidden.whole, hidden.differs], [1, []], 'drawn once, when it is shown again');
       const drag = await evaluate(`scene(async ({ view, node, wait }) => {
         const card = view.mapCanvas.cardEls.get('leaf'), at = card.getBoundingClientRect(), { left } = card.style, { mapChange } = view.mapWrite;

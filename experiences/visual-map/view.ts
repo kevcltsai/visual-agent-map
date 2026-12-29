@@ -2154,6 +2154,7 @@ export class VisualAgentMapView extends ItemView {
       cardContext: () => this.cardContext,
       cardRuns: () => this.cardRuns,
       mapWrite: () => this.mapWrite,
+      treeAlignment: () => this.treeAlignment,
       onTab: node => this.treeProof.plain.locks(node.id),
       repaints: () => this,
       selection: () => this.selection,

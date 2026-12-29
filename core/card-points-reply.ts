@@ -12,7 +12,7 @@ import type { SaidPoint } from "./steps/quick-points/step";
  * numbers and doubts of the research: nobody could take anything along from it (the owner, 2026-12-30).
  */
 
-/** The same room for a sentence as the points read from a text (core/text-points.ts). */
+/** A sentence of a concept may be longer than a point: it has to be understood alone (28 English words, as the prompt says). */
 const SAYS_WIDTH = 190;
 
 /** The points of a reply; entries of another form are left out. */

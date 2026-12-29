@@ -48,6 +48,20 @@ test('a point that says again what stands there goes: the sentence, a card below
   same(core.goodPoints(good, T(), '', ['鹽要和酵母分開放才好']), [good[0], good[2]]);
 });
 
+test('two points of one form that say the opposite both stay; the same one in other words goes', () => {
+  const T = target('淺焙用熱一點的水，深焙用涼一點的水。', { title: '水溫' });
+  for (const pair of [
+    ['喝起來太酸，下一杯把水調熱一點', '喝起來太苦，下一杯把水調涼一點'],
+    ['太酸就把水調熱', '太苦就把水調涼一點'],
+    ['If it tastes sour, make the next cup with hotter water', 'If it tastes bitter, make the next cup with cooler water']
+  ]) same(core.goodPoints(pair, T, ''), pair);
+  for (const [one, again] of [
+    ['水溫太低就會偏酸，要調高', '水溫太低會偏酸，要調高一點'],
+    ['一次只改水溫，其他都不動', '一次只改水溫，其他先都不動'],
+    ['一次只改水溫，其他都不動', '其他都不動，一次只改水溫']
+  ]) same(core.goodPoints([one, again], T, ''), [one]);
+});
+
 test('a big map goes in small calls that all fit, and a card too long for any is passed over', () => {
   const cards = Array.from({ length: 300 }, (_, i) => card(`k${i}`, i ? 'k0' : null, `主題 ${i}`, '這是一句有內容的話，大約二十多個字長。'));
   const calls = core.pointsCalls(core.pointsTargets(cards, () => true));

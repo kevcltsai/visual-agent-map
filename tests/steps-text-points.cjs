@@ -47,6 +47,13 @@ test('what is used of a reply: numbers of the text only, never the sentence agai
   assert.equal(used(says('Machines can seem to think', 'It costs 12 dollars')), undefined);
 });
 
+test('beside a whole paragraph a point may use its words; beside one sentence it may not say it again', () => {
+  const now = `${SAID.map(({ says: said }) => said).join('. ')}. ${'More about machines stands here. '.repeat(5)}`.trim();
+  const used = more => { const [call] = core.textPointsCalls([target(more)]); return [...core.textPointsOfReply(new Map([['c1', SAID]]), call).values()][0]; };
+  same(used({ now }), LINES);
+  same(used({ now: `${SAID[0].says}.` }), LINES.slice(1));
+});
+
 test('a name that cannot stand on a card is left out and its sentence stays; two concepts with one name are one', () => {
   const [call] = core.textPointsCalls([target()]);
   const used = points => [...core.textPointsOfReply(new Map([['c1', points]]), call).values()][0];
@@ -314,6 +321,24 @@ test('a researched card: its sentences give way to points when the user picks th
   same([which.length, h.calls.length], [1, 1], 'pressed again: nothing left to do');
   await h.view.historyTravel.travel(false);
   for (const key of ['a', 'b']) same([(await h.note(key)).summary, (await h.note(key)).preview], [before[key].summary, before[key].preview], key);
+});
+
+test('points written anew are nothing new for the card above: it gets no mark that it is behind, also after undo and redo', async () => {
+  const h = await built({ root: RESEARCHED, a: { ...RESEARCHED, ...ours('Machines can seem to think.\n\n- An older point\n- Another one') } });
+  const which = choices(h), { hashOf, alignmentOf } = load('experiences/visual-map/tree-changes.ts', { obsidian });
+  const parent = h.view.map.nodes.find(n => n.id === h.node('a').parentId);
+  const held = async () => { const { alignedTo } = await h.repo.readNote(parent.path); const note = await h.note('a'); return alignedTo?.includes(`${h.node('a').id}:${hashOf(note)}`); };
+  await h.repo.writeAlignedTo(parent.path, plain(alignmentOf([{ id: h.node('a').id, ...await h.note('a') }])));
+  assert.equal(await held(), true);
+  await h.view.conclude.wholeMapPoints(); which[0].offers.at(-1).go(); await h.settled();
+  assert.match((await h.note('a')).summary, /Answer without understanding/);
+  assert.equal(await held(), true, 'written');
+  await h.view.historyTravel.travel(false);
+  assert.match((await h.note('a')).summary, /An older point/);
+  assert.equal(await held(), true, 'undone');
+  await h.view.historyTravel.travel(true);
+  assert.match((await h.note('a')).summary, /Answer without understanding/);
+  assert.equal(await held(), true, 'redone');
 });
 
 test('only the selected cards, or only the cards without points: the others keep what they show', async () => {

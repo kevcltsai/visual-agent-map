@@ -1,8 +1,8 @@
 import type { AiCalls } from "./ai-calls";
+import { cardPoints } from "./card-points-reply";
 import { detailAiHash } from "./detail-ai-hash";
 import { estimateMapChatTokens } from "./map-chat-tokens";
 import { providerStepRunner } from "./provider-step-runner";
-import { saidPoints } from "./quick-points";
 import { prepareStep } from "./step-runner";
 import {
   TEXT_POINTS_TOKEN_BUDGET,
@@ -112,9 +112,6 @@ export const textPointsTokens = (calls: readonly { readonly cards: readonly unkn
     0
   );
 
-/** A sentence of a concept may be longer than a point: it has to be understood alone (28 English words, as the prompt says). */
-const SAYS_WIDTH = 190;
-
 /**
  * The points of a call by card. A number may stand in a point when the text has it. An empty list is the AI's own word that the text has
  * none; a card whose points were all unusable is left out, so nothing is read into it.
@@ -124,7 +121,7 @@ export function textPointsOfReply(reply: TextPointsReply, call: TextPointsCall):
   call.targets.forEach((target, index) => {
     const said = reply.get(call.cards[index].id);
     if (!said) return;
-    const good = saidPoints(said, { ...target, above: [], under: [] }, target.text, [], SAYS_WIDTH);
+    const good = cardPoints(said, { title: target.title, lead: target.now, text: target.text });
     if (good.length || !said.length) kept.set(target, good);
   });
   return kept;

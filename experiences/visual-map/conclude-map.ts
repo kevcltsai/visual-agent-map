@@ -20,6 +20,7 @@ import type { MadeMap } from "./chat-turns";
 import { errorNotice } from "./note-style-picker";
 import type { MapSession } from "./session/map-session";
 import type { MapWrite } from "./map-write";
+import type { TreeAlignment } from "./tree-alignment";
 import {
   CONCLUDE_MIN_NEW,
   ParentConclusions,
@@ -54,6 +55,7 @@ export interface ConcludeMapHost {
   cardContext(): CardTaskContext;
   cardRuns(): CardRuns;
   mapWrite(): MapWrite;
+  treeAlignment(): Pick<TreeAlignment, "followSummaries">;
   onTab(node: MapNode): boolean;
   repaints(): HeldRepaints;
   selection(): Pick<TopicSelection, "state">;
@@ -84,6 +86,10 @@ export class ConcludeMap {
       mutate: work => host.plugin().mutate(work),
       freshNotesOf: ids => runs().freshNotesOf(ids),
       noteChange: (node, patch, sink) => host.mapWrite().noteChange(node, patch, sink, true),
+      pointsChanged: async (changes, scope) => {
+        const { map } = host.session();
+        if (map) await host.treeAlignment().followSummaries(map, changes, scope);
+      },
       held: node =>
         host.cardRuns().holds(node, "write") || runs().isMerging(node.id) || runs().treeRunActive() || host.onTab(node),
       locked: (id, fresh) => !!runs().aiLockReason("write", [id], fresh),

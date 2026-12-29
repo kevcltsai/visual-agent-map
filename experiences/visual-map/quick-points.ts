@@ -32,7 +32,8 @@ import {
   type ConcludeOptions,
   type ConcludeResult,
   type OwnStep,
-  type ParentConclusionsHost
+  type ParentConclusionsHost,
+  type PointsChange
 } from "./parent-conclusions";
 import { hasDetailSummary } from "./research-levels";
 import type { Action } from "./session/map-session";
@@ -334,6 +335,7 @@ export class QuickPoints {
       const reply = options.replyStep;
       const joins = !!reply && history.undoEntry === reply.entry && (await reply.intact());
       const entries: Action[] = [];
+      const changes: PointsChange[] = [];
       try {
         await this.host.drawnOnce(async () => {
           for (const [target, said] of points) {
@@ -345,11 +347,21 @@ export class QuickPoints {
             const patch = this.patchOf(target, said, node, notes, byId, scope);
             if (!patch) continue;
             const outcome = await this.host.noteChange(node, patch, entry => entries.push(entry));
+            const after = outcome === "written" && (await this.host.freshNotesOf([node.id])).get(node.id);
+            if (after) changes.push({ id: node.id, before: notes.get(node.id)!, after });
             if (outcome === "written" && said.length) saved++;
             else if (outcome === "written") own.cleared++;
           }
         });
       } finally {
+        if (changes.length) {
+          await this.host.pointsChanged(changes);
+          const back = changes.map(({ id, before, after }) => ({ id, before: after, after: before }));
+          entries.push({
+            undo: scope => this.host.pointsChanged(back, scope),
+            redo: scope => this.host.pointsChanged(changes, scope)
+          });
+        }
         if (entries.length) {
           if (joins) await reply.absorb(joinSteps(entries, options.label));
           // Another call of the same run: one undo takes back all of them, unless something was done in between.

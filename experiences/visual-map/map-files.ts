@@ -3,7 +3,7 @@ import { type MapActionsMenu } from "./map-actions-menu";
 import { type MapSession } from "./session/map-session";
 import { type MapQueue } from "./map-queue";
 import { type UiParts } from "./ui-parts";
-import { type App, type TFile, type View, type WorkspaceLeaf, Notice } from "obsidian";
+import { type App, TFile, type View, type WorkspaceLeaf, Notice } from "obsidian";
 import { type MapDocument } from "../../map-model";
 import { uniqueDefaultName } from "../../core/default-names";
 import { t } from "../../i18n";
@@ -86,7 +86,8 @@ export class MapFiles {
   private hasRunningWork(): boolean {
     return this.host.hasRunningWork();
   }
-  private openMapInMutation(path: string): Promise<void> {
+  private async openMapInMutation(path: string): Promise<void> {
+    await this.plugin.repo.cards?.lookFirst(path);
     return this.host.openMapInMutation(path);
   }
   private startMapTitleEdit(): void {
@@ -145,6 +146,14 @@ export class MapFiles {
   /** The map a tab without one shows by itself: null when the vault has none, undefined when `stale` says so meanwhile. */
   async firstMap(stale: () => boolean): Promise<string | null | undefined> {
     const { repo } = this.plugin;
+    const last = lastMapSaved(this.app);
+    // The one looked at last is found with this one read; what the other maps hold can wait.
+    if (last?.path && repo.workspaceExists() && this.app.vault.getAbstractFileByPath(last.path) instanceof TFile) {
+      await repo.cards?.lookFirst(last.path);
+      const map = await repo.readMap(last.path).catch(() => null);
+      if (stale()) return undefined;
+      if (map?.id !== undefined && map.id === last.id) return last.path;
+    }
     const files = repo.workspaceExists() ? await repo.mapFiles() : [];
     if (!files.length) return null;
     return stale() ? undefined : ((await this.defaultMap(files, stale)) ?? undefined);

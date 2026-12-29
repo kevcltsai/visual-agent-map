@@ -102,6 +102,8 @@ export interface LevelViewHost {
     flows: () => boolean,
     planned: PlannedCards
   ): CardSource;
+  /** The title of a card whose note is not read yet. */
+  titleBefore?(node: MapNode): string;
   /** The cover picture of a card of the map. */
   pictureOf?(node: MapNode): LevelPicture | null;
   /** Calls back with the path of a note whose picture may be another one now. */

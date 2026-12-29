@@ -21,7 +21,7 @@ import {
 import { isShared } from "./card-props";
 import { isMarkedMap } from "./map-file-in";
 import { mapPool, NOTE_READS } from "./map-pool";
-import { readOneOfMany } from "./read-ahead";
+import { readAhead, readOneOfMany } from "./read-ahead";
 import { frontmatter } from "./repository-frontmatter";
 import { withUsersSummary } from "./users-summary";
 
@@ -95,6 +95,9 @@ export class CardStore {
   /** Files to look at again; null: all of them. */
   private touched: Set<string> | null = null;
   private looking: Promise<void> | null = null;
+  /** The map that opens first and the notes of its cards, which can be read before all the other maps were (see {@link lookFirst}). */
+  private firstMap: ReadonlySet<string> | null = null;
+  private lookedAll = false;
   /** Files that could not be read the last time. */
   private readonly unread: string[] = [];
   spare?: SpareCards;
@@ -123,6 +126,8 @@ export class CardStore {
     return this.on;
   }
   touch(path: string): void {
+    // Not as it was read any more: its next read waits for the look at everything, which is on the way.
+    if (this.firstMap?.has(path)) this.firstMap = null;
     this.touched?.add(path);
   }
 
@@ -175,7 +180,7 @@ export class CardStore {
 
   /** The text of a file as the program reads it. `raw` reads the file itself. */
   async read(file: TFile, raw: () => Promise<string>): Promise<string> {
-    await this.look();
+    if (!this.firstMap?.has(file.path)) await this.look();
     if (!this.maps.size) return raw();
     const card = this.cardAt(file.path);
     const text = await raw();
@@ -686,6 +691,20 @@ export class CardStore {
     }
   }
 
+  /**
+   * The map at `path` is to be shown and nothing was looked at yet: it and its cards can be read right after this, while the other maps
+   * of the vault are still to come. Only read: a write waits for all of them, as another map may have the data of one of these cards.
+   */
+  async lookFirst(path: string): Promise<void> {
+    if (!this.on || this.lookedAll || this.firstMap) return;
+    const file = this.app.vault.getAbstractFileByPath(path);
+    if (!(file instanceof TFile) || !this.mayBeMap(file)) return;
+    await readAhead(this.app, file, true);
+    const content = await this.app.vault.cachedRead(file);
+    await this.lookAt(path, content);
+    if (!this.lookedAll) this.firstMap = new Set([path, ...mapCards(content).nodes.map(node => node.path)]);
+  }
+
   /** Reads the map files that changed since the last time. */
   private async look(): Promise<void> {
     if (!this.looking) for (const path of this.unread.splice(0)) this.touch(path);
@@ -714,6 +733,12 @@ export class CardStore {
         this.unread.push(path);
       }
     }
+    this.lookedAll = true;
+    const [mapPath, ...notes] = this.firstMap ?? [];
+    this.firstMap = null;
+    // Another map has the data of these: they were shown without it.
+    const others = notes.filter(note => (this.byNote.get(note)?.mapPath ?? mapPath) !== mapPath);
+    if (others.length) this.changed?.(others);
   }
   /** `text` is what the file held a moment ago; one that changed since is in `touched` and looked at again. */
   private async lookAt(path: string, text: string | null): Promise<void> {

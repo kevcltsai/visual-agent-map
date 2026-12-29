@@ -107,3 +107,58 @@ test('the cards of the map that opens are read some at a time', async () => {
   assert.equal(read[0].title, 'One of 0');
   assert.ok(disk.waits - before <= 2, `${disk.waits - before} waits for 8 cards`);
 });
+
+test('the map that opens and its cards are read before the other maps of the vault', async () => {
+  const { repo, disk, paths, notes } = await slowVault(40);
+  await disk.run(() => repo.cards.lookFirst(paths[7]));
+  const map = await disk.run(() => repo.readMap(paths[7]));
+  const read = await disk.run(() => Promise.all(map.nodes.map(node => repo.readNote(node.path, map, createNoteReadContext(map)))));
+  assert.equal(read[0].title, 'One of 7');
+  assert.ok(disk.waits <= 3, `${disk.waits} waits: the map, then its cards`);
+  await disk.run(() => repo.readNote(notes[0]));
+  assert.ok(disk.waits <= 3 + 40 / AT_ONCE + 2, `${disk.waits} waits: any other note waits for all maps, read some at a time`);
+});
+
+/** Map 0 keeps the data of its cards itself: its first note has none of it left. */
+async function keptVault() {
+  const s = await slowVault(12), { contents, paths, notes, app } = s;
+  contents.set(paths[0], withCardBlock(contents.get(paths[0])));
+  const before = new Repository(app, { ...DEFAULT_SETTINGS, language: 'en' }); before.cards.start();
+  await s.disk.run(() => before.updateNote(notes[0], { status: 'completed', summary: 'Kept summary' }));
+  assert.doesNotMatch(contents.get(notes[0]), /^status:/m);
+  const repo = new Repository(app, { ...DEFAULT_SETTINGS, language: 'en' }); repo.cards.start();
+  return { ...s, repo };
+}
+
+test('a card written while the other maps are still being read loses nothing its map keeps, and its first read had that too', async () => {
+  const s = await keptVault(), { repo, disk, paths, notes, contents } = s;
+  await disk.run(() => repo.cards.lookFirst(paths[0]));
+  assert.equal((await disk.run(() => repo.readNote(notes[0]))).status, 'completed');
+  await disk.run(() => repo.updateNote(notes[0], { detail: 'Written early' }));
+  const again = new Repository(s.app, { ...DEFAULT_SETTINGS, language: 'en' }); again.cards.start();
+  const note = await disk.run(() => again.readNote(notes[0]));
+  assert.deepEqual([note.status, note.summary, note.detail], ['completed', 'Kept summary', 'Written early']);
+  assert.equal(readCardData(contents.get(paths[0])).state, 'whole');
+});
+
+test('the map that opens lists a note whose data another map keeps: it is read again once that map was', async () => {
+  const s = await keptVault(), { repo, disk, paths, notes, contents } = s, told = [];
+  const own = (await disk.run(() => new Repository(s.app, { ...DEFAULT_SETTINGS, language: 'en' }).readMap(paths[1]))).nodes[0].path;
+  contents.set(paths[1], contents.get(paths[1]).replaceAll(own, notes[0]));
+  repo.cards.changed = list => told.push(...list);
+  await disk.run(() => repo.cards.lookFirst(paths[1]));
+  assert.notEqual((await disk.run(() => repo.readNote(notes[0]))).status, 'completed', 'map 0 was not read yet');
+  await disk.run(() => repo.readNote(notes[9]));
+  assert.deepEqual(told, [notes[0]]);
+  assert.equal((await disk.run(() => repo.readNote(notes[0]))).status, 'completed');
+});
+
+test('the map that opens changes while the others are read: what is read next is the new text', async () => {
+  const { repo, disk, paths, notes, contents } = await slowVault(20);
+  await disk.run(() => repo.cards.lookFirst(paths[3]));
+  const map = await disk.run(() => repo.readMap(paths[3]));
+  contents.set(map.nodes[0].path, contents.get(map.nodes[0].path).replaceAll('One of 3', 'Changed'));
+  repo.cards.touch(map.nodes[0].path);
+  assert.equal((await disk.run(() => repo.readNote(map.nodes[0].path))).title, 'Changed');
+  assert.ok(notes.length);
+});

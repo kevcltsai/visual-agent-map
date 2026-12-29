@@ -640,7 +640,7 @@ export class Repository {
     const held = this.pendingNotes.text(path);
     if (held !== undefined) return this.parseNote(path, held, map, ctx);
     const file = this.file(path),
-      raw = ctx ? await readOnce(ctx, path, () => readOneOfMany(this.app, file)) : await this.app.vault.read(file);
+      raw = ctx ? await readOnce(ctx, path, () => readOneOfMany(this.app, file, true)) : await this.app.vault.read(file);
     return this.parseNote(path, raw, map, ctx);
   }
 

@@ -589,7 +589,7 @@ export class VisualAgentMapView extends ItemView {
     } else if (typeof state.file === "string" && state.file !== this.path) {
       this.requestedFile = state.file;
       try {
-        await this.openMap(state.file);
+        await this.noteLoading.shown(this.openMap(state.file));
       } finally {
         this.requestedFile = null;
       }
@@ -701,7 +701,7 @@ export class VisualAgentMapView extends ItemView {
     this.registerDomEvent(this.contentEl, "keydown", event => this.onMapKeydown(event));
     this.registerDomEvent(this.contentEl, "focusin", event => this.uiParts.trackMapFocus(event.target));
     this.mapWindow.bind();
-    await this.noteLoading.whileOpening(() => this.openFirst(epoch));
+    await this.noteLoading.shown(this.noteLoading.whileOpening(() => this.openFirst(epoch)));
   }
   /** The map a new tab shows by itself, once VAM is ready. */
   private async openFirst(epoch: number): Promise<void> {
@@ -1758,10 +1758,12 @@ export class VisualAgentMapView extends ItemView {
       this.mapSourcesControl.mapSourcesOpen = false;
     }
     let map = await this.plugin.repo.readMap(path);
-    const locked = await this.noteLoading.refreshCopyLock(path, isCurrent);
     if (!isCurrent()) return;
     // Another map, or the first one this window shows: its cards are drawn before the notes are read (a slow disk is slow per note).
     const progressive = map.nodes.length > 0 && (this.path !== path || this.paintCount === 0);
+    const copied = this.noteLoading.refreshCopyLock(path, isCurrent);
+    await (progressive ? undefined : copied); // Told by all maps of the vault: the cards of a map drawn early are shown before.
+    if (!isCurrent()) return;
     if (this.path !== path) this.plugin.closeStaleDetails();
     if (this.path !== path) this.mapQueue.dropMapBackground();
     if (this.path !== path) {
@@ -1814,12 +1816,12 @@ export class VisualAgentMapView extends ItemView {
             }
           : undefined
       );
-      if (isCurrent() && !locked) await this.recoverInterruptedNotes(isCurrent);
+      if (!(await copied) && isCurrent()) await this.recoverInterruptedNotes(isCurrent);
       if (!isCurrent()) return;
       this.noteLoading.endNoteLoad(load);
       this.render();
       if (this.app.workspace.getActiveViewOfType?.(VisualAgentMapView) === this) this.mapFiles.rememberLast();
-      if (!locked) void this.chapterReview.reconcile(path, isCurrent);
+      if (!(await copied)) void this.chapterReview.reconcile(path, isCurrent);
       this.app.workspace.requestSaveLayout();
     } catch (error) {
       // A read that fails half way must not leave the map looking half read.

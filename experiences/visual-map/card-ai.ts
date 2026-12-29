@@ -4,11 +4,10 @@ import { t } from "../../i18n";
 import type { MapNode } from "../../map-model";
 import { shortcutLabel } from "../../ui/modals/keyboard-shortcuts-modal";
 import { researchDepthHints } from "./ai-mode";
-import { CARD_ACTION_REASONS } from "./card-actions";
+import { CARD_ACTION_REASONS, type CardActionId } from "./card-actions";
 import type { ChatTurns } from "./chat-turns";
 import type { MapChatPanel, MapChatSteer, MapChatTurnHandle } from "./map-chat";
 import { INTEGRATION_DEPTHS, integrationCalls, subtreeStats, type IntegrationDepth } from "./subtree-plan";
-import { keepsFullResearch } from "../../core/card-depth";
 import { asksForCheck } from "../../core/quick-research";
 import { oneTimeMediaFrom } from "../../core/one-time-media";
 import { topicChatSuggestion, type TopicChatButtonKind } from "./topic-chat";
@@ -27,6 +26,8 @@ export interface CardAiHost extends TopicChatWindowHost {
   chat(): MapChatPanel | null;
   chatTurns(): Pick<ChatTurns, "applying" | "takeOver">;
   uiParts(): UiParts;
+  /** An action of the card's own menu: why it cannot run now (null when it can), and its start. */
+  cardAction(id: CardActionId, node: MapNode): { off: string | null; run: () => void };
   hoverPreview(): Pick<HoverCard, "close">;
   noteCheck(): Pick<NoteCheckHere, "off" | "last" | "start" | "open" | "unchecked">;
   researchStageClock(): Pick<ResearchStageClock, "cardStage">;
@@ -48,8 +49,6 @@ interface CardAiRow {
   /** Why it cannot be picked now (shown in place of the note), or null. */
   off: string | null;
   kind?: TopicChatButtonKind;
-  /** 快速研究, not 完整研究. */
-  quick?: true;
   /** What it does instead of a card's work in the chat window. */
   run?: () => void;
 }
@@ -108,13 +107,11 @@ export class CardAi {
         off: busy
       },
       {
-        kind: "research",
-        quick: true,
         title: t("ui.card_menu_brief_research"),
         note: hints.quick + takes("quick") + rewrites,
         icon: "scan-text",
-        // The rule of the right-click's 快速研究: a short note never replaces a full research.
-        off: final ?? (keepsFullResearch(note) ? t("ui.card_action_off_deeper") : busy)
+        // The right-click's 快速研究 itself: it runs on the card, beside the chat and beside other cards.
+        ...this.host.cardAction("brief-research", node)
       },
       {
         kind: "research",
@@ -125,7 +122,7 @@ export class CardAi {
       },
       {
         kind: "synthesize",
-        title: t("ui.topic_chat_synthesize"),
+        title: t("ui.card_ai_synthesize"),
         note: t("ui.card_ai_synthesize_note"),
         icon: "combine",
         off: context.basisNodes(node.id).length ? busy : t("ui.card_ai_no_children")
@@ -179,26 +176,26 @@ export class CardAi {
         const { kind, run } = row;
         if (row.off !== null || !(kind || run)) item.setDisabled(true);
         else if (run) item.onClick(run);
-        else item.onClick(() => this.pick(node, kind!, row.quick));
+        else item.onClick(() => this.pick(node, kind!));
       });
     const box = opener?.getBoundingClientRect();
     menu.showAtPosition({ x: box?.left ?? 0, y: box?.bottom ?? 0 });
   }
 
   /**
-   * One row was picked. Expand, 快速研究 and an integration start at once (owner 2026-12-23); 完整研究, the long one, waits as a
-   * sentence in the chat window's field until it is sent.
+   * One row was picked. Expand and an integration start at once (owner 2026-12-23), as 快速研究 does on the card; 完整研究, the long
+   * one, waits as a sentence in the chat window's field until it is sent.
    */
-  private pick(node: MapNode, kind: TopicChatButtonKind, quick = false): void {
+  private pick(node: MapNode, kind: TopicChatButtonKind): void {
     const chat = this.host.chat();
     if (!chat) return;
-    if (kind === "research" && !quick) return chat.cardBar.task.start({ kind, nodeId: node.id });
+    if (kind === "research") return chat.cardBar.task.start({ kind, nodeId: node.id });
     if (this.starting || chat.isBusy || this.host.chatTurns().applying || this.refused(node)) return;
     const text = topicChatSuggestion(kind);
     // Its progress and its Stop are in the chat window.
     chat.toggleFromCommand(true);
     if (kind === "synthesize" && this.askDepth(chat, node, text)) return;
-    void this.start(chat, node, kind, text, { quick, keepsField: true });
+    void this.start(chat, node, kind, text, { keepsField: true });
   }
   // ---- the chat window's Send, Enter and Stop ---------------------------------------------------------------------
 
@@ -272,12 +269,9 @@ export class CardAi {
     return this.host.session().map?.nodes.find(item => item.id === id);
   }
 
-  private spoken(node: MapNode, kind: TopicChatButtonKind, text: string, quick = false): string {
+  private spoken(node: MapNode, kind: TopicChatButtonKind, text: string): string {
     const title = this.host.session().notes.get(node.id)?.title ?? node.path;
-    const name =
-      kind === "research"
-        ? t(quick ? "ui.card_menu_brief_research" : "ui.research_all_notes")
-        : t(`ui.topic_chat_${kind}`);
+    const name = kind === "research" ? t("ui.research_all_notes") : t(`ui.topic_chat_${kind}`);
     // The program's own sentence says nothing the name of the work does not.
     if (text === topicChatSuggestion(kind)) return t("ui.card_task_title_0_1", name, title);
     return t("ui.card_task_sent_0_1_2", name, title, text);
@@ -369,12 +363,11 @@ export class CardAi {
     node: MapNode,
     kind: TopicChatButtonKind,
     text: string,
-    how: { quick?: boolean; depth?: IntegrationDepth; label?: string; again?: true; keepsField?: true }
+    how: { depth?: IntegrationDepth; label?: string; again?: true; keepsField?: true }
   ): Promise<void> {
     if (this.starting || chat !== this.host.chat() || chat.isBusy) return;
     this.starting = true;
     const entry = this.host.topicChatRequest().newEntry(node);
-    entry.briefResearch = kind === "research" && how.quick === true;
     entry.chat = {
       shown: () => chat === this.host.chat() && chat.isOpen,
       setInputText: draft => {
@@ -394,7 +387,7 @@ export class CardAi {
       rows: new Map<TopicSteerEntry, MapChatSteer>()
     };
     this.work = work;
-    entry.watchers.add(() => this.show(work, this.spoken(node, kind, how.label ?? text, how.quick)));
+    entry.watchers.add(() => this.show(work, this.spoken(node, kind, how.label ?? text)));
     try {
       await this.submit(entry, node, kind, text, how.depth);
     } catch (error) {

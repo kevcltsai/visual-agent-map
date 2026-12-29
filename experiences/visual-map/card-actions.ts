@@ -1,5 +1,5 @@
 import type { Menu } from "obsidian";
-import type { TranslationKey } from "../../i18n";
+import { t, type TranslationKey } from "../../i18n";
 import { keepsFullResearch } from "../../core/card-depth";
 import { summaryOwner } from "../../core/detail-ai-hash";
 import type { MapNode } from "../../map-model";
@@ -201,6 +201,8 @@ export interface CardActionContext {
   /** Where the card stands in a question tree: its root, one of its other cards, or null (a knowledge tree). */
   analysisRole?(id: string): "root" | "member" | null;
   note(id: string): PromptNoteRef | undefined;
+  /** The map's final question: it is worked out from the other cards, never researched itself. */
+  finalQuestion?(id: string): boolean;
   isMerging(id: string): boolean;
   /** AI is writing the card's note now (research, its charts, a task): taking the card off the map would pull the note from under it. */
   aiWriting?(id: string): boolean;
@@ -480,6 +482,7 @@ const ACTIONS: readonly CardAction[] = [
       then(gate(ctx, [...CARD, "bookAi"]), () => {
         const note = ctx.note(card(ctx).id);
         if (note?.aiLocked) return off(CARD_ACTION_REASONS.aiLock);
+        if (ctx.finalQuestion?.(card(ctx).id)) return off("ui.topic_chat_final_question_no_research");
         return keepsFullResearch(note) ? off(CARD_ACTION_REASONS.deeper) : OK;
       }),
     run: ctx => ctx.host.briefResearch(card(ctx))
@@ -1194,6 +1197,16 @@ export function actionsFor(
   ).filter(action => action.applies?.(ctx) ?? true);
   if (toolbar) offered.sort((a, b) => toolbar.indexOf(a.id) - toolbar.indexOf(b.id));
   return offered.map(action => ({ action, availability: action.available(ctx) }));
+}
+
+/** One action of a card for another menu that lists it: why it cannot run now (null when it can), and the same start. */
+export function cardActionOf(id: CardActionId, ctx: CardActionContext): { off: string | null; run: () => void } {
+  const action = CARD_ACTIONS.find(item => item.id === id)!;
+  const availability = action.available(ctx);
+  return {
+    off: availability.ok ? null : t(availability.reasonKey, ...(availability.reasonArgs ?? [])),
+    run: () => action.run(ctx)
+  };
 }
 
 export function titleKeyFor(action: CardAction, surface: CardSurface, ctx: CardActionContext): TranslationKey {

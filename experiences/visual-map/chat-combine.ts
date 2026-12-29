@@ -1,5 +1,7 @@
+import { subtreeStats } from "./subtree-plan";
 import type { ChatView } from "./chat-view";
 import { Notice } from "obsidian";
+import { t } from "../../i18n";
 import { defaultOutputLanguage, existingNoteLanguage } from "../../core/content-language";
 import { chatSynthesisOptions } from "./topic-integration";
 import { resolveMapTextLanguage, synthesisDefaultName } from "./map-text-language";
@@ -144,7 +146,9 @@ export class ChatCombine {
           ...turnGroups
         ]
       });
-      return this.chatExpander.launchChatTask(runOnce.model, (failed, accepted) =>
+      // The card's AI menu asks before it starts; the chat was told to start, so it says what is missing.
+      const bare = subtreeStats(this.cardContext.subtreePlanNodes(), node.id).directUnresearchedLeaves;
+      const outcome = await this.chatExpander.launchChatTask(runOnce.model, (failed, accepted) =>
         this.host.startSynthesis(
           node,
           { ...options, runOnce, onAnswer, ...(work ? { signal: work.controller.signal } : {}) },
@@ -154,6 +158,9 @@ export class ChatCombine {
           stoppedBy(work)
         )
       );
+      return outcome.status === "done" && bare
+        ? { ...outcome, note: t("ui.map_chat_synthesize_bare_0", bare) }
+        : outcome;
     }
     const synthesisState = this.plugin.topicRuns.synthesis.syntheses(this.host.owner());
     const waiting = synthesisState.selection?.mapPath === this.path ? synthesisState.selection : null;

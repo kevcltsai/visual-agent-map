@@ -151,7 +151,13 @@ export interface CardRunsHost {
   mapBatchKey(): string;
   isMerging(nodeId: string, except?: unknown): boolean;
   /** The 深摘要, 全部改寫 and 用 AI 重寫摘要 of this map. */
-  levels(): { isWriting(id: string): boolean; isQueued(id: string): boolean; holdsStep(id: string): boolean };
+  levels(): {
+    isWriting(id: string): boolean;
+    isQueued(id: string): boolean;
+    holdsStep(id: string): boolean;
+    /** 用 AI 重寫摘要 of this note, when it runs: its Stop. */
+    rewriteOf?(path: string): AbortController | undefined;
+  };
   /** The whole-tree proofread (or the fit of a moved branch) holds the texts of this map. */
   treeProofRunning(): boolean;
 }
@@ -218,7 +224,10 @@ export class CardRuns {
       },
       merge: { holds: (card, except) => host.isMerging(card.id, except) },
       outline: { holds: card => host.levels().holdsStep(card.id) },
-      tabWriting: { holds: card => host.levels().isWriting(card.id) },
+      tabWriting: {
+        holds: card => host.levels().isWriting(card.id),
+        stop: path => host.levels().rewriteOf?.(path)?.abort()
+      },
       tabQueued: { holds: card => host.levels().isQueued(card.id) }
     };
   }
@@ -250,10 +259,12 @@ export class CardRuns {
   }
 
   /**
-   * The card header's one Stop: a dialog's run still starting, guided expand, and research. A batch and a synthesis show
+   * The card header's one Stop: 用 AI 重寫摘要, a dialog's run still starting, guided expand, and research. A batch and a synthesis show
    * their own Stop; a child researched by a running batch (`batchChild`) is stopped through its batch.
    */
   headerStop(card: CardRef, batchChild: boolean): { label: TranslationKey; abort: () => void } | null {
+    const rewrite = this.host.levels().rewriteOf?.(card.path);
+    if (rewrite) return { label: "ui.plain_rewrite_stop", abort: () => rewrite.abort() };
     const starting = this.has(card, "starting");
     const expanding = this.has(card, "expand");
     if (!(starting || expanding || (this.has(card, "run") && this.has(card, "task") && !batchChild))) return null;

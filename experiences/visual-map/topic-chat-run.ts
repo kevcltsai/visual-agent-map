@@ -41,8 +41,6 @@ export interface TopicChatEntry {
   };
   /** The card whose branch ends the expand being sent grows ("Grow each branch one more level"); read once by the run. */
   eachOf?: string | null;
-  /** The research being sent is a 快速研究 (a short note) instead of a full one; read by the run. */
-  briefResearch?: boolean;
   /** The work was sent from the chat window (card-ai.ts), which shows it instead of the small window. */
   chat?: Pick<TopicChatWindow, "setInputText"> & {
     shown(): boolean;

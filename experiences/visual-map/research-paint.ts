@@ -574,7 +574,7 @@ export class ResearchPaint {
           again: id => owner.researchStatus.researchAgain(id),
           ...(this.plugin.feedback?.available ? { report: why => this.plugin.feedback.report(why) } : {}),
           lookUp: ids => {
-            if (!owner.researchBar.chooseAgain(ids)) owner.researchStatus.researchAgain(...ids);
+            owner.researchBar.chooseAgain(ids);
           },
           proofread: owner.researchBar.proofOffered() ? () => owner.researchBar.chooseProof() : null,
           retry: (el, close) => owner.researchStatus.renderRetry(el, close),

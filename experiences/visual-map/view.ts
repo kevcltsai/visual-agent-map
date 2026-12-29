@@ -167,7 +167,8 @@ import {
   CARD_ACTION_REASONS,
   CARD_COMMANDS,
   type CardActionContext,
-  type CardActionHost
+  type CardActionHost,
+  cardActionOf
 } from "./card-actions";
 import { createCardSearchField } from "../../ui/card-search-field";
 import { OutlineAiDraft } from "./outline-ai-draft";
@@ -2395,7 +2396,7 @@ export class VisualAgentMapView extends ItemView {
       openBatchSize: opener => this.selectionBar.openBatchSize(opener),
       merge: () => this.mergeFlow.openMerge(),
       mergePlain: () => this.mergeFlow.openMerge(undefined, undefined, true),
-      multiResearch: () => this.researchStatus.openMultiResearch(),
+      multiResearch: () => this.researchBar.researchSelection(),
       ...this.noteCheck.cardActions,
       chooseParent: copy => this.topicMove.chooseSelectedParent(copy),
       synthesize: () => this.selectionSynthesis.integrateSelected(),
@@ -2429,6 +2430,7 @@ export class VisualAgentMapView extends ItemView {
       splitOffered: () => !!node && this.knowledgeRefLayer.split.offered(node),
       analysisRole: id => analysisRoles(this.map?.nodes ?? []).get(id) ?? null,
       note: id => this.notes.get(id),
+      finalQuestion: id => this.cardContext.isFinalQuestionId(id),
       isMerging: id => this.runAvailability.isMerging(id),
       aiWriting: id => this.topicRemoval.aiWriting(id),
       titles: ids => ids.map(id => this.notes.get(id)?.title ?? id).join(t("ui.list_separator")),
@@ -3385,6 +3387,7 @@ export class VisualAgentMapView extends ItemView {
       anchorContextText: (...args) => this.anchorContextText(...args),
       planBlocks: () => this.planBlocks,
       topicIntegration: () => this.topicIntegration,
+      quickResearch: () => this.treeProof.levels,
       render: step => this.renderChanged(step),
       closed: () => this.closed
     }));
@@ -3405,8 +3408,7 @@ export class VisualAgentMapView extends ItemView {
       backgroundHooks: (key, node) => this.backgroundHooks(key, node),
       startSynthesis: (...args) => this.synthesisDialog.startSynthesis(...args),
       mapWrite: () => this.mapWrite,
-      noteRecord: () => this.noteRecord,
-      researchAll: () => this.researchAll
+      noteRecord: () => this.noteRecord
     }));
   }
   private topicChatWindowsState?: TopicChatWindows;
@@ -3429,6 +3431,7 @@ export class VisualAgentMapView extends ItemView {
       chat: () => this.chat,
       chatTurns: () => this.chatTurns,
       uiParts: () => this.uiParts,
+      cardAction: (id, node) => cardActionOf(id, this.cardActionContext(node)),
       hoverPreview: () => this.hoverPreview,
       noteCheck: () => this.noteCheck,
       researchStageClock: () => this.researchStageClock

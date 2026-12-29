@@ -24,8 +24,9 @@ import { namesNoSubject, withoutCardStatus } from "../../core/steps/research-out
 import { proofBody } from "../../core/steps/research-proof/step";
 import { coverFolderName } from "../../core/book-pipeline/cover";
 import { failedCards, failedNext, runCounts, skippedWhy, stoppedWhy, type SkipReason } from "./research-report";
-import type { ChatResearchOutcome } from "./map-chat-chain-run";
-import { justDoneOf } from "./just-done";
+import type { BriefOwn, ResearchOwnWords } from "./research-all-control";
+import type { ResearchBatchResult } from "./multi-research";
+import { justDoneOf, type ResearchRest } from "./just-done";
 import { errorNotice } from "./note-style-picker";
 import { noteUndoStep } from "./note-undo";
 import type { CardActionHost } from "./card-actions";
@@ -232,8 +233,11 @@ export class ResearchLevels {
   /** The cards whose outline is being written now (their tag says so). */
   private writing: ({ path: string; tabs: ReadonlyMap<string, PlainTab> } & PlainProgress) | null = null;
   private outlineRun: OutlineRunState | null = null;
-  /** The notes whose summary is being written anew, each by its own call. */
-  private readonly rewriting = new Set<string>();
+  /** The notes whose summary is being written anew, each by its own call, with what stops it. */
+  private readonly rewriting = new Map<string, AbortController>();
+  rewriteOf(path: string): AbortController | undefined {
+    return this.rewriting.get(path);
+  }
   /** What the card actions run (card-actions.ts). */
   readonly cardActions: Pick<CardActionHost, "briefResearch" | "rewriteSummary"> = {
     briefResearch: card => void this.card(card.id),
@@ -305,7 +309,9 @@ export class ResearchLevels {
     /** For "plain": the tabs to write. */
     plain?: PlainOrder,
     /** Only these cards (the ones ticked in 全部研究's window). */
-    picked?: ReadonlySet<string>
+    picked?: ReadonlySet<string>,
+    /** What the user said for this run only, in that window. */
+    own: ResearchOwnWords = {}
   ): Promise<void> {
     const map = this.session.map;
     const researchAll = this.host.researchAll();
@@ -350,7 +356,7 @@ export class ResearchLevels {
         ? this.plainRun.run(trees, { ...run, progress: state => this.markPlain(path, state, plain.tabs) }, plain)
         : level === "outline"
           ? this.outline(trees, run)
-          : this.preview(trees, run));
+          : this.preview(trees, run, own));
     } catch (error) {
       errorNotice(error);
     } finally {
@@ -375,17 +381,29 @@ export class ResearchLevels {
     this.writing = { ...state, path, tabs };
     this.progress.soon();
   }
+  /**
+   * 快速研究 of these cards beside whatever else runs on the map, in a batch of its own (`key`) that is stopped on its cards. Every
+   * entry of the quick research that takes named cards goes through here; the window and the toolbar go through {@link start}.
+   */
+  async cards(
+    ids: readonly string[],
+    { key, requirements, ...own }: BriefOwn & { key: string; requirements?: string }
+  ): Promise<ResearchBatchResult> {
+    const map = this.session.map;
+    if (!map || this.host.closed()) return { kind: "not_started" };
+    const { path } = this.session;
+    const live = (): boolean => !this.host.closed() && this.session.path === path && this.session.map?.id === map.id;
+    // Stop: goes on, it is stopped on its cards through `key`.
+    const { signal } = new AbortController();
+    const outcome = await this.briefs(ids, { map, path, signal, live }, { ...own, key, requirements });
+    // Closed on the way, the cards that never came out stay to be finished.
+    if (outcome.kind === "settled" && ids.length > 1 && live()) justDoneOf(this.plugin).dropRest(map.id);
+    return outcome;
+  }
   /** 淺研究 of one card, beside whatever else runs on the map; it is stopped on the card like any research. */
   async card(id: string, requirements = ""): Promise<boolean> {
-    const map = this.session.map;
-    if (!map || this.host.closed()) return false;
-    const { path } = this.session;
-    const outcome = await this.host
-      .researchAll()
-      .runBriefs([id], new AbortController().signal, `brief:${path}:${id}`, requirements);
-    if (outcome.kind !== "settled") return false;
-    if (!this.host.closed() && this.session.map?.id === map.id) await this.host.mapWrite().hydrate();
-    return outcome.succeeded > 0;
+    const outcome = await this.cards([id], { key: `brief:${this.session.path}:${id}`, requirements });
+    return outcome.kind === "settled" && outcome.succeeded > 0;
   }
   /**
    * 用 AI 重寫摘要 of one card: the summary is replaced whoever wrote it, after a backup and as one undo step. The AI does not see
@@ -399,7 +417,10 @@ export class ResearchLevels {
     if (this.host.cardRuns().holds(node, "write")) return void new Notice(t("ui.research_all_already_running"));
     const { model, reasoning } = this.host.runAvailability().runChoice();
     const live = (): boolean => !this.host.closed() && this.session.path === mapPath && this.session.map?.id === map.id;
-    this.rewriting.add(path);
+    // Stop: goes on, the summary is written to its note also when the map is closed.
+    const controller = new AbortController();
+    const { signal } = controller;
+    this.rewriting.set(path, controller);
     try {
       this.host.render();
       await this.plugin.confirmAiUsage(model, async () => {
@@ -410,7 +431,6 @@ export class ResearchLevels {
         if (saved.aiLocked) return void new Notice(t("ui.card_action_off_ai_lock"));
         const content = researchedContent(saved);
         const base = context.planRequestBase(model, context.batchLanguageSource(), reasoning);
-        const { signal } = new AbortController();
         const request = {
           ...(base.usageMapPath ? { usageMapPath: base.usageMapPath } : {}),
           language: base.contentLanguage ?? base.language,
@@ -442,8 +462,11 @@ export class ResearchLevels {
         );
         const text = reply.get(id);
         const changes: SummaryChange[] = [];
-        const failed = (): void => void new Notice(t("ui.summary_rewrite_failed_0", saved.title));
-        if (!text?.summary) return failed();
+        const failed = (): void =>
+          void new Notice(
+            t(signal.aborted ? "ui.summary_rewrite_stopped_0" : "ui.summary_rewrite_failed_0", saved.title)
+          );
+        if (signal.aborted || !text?.summary) return failed();
         const write = {
           path,
           saved,
@@ -466,19 +489,26 @@ export class ResearchLevels {
           keepOutlineDraft(this.plugin, id, saved.title, write);
           return void new Notice(t("ui.research_draft_kept"));
         }
+        if (wrote !== "written" && signal.aborted) return failed();
         await this.host.treeAlignment().followSummaries(map, changes);
-        if (changes.length && live()) {
+        const previous = this.session.history.undoEntry;
+        const undoable = changes.length > 0 && live();
+        if (undoable) {
           const label = t("ui.card_menu_rewrite_summary");
           const step = noteUndoStep({ repo: this.plugin.repo, path, ...changes[0], label });
           this.pushUndo([{ name: saved.title, undo: step.undo, redo: step.redo }], label, map, changes);
         }
-        new Notice(
-          t(wrote === "written" ? "ui.summary_rewritten_0" : "ui.summary_rewrite_changed_meanwhile_0", saved.title)
+        const ended = t(
+          wrote === "written" ? "ui.summary_rewritten_0" : "ui.summary_rewrite_changed_meanwhile_0",
+          saved.title
         );
+        if (undoable) this.host.noteRecord().undoNotice(ended, previous);
+        else new Notice(ended);
         if (live()) await this.host.mapWrite().hydrate();
       });
     } catch (error) {
-      errorNotice(error);
+      if (signal.aborted) new Notice(t("ui.summary_rewrite_stopped_0", this.session.notes.get(id)?.title ?? node.path));
+      else errorNotice(error);
     } finally {
       this.rewriting.delete(path);
       if (!this.host.closed()) this.host.render();
@@ -535,41 +565,58 @@ export class ResearchLevels {
   }
 
   /** Each card researched briefly once, from the outline of its tree: no plan, proofread, charts or videos. */
-  private async preview(trees: readonly LevelTree[], { map, path, signal, live, picked }: LevelRun): Promise<void> {
+  private async preview(trees: readonly LevelTree[], run: LevelRun, own: ResearchOwnWords): Promise<void> {
+    const { map, signal, live } = run;
     const ids = trees.flatMap(tree => tree.write);
     const marks = justDoneOf(this.plugin);
-    marks.begin(map.id, { depth: "quick", ids });
+    const all: ResearchRest = { depth: "quick", ids };
+    // Words given for this run only are not kept, so it is not one to go on with later.
+    marks.begin(map.id, own.requirements || own.noteStyle ? undefined : all, all);
     // The batch leaves these out before it starts.
     const blockedIds = ids.filter(id => this.blockedBy(id, map));
     const blocked = blockedIds.flatMap(id => this.blockedBy(id, map) ?? []);
-    // What the cards' research writes is one undo step, named after the level, as 詳細摘要's is. A card the batch leaves out
-    // (one researched on its own meanwhile) keeps its own steps.
-    const paths = ids
-      .filter(id => !blockedIds.includes(id))
-      .flatMap(id => map.nodes.find(node => node.id === id)?.path ?? []);
-    const writes = this.host.noteRecord().collectWrites(paths);
-    let outcome: ChatResearchOutcome;
-    try {
-      outcome = await this.host.researchAll().runBriefs(ids, signal);
-    } finally {
-      writes.end();
-    }
+    const outcome = await this.briefs(ids, run, {
+      requirements: own.requirements,
+      ...(own.noteStyle ? { noteStyle: own.noteStyle } : {})
+    });
     // Closed on the way, the cards that never came out stay to be finished.
     if (live() && !signal.aborted) marks.dropRest(map.id);
-    if (writes.items.length && live()) {
-      const label = t("ui.research_all_preview");
-      const step = joinCardUndo(writes.items, label);
-      this.session.history.pushSolo(step, ids);
-      marks.wroteAll(step, ids);
-      this.host.updateHistoryButtons();
-    }
     // Nothing started: the cards that were locked or busy say why.
     if (outcome.kind !== "settled")
       return marks.notStarted(map.id, new Map(blockedIds.map((id, index) => [id, blocked[index]])));
     blockedIds.forEach((id, index) => marks.skipped(map.id, id, blocked[index]));
-    const written = (outcome.topics ?? []).filter(topic => topic.status === "succeeded").map(topic => topic.id);
+  }
+  /** The batch of 快速研究 and what every one of them leaves: one undo step for several cards, the map read again, the cards marked as in line. */
+  private async briefs(
+    ids: readonly string[],
+    { map, path, signal, live }: LevelRun,
+    { key, requirements, ...own }: BriefOwn & { key?: string; requirements?: string }
+  ): Promise<ResearchBatchResult> {
+    // What the cards' research writes is one undo step, named after the level, as 詳細摘要's is. A card the batch leaves out
+    // (one researched on its own meanwhile) keeps its own steps, and so does a card researched alone.
+    const paths =
+      ids.length < 2
+        ? []
+        : ids.filter(id => !this.blockedBy(id, map)).flatMap(id => map.nodes.find(node => node.id === id)?.path ?? []);
+    const writes = this.host.noteRecord().collectWrites(paths);
+    let outcome: ResearchBatchResult;
+    try {
+      outcome = await this.host.researchAll().runBriefs(ids, signal, key, requirements, own);
+    } finally {
+      writes.end();
+    }
+    if (writes.items.length && live()) {
+      const label = t("ui.research_all_preview");
+      const step = joinCardUndo(writes.items, label);
+      this.session.history.pushSolo(step, ids);
+      justDoneOf(this.plugin).wroteAll(step, ids);
+      this.host.updateHistoryButtons();
+    }
+    if (outcome.kind !== "settled") return outcome;
+    const written = outcome.topics.filter(topic => topic.status === "succeeded").map(topic => topic.id);
     if (live()) await this.host.mapWrite().hydrate();
     if (written.length) await this.host.treeAlignment().markAligned(written, { path, id: map.id });
+    return outcome;
   }
 
   /**

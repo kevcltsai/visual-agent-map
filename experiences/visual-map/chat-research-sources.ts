@@ -1,6 +1,6 @@
 import type { ReferenceGroup } from "../../ai/reference-materials";
 import { legacyNoteWithoutManaged } from "../../core/legacy-ai-card";
-import type { MultiResearchRequest } from "./multi-research-modal";
+import type { MultiResearchRequest } from "./multi-research-request";
 
 /** A multi-topic research request that may also carry reference documents (only the chat sets them). */
 export type ResearchRequestWithReferences = MultiResearchRequest & { referenceGroups?: ReferenceGroup[] };

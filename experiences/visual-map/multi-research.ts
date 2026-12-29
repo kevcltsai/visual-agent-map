@@ -61,6 +61,8 @@ export interface ResearchBatch {
   chartOwner?: AbortSignal;
   /** `referenceGroups` holds the map's sources as read just now: the batch does not read them again. */
   sourcesRead?: boolean;
+  /** Shared with the caller, which may have told of an unreadable template block already. */
+  gate?: { shown: boolean };
   /** Hears each card as it comes out (succeeded, failed or stopped); a throw here never touches the batch. */
   onCard?: (topic: ChatWorkTopic) => void;
 }
@@ -532,7 +534,7 @@ export class MultiResearch {
             }
           : undefined;
         try {
-          const gate = { shown: false };
+          const gate = batch.gate ?? { shown: false };
           markStarted();
           // However a card ends, the cards that wait for it hear it.
           const heard =

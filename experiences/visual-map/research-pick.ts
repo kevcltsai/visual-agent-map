@@ -17,6 +17,9 @@ import {
   type ResearchScope
 } from "./research-scopes";
 import type { PickableTree } from "./tree-picker";
+import type { ResearchOwnWords } from "./research-all-control";
+import type { StylePicker } from "./note-style-picker";
+import { styleChoiceField } from "./research-fields";
 import { FULL_RESEARCH_TOKENS, ownText } from "./trust-research";
 
 export type ResearchDepth = "full" | "quick";
@@ -59,7 +62,7 @@ export interface ResearchPickCard {
   own: boolean;
   /** 快速研究 does not take it: a short note never replaces a full text, and a final question rests on the other cards. */
   fullOnly: boolean;
-  /** 快速研究 leaves the text it has and adds the new one. 完整研究 from this window rewrites it, with a backup. */
+  /** Its note style leaves the text it has and adds the new one. 完整研究 of several cards rewrites it, with a backup. */
   kept?: boolean;
 }
 export interface ResearchPickTree {
@@ -137,7 +140,11 @@ export interface ResearchPickOptions {
   web: boolean;
   /** What a quick research does besides, as the user set it. */
   settings: Partial<QuickSettings>;
-  start(depth: ResearchDepth, ids: string[]): void;
+  /** The note styles that can be chosen for this run. */
+  styles?: StylePicker;
+  /** What the fields hold at first: the words of the run whose cards are tried again. */
+  own?: ResearchOwnWords;
+  start(depth: ResearchDepth, ids: string[], own: ResearchOwnWords): void;
 }
 
 /** Whether 快速研究 does more than the measured runs did: what the switches add is not measured, so the estimate becomes a floor. */
@@ -315,6 +322,7 @@ export class ResearchPickModal extends Modal {
     for (const id of options.only ?? options.selected)
       for (let up = parents.get(id); up && !opened.has(up); up = parents.get(up)) opened.add(up);
     for (const node of forest) this.branch(list, node, 0, updates, update);
+    const words = this.ownWords(contentEl);
     const actions = modalActions(this);
     // Beside the start button, which stays in view: below a long list nobody would read it before the press.
     const note = actionStatus(actions);
@@ -334,7 +342,7 @@ export class ResearchPickModal extends Modal {
       if (this.submitted || !ids.length) return;
       this.submitted = true;
       this.close();
-      options.start(this.depth, ids);
+      options.start(this.depth, ids, words());
     });
     updates.push(() => {
       const count = this.chosen().length;
@@ -366,6 +374,26 @@ export class ResearchPickModal extends Modal {
     });
     update();
   }
+  /** The note style and the user's own words for this run, on both depths. */
+  private ownWords(parent: HTMLElement): () => ResearchOwnWords {
+    const { styles, own = {} } = this.options;
+    const style = styleChoiceField(parent, { styles, current: t("ui.note_style_each_topic") });
+    void style.reload().then(() => style.set(own.noteStyle));
+    const label = parent.createEl("label", { cls: "vam-field" });
+    label.createSpan({ text: t("ui.additional_requirements") });
+    const field = label.createEl("textarea", { attr: { "aria-label": t("ui.additional_requirements") } });
+    field.rows = 2;
+    field.value = own.requirements ?? "";
+    return () => {
+      const requirements = field.value.trim();
+      const noteStyle = style.style();
+      return {
+        ...(requirements ? { requirements } : {}),
+        ...(noteStyle ? { noteStyle } : {}),
+        ...(own.check ? { check: own.check } : {})
+      };
+    };
+  }
   /** Under the choice, only when it matters: which cards are done again or replaced, and which stay as they are. */
   private said(): string {
     const scope = this.meant();
@@ -373,7 +401,8 @@ export class ResearchPickModal extends Modal {
     const chosen = this.chosen();
     const left = this.left().length;
     const full = this.depth === "full";
-    const above = full ? [] : chosen.filter(card => card.kept);
+    // Two or more cards of 完整研究 are written whole, as one work; one alone follows its note style, as 快速研究 does.
+    const above = full && chosen.length > 1 ? [] : chosen.filter(card => card.kept);
     const changed = chosen.filter(card => !above.includes(card));
     const own = changed.filter(card => card.own);
     const redone = changed.filter(card => card.written).length;

@@ -8,7 +8,7 @@ import { Notice, setIcon } from "obsidian";
 import type { MapDocument } from "../../map-model";
 import { type CardTaskContext } from "./card-task-context";
 import { researchAllMenu, type ResearchAllRuns } from "./research-all";
-import { type ResearchAllControl } from "./research-all-control";
+import { type ResearchAllControl, type ResearchOwnWords } from "./research-all-control";
 import { type ResearchLevel } from "./research-levels";
 import { justDoneOf } from "./just-done";
 import type { CardRuns } from "./card-runs";
@@ -39,7 +39,7 @@ export interface ResearchBarHost {
   contentEl(): HTMLElement;
   /** The view: `revealPath` opens folded branches, selects the card and centres it. */
   owner(): {
-    readonly uiParts: Pick<UiParts, "iconButton" | "openMapModal">;
+    readonly uiParts: Pick<UiParts, "iconButton" | "openMapModal" | "fieldLinks">;
     readonly historyTravel: Pick<HistoryTravel, "undoStep">;
     readonly cardRuns: Pick<CardRuns, "holds" | "treeProofRunning">;
     revealPath(path: string): Promise<boolean>;
@@ -232,24 +232,41 @@ export class ResearchBar {
     const { plain } = this.host.treeProof();
     return this.pickableTrees().some(tree => !plain.locks(tree.rootId));
   }
-  /** 「再研究」 of these cards: 全部研究's window with only them ticked. False: it does not list all of them (a card without a tree, a tree on a tab). */
-  chooseAgain(ids: readonly string[]): boolean {
-    if (this.rewriting()) {
-      new Notice(t("ui.plain_rewrite_running"));
-      return true;
-    }
+  /**
+   * Research of cards named elsewhere (「再研究」, a card's 「查不到來源」, the failed ones of a batch): 全部研究's window with only them ticked.
+   * `retryOf`: the batch they failed in, whose failures the new run replaces.
+   */
+  chooseAgain(
+    ids: readonly string[],
+    from: { depth?: ResearchDepth; own?: ResearchOwnWords; retryOf?: string } = {}
+  ): void {
+    if (this.rewriting()) return void new Notice(t("ui.plain_rewrite_running"));
+    const trees = this.treesFor(ids);
+    if (trees)
+      this.openCardChoice(
+        trees,
+        from.depth,
+        trees.map(tree => tree.rootId),
+        { ids, own: from.own, retryOf: from.retryOf }
+      );
+  }
+  /** 「研究」 of the cards selected on the map: the same window, with the group it always offers for a selection chosen. */
+  researchSelection(): void {
+    const ids = [...this.host.selection().state.multiSelected];
+    if (ids.length < 2) return void (ids.length && this.chooseAgain(ids));
+    if (this.rewriting()) return void new Notice(t("ui.plain_rewrite_running"));
+    const trees = this.treesFor(ids);
+    if (trees) this.openCardChoice(trees, undefined);
+  }
+  /** The trees a window for these cards lists: every tree it can, and the cards of these that stand alone. Undefined: one is on a tab, which was said. */
+  private treesFor(ids: readonly string[]): PickableTree[] | undefined {
     const { plain } = this.host.treeProof();
+    const all = this.host.cardContext().subtreePlanNodes();
+    const roots = [...groupByRoot(this.map?.nodes ?? [], ids).keys()];
+    if (plain.refuses(roots.filter(root => plain.locks(root)))) return undefined;
     const trees = this.pickableTrees().filter(tree => !plain.locks(tree.rootId));
-    const nodes = this.map?.nodes ?? [];
-    const roots = groupByRoot(nodes, ids).keys();
-    if (![...roots].every(root => trees.some(tree => tree.rootId === root))) return false;
-    this.openCardChoice(
-      trees,
-      undefined,
-      trees.map(tree => tree.rootId),
-      ids
-    );
-    return true;
+    const alone = all.filter(node => roots.includes(node.id) && !trees.some(tree => tree.rootId === node.id));
+    return [...trees, ...alone.map(({ id, title }): PickableTree => ({ rootId: id, title, kind: "knowledge" }))];
   }
   /** 「把剩下 N 張做完」: the cards the last research was closed on. */
   finishRest(): void {
@@ -277,7 +294,7 @@ export class ResearchBar {
     every: readonly PickableTree[],
     depth: ResearchDepth | undefined,
     chosen?: readonly string[],
-    only?: readonly string[],
+    named?: { ids: readonly string[]; own?: ResearchOwnWords; retryOf?: string },
     onTab: readonly string[] = []
   ): void {
     const researchAll = this.host.researchAll();
@@ -302,17 +319,39 @@ export class ResearchBar {
         selected: multiSelected.size ? [...multiSelected] : selected ? [selected] : [],
         ...(chosen?.length === 1 ? { tree: chosen[0] } : {}),
         ...(depth ? { depth } : {}),
-        ...(only ? { only } : {}),
+        ...(named ? { only: named.ids } : {}),
+        ...(named?.own ? { own: named.own } : {}),
+        styles: this.host.owner().uiParts.fieldLinks().styles,
         onTab,
         quick: researchAll.zonesAllowed(),
         web: this.host.plugin().settings.webResearch !== false,
         settings: this.host.plugin().settings,
-        start: (depth, ids) =>
-          void (depth === "quick"
-            ? this.host.treeProof().levels.start("preview", roots, undefined, new Set(ids))
-            : researchAll.startResearchAll(roots, false, new Set(ids)))
+        start: (depth, ids, said) => this.start(depth, ids, roots, said, named?.retryOf)
       })
     );
+  }
+  /** The start button of the window. While 全部研究 runs, these cards are a batch of their own beside it. */
+  private start(
+    depth: ResearchDepth,
+    ids: readonly string[],
+    roots: readonly string[],
+    own: ResearchOwnWords,
+    retryOf?: string
+  ): void {
+    const { expansionBatches } = this.host.plugin();
+    // The new run replaces the failures of the batch it tries again.
+    if (retryOf && expansionBatches.get(retryOf)?.status !== "running") expansionBatches.delete(retryOf);
+    const { levels } = this.host.treeProof();
+    const researchAll = this.host.researchAll();
+    const beside = this.researchAllRunning();
+    if (depth === "quick")
+      void (beside
+        ? levels.cards(ids, { ...own, key: `brief:${this.host.session().path}:${ids.join(",")}` })
+        : levels.start("preview", roots, undefined, new Set(ids), own));
+    else
+      void (beside
+        ? researchAll.researchBeside(ids, own)
+        : researchAll.startResearchAll(roots, false, new Set(ids), own));
   }
   /** A 全部研究 or 全部校對 run is on for this map. */
   researchAllRunning(): boolean {

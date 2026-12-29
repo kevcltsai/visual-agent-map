@@ -1,4 +1,3 @@
-import { Notice } from "obsidian";
 import { t, type ContentLanguage } from "../../i18n";
 import { claudeModelChoice } from "../../ai/providers/provider";
 import { groupsForCard, type ReferenceGroup } from "../../ai/reference-materials";
@@ -17,7 +16,6 @@ import { cardQuestion } from "../../core/steps/card-question";
 import { researchTopicTask } from "./steps/fragments";
 import { researchContext } from "./ai-mode";
 import { CardStopped } from "./expansion-batch";
-import { failedCards, failedNext, keptAsDraft } from "./research-report";
 import { type RunOnceModel, type TaskOptions } from "./modals";
 import {
   type CardWrite,
@@ -29,6 +27,7 @@ import {
 import { type ChartSteps } from "./research-charts";
 import { buildCardTree, type PlanNode } from "./subtree-plan";
 import { MapSession } from "./session/map-session";
+import type { ResearchLevels } from "./research-levels";
 import { NoteWriteRecord } from "./note-write-record";
 import { CardTaskContext, type SourceFocus } from "./card-task-context";
 import { StructureReviewControl } from "./structure-review-control";
@@ -54,6 +53,8 @@ export interface ResearchRunHost {
   anchorContextText(nodeId: string, language: ContentLanguage): string;
   planBlocks(): PlanBlocks;
   topicIntegration(): TopicIntegration;
+  /** The one quick research. */
+  quickResearch(): Pick<ResearchLevels, "cards">;
   /** Redraws the map; `step` = for a step of a run, which a map that is slow to draw paces (map-canvas.ts). */
   render(step?: boolean): void;
   closed(): boolean;
@@ -305,109 +306,42 @@ export class ResearchRun {
       { sync: false }
     );
   }
-  /** `noticeGate` is the caller's gate when it already told the user about an unreadable template block. */
+  /**
+   * 快速研究 of cards that were just made (imported from an outline): the same quick research as on every other entry, and after it
+   * the cards the user has not moved are laid out again for their new heights. `noticeGate` is the caller's gate when it already
+   * told the user about an unreadable template block.
+   */
   async startShallowResearch(
     parent: MapNode,
     children: MapNode[],
-    options: TaskOptions,
+    options: Pick<TaskOptions, "noteStyle">,
     noticeGate?: { shown: boolean }
   ): Promise<void> {
-    const signal = options.signal;
     // A topic researched alone is its own batch: its path stays free for the research itself.
     const self = children.includes(parent);
     const key = self ? `brief:${this.session.path}:${parent.id}` : parent.path;
-    // Everything that depends on the map or the model as they are when the batch starts is taken before the sources are read.
-    const now = this.runAvailability.runChoice();
-    const runOnce = options.runOnce ? { reasoning: now.reasoning, ...options.runOnce } : now;
-    const languageSource = this.cardContext.batchLanguageSource();
     const placed = new Map<string, { x: number; y: number }>();
     for (const child of children) {
       const node = this.session.map?.nodes.find(item => item.id === child.id);
       if (node) placed.set(node.id, { x: node.x, y: node.y });
     }
     this.mapWrite.batchPlaces.add(placed);
-    let respaced = false;
-    // Taken now: the map can be another one when the batch ends.
-    const titleOf = (node: MapNode): string =>
-      this.session.notes.get(node.id)?.title ?? node.path.slice(node.path.lastIndexOf("/") + 1).replace(/\.md$/, "");
-    const top = titleOf(parent);
-    const titles = new Map(children.map(child => [child.path, titleOf(child)]));
-    let anyAccepted = false;
-    const gate = noticeGate ?? { shown: false };
     if (!self) this.plugin.quickExpandPending.add(parent.path);
-    // The map's sources are read once before the batch starts and go to every child; too large for one request, they are condensed once.
-    const sources = await this.batchSources(
-      options.referenceGroups ?? [],
-      children.map(child => child.id),
-      runOnce,
-      signal
-    );
-    // The overview of a newly expanded card is always the brief research (its note gets `research-overview`).
-    const pendingOptions = this.runAvailability.researchChoices({
-      ...options,
-      runOnce,
-      researchDepth: "fast",
-      referenceGroups: sources.groups
-    });
-    return this.plugin.expansionCoordinator.start(
-      key,
-      children,
-      async (child, batchSignal, accepted, saved) =>
-        cardOfBatch(
-          await this.researchCard(child, {
-            choices: { ...pendingOptions, sharedReferenceCondense: sources.sharedCondense },
-            signal: batchSignal,
-            onStage: ({ step }) => {
-              if (step === "accepted") {
-                anyAccepted = true;
-                accepted();
-              } else if (step === "written") saved();
-            },
-            plan: "none",
-            gate,
-            languageSource
-          }),
-          batchSignal
-        ),
-      () => {
-        const state = this.plugin.expansionBatches.get(key);
-        if (!self && state?.status === "running") this.plugin.quickExpandPending.add(parent.path);
-        else this.plugin.quickExpandPending.delete(parent.path);
-        if (state && state.status !== "running" && !respaced) {
-          respaced = true;
-          // A batch that never started is told by the rejection of this call.
-          if (state.status === "completed" && state.failures.length && anyAccepted) {
-            // A card the user changed meanwhile did not fail: what AI wrote waits as a draft.
-            const failed = state.failedPaths.filter((_, at) => !keptAsDraft(state.failures[at]));
-            const left = state.failures.length - (state.failedPaths.length - failed.length);
-            new Notice(
-              [
-                state.succeeded ? t("ui.shallow_research_done_0", state.succeeded) : "",
-                failed.length < state.failedPaths.length ? t("ui.run_left_draft") : "",
-                failedCards(
-                  failed.map(path => titles.get(path) ?? path),
-                  left
-                ),
-                state.stoppedPaths.length ? t("ui.research_cards_stopped_0", state.stoppedPaths.length) : "",
-                self ? "" : t("ui.shallow_research_top_left_0", top),
-                self ? failedNext(left) : left ? t("ui.shallow_research_retry_0", top) : ""
-              ]
-                .filter(Boolean)
-                .join(" ")
-            );
-          }
-          void this.respaceBatch(parent, placed)
-            .catch(() => undefined)
-            .then(() => {
-              this.mapWrite.batchPlaces.delete(placed);
-              if (!this.closed) this.render();
-            });
-          return;
+    try {
+      await this.host.quickResearch().cards(
+        children.map(child => child.id),
+        {
+          key,
+          ...(options.noteStyle ? { noteStyle: options.noteStyle } : {}),
+          ...(noticeGate ? { gate: noticeGate } : {})
         }
-        this.render();
-      },
-      signal
-    );
+      );
+    } finally {
+      this.plugin.quickExpandPending.delete(parent.path);
+      await this.respaceBatch(parent, placed).catch(() => undefined);
+      this.mapWrite.batchPlaces.delete(placed);
+      if (!this.closed) this.render();
+    }
   }
   /**
    * Researches one card and resolves when it has ended, with how it came out. This builds the request from what only the view

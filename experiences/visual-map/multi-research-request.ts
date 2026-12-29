@@ -1,9 +1,5 @@
-import { App, Modal } from "obsidian";
-import { t } from "../../i18n";
 import type { ReasoningLevel, ResearchDepth, ResearchMode } from "../../ai/types";
 import type { AiModeOptions } from "./ai-mode";
-import { styleChoiceField, type FieldLinks } from "./research-fields";
-import { modalActions } from "../../ui/modals/action-bar";
 
 export interface MultiResearchRequest {
   /**
@@ -48,60 +44,4 @@ export interface MultiResearchRequest {
   noteStyle?: string;
   /** Map chat only: the user asked for a whole rewrite, so every started topic is written back "fresh" (backup, then replace) this batch only. */
   rewrite?: boolean;
-}
-
-export class MultiResearchModal extends Modal {
-  private submitted = false;
-
-  constructor(
-    app: App,
-    private names: string[],
-    /** The most AI calls the batch makes (`researchBatchCalls`, on the settings as they are). */
-    private maxCalls: number,
-    private submit: (request: MultiResearchRequest) => void,
-    private links: FieldLinks = {},
-    /** The run replaces the text the topics already have: the dialog says so. */
-    private replaces = false
-  ) {
-    super(app);
-  }
-
-  onOpen(): void {
-    this.titleEl.setText(t("ui.multi_research_title"));
-    this.contentEl.createEl("p", {
-      text: t("ui.multi_research_intro", this.names.length, this.maxCalls),
-      cls: "vam-modal-intro"
-    });
-    if (this.replaces) this.contentEl.createEl("p", { text: t("ui.multi_research_replaces"), cls: "vam-modal-intro" });
-    const topics = this.contentEl.createDiv("vam-integration-sources");
-    topics.createEl("strong", { text: t("ui.multi_research_topics") });
-    for (const name of this.names) topics.createDiv({ cls: "vam-multi-research-topic" }).createSpan({ text: name });
-    const style = styleChoiceField(this.contentEl, {
-      styles: this.links.styles,
-      current: t("ui.note_style_each_topic")
-    });
-    void style.reload();
-    const requirementsLabel = this.contentEl.createEl("label", { cls: "vam-field" });
-    requirementsLabel.createSpan({ text: t("ui.additional_requirements") });
-    const requirements = requirementsLabel.createEl("textarea");
-    requirements.rows = 3;
-    requirements.setAttr("aria-label", t("ui.additional_requirements"));
-    const actions = modalActions(this);
-    const cancel = actions.createEl("button", { text: t("ui.cancel") });
-    cancel.addEventListener("click", () => this.close());
-    const start = actions.createEl("button", {
-      text: t("ui.multi_research_start_0", this.names.length),
-      cls: "mod-cta"
-    });
-    start.addEventListener("click", () => {
-      if (this.submitted) return;
-      this.submitted = true;
-      const request: MultiResearchRequest = {
-        requirements: requirements.value.trim(),
-        ...(style.style() ? { noteStyle: style.style() } : {})
-      };
-      this.close();
-      this.submit(request);
-    });
-  }
 }

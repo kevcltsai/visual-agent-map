@@ -1344,6 +1344,19 @@ export const en = {
   "ui.parent_conclusions_none":
     "Nothing to change. Cards that are researched, locked, written by you or of unknown origin stay as they are.",
   "ui.parent_conclusions_bar": "Writing the conclusions of the upper cards",
+  "ui.parent_links_on_intro_0_1":
+    "This changes {0} mind maps and {1} notes. Each note gets one more line, a link to its parent card. The list in Map.md links the top cards; the others still open when you click them. Your own words stay as they are.",
+  "ui.parent_links_on_done_0_1": "Parent links are on: {0} mind maps, {1} notes changed.",
+  "ui.parent_links_off_intro_0_1":
+    "This changes {0} mind maps and {1} notes. The line that links to the parent card goes, and the list in Map.md links every card again. Your own words stay as they are.",
+  "ui.parent_links_off_done_0_1": "Parent links are off: {0} mind maps, {1} notes changed.",
+  "ui.parent_links_lost":
+    "The undo steps of these mind maps end here. If you use this vault on another computer too, let it finish syncing and update VAM there first. You can switch back at any time.",
+  "ui.parent_links_turn_on": "Turn on",
+  "ui.parent_links_turn_off": "Turn off",
+  "ui.parent_links_progress_0_1": "Changing mind maps: {0} of {1}",
+  "ui.parent_links_left_0": "These files were not changed; VAM tries again the next time you open Obsidian: {0}",
+  "ui.parent_links_busy": "AI is still working on a mind map. Wait until it is done or stop it, then try again.",
   "ui.no_parent_root_topic": "No parent (top-level card)",
   "ui.circular_links_are_not_allowed": "A card cannot go under its own branch. Select another card.",
   "ui.outline_move_readonly":
@@ -2262,8 +2275,10 @@ export const en = {
     "This changes {0} notes: the properties only VAM uses and the links to parent and child cards go, and this map's Map.md keeps them instead. Your text, your summaries and your own properties stay as they are.",
   "ui.record_out_start": "Move out",
   "ui.record_out_done_0": "VAM's data is out of {0} notes.",
-  "ui.record_out_lost":
-    'Afterwards the graph view no longer joins parent and child cards, a note has no link back to its parent, and tables made from those properties are empty. The undo steps of this map end here. If you open this map on another computer too, update VAM there first. To go back, press "Put VAM\'s data back in the notes" in the same menu.',
+  "ui.record_out_lost_0":
+    'Afterwards the graph view no longer joins parent and child cards, a note has no link back to its parent, and tables made from those properties are empty. To keep the parent links, turn on “{0}” in the settings first. The undo steps of this map end here. If you open this map on another computer too, update VAM there first. To go back, press "Put VAM\'s data back in the notes" in the same menu.',
+  "ui.record_out_linked":
+    'Each note keeps the link to its parent card. Tables made from the other properties are empty afterwards. The undo steps of this map end here. If you open this map on another computer too, update VAM there first. To go back, press "Put VAM\'s data back in the notes" in the same menu.',
   "ui.record_back": "Put VAM's data back in the notes",
   "ui.record_back_intro_0":
     "This writes VAM's properties and the links to parent and child cards back into {0} notes, as they were before. What you wrote since stays. The undo steps of this map end here.",
@@ -3659,6 +3674,9 @@ export const en = {
     "Each new card gets its key points, as many as it needs: open a card in Read, and the points of every card under it stand on the right. The cards can be understood without research, and the outline appears as fast as before. A picture book gets them too: when it is finished, AI reads the text of its chapters.",
   "ui.settings_quick_points_cost":
     "Uses a few more tokens each time AI adds cards. A picture book uses more, because its whole text is read. When this is off, nothing is added automatically.",
+  "ui.settings_parent_links_name": "Link each note to its parent card",
+  "ui.settings_parent_links_desc_0":
+    "Obsidian's graph view then joins the cards the way the mind map does. Each note gets one more line, a link to its parent card. Mind maps you have not used “{0}” on already have these links and stay as they are.",
   "ui.topic_chat_label_0": "Card chat: {0}",
   "ui.topic_chat_title": "Card exploration",
   "ui.topic_chat_scope_text": "This card and its subtree",

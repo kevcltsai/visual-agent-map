@@ -18,9 +18,9 @@ import {
 import { PUT_BACK_KEY, type CardStore } from "./card-store";
 import { isRecord } from "./is-record";
 import { mapPool, NOTE_READS, writePool } from "./map-pool";
-import { plainPage } from "./map-page";
+import { PARENT_LINKS_KEY, plainPage } from "./map-page";
 import { frontmatter, setFrontmatterKeys } from "./repository-frontmatter";
-import { writeMapContent } from "./repository-map-content";
+import { withParentLinks, writeMapContent } from "./repository-map-content";
 import { withoutPlaceLines } from "./repository-note-references";
 import type { UnfinishedWork } from "./unfinished-work";
 import { withUsersSummary } from "./users-summary";
@@ -157,10 +157,11 @@ async function moveOut(ports: DataMovePorts, mapPath: string): Promise<MoveCount
     const own = raw !== null && holdsRecord(raw);
     data.set(id, own ? splitNote(withUsersSummary(path, raw)).props : cards.recordOf(mapPath, id, raw ?? ""));
   }
+  const links = cards.linksParents();
   await cards.writeFile(file, raw => {
     if (readCardData(raw).state !== "none") return raw;
     const kept = writeCardData(withCardBlock(raw, cards.nextRound(mapPath, raw)), data);
-    return writeMapContent(kept, parseMap(raw), path => ports.hasNote(path));
+    return writeMapContent(withParentLinks(kept, links), parseMap(raw), path => ports.hasNote(path));
   });
   return cleanNotes(ports, work);
 }
@@ -179,7 +180,7 @@ async function cleanNotes(ports: DataMovePorts, work: DataMove): Promise<MoveCou
       result.left.push(path);
       return;
     }
-    const text = await cards.takeRecord(note, withoutPlaceLines);
+    const text = await cards.takeRecord(note, text => cards.placed(path, withoutPlaceLines(text)));
     if (text.replace(SIGN, "") !== before) result.notes++;
   });
   await cards.settle(work.mapPath);
@@ -235,7 +236,11 @@ async function putBack(ports: DataMovePorts, work: DataMove): Promise<MoveCount>
       const text = await cards.writeFile(note, file => {
         const sign = SIGN.exec(file)?.[0] ?? "";
         const raw = file.slice(sign.length);
-        if (was && holdsRecord(was.before) && (raw === was.before || cards.joined(path, raw) === was.after)) {
+        if (
+          was &&
+          holdsRecord(was.before) &&
+          (raw === was.before || cards.joined(path, withoutPlaceLines(raw)) === was.after)
+        ) {
           same.add(path);
           return sign + was.before;
         }
@@ -247,7 +252,7 @@ async function putBack(ports: DataMovePorts, work: DataMove): Promise<MoveCount>
     });
     await cards.writeFile(file, raw => {
       const { round } = readCardData(raw);
-      return setFrontmatterKeys(plainPage(withoutCardBlock(raw)), { [PUT_BACK_KEY]: round });
+      return setFrontmatterKeys(plainPage(withoutCardBlock(raw)), { [PUT_BACK_KEY]: round, [PARENT_LINKS_KEY]: null });
     });
   }
   // The notes say again where they stand. Nothing else of them changes: not the user's comments, nor how a value is written.

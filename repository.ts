@@ -64,6 +64,7 @@ import {
   withReferenceLinks,
   differOnlyInPlace,
   placeReferences,
+  writtenParent,
   noteLink,
   localizeReference
 } from "./core/repository-note-references";
@@ -393,6 +394,8 @@ export class Repository {
     this.cards = cards;
     this.pendingNotes.joined = (path, text) => cards.joined(path, text);
     cards.mapFiles = this.renameWatch;
+    cards.language = () => this.noteLanguage;
+    cards.parentLinks = () => this.settings.parentLinks;
     this.guardedApp = (noteGuard?: NoteWriteGuard): App =>
       new Proxy(app, {
         get(object, property) {
@@ -2370,6 +2373,7 @@ export class Repository {
       // so an edit made after this read is not replaced by stale text.
       const cached = await this.app.vault.cachedRead(file),
         derived = this.derivedNoteContent(file, cached, ownership, topics);
+      if (derived === cached) this.cards.wasPlaced(file.path);
       if (derived === null || (derived === cached && !this.cards.isNew(file.path))) return;
       await this.app.vault.process(file, current => {
         // Obsidian's stale link write may have landed since VAM's rename rewrite: put it right before deriving from it.
@@ -2386,6 +2390,7 @@ export class Repository {
         if (next !== current) limits?.onWrite?.(file.path, current, next);
         return next;
       });
+      this.cards.wasPlaced(file.path);
     });
     for (const { file, map } of scan.readable)
       if ((!limits || mapIds.has(map.id)) && this.cards.keeps(file.path))
@@ -2438,8 +2443,10 @@ export class Repository {
       splitFrontmatter(result).body === splitFrontmatter(content).body
     )
       return null;
-    const text = this.cards.settled(file.path, result, content);
-    return this.cards.staysAsIs(file.path) && differOnlyInPlace(text, content) ? content : text;
+    const text = this.cards.placed(file.path, this.cards.settled(file.path, result, content));
+    return this.cards.staysAsIs(file.path) && !this.cards.isMoved(file.path) && differOnlyInPlace(text, content)
+      ? content
+      : text;
   }
 
   private derivedBody(
@@ -2513,7 +2520,7 @@ export class Repository {
       if (!body.includes(DETAIL_START)) body = replaceSection(body, "Detail", section(body, "Detail"));
       const kept = this.cards.keeps(owner.mapPath); // its file says it
       fm["agent-map-references"] = [
-        ...(kept ? [] : placeReferences(owner, language)),
+        ...(kept ? writtenParent(content) : placeReferences(owner, language)),
         ...relationReferences(owner.map, owner.node.id, language, path => this.isNoteFile(path))
       ];
       body = withoutReference(body);

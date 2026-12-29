@@ -165,6 +165,7 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     followSummary: saved?.followSummary !== false,
     ...(saved?.depthQuestions === true ? { depthQuestions: true as const } : {}),
     // A new install saves conversations. Saved settings that say off, or nothing, stay off here: `adoptMapChatRecords` decides.
+    parentLinks: saved?.parentLinks === true,
     mapChatRecords: saved ? saved.mapChatRecords === true : DEFAULT_SETTINGS.mapChatRecords,
     ...(saved?.mapChatRecordsChosen === true ? { mapChatRecordsChosen: true } : {}),
     autoTidyOnFold: saved?.autoTidyOnFold === true,

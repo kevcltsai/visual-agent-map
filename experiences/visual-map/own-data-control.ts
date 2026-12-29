@@ -62,7 +62,14 @@ export class OwnDataControl {
     if (!ports) return;
     if (await this.busy(path)) return void new Notice(t("ui.record_busy"));
     const { notes, left } = await countMove(ports, path, back);
-    new MoveDataModal(this.plugin, back, notes, left, () => void this.run(path, back).catch(() => undefined)).open();
+    new MoveDataModal(
+      this.plugin,
+      back,
+      ports.cards.linksParents(),
+      notes,
+      left,
+      () => void this.run(path, back).catch(() => undefined)
+    ).open();
   }
 
   private run(path: string, back: boolean): Promise<void> {
@@ -100,7 +107,7 @@ export class OwnDataControl {
   }
 
   /** AI or a picture book is writing cards of the map, in any tab or without one. */
-  private async busy(path: string): Promise<boolean> {
+  async busy(path: string): Promise<boolean> {
     const { plugin } = this;
     if (
       plugin.bookPipelineRuns.isRunning(path) ||
@@ -134,16 +141,17 @@ export class OwnDataControl {
 
 // Cut: says ui.map_chat_ghost_more_0
 const MAX_NAMES = 10;
-function leftText(left: readonly string[]): string {
+export function leftText(left: readonly string[], key: TranslationKey = "ui.record_left_0"): string {
   const names = left.slice(0, MAX_NAMES).map(nameOf).join(t("ui.proof_join"));
   const more = left.length - MAX_NAMES;
-  return t("ui.record_left_0", more > 0 ? `${names} ${t("ui.map_chat_ghost_more_0", more)}` : names);
+  return t(key, more > 0 ? `${names} ${t("ui.map_chat_ghost_more_0", more)}` : names);
 }
 
 class MoveDataModal extends Modal {
   constructor(
     plugin: VisualAgentMapPlugin,
     private readonly back: boolean,
+    private readonly links: boolean,
     private readonly notes: number,
     private readonly left: readonly string[],
     private readonly run: () => void
@@ -155,7 +163,8 @@ class MoveDataModal extends Modal {
     this.titleEl.setText(t(back ? "ui.record_back" : "ui.record_out"));
     const say = (text: string): void => void contentEl.createEl("p", { text, cls: "vam-modal-intro" });
     say(t(back ? "ui.record_back_intro_0" : "ui.record_out_intro_0", this.notes));
-    if (!back) say(t("ui.record_out_lost"));
+    if (!back)
+      say(this.links ? t("ui.record_out_linked") : t("ui.record_out_lost_0", t("ui.settings_parent_links_name")));
     if (left.length) say(leftText(left));
     const actions = modalActions(this);
     actions.createEl("button", { text: t("ui.cancel") }).addEventListener("click", () => this.close());

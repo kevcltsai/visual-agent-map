@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Your notes and Obsidian's graph
+
+- New setting "Link each note to its parent card" (Settings, Advanced, Mind map; off by default). Obsidian's graph then joins your cards the way the mind map does, instead of putting the map file in the middle.
+- Turning it on or off says first how many notes change. Your own words stay as they are, and turning it off takes the links out again.
+
 ## [0.41.0] - 2026-12-30
 
 This version changes how AI writes for you: key points fit what each card needs, and research explains a card before comparing or judging.

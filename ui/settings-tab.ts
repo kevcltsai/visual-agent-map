@@ -968,6 +968,21 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
               }
             },
             {
+              name: t("ui.settings_parent_links_name"),
+              render: setting => {
+                setting
+                  .setName(t("ui.settings_parent_links_name"))
+                  .setDesc(t("ui.settings_parent_links_desc_0", t("ui.record_out")))
+                  .addToggle(toggle =>
+                    toggle
+                      .setValue(this.plugin.parentLinks.on)
+                      .onChange(on =>
+                        this.plugin.parentLinks.set(on, () => toggle.setValue(this.plugin.parentLinks.on))
+                      )
+                  );
+              }
+            },
+            {
               name: t("ui.preview_card_size"),
               render: setting => {
                 setting

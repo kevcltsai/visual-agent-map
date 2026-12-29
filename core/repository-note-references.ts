@@ -182,6 +182,50 @@ export function derivedLabelLanguage(content: string, fm: Record<string, unknown
 
 /** Where a card stands on its map: the lines a note of a map that keeps its own data does without. */
 const PLACE_LINE = /^- (?:所屬主題|所屬心智圖|母議題|子議題|Topic|Mind map|Parent topic|Child topics)[：:]/;
+/** The one of them a note keeps when its map says so (`linksParents` in core/map-page.ts). */
+const PARENT_LINE = /^- (?:母議題|Parent topic)[：:].*\[\[/;
+const BLOCK_HEAD = [REFERENCE_START, "## Reference Links", ""];
+/**
+ * The note with one line of those: the link to the card above, first in the block; `parent` null: with none. Without a block it gets one at
+ * its end. What is put in goes out again byte for byte. A note no link can lead to has no line.
+ */
+export function withParentLink(content: string, parent: string | null, fallback: NoteLanguage): string {
+  const start = content.indexOf(REFERENCE_START);
+  const end = start < 0 ? -1 : content.indexOf(REFERENCE_END, start);
+  const eol = content.includes("\r\n") ? "\r\n" : "\n";
+  const link = parent !== null && canLink(parent) ? `[[${noteLink(parent)}]]` : null;
+  const lineIn = (language: NoteLanguage): string =>
+    `- ${REFERENCE_TEXT[language].labels[2]}${REFERENCE_TEXT[language].colon}${link}`;
+  if (end < 0) {
+    if (link === null) return content;
+    const block = [...BLOCK_HEAD, lineIn(derivedLabelLanguage(content, {}) ?? fallback), REFERENCE_END].join(eol);
+    return content.endsWith("\n") ? content + eol + block + eol : content + eol + eol + block;
+  }
+  const lines = content.slice(start, end).split(/\r?\n/);
+  const written = lines.filter(line => PLACE_LINE.test(line));
+  const left = lines.filter(line => !PLACE_LINE.test(line));
+  if (link !== null) {
+    const known = written.find(line => PARENT_LINE.test(line));
+    const line = lineIn(
+      known ? (known.startsWith("- P") ? "en" : "zh-TW") : (derivedLabelLanguage(content, {}) ?? fallback)
+    );
+    if (written.length === 1 && written[0] === line) return content;
+    const first = left.findIndex(item => item.startsWith("- "));
+    left.splice(first < 0 ? left.length - 1 : first, 0, line);
+  } else if (!written.length) return content;
+  if (left.some(line => line.startsWith("- "))) return content.slice(0, start) + left.join(eol) + content.slice(end);
+  const rest = content.slice(end + REFERENCE_END.length);
+  const before = content.slice(0, start);
+  return rest ? before.replace(/\r?\n$/, "") + rest.replace(/^\r?\n/, "") : before.replace(/\r?\n\r?\n$/, "");
+}
+/** The link to the card above that a note has, as it is written there: the block keeps its place while the rest is written anew. */
+export function writtenParent(content: string): string[] {
+  const start = content.indexOf(REFERENCE_START);
+  const end = content.indexOf(REFERENCE_END, start);
+  if (start < 0 || end < 0) return [];
+  const lines = content.slice(start, end).split(/\r?\n/);
+  return lines.filter(line => PARENT_LINE.test(line)).map(line => line.slice(2));
+}
 /** The note without those lines, and without the block when it holds nothing else. */
 export function withoutPlaceLines(content: string): string {
   const start = content.indexOf(REFERENCE_START);
@@ -210,7 +254,7 @@ export function differOnlyInPlace(a: string, b: string): boolean {
   return bodyA === bodyB && propsA === propsB;
 }
 
-/** The lines a note's block of references has now, without its sources: a note of a map that keeps its own data has them nowhere else. */
+/** The lines a note's block of references has now, without its sources and where it stands but for the card above: a note of a map that keeps its own data has them nowhere else. */
 function writtenReferences(body: string): string[] {
   const start = body.indexOf(REFERENCE_START);
   const end = body.indexOf(REFERENCE_END, start);
@@ -219,7 +263,8 @@ function writtenReferences(body: string): string[] {
   return body
     .slice(start, end)
     .split(/\r?\n/)
-    .flatMap(line => (line.startsWith("- ") && line.includes("[[") && !PLACE_LINE.test(line) ? line.slice(2) : []))
+    .filter(line => line.startsWith("- ") && line.includes("[[") && (!PLACE_LINE.test(line) || PARENT_LINE.test(line)))
+    .map(line => line.slice(2))
     .filter(line => !sources.some(label => line.startsWith(label)));
 }
 
@@ -245,6 +290,9 @@ export function withReferenceLinks(
     : `${clean}\n`;
 }
 
+/** No link of Obsidian can hold these. */
+const UNLINKABLE = /[[\]|#^]|%%/;
+export const canLink = (path: string): boolean => !UNLINKABLE.test(path);
 export function noteLink(path: string): string {
   return path.replace(/\.md$/, "").replace(/\|/g, "\\|");
 }

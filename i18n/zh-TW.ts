@@ -1252,6 +1252,19 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.parent_conclusions_done_0": "已改寫 {0} 張上層卡片的結論，按一次復原就全部還原。",
   "ui.parent_conclusions_none": "沒有需要改的。研究過、鎖住、你自己寫的，或看不出是誰寫的卡片不會動。",
   "ui.parent_conclusions_bar": "正在寫上層卡片的結論",
+  "ui.parent_links_on_intro_0_1":
+    "會改 {0} 張心智圖、{1} 篇筆記。每篇筆記多一行，連到它的上層卡片。Map.md 的目錄只留最上層卡片的連結，其他卡片照樣點得開。你寫的字不動。",
+  "ui.parent_links_on_done_0_1": "已經連起上下層，改了 {0} 張心智圖、{1} 篇筆記。",
+  "ui.parent_links_off_intro_0_1":
+    "會改 {0} 張心智圖、{1} 篇筆記。拿掉連到上層卡片的那一行，Map.md 的目錄改回連到每張卡片。你寫的字不動。",
+  "ui.parent_links_off_done_0_1": "已經拿掉上下層的連結，改了 {0} 張心智圖、{1} 篇筆記。",
+  "ui.parent_links_lost":
+    "這些心智圖現在的復原步驟會清掉。別台電腦也用這個 Vault 的話，先等同步完，也更新那台的 VAM。之後隨時可以切回來。",
+  "ui.parent_links_turn_on": "打開",
+  "ui.parent_links_turn_off": "關掉",
+  "ui.parent_links_progress_0_1": "正在改心智圖：{0}／{1}",
+  "ui.parent_links_left_0": "這些檔案沒有改成，下次打開 Obsidian 時 VAM 會再試一次：{0}",
+  "ui.parent_links_busy": "AI 還在寫心智圖。等它寫完，或先按停止，再試一次。",
   "ui.no_parent_root_topic": "無上層卡片（最上層卡片）",
   "ui.circular_links_are_not_allowed": "不能把卡片放到它自己的分支底下。請改選其他卡片。",
   "ui.outline_move_readonly": "現在不能移動這張圖的卡片。等簡報、讀取或寫書結束後再試。",
@@ -2115,8 +2128,10 @@ export const zhTW: Record<TranslationKey, string> = {
     "會改 {0} 篇筆記：拿掉只有 VAM 在用的屬性和上下層連結，改存在這張圖的 Map.md。你寫的字、摘要和你自己的屬性都不動。",
   "ui.record_out_start": "移出",
   "ui.record_out_done_0": "已把 VAM 的紀錄移出 {0} 篇筆記。",
-  "ui.record_out_lost":
-    "之後，關係圖不再連起卡片的上下層，筆記裡也沒有回上一層的連結，用那些屬性做的表會空掉。這張圖現在的復原步驟會清掉。別台電腦也開這張圖的話，先更新那台的 VAM。想換回來，在同一個選單按「把 VAM 的紀錄放回筆記」。",
+  "ui.record_out_lost_0":
+    "之後，關係圖不再連起卡片的上下層，筆記裡也沒有回上一層的連結，用那些屬性做的表會空掉。想留著上下層的連結，先在設定打開「{0}」。這張圖現在的復原步驟會清掉。別台電腦也開這張圖的話，先更新那台的 VAM。想換回來，在同一個選單按「把 VAM 的紀錄放回筆記」。",
+  "ui.record_out_linked":
+    "每篇筆記會留著連到上層卡片的連結。用其他屬性做的表會空掉。這張圖現在的復原步驟會清掉。別台電腦也開這張圖的話，先更新那台的 VAM。想換回來，在同一個選單按「把 VAM 的紀錄放回筆記」。",
   "ui.record_back": "把 VAM 的紀錄放回筆記",
   "ui.record_back_intro_0":
     "會把 VAM 的屬性和上下層連結寫回 {0} 篇筆記，和以前一樣。你後來寫的字都留著。這張圖現在的復原步驟會清掉。",
@@ -3406,6 +3421,9 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.settings_quick_points_desc":
     "每張新卡片會補上重點，幾句看內容決定：在「閱讀」點開一張卡，它下面每張卡的重點就在右邊。不必研究就能看懂，大綱出現的速度不變。圖文書也會補：整本寫完後，AI 會讀各章內文再寫。",
   "ui.settings_quick_points_cost": "AI 每次新增卡片都會多用一些 token；圖文書要讀完整本，用得更多。關掉就不會自動補。",
+  "ui.settings_parent_links_name": "在筆記裡連到上層卡片",
+  "ui.settings_parent_links_desc_0":
+    "打開後，Obsidian 的關係圖會照心智圖的上下層連起來。每篇筆記多一行，連到它的上層卡片。還沒按過「{0}」的舊心智圖本來就有這些連結，不會變。",
   "ui.topic_chat_label_0": "卡片對話：{0}",
   "ui.topic_chat_title": "卡片探索",
   "ui.topic_chat_scope_text": "目前卡片與其子樹",

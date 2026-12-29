@@ -526,11 +526,14 @@ export class MapWrite {
     /** Chat writes: the AI-card refusal (true, content) or only the AI lock ("lock", a rename) is checked on the bytes at the write, not on this view's cached note. */
     rejectAiCard: boolean | "lock" = false,
     /** Told what an AI's text kept of the user's sentences. */
-    kept?: (kept: KeptOfUser) => void
+    kept?: (kept: KeptOfUser) => void,
+    /** What the typed field showed when it opened: words written into the note meanwhile are not covered. */
+    seen?: SeenText
   ): Promise<"written" | "discarded"> {
     this.session.assertWritable(node.path);
     const current = await this.plugin.repo.readNote(node.path, this.map ?? undefined),
       before: NotePatch = {};
+    if (seen) patch = keepNoteWords(current, patch, seen);
     for (const key of Object.keys(patch) as (keyof Note)[]) (before as Record<string, unknown>)[key] = current[key];
     before.tagNames = current.tagNames;
     // A summary can rewrite the preview, so its undo restores the preview text and its bookkeeping too. The text is the
@@ -637,4 +640,22 @@ export class MapWrite {
   }
   /** Set by resolveMapConflict when a held view took the stored map and dropped its history (not an outside edit). */
   adoptedHeldMap = false;
+}
+
+/** The title and summary a field showed when the user began typing in it (blank for a placeholder). */
+export type SeenText = Partial<Pick<Note, "title" | "summary">>;
+
+/**
+ * A summary written into the note since the field opened stays beside the typed one; a title can hold one name only, so
+ * the one it takes the place of is said (undo brings it back).
+ */
+export function keepNoteWords(current: Note, patch: NotePatch, seen: SeenText): NotePatch {
+  const stored = isPlaceholder(current.summary) ? "" : current.summary.trim();
+  const { summary, title } = patch;
+  if (title !== undefined && seen.title !== undefined && current.title !== seen.title && current.title !== title)
+    new Notice(t("ui.note_title_changed_0_1", current.title, title));
+  if (summary === undefined || seen.summary === undefined) return patch;
+  if (!stored || stored === seen.summary.trim() || summary.includes(stored)) return patch;
+  new Notice(t("ui.note_summary_kept_both"));
+  return { ...patch, summary: summary ? `${stored}\n${summary}` : stored };
 }

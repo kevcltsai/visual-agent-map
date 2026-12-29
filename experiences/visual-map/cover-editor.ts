@@ -1,3 +1,4 @@
+import type { SeenText } from "./map-write";
 import { cardSummary } from "../../core/deep-summary";
 import { type App } from "obsidian";
 import { type MapNode } from "../../map-model";
@@ -46,7 +47,8 @@ export interface CoverEditorHost {
     frame: CoverFrame | null,
     look: Omit<CoverLook, "frame">,
     width: number | undefined,
-    text: { title?: string; summary?: string }
+    text: { title?: string; summary?: string },
+    seen?: SeenText
   ): Promise<void>;
 }
 
@@ -58,6 +60,9 @@ export class CoverEditor {
     if (!this.host.markersEditable(node)) return null;
     const picture = this.host.cardCoverLayer().coverPictureOf(node);
     if (!picture) return null;
+    // What the note said when the dialog opened: words written there while it is open are not covered.
+    const opened = this.host.session().notes?.get(node.id);
+    const seen = opened && { title: opened.title, summary: isPlaceholder(opened.summary) ? "" : opened.summary };
     const modal = new CoverFrameModal(this.host.app(), {
       src: picture.src,
       initial: picture.frame,
@@ -70,7 +75,7 @@ export class CoverEditor {
         new Promise<void>(done =>
           this.host.mapQueue().enqueue(async () => {
             try {
-              await this.host.applyCardEdit(node, frame, look, width, { title, summary });
+              await this.host.applyCardEdit(node, frame, look, width, { title, summary }, seen);
             } finally {
               done();
             }

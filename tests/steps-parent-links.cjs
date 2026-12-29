@@ -99,13 +99,20 @@ test('Obsidian closed after any single write: the next start does the rest, both
 });
 
 test('what the user typed inside the block of links, or where they took its end away, is there after the switch, a move and an AI write', async () => {
-  for (const cut of [false, true]) {
-    const s = await setup(), { repo, ports } = s, note = s.notes[1]; await setLinks(ports, true);
-    s.contents.set(note, s.contents.get(note).replace('<!-- visual-agent-map:references:end -->', cut ? '我的想法' : '我的想法\n<!-- visual-agent-map:references:end -->')); const typed = s.contents.get(note), kept = () => s.contents.get(note).split('我的想法').length === 2;
-    await setLinks(ports, false); assert.ok(kept()); assert.deepEqual(above(s, 1), []); await setLinks(ports, true); assert.ok(kept()); assert.deepEqual(above(s, 1), ['甲']); await setLinks(ports, false); assert.ok(kept());
-    await setLinks(ports, true); s.contents.set(note, typed); const map = await repo.readMap(s.path); map.nodes[1].parentId = map.nodes[4].id; await repo.saveMap(s.path, map); await repo.rebuildDerivedData({ roots: [], mapIds: [map.id] });
-    assert.ok(kept()); assert.deepEqual(above(s, 1), ['戊']); await repo.updateNote(note, { detail: '新的內文。' }); assert.ok(kept(), `${cut} AI`); assert.deepEqual(above(s, 1), ['戊']);
+  const END = '<!-- visual-agent-map:references:end -->';
+  for (const words of ['我的想法', '- 我的想法', '- [[我的筆記]]', '- 母議題：[[甲]] 我的註', '## 我的標題\n\n段一\n\n段二', '```\n- a\n\nb\n```']) for (const cut of [false, true]) {
+    const s = await setup(), { repo, ports } = s, note = s.notes[1], what = `${words} ${cut}`; await setLinks(ports, true);
+    s.contents.set(note, s.contents.get(note).replace(END, cut ? words : `${words}\n${END}`)); const typed = s.contents.get(note);
+    const kept = why => { const now = s.contents.get(note); assert.equal(now.split(words).length, 2, `${what} ${why}\n${now}`); assert.ok(now.split('references:start').length < 3 && now.split('references:end').length === now.split('references:start').length && now.split('detail:start').length === 2, `${what} ${why}\n${now}`); };
+    await setLinks(ports, false); assert.equal(s.contents.get(note).split(words).length, 2, what); assert.deepEqual(above(s, 1), []); await setLinks(ports, true); kept('on'); assert.equal(above(s, 1).at(-1), '甲');
+    s.contents.set(note, typed); const map = await repo.readMap(s.path); map.nodes[1].parentId = map.nodes[4].id; map.topicRelations = [{ id: 'r', kind: 'supports', from: map.nodes[1].id, to: map.nodes[3].id }]; await repo.saveMap(s.path, map); await repo.rebuildDerivedData({ roots: [], mapIds: [map.id] });
+    kept('move'); assert.deepEqual(above(s, 1), ['戊']); for (const detail of ['新的內文。', '再新的內文。']) { await repo.updateNote(note, { detail }); kept('AI'); assert.deepEqual(above(s, 1), ['戊']); }
   }
+});
+
+test('a note that ends at the sign its block starts with takes the line and gives it back', () => {
+  const cut = 'x\n\n<!-- visual-agent-map:references:start -->', on = withParentLink(cut, 'a/甲.md', 'zh-TW');
+  assert.match(on, /^- 母議題：\[\[a\/甲\]\]$/m); assert.doesNotMatch(withParentLink(on, null, 'zh-TW'), /母議題/);
 });
 
 test('a moved card changes by that one line: the comments and quotes of its properties stay, and an AI card of an old version follows too', async () => {

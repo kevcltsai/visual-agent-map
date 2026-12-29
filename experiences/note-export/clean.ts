@@ -11,6 +11,7 @@ import {
   splitAfterReferences,
   withoutReference
 } from "../../core/repository-note-body";
+import { freedReferences } from "../../core/repository-note-references";
 import { withoutPlanRegions } from "../../core/research-plan-region";
 import { NOTE_HEADING_SETS } from "../../i18n";
 import { dropWritebackBackupLines } from "../sharing/share-clean";
@@ -49,7 +50,7 @@ const PROGRAM_SECTIONS = new Set([
 
 /** What the user wrote in a card's note outside the parts the program has: before the Detail, after it, in sections of their own. */
 export function ownWords(raw: string): string {
-  const { note, after } = splitAfterReferences(raw);
+  const { note, after } = splitAfterReferences(freedReferences(raw));
   const content = decodeCalloutSections(withoutReference(withoutPlanRegions(note))).replace(
     /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/,
     ""

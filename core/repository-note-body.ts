@@ -505,14 +505,9 @@ const MANAGED_TITLE = new RegExp(
 /**
  * The user's text after the references block, apart from the note above it: a write puts it back byte for byte, so it
  * never reads as part of the last section once the block is taken out. It ends at the first managed section down there:
- * that one stays in `note`. What the user typed in the block itself, whose lines are all links, goes in front of it.
+ * that one stays in `note`.
  */
-export function splitAfterReferences(content: string): { note: string; after: string } {
-  const { raw, typed } = typedInReferences(content);
-  if (typed) {
-    const { note, after } = splitAfterReferences(raw);
-    return { note, after: `\n\n${typed}${after || "\n"}` };
-  }
+export function splitAfterReferences(raw: string): { note: string; after: string } {
   const start = raw.indexOf(REFERENCE_START);
   const found = start >= 0 ? raw.indexOf(REFERENCE_END, start) : -1;
   const end = found + REFERENCE_END.length;
@@ -526,21 +521,6 @@ export function splitAfterReferences(content: string): { note: string; after: st
   return {
     note: managed < 0 ? raw.slice(0, end) : `${raw.slice(0, end)}\n\n${lines.slice(managed).join("\n")}`,
     after
-  };
-}
-/** The note without the lines of its references block that no program wrote there, and those lines. */
-function typedInReferences(raw: string): { raw: string; typed: string } {
-  const start = raw.indexOf(REFERENCE_START);
-  const end = start >= 0 ? raw.indexOf(REFERENCE_END, start) : -1;
-  if (end < 0) return { raw, typed: "" };
-  const lines = raw.slice(start, end).split("\n");
-  const programs = (line: string, index: number): boolean =>
-    !index || !line.trim() || line.startsWith("- ") || MANAGED_TITLE.test(line);
-  const typed = lines.filter((line, index) => !programs(line, index));
-  if (!typed.length) return { raw, typed: "" };
-  return {
-    raw: raw.slice(0, start) + lines.filter(programs).join("\n") + raw.slice(end),
-    typed: typed.join("\n").trimEnd()
   };
 }
 const OPEN_ENDED = new RegExp(

@@ -65,6 +65,7 @@ import {
   differOnlyInPlace,
   placeReferences,
   writtenParent,
+  freedReferences,
   noteLink,
   localizeReference
 } from "./core/repository-note-references";
@@ -991,7 +992,7 @@ export class Repository {
       patch.sourcePaths.length ? (fm["source-notes"] = patch.sourcePaths) : delete fm["source-notes"];
     if (!options.keepUpdated) fm.updated = new Date().toISOString();
     const withoutFrontmatter = content.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
-    const { note, after } = splitAfterReferences(withoutFrontmatter);
+    const { note, after } = splitAfterReferences(freedReferences(withoutFrontmatter));
     let body = decodeCalloutSections(note);
     // AIM notes carry their content language; every other note keeps following the interface language.
     const textLanguage = options.contentLanguage ?? structure ?? noteContentLanguage(fm) ?? language;
@@ -2512,7 +2513,7 @@ export class Repository {
     // User paragraphs written after the references block are kept byte-identical in place: the rebuild only sees the
     // text up to the block, so they cannot fall into the Preview section once the block is taken out (B26).
     const raw = content.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
-    const { note, after } = splitAfterReferences(raw);
+    const { note, after } = splitAfterReferences(freedReferences(raw));
     let body = ensurePreview(decodeCalloutSections(note), language, textLanguage);
     if (isPlaceholder(text(fm.summary))) fm.summary = placeholder(textLanguage);
     const topicId = text(fm["topic-id"]),

@@ -257,10 +257,10 @@ test('narrow header ⋯: the one Research all entry comes straight after Run all
   const idle = narrow();
   // No research switch: 研究設定… (the settings page) closes the research entries, as in the arrow menu.
   assert.ok(!idle.titles.includes(en('ui.settings_web_research_name')));
-  const expected = ['ui.command_map_search', 'ui.redo', 'ui.book_button', 'ui.export_or_share_map', 'ui.research_all', 'ui.research_all_again', 'ui.tree_proof_all', 'ui.research_settings_open'].map(key => en(key));
+  const expected = ['ui.command_map_search', 'ui.redo', 'ui.book_button', 'ui.export_or_share_map', 'ui.research_all', 'ui.tree_proof_all', 'ui.research_settings_open'].map(key => en(key));
   assert.deepEqual(idle.titles.filter(title => expected.includes(title)), expected);
   const running = narrow({ running: true }).titles;
-  assert.equal(running[running.indexOf(en('ui.research_all_stop')) + 1], en('ui.research_settings_open'), 'while it runs, as in the arrow menu: no level, 全部重新研究 or 全部校對');
+  assert.equal(running[running.indexOf(en('ui.research_all_stop')) + 1], en('ui.research_settings_open'), 'while it runs, as in the arrow menu: no level and no 全部校對');
   idle.item('ui.research_all').action(); assert.equal(idle.state.windows, 1);
   const stop = narrow({ running: true }); stop.item('ui.research_all_stop').action(); assert.equal(stop.state.stopped, 1);
   const bare = harness(); bare.researchAllRuns = { isRunning: () => false }; bare.runAvailability.researchAllKey = () => 'k';

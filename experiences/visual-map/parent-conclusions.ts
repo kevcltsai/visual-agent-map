@@ -11,6 +11,7 @@ import {
   type ConclusionTarget
 } from "../../core/parent-conclusions";
 import type { ContentLanguage } from "../../i18n";
+import { joinSteps } from "../../map-history";
 import { isBookRoot, type MapDocument, type MapNode } from "../../map-model";
 import type { Note, NotePatch } from "../../repository";
 import type { ModelChoice } from "../../ai/model-resolution";
@@ -244,12 +245,12 @@ export class ParentConclusions {
         });
       } finally {
         if (entries.length) {
-          if (joins) await reply.absorb(joined(entries, options.label));
+          if (joins) await reply.absorb(joinSteps(entries, options.label));
           // The next call of the same run: one undo takes back all of them, unless something was done in between.
           else if (own.step && history.undoEntry === own.step) own.entries.push(...entries);
           else {
             own.entries = entries;
-            own.step = joined(entries, options.label);
+            own.step = joinSteps(entries, options.label);
             history.push(own.step);
           }
           this.host.updateHistoryButtons();
@@ -296,29 +297,4 @@ function stillAs(
 export interface OwnStep {
   entries: Action[];
   step: Action | null;
-}
-
-/** The writes as one step: all of them go back, or none. */
-export function joined(entries: readonly Action[], label: string): Action {
-  const run = async (list: readonly Action[], redo: boolean, scope: Parameters<Action["undo"]>[0]): Promise<void> => {
-    const done: Action[] = [];
-    try {
-      for (const entry of list) {
-        await (redo ? entry.redo(scope) : entry.undo(scope));
-        done.push(entry);
-      }
-    } catch (error) {
-      for (const entry of done.reverse()) await (redo ? entry.undo(scope) : entry.redo(scope)).catch(() => undefined);
-      throw error;
-    }
-  };
-  return {
-    undo: scope => run([...entries].reverse(), false, scope),
-    redo: scope => run(entries, true, scope),
-    label,
-    // Asked when a book saves: a later call of the run can still join the step.
-    get onBookSave() {
-      return entries.every(entry => entry.onBookSave === "keep") ? ("keep" as const) : undefined;
-    }
-  };
 }

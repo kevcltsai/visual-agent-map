@@ -7,6 +7,7 @@ import {
   REFERENCE_START,
   REFERENCE_END,
   section,
+  splitAfterReferences,
   placeholder,
   withoutReference,
   writtenHeadingSet
@@ -226,7 +227,7 @@ function closed(content: string): string {
  * The note before it is written anew, which writes its block of references anew too: the block has an end, and what the user typed in it
  * stands below it, as they wrote it. `known`: the entries of its properties, which are written there whatever they say.
  */
-export function freedReferences(note: string, known?: unknown): string {
+function freedReferences(note: string, known?: unknown): string {
   const content = closed(note);
   const start = content.indexOf(REFERENCE_START);
   const end = start < 0 ? -1 : content.indexOf(REFERENCE_END, start);
@@ -247,6 +248,9 @@ export function freedReferences(note: string, known?: unknown): string {
   const rest = content.slice(end + REFERENCE_END.length);
   return `${content.slice(0, start)}${block}${REFERENCE_END}${eol}${eol}${typed}${rest.trim() ? rest : eol}`;
 }
+/** The note, and the user's text behind its block of references; see {@link freedReferences}. */
+export const splitReferences = (note: string, known?: unknown): { note: string; after: string } =>
+  splitAfterReferences(freedReferences(note, known));
 /**
  * The note with one line of those: the link to the card above, first in the block; `parent` null: with none. Without a block it gets one at
  * its end. What is put in goes out again byte for byte, and the block stays when the user typed in it. A note no link can lead to has no line.

@@ -24,7 +24,7 @@ import type { NoteLanguage } from "../i18n";
 import { isMarkedMap } from "./map-file-in";
 import { mapPool, NOTE_READS } from "./map-pool";
 import { frontmatter } from "./repository-frontmatter";
-import { withParentLink } from "./repository-note-references";
+import { differOnlyInPlace, withParentLink } from "./repository-note-references";
 import { withUsersSummary } from "./users-summary";
 
 /** In a map file that was put back to the old way: the {@link CardData.round} whose data went back to the notes. */
@@ -109,8 +109,7 @@ export class CardStore {
    */
   private readonly moved = new Set<string>();
   /** Whether notes link to the card above on a map nothing says it of yet, and in which language. */
-  parentLinks: () => boolean = () => false;
-  language: () => NoteLanguage = () => "en";
+  asSet: () => { parentLinks: boolean; language: NoteLanguage } = () => ({ parentLinks: false, language: "en" });
   /** Files to look at again; null: all of them. */
   private touched: Set<string> | null = null;
   private looking: Promise<void> | null = null;
@@ -226,7 +225,7 @@ export class CardStore {
   /** Whether a new map has its notes link to the card above: as the maps here do, whichever computer said so, or as the setting is. */
   linksParents(): boolean {
     const own = [...this.maps.values()].filter(map => !map.readOnly);
-    return own.length ? own.some(map => map.above) : this.parentLinks();
+    return own.length ? own.some(map => map.above) : this.asSet().parentLinks;
   }
   /** The text of the note at `path` with the link to the card above it, or without one, as its map says. */
   placed(path: string, text: string): string {
@@ -234,14 +233,21 @@ export class CardStore {
     const map = card && this.maps.get(card.mapPath);
     if (!map || map.readOnly) return text;
     const above = map.above?.get(card.id) ?? null;
-    return withParentLink(text, above === null ? null : this.nowAt(above), this.language());
+    return withParentLink(text, above === null ? null : this.nowAt(above), this.asSet().language);
   }
-  /** Whether the note at `path` is due to be written for that line alone; {@link wasPlaced} says it was. */
-  isMoved(path: string): boolean {
-    return this.moved.has(path);
-  }
-  wasPlaced(path: string): void {
+  /**
+   * The note at `path` when nothing but that line is due: it alone changes, not how the user wrote the properties. Null: nothing is due.
+   */
+  movedOnly(path: string, content: string): string | null {
+    const text = this.staysAsIs(path) && this.moved.has(path) ? this.placed(path, content) : content;
+    if (text !== content) return text;
     this.moved.delete(path);
+    return null;
+  }
+  /** What a rebuild of the note at `path`, which made `result` of it, writes. */
+  rebuilt(path: string, result: string, content: string): string {
+    const text = this.placed(path, this.settled(path, result, content));
+    return this.staysAsIs(path) && differOnlyInPlace(text, content) ? (this.movedOnly(path, content) ?? content) : text;
   }
   /** Whether the card at `path` was just put on its map and not written since. */
   isNew(path: string): boolean {
@@ -425,6 +431,7 @@ export class CardStore {
           }
           if (result === now && !this.entered.has(file.path)) return raw;
           this.entered.delete(file.path);
+          this.moved.delete(file.path);
           // The user took the properties out, or a file without them arrived first: the map's line is all there is of them.
           if (!canSplit(raw) || !canSplit(result)) {
             const { note, props } = splitNote(result);

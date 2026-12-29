@@ -137,7 +137,7 @@ export async function copyMap(
       if (!repo.cards.active) continue;
       const { note: text, props } = splitNote(withUsersSummary(note.path, note.text));
       const parent = linked ? paths.get(above.get(note.id) ?? "") : undefined;
-      note.text = withParentLink(withoutPlaceLines(text), parent ?? null, repo.cards.language());
+      note.text = withParentLink(withoutPlaceLines(text), parent ?? null, repo.cards.asSet().language);
       data.set(note.id, props);
     }
     await repo.pendingNotes.begin(copy);

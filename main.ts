@@ -150,7 +150,6 @@ import { watchLinkIndex } from "./core/link-index";
 import { relinkAtStartup } from "./experiences/visual-map/merged-card-relink";
 import { moveProgress } from "./ui/move-progress";
 import { OwnDataControl } from "./experiences/visual-map/own-data-control";
-import { ParentLinksControl } from "./experiences/visual-map/parent-links-control";
 import { MapCopies } from "./experiences/visual-map/map-copy/map-copies";
 import { MapRescue } from "./experiences/visual-map/map-rescue";
 import { lastPlaced, outsideRenames, placedKey, touchedPaths, type QueuedMove } from "./core/rename-batch";
@@ -313,7 +312,6 @@ export default class VisualAgentMapPlugin extends Plugin {
   readonly researchProgress = new ResearchProgressStore();
   readonly mapCopies = new MapCopies(this);
   readonly ownData = new OwnDataControl(this);
-  readonly parentLinks = new ParentLinksControl(this);
   readonly mapRescue = new MapRescue(this);
   /** Owns the background chart queue. Every port is read on use: tests and onload replace these objects after construction. */
   readonly topicRuns = new TopicRuns({
@@ -1172,7 +1170,6 @@ export default class VisualAgentMapPlugin extends Plugin {
     const adopt = (): Promise<void> =>
       this.mutate(async () => {
         await this.ownData.finish();
-        await this.parentLinks.finish();
         await this.mapCopies.finish();
         await relinkAtStartup(this.repo, line => this.logs.appendLog("warn", line), this);
         const adopted = await this.repo.adoptOrphanNodeNotes({

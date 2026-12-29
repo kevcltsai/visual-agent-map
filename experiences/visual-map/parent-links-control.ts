@@ -8,13 +8,21 @@ import {
   type ParentLinkPorts
 } from "../../core/parent-links";
 import { UnfinishedWork } from "../../core/unfinished-work";
-import { t } from "../../i18n";
+import { t, type TranslationKey } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
 import { modalActions } from "../../ui/modals/action-bar";
 import { reportSettingsSave } from "../../ui/settings-save";
 import { errorNotice } from "./note-style-picker";
-import { leftText } from "./own-data-control";
 import { historyShelfOf } from "./session/history-shelf";
+
+const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "");
+// Cut: says ui.map_chat_ghost_more_0
+const MAX_NAMES = 10;
+export function leftText(left: readonly string[], key: TranslationKey = "ui.record_left_0"): string {
+  const names = left.slice(0, MAX_NAMES).map(nameOf).join(t("ui.proof_join"));
+  const more = left.length - MAX_NAMES;
+  return t(key, more > 0 ? `${names} ${t("ui.map_chat_ghost_more_0", more)}` : names);
+}
 
 /** The switch 「在筆記裡連到上層卡片」 in the settings, for every map that keeps its own data (core/parent-links.ts). */
 export class ParentLinksControl {

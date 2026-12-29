@@ -7,17 +7,19 @@ import type { MapDocument } from "../../map-model";
 import { isManagedMapPath } from "../../repository";
 import { modalActions } from "../../ui/modals/action-bar";
 import { errorNotice } from "./note-style-picker";
+import { leftText, ParentLinksControl } from "./parent-links-control";
 import { historyShelfOf } from "./session/history-shelf";
 import { VisualAgentMapView } from "./view";
-
-const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "");
 
 /**
  * 「把 VAM 的紀錄移出筆記」 and 「把 VAM 的紀錄放回筆記」 for one map (core/own-data.ts). Only the user starts either; new maps have the data
  * outside their notes from the start.
  */
 export class OwnDataControl {
-  constructor(private readonly plugin: VisualAgentMapPlugin) {}
+  readonly parentLinks: ParentLinksControl;
+  constructor(private readonly plugin: VisualAgentMapPlugin) {
+    this.parentLinks = new ParentLinksControl(plugin);
+  }
   /** Nothing is moved where the texts before it could not be kept. */
   private get kept(): UnfinishedWork<DataMove> | null {
     const { adapter } = this.plugin.app.vault as Partial<App["vault"]>;
@@ -97,6 +99,10 @@ export class OwnDataControl {
 
   /** At the start, inside `mutate` and before anything else is written: what a closed Obsidian cut off is done. */
   async finish(): Promise<void> {
+    await this.finishMoves();
+    await this.parentLinks.finish();
+  }
+  private async finishMoves(): Promise<void> {
     const ports = this.ports();
     // The files are not all known before the layout is ready: a map would look gone.
     if (!ports || !this.plugin.app.workspace.layoutReady) return;
@@ -137,14 +143,6 @@ export class OwnDataControl {
       notWritten: () => new Error(t("ui.record_not_written"))
     };
   }
-}
-
-// Cut: says ui.map_chat_ghost_more_0
-const MAX_NAMES = 10;
-export function leftText(left: readonly string[], key: TranslationKey = "ui.record_left_0"): string {
-  const names = left.slice(0, MAX_NAMES).map(nameOf).join(t("ui.proof_join"));
-  const more = left.length - MAX_NAMES;
-  return t(key, more > 0 ? `${names} ${t("ui.map_chat_ghost_more_0", more)}` : names);
 }
 
 class MoveDataModal extends Modal {

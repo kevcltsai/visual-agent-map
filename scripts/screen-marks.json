@@ -296,6 +296,7 @@
     }
   ],
   "names": [
+    "ui.proof_join",
     "ui.canvas_boundary_default",
     "ui.run_left_quiet",
     "ui.command_parent_conclusions",
@@ -603,6 +604,8 @@
     "ui.parent_links_progress_0_1": "how far the change of all maps is; only there while it runs",
     "ui.parent_links_on_done_0_1": "the notice after the switch was turned on; it goes by itself, a click closes it",
     "ui.parent_links_off_done_0_1": "the notice after the switch was turned off; it goes by itself, a click closes it",
+    "ui.record_left_0": "the notice of files that stayed as they are; a click closes it",
+    "ui.map_chat_ghost_more_0": "how many more names there are in such a notice",
     "ui.split_done_0_1": "the notice after a branch became a map of its own; it goes by itself, a click closes it",
     "ui.split_ref_0": "where a branch is now",
     "ui.split_ref_aria_0_1": "the name of a card for a screen reader",

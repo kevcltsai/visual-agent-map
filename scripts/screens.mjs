@@ -69,7 +69,7 @@ const OPENS = [
 const command = id => `(() => { const { callback, checkCallback } = plugin.commands.find(command => command.id === "${id}"); void (callback ? callback() : checkCallback(false)); })()`;
 const setting = name => `(() => { const seen = new Set(), find = value => { if (!value || typeof value !== "object" || value instanceof Node || seen.has(value)) return null; seen.add(value); if (value.name === ${JSON.stringify(name)} && value.render) return value; for (const inside of Object.values(value)) { const hit = find(inside); if (hit) return hit; } return null; }; const row = new page.names.Setting(document.body.createDiv()); find(plugin.tab.getSettingDefinitions()).render(row); (row.settingEl ?? row.el).querySelector("button,.clickable-icon").click(); })()`;
 // The maps of these pages keep their data in the notes, which the switch leaves alone: this one is taken for a newer one.
-const links = `(() => { plugin.repo.cards.linksParents = () => false; plugin.repo.cards.ownMaps = async () => [plugin.views()[0].path]; plugin.parentLinks.set(true, () => {}); })()`;
+const links = `(() => { plugin.repo.cards.linksParents = () => false; plugin.repo.cards.ownMaps = async () => [plugin.views()[0].path]; plugin.ownData.parentLinks.set(true, () => {}); })()`;
 const WINDOWS = [
   ["做圖文書", command("book-pipeline")], ["完整的 Prompt", command("preview-full-prompt")], ["打開舊版", command("open-old-version")], ["匯入大綱", command("import-outline")],
   ["建立問題樹", command("build-analysis-tree")], ["鍵盤快捷鍵", command("map-keyboard-shortcuts")], ["分享", command("share-map")], ["把 VAM 的紀錄移出筆記", command("record-out")], ["卡片大綱", command("open-topic-outline")],

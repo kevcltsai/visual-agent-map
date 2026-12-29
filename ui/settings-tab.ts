@@ -975,9 +975,12 @@ export class VisualAgentMapSettingTab extends PluginSettingTab {
                   .setDesc(t("ui.settings_parent_links_desc_0", t("ui.record_out")))
                   .addToggle(toggle =>
                     toggle
-                      .setValue(this.plugin.parentLinks.on)
+                      .setValue(this.plugin.ownData.parentLinks.on)
                       .onChange(on =>
-                        this.plugin.parentLinks.set(on, () => void toggle.setValue(this.plugin.parentLinks.on))
+                        this.plugin.ownData.parentLinks.set(
+                          on,
+                          () => void toggle.setValue(this.plugin.ownData.parentLinks.on)
+                        )
                       )
                   );
               }

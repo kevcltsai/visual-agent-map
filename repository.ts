@@ -39,7 +39,6 @@ import {
   replaceSummarySection,
   removeSection,
   ensurePreview,
-  splitAfterReferences,
   joinAfterReferences,
   withoutReference,
   detailWithVisualReferences,
@@ -62,10 +61,9 @@ import {
   relationReferences,
   derivedLabelLanguage,
   withReferenceLinks,
-  differOnlyInPlace,
   placeReferences,
   writtenParent,
-  freedReferences,
+  splitReferences,
   noteLink,
   localizeReference
 } from "./core/repository-note-references";
@@ -395,8 +393,7 @@ export class Repository {
     this.cards = cards;
     this.pendingNotes.joined = (path, text) => cards.joined(path, text);
     cards.mapFiles = this.renameWatch;
-    cards.language = () => this.noteLanguage;
-    cards.parentLinks = () => this.settings.parentLinks;
+    cards.asSet = () => ({ language: this.noteLanguage, parentLinks: this.settings.parentLinks });
     this.guardedApp = (noteGuard?: NoteWriteGuard): App =>
       new Proxy(app, {
         get(object, property) {
@@ -992,7 +989,7 @@ export class Repository {
       patch.sourcePaths.length ? (fm["source-notes"] = patch.sourcePaths) : delete fm["source-notes"];
     if (!options.keepUpdated) fm.updated = new Date().toISOString();
     const withoutFrontmatter = content.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
-    const { note, after } = splitAfterReferences(freedReferences(withoutFrontmatter, fm["agent-map-references"]));
+    const { note, after } = splitReferences(withoutFrontmatter, fm["agent-map-references"]);
     let body = decodeCalloutSections(note);
     // AIM notes carry their content language; every other note keeps following the interface language.
     const textLanguage = options.contentLanguage ?? structure ?? noteContentLanguage(fm) ?? language;
@@ -2374,7 +2371,6 @@ export class Repository {
       // so an edit made after this read is not replaced by stale text.
       const cached = await this.app.vault.cachedRead(file),
         derived = this.derivedNoteContent(file, cached, ownership, topics);
-      if (derived === cached) this.cards.wasPlaced(file.path);
       if (derived === null || (derived === cached && !this.cards.isNew(file.path))) return;
       await this.app.vault.process(file, current => {
         // Obsidian's stale link write may have landed since VAM's rename rewrite: put it right before deriving from it.
@@ -2391,7 +2387,6 @@ export class Repository {
         if (next !== current) limits?.onWrite?.(file.path, current, next);
         return next;
       });
-      this.cards.wasPlaced(file.path);
     });
     for (const { file, map } of scan.readable)
       if ((!limits || mapIds.has(map.id)) && this.cards.keeps(file.path))
@@ -2425,9 +2420,6 @@ export class Repository {
     topics: Map<string, { map: MapDocument; mapPath: string }>
   ): string | null {
     let untouched = false;
-    const stays = this.cards.staysAsIs(file.path);
-    // Nothing but the link to the card above is due: that line alone changes, not how the user wrote the properties.
-    const kept = stays && this.cards.isMoved(file.path) ? this.cards.placed(file.path, content) : content;
     const result = withLegacyRegionHeld(content, held => {
       const { body, regions } = takePlanRegions(held);
       if (!regions.length) {
@@ -2446,9 +2438,8 @@ export class Repository {
       isLegacyAiCard(content, frontmatter(content)) &&
       splitFrontmatter(result).body === splitFrontmatter(content).body
     )
-      return kept === content ? null : kept;
-    const text = this.cards.placed(file.path, this.cards.settled(file.path, result, content));
-    return stays && differOnlyInPlace(text, content) ? kept : text;
+      return this.cards.movedOnly(file.path, content);
+    return this.cards.rebuilt(file.path, result, content);
   }
 
   private derivedBody(
@@ -2513,7 +2504,7 @@ export class Repository {
     // User paragraphs written after the references block are kept byte-identical in place: the rebuild only sees the
     // text up to the block, so they cannot fall into the Preview section once the block is taken out (B26).
     const raw = content.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
-    const { note, after } = splitAfterReferences(freedReferences(raw, fm["agent-map-references"]));
+    const { note, after } = splitReferences(raw, fm["agent-map-references"]);
     let body = ensurePreview(decodeCalloutSections(note), language, textLanguage);
     if (isPlaceholder(text(fm.summary))) fm.summary = placeholder(textLanguage);
     const topicId = text(fm["topic-id"]),

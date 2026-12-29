@@ -327,7 +327,7 @@ export const SHARE_VIEWER_UI_DEFAULT: Readonly<ShareViewerUi> = {
   trustLow: "Low",
   trustMid: "Medium",
   trustHigh: "High",
-  legendTrustLow: "Not checked against sources yet",
+  legendTrustLow: "Confirm numbers before you use them",
   legendTrustMid: "Some numbers have a source",
   legendTrustHigh: "Every number has a source",
   unsourced: "No source found",

@@ -171,7 +171,7 @@ export class ResearchStatus {
   /** Retries `nodes` with `model` for this run only (through the batch's run-once model): no setting or frontmatter is written. */
   private async retryWithOtherProvider(nodes: MapNode[], model: string, retryBatchKey?: string): Promise<void> {
     if (this.noteLoading.notesLoading()) return;
-    const batchKey = retryBatchKey ?? this.failedIn(nodes);
+    const batchKey = retryBatchKey ?? this.quickBatchOf(nodes);
     if (batchKey && this.wasQuickBatch(batchKey, nodes)) return this.retryQuick(nodes, batchKey, model);
     this.selection.replaceMulti(nodes.map(node => node.id));
     // D4: only the model changes; the batch's requirements, sources, note style and rewrite flag are kept (each topic still
@@ -210,17 +210,22 @@ export class ResearchStatus {
       sourcesRead
     });
   }
-  /** The batch every one of these cards failed in last; the button on one card names none. */
-  private failedIn(nodes: readonly MapNode[]): string | undefined {
-    const found = [...this.plugin.expansionBatches].filter(([, batch]) =>
-      nodes.every(node => batch.failedPaths.includes(node.path))
+  /** The 快速研究 every one of these cards failed in last; the button on one card names none. */
+  private quickBatchOf(nodes: readonly MapNode[]): string | undefined {
+    const found = [...this.plugin.expansionBatches].filter(
+      ([key, batch]) => nodes.every(node => batch.failedPaths.includes(node.path)) && this.wasQuickBatch(key, nodes)
     );
     return found.at(-1)?.[0];
   }
-  /** These cards failed in a 快速研究. Never over a full research that came in between. */
+  /** These cards failed in this 快速研究, and it was the last research of each. Never over a full research that came in between. */
   private wasQuickBatch(batchKey: string, nodes: readonly MapNode[]): boolean {
+    const { map } = this;
+    const ids = nodes.map(node => node.id);
     const kept = this.multiResearch.batchRequests.get(batchKey);
-    return kept ? kept.settled?.researchDepth === "fast" : this.wereQuick(nodes.map(node => node.id));
+    if (!kept) return this.wereQuick(ids);
+    return (
+      kept.settled?.researchDepth === "fast" && !!map && ids.every(id => justDoneOf(this.plugin).wasQuick(map.id, id))
+    );
   }
   private wereQuick(ids: readonly string[]): boolean {
     const { map } = this;

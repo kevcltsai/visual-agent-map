@@ -2921,7 +2921,10 @@ integrationTest('create_map while other AI work runs on this map: the new map an
   };
   h.control.reply = async () => ({ reply: 'plan', actions: [{ kind: 'create_map', title: 'Quantum' }, addRoot('r', 'Quantum'), addRoot('q', 'Qubits', 'new:r')], rejected: [] });
   h.type('new map on quantum'); await h.view.chatTurns.control.sendMapChat();
+  Object.assign(h.view.chatTurns.state, { chatTurnReferences: [{ id: 'file' }], notesRefused: true, chatReadsSources: true });
   planButton(h, 'apply').click(); await until(() => !h.view.chatTurns.conversation.applying && chat.transcript().at(-1).lines.length > 0);
+  // What the user attached, and their word not to use their notes, hold for what the reply starts there too.
+  const { state } = tabs[0].chatTurns; eq([state.chatTurnReferences, state.notesRefused, state.chatReadsSources], [[{ id: 'file' }], true, true]);
   const lines = chat.transcript().at(-1).lines;
   eq(lines.slice(0, 3).map(l => l.status), ['done', 'done', 'done'], JSON.stringify(lines));
   assert.match(lines[0].text, /This map still has AI running; opened “Quantum” in a new Obsidian tab/);

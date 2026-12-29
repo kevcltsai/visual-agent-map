@@ -27,6 +27,14 @@ export interface ChatTurnStateHost {
   chatFiles(): MapChatFiles;
 }
 
+/** See {@link ChatTurnState.handOver}. */
+export interface TurnHandOver {
+  references: ReferenceGroup[];
+  notesRefused: boolean;
+  readsSources: boolean;
+  startedResearch: boolean;
+}
+
 /** What the map chat remembers across a conversation and its current turn. A new conversation goes through resetChatResearch. */
 export class ChatTurnState {
   /** The attachments of the latest chat turn, as reference documents for a research the chat starts. */
@@ -92,6 +100,22 @@ export class ChatTurnState {
   }
   private get chatFiles(): MapChatFiles {
     return this.host.chatFiles();
+  }
+  /** What this turn gives the tab its reply goes on in: the attachments, "not my notes", and that it read text from outside. */
+  handOver(): TurnHandOver {
+    return {
+      references: this.chatTurnReferences,
+      notesRefused: this.notesRefused,
+      readsSources: this.chatReadsSources,
+      startedResearch: this.chatStartedResearch
+    };
+  }
+  /** The other end of {@link handOver}. */
+  takeOver(turn: TurnHandOver): void {
+    this.chatTurnReferences = turn.references;
+    this.notesRefused = turn.notesRefused;
+    this.chatReadsSources ||= turn.readsSources;
+    this.chatStartedResearch ||= turn.startedResearch;
   }
   get chatLastRecord(): MapChatTurnRecord | null {
     return this.chatLog.session?.last ?? null;

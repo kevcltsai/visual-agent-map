@@ -48,7 +48,7 @@ import { ChatReplyBatch } from "./chat-reply-batch";
 import { ChatReplyLater } from "./chat-reply-later";
 import { ChatReplyLayout } from "./chat-reply-layout";
 import { ChatReplyLoop } from "./chat-reply-loop";
-import { ChatTurnState } from "./chat-turn-state";
+import { ChatTurnState, type TurnHandOver } from "./chat-turn-state";
 import { ChatUndo } from "./chat-undo";
 import { ChatWriteBatch, type ChatWriteBatchHost } from "./chat-write-batch";
 import { ChatWriteGate, type ChatWriteGateHost } from "./chat-write-gate";
@@ -554,6 +554,11 @@ export class ChatTurns {
   /** Writes the actions of an answer to the map as one undo step; a card's own chat and a pick in the chat use it too. */
   apply(...args: Parameters<ChatReplyLoop["applyMapChatActions"]>): ReturnType<ChatReplyLoop["applyMapChatActions"]> {
     return this.replyLoop.applyMapChatActions(...args);
+  }
+  /** The rest of a reply of another tab, with what its turn had. */
+  applyFrom(turn: TurnHandOver, ...args: Parameters<ChatTurns["apply"]>): ReturnType<ChatTurns["apply"]> {
+    this.state.takeOver(turn);
+    return this.apply(...args);
   }
   /** What was typed while a reply was applied is sent now, or given back. */
   flushSteers(send: boolean): void {

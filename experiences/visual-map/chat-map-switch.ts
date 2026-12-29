@@ -9,6 +9,7 @@ import { errorMessage } from "../../core/error-message";
 import { chatFailureReason, skipped, type ChatOutcome } from "./chat-action-writer";
 import type { MapChatRecordTarget, MapChatRecordWriter } from "./map-chat-record-writer";
 import type { ChatReplyLoop } from "./chat-reply-loop";
+import type { TurnHandOver } from "./chat-turn-state";
 import type { MapSource } from "./map-sources";
 import type { MapSession } from "./session/map-session";
 
@@ -86,7 +87,8 @@ export class ChatMapSwitch {
    */
   async createInNewTab(
     title: string,
-    same: () => boolean
+    same: () => boolean,
+    turn: TurnHandOver
   ): Promise<{ outcome: ChatOutcome; build: BuildInTab | null; created: boolean }> {
     const name = sanitizeModelTitle(title).trim();
     if (!name) return { outcome: skipped("ui.map_chat_skip_unavailable"), build: null, created: false };
@@ -107,7 +109,7 @@ export class ChatMapSwitch {
         };
       return {
         outcome: { status: "done", label: t("ui.map_chat_open_map_new_tab_0", name) },
-        build: (...args) => view.chatTurns.apply(...args),
+        build: (...args) => view.chatTurns.applyFrom(turn, ...args),
         created: true
       };
     } catch (error) {

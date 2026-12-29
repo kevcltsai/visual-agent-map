@@ -353,7 +353,11 @@ export class ChatReplyLoop {
     const titles = chatRefTitles(result.actions);
     // This reply writes nothing on this map: "Undo this reply" must not point at the one before it.
     this.chatTurn.chatReplyStep = undefined;
-    const { outcome, build, created } = await this.mapSwitch.createInNewTab(first.title, same);
+    const { outcome, build, created } = await this.mapSwitch.createInNewTab(
+      first.title,
+      same,
+      this.chatTurn.handOver()
+    );
     const line = chatLine(this.chatReplyLater.chatActionLabel(first, titles, []), outcome);
     if (build) return [line, ...(await build({ ...result, actions: rest }, { ...baseline, topicHashes: {} }, alive))];
     const reason = skipped(created ? "ui.map_chat_skip_map_not_opened" : "ui.map_chat_skip_map_not_created");

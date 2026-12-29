@@ -252,6 +252,10 @@ export class JustDone {
   wasQuick(mapId: string, id: string): boolean {
     return this.state(mapId).quick.has(id);
   }
+  /** A full research of this card started somewhere that keeps no list of its cards (the card's own chat). */
+  startedFull(mapId: string, id: string): void {
+    if (this.state(mapId).quick.delete(id)) this.changed(mapId);
+  }
   /** This card came out: it is no longer one to finish. */
   private cameOut(state: MapState, id: string): void {
     if (!state.rest?.ids.includes(id)) return;

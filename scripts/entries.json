@@ -41,7 +41,7 @@
         {
           "entry": "chat:research_standard",
           "kind": "scope",
-          "why": "one card or many; the user's words in the message (pictures, sources) go with that run only"
+          "why": "one card or many; the user's words in the message (pictures, sources) go with that run only; a card asked for together with the cards below it is written from them (chat-research-run.ts, quickPlan)"
         }
       ],
       "test": [
@@ -208,6 +208,18 @@
         "chat:collapse_topic",
         "chat:expand_topic"
       ],
+      "differs": [
+        {
+          "entry": "chat:collapse_topic",
+          "kind": "scope",
+          "why": "on a tree that shows another tab the button folds in this view only; the chat changes the map itself, so it skips the card and says why"
+        },
+        {
+          "entry": "chat:expand_topic",
+          "kind": "scope",
+          "why": "as chat:collapse_topic"
+        }
+      ],
       "test": [
         "tests/steps-layout-local.cjs"
       ]
@@ -247,7 +259,7 @@
         {
           "entry": "card:copy-to",
           "kind": "scope",
-          "why": "the copies stay on the same map, so their names get a copy suffix"
+          "why": "one card or a branch, put where the user says; its copy is called 「… 副本」, a paste 「… 2」"
         }
       ],
       "test": [

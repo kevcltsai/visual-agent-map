@@ -1024,6 +1024,8 @@ test('the state of a research keeps its parts apart: step, stage and time do not
   assert.equal(said([['vam-research-stage', 'Waiting'], ['', '']], 'Waiting'), 'Waiting');
   assert.equal(said([], 'Queued'), 'Queued');
   assert.equal(said(running, '', 'Still waiting'), '0/2 done · Waiting · 0:12 · Still waiting', 'an AI that does not answer is said here too, not only on the free map');
+  assert.match(drawn(running, '', 'Still waiting').className, /\bis-slow\b/, 'only then may the line go on over the next one');
+  assert.doesNotMatch(drawn(running, '').className, /\bis-slow\b/, 'the state itself stays on one line: a break would leave a dot at its start');
   assert.equal(drawn(running, '', 'Still waiting').parts.at(-1).cls, 'vam-research-slow', 'a part of the chip, without a dot of its own');
 });
 

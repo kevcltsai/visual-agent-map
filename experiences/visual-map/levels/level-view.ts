@@ -47,7 +47,7 @@ import {
   smallerZones,
   type Held
 } from "./tree-column";
-import { BESIDE, LEVEL_FOOT, LEVEL_TOP, lastShown, wholeLayout, type LevelBox } from "./whole-layout";
+import { BESIDE, LEVEL_FOOT, LEVEL_TOP, lastShown, placesIn, wholeLayout, type LevelBox } from "./whole-layout";
 
 /** On a canvas narrower than this the menu shows only the level you are in. */
 const THIN = 1000;
@@ -586,7 +586,7 @@ export class LevelView {
       this.flows,
       viewportEl.clientWidth,
       viewportEl.clientHeight,
-      [...this.trees.values()].map(({ at, layout }) => [at, layout, ...(layout?.boxes ?? [])]),
+      [...this.trees.values()].map(({ at, layout }) => [at, layout, placesIn(layout)]),
       [...this.shownIds()].map(id => {
         const card = this.cards.of(id);
         const { own, picture, ...said } = card;

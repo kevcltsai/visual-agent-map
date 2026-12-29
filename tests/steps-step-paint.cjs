@@ -24,7 +24,9 @@ function tools() {
   };
   /** Where everything stands on the screen. */
   window.places = () => { view.render(); return [...view.contentEl.querySelectorAll('.vam-toolbar, .vam-toolbar *, .vam-workspace, .vam-stage .vam-node, .vam-stage .vam-node *, .vam-stage .vam-text-node, .vam-stage .vam-boundary, .vam-stage .vam-summary, .vam-stage path')].map(el => { const { x, y, width, height } = el.getBoundingClientRect(); return [el.getAttribute('class'), x, y, width, height].join(' '); }); };
-  const settled = async () => { for (let i = 0; i < 200 && view.stepPaint.sweep; i++) await wait(20); await wait(400); if (view.stepPaint.sweep) return settled(); };
+  /** No step is shown any more, and the last one is 400 ms ago: a moment after it the tool row of the selected card takes its place. */
+  let shown = 0; const { host } = view.stepPaint, { finish } = host; host.finish = () => { finish(); shown = performance.now(); };
+  const settled = async () => { const until = performance.now() + 8000; do await wait(20); while (performance.now() < until && (view.stepPaint.sweep || performance.now() - Math.max(shown, until - 8000) < 400)); };
   /** Undo and redo take their turn behind what is being written, as their buttons do. */
   const travel = redo => new Promise((done, failed) => view.mapQueue.enqueue(() => view.historyTravel.travel(redo).then(done, failed)));
   let paints = 0; const paint = view.paint.bind(view); view.paint = () => { paints++; paint(); };
@@ -53,6 +55,12 @@ const SCENES = {
   'a card above others gets a text': { replaced: ['root', 'open'], change: `({ plugin, node }) => plugin.mutate(() => plugin.repo.updateNote(node('open').path, { summary: '〔議題的新結論〕' }))` },
   'nothing changed': { replaced: [], change: '() => {}' },
   'a card grew and pushed others': { replaced: [], change: `({ node }) => { for (const id of ['failed', 'empty', 'guess']) node(id).y += 90; }` },
+};
+/** Every card at once, the topic too: with these words a card can need more room, and the reading view lays its cards out anew. */
+const EVERY = {
+  'a research starts on every card': `({ view, plugin }) => { for (const { path } of view.map.nodes) plugin.researchProgress.begin(path, 'all', Date.now() - 32000, '${MODEL}', undefined, { list: ['lookup', 'write', 'image'] }); }`,
+  'the AI is slow on every card': `({ view, plugin }) => { for (const { path } of view.map.nodes) plugin.researchProgress.markSlow(path, 'all', true, () => {}); }`,
+  'and is over on every card': `({ view, plugin }) => { for (const { path } of view.map.nodes) plugin.researchProgress.end(path); }`,
 };
 /** What the user does while a run goes on: the map is not drawn as a whole for it either. */
 const OWN = {
@@ -99,6 +107,17 @@ for (const [name, settings, zoom] of [['the whole map', { mapView: 'all' }, 0.8]
           assert.equal(seen.whole, 0, `${scene}: the whole map was drawn again`);
           assert.deepEqual(seen.replaced, replaced, `${scene}: the cards that were replaced`);
           assert.deepEqual(seen.differs, [], `${scene}: a full redraw shows something else`);
+        }
+        const every = async where => { for (const [scene, change] of Object.entries(EVERY)) {
+          const seen = await evaluate(`scene(${change})`);
+          assert.equal(seen.whole, 0, `${where}${scene}: the whole map was drawn again`);
+          assert.deepEqual(seen.differs, [], `${where}${scene}: a full redraw shows something else`);
+        } };
+        await every('');
+        if (settings.mapView === 'levels') {
+          await evaluate("(async () => { const { view } = app.workspace.activeLeaf; await view.revealPath(view.map.nodes.find(({ id }) => id === 'guess').path); })()"); await quiet();
+          assert.ok(await evaluate("!!document.querySelector('.vam-level-read')"));
+          await every('a card is read, ');
         }
         assert.deepEqual(await evaluate('window.wrong'), []);
       });

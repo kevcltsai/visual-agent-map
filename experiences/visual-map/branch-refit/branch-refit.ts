@@ -227,20 +227,8 @@ export class BranchRefit {
       }),
       label
     );
-    const { undo, redo } = step;
-    const back = written.map(({ id, before, after }) => ({ id, before: after, after: before }));
-    step.undo = async scope => {
-      await undo(scope);
-      await this.host.treeAlignment().followSummaries(map, back, scope);
-      offer?.undone();
-    };
-    step.redo = async scope => {
-      await redo(scope);
-      await this.host.treeAlignment().followSummaries(map, written, scope);
-      offer?.redone();
-    };
     this.session.history.pushSolo(
-      step,
+      this.host.treeAlignment().followInUndo(step, map, written, redo => (redo ? offer?.redone() : offer?.undone())),
       written.map(({ id }) => id)
     );
     this.host.updateHistoryButtons();

@@ -588,10 +588,13 @@ const settle = async (start, topics, web = { searches: 0 }) => {
 const done = (n, extra = {}) => ({ id: `n${n}`, title: `Topic ${n}`, status: 'succeeded', ...extra });
 
 test('answer: a finished research tells the finding as the saved note has it, and the row is laid out again', async () => {
-  const { message, start, chat } = await answered();
+  const web = { researchMode: 'research', researchRetrievedAt: '2026-12-29T00:00:00.000Z', researchSources: ['https://a.example'], sources: ['https://a.example'] };
+  const { message, start, chat } = await answered({ notes: { n1: web } });
   const before = chat.refreshed;
   await settle(start, [done(1)]);
-  assert.deepEqual(plain(message.batch.answers), [{ id: 'n1', title: 'Topic 1', text: 'Finding of n1.' }]);
+  const filled = await answered(); await settle(filled.start, [done(1)]);
+  assert.equal('unproved' in filled.message.batch.answers[0], false, 'nothing from the web stands in it: nothing to compare');
+  assert.deepEqual(plain(message.batch.answers), [{ id: 'n1', title: 'Topic 1', text: 'Finding of n1.', unproved: 'full' }], 'what a full research wrote has 「核對來源」 beside it');
   assert.equal(chat.refreshed, before + 2, 'once for the end, once for the finding');
 });
 test('answer: a card written from others of the batch speaks for them; a failed card and an empty note tell nothing', async () => {

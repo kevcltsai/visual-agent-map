@@ -79,11 +79,10 @@ test('research all hands every card it wrote, parents included, to what the trus
   h.view.researchStatus.trust.keepRun = async (...args) => void told.push(args);
   await h.view.researchAll.startResearchAll();
   assert.equal(told.length, 1);
-  const [path, topics, paths, web] = told[0];
+  const [path, topics, paths] = told[0];
   assert.equal(path, MAP);
   assert.deepEqual(plain(topics.map(topic => topic.id).sort()), plain(allIds(h).slice().sort()));
   assert.ok(topics.every(topic => topic.status === 'succeeded' && topic.title && paths.get(topic.id)));
-  assert.equal(typeof web, 'boolean');
 });
 
 test('F15: lines the user adds to a block while the plan is being made are still there', async () => {

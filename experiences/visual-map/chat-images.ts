@@ -199,7 +199,10 @@ export class ChatImages {
         for (const other of buttons) other.disabled = true;
         // One pick ends every list of maps shown so far.
         this.host.retireChoices(choices);
-        option.pick();
+        if (option.pick() === false) {
+          choices.picked = false;
+          for (const other of buttons) other.disabled = false;
+        }
         this.host.focusInput();
       });
     }

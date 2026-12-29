@@ -846,10 +846,9 @@ async function counted(web) {
   return { made: h.planCalls.length + h.looks.length + h.settles.length + h.asks.length, said: researchBatchCalls([2], { ...basis, depth: 'fast', images: false }) };
 }
 test('the calls a batch of two makes are the number that is said, with web research on and off', async () => {
-  // On: the number also holds the cross proofread and its second ask, which this host has no calls for.
   const on = await counted(true);
   assert.equal(on.made, 7, 'the plan, two look-ups, the figures, two notes and one again');
-  assert.equal(on.said, on.made + 2);
+  assert.equal(on.said, on.made);
   const off = await counted(false);
   assert.equal(off.made, 3, 'the plan and two notes');
   assert.equal(off.said, off.made);

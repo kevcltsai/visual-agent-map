@@ -16,6 +16,7 @@ import { type TopicSelection } from "./topic-selection";
 import { justDoneOf } from "./just-done";
 import { keptAsDraft } from "./research-report";
 import { TrustResearch } from "./trust-research";
+import type { NoteCheckHere } from "./note-check-view";
 import { type UiParts } from "./ui-parts";
 
 /** What the several-topic research and its retries need from the map view. */
@@ -28,7 +29,10 @@ export interface ResearchStatusHost {
   multiResearch(): MultiResearch;
   uiParts(): UiParts;
   noteLoading(): NoteLoading;
-  quickResearch(id: string): void;
+  owner(): {
+    readonly noteCheck: Pick<NoteCheckHere, "off" | "startPickedCards">;
+    readonly treeProof: { readonly levels: { card(id: string): unknown } };
+  };
   closed(): boolean;
   render(): void;
 }
@@ -79,7 +83,9 @@ export class ResearchStatus {
       const note = this.notes.get(id);
       return note ? [note.title] : [];
     });
-    const basis = this.runAvailability.researchCallBasis({}, new Set(listed));
+    // Cards that failed in a research asked to compare its text are compared when they are tried again.
+    const check = retryBatchKey !== undefined && !!this.multiResearch.batchRequests.get(retryBatchKey)?.check;
+    const basis = this.runAvailability.researchCallBasis({ check }, new Set(listed));
     const dialog = new MultiResearchModal(
       this.plugin.app,
       names,
@@ -103,7 +109,11 @@ export class ResearchStatus {
             // No sources: the batch runs on the topics alone.
           }
           await this.multiResearch.startMultiResearch({
-            request: { ...request, ...(referenceGroups.length ? { referenceGroups } : {}) },
+            request: {
+              ...request,
+              ...(check ? { check: true as const } : {}),
+              ...(referenceGroups.length ? { referenceGroups } : {})
+            },
             retryOf: retryBatchKey,
             sourcesRead
           });
@@ -181,6 +191,7 @@ export class ResearchStatus {
         ...(kept?.noOwnRequest ? { noOwnRequest: true as const } : {}),
         ...(kept?.noteStyle ? { noteStyle: kept.noteStyle } : {}),
         ...(sameBatch && kept?.rewrite ? { rewrite: true } : {}),
+        ...(sameBatch && kept?.check ? { check: true as const } : {}),
         ...(sameBatch && kept?.settled ? { settled: kept.settled } : {}),
         ...(referenceGroups?.length ? { referenceGroups } : {}),
         model
@@ -212,7 +223,7 @@ export class ResearchStatus {
       cardDepth(note) < 2 &&
       justDoneOf(this.plugin).wasQuick(this.map.id, id)
     )
-      return this.host.quickResearch(id);
+      return void this.host.owner().treeProof.levels.card(id);
     this.selection.retryFailed(ids);
     if (!this.host.closed()) this.host.render();
     this.openMultiResearch();

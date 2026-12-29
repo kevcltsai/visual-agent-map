@@ -40,7 +40,7 @@ const DOUBT_AFTER = new RegExp(
 );
 /** The user wants more than a quick look. */
 const MORE =
-  /完整|深入|深度研究|詳細|详细|仔細|仔细|徹底|彻底|認真|认真|細一點|细一点|重做|補來源|补来源|核對|核对|查證|查证|\bfull(?= (?:research|one|version|look|check|report)\b)|\bin full\b|\b(?:deep|deeper|thorough|thoroughly|properly|careful|carefully|detailed|in[- ]depth|more detail|check (?:the |its )?sources)\b/i;
+  /完整|深入|深度研究|詳細|详细|仔細|仔细|徹底|彻底|認真|认真|細一點|细一点|重做|補來源|补来源|核對|核对|查證|查证|交叉比對|交叉比对|\bfull(?= (?:research|one|version|look|check|report)\b)|\bin full\b|\b(?:deep|deeper|thorough|thoroughly|properly|careful|carefully|detailed|in[- ]depth|more detail|check (?:the |its )?sources)\b/i;
 /** A sentence part that only turns down what came before it: 「快速研究，不用」. */
 const REFUSED =
   /^\s*(?:先|還是|还是|就)?(?:不要|不用|不必|不需要|算了|取消)(?:了|吧|啦)?\s*$|^\s*(?:no|nope|no thanks|never mind)\s*$/i;
@@ -87,11 +87,58 @@ const mediaWords = (zh: string, en: string, more = ""): RegExp =>
   );
 const PICTURES = mediaWords("圖片|图片|照片", "pictures?|images?|photos?", "找圖|找图|配圖|配图|附圖|附图|");
 const VIDEOS = mediaWords("影片|视频", "videos?");
+/**
+ * Words that ask for what is written to be compared with its pages: a full research does that only when asked (the owner, 2026-12-29).
+ * The same words are often the subject (「AI 怎麼查證假新聞」) or turned down in one of many ways, so the sentence is cut at its
+ * joints and a piece counts only when it opens with the check, as an order does: 「（請再）核對…」, 「數字要核對」. Everything else does not:
+ * the button stands under what a research wrote, while a check nobody asked for takes time and changes sentences.
+ */
+const SENTENCES = /[，,。.;；：:！!？?、\n]|但是?|\bbut\b/i;
+const PIECES =
+  /[+＋]|(?<=\p{Script=Han})\s+(?=\p{Script=Han})|(?<!合)(?:並且|并且|並|并)|然後|然后|而且|同時|同时|(?=順便|顺便|[請请]|[幫帮]我|麻[煩烦])|(?<![不用要必需別别想])(?=再)|加上?(?=核|查[證证核]|交叉)|[和跟](?=(?:核[對对]|查[證证])[這这數数來来])|\b(?:and|then|plus|with(?= (?:a )?(?:fact|double|cross)[- ]?check))\b/iu;
+const POLITE =
+  "(?:請|请|幫[我忙]|帮[我忙]|替我|麻煩你?|麻烦你?|順便|顺便|能不能|可不可以|可以|最好|務必|务必|一定|記得|记得|需要|我想|想|我|你|[這这]次|也|要|都|還|还|先|再|仔[細细]|好好|最[後后]|(?:研究|查|[寫写]|做)(?:完成?|好)了?[之以]?[後后]?|之[後后]|做(?:[一個个次]|一次)?|全部|把[^不沒没別别免怎如]{1,8}?(?=再|都|一定|核|查|交叉|和|跟))*";
+/** 「數字要核對」, 「這張和網頁比對」: a few words that name what is checked may stand first. */
+const NAMED =
+  "(?:(?:[這这][次個个])?(?:的)?(?:深度)?研究(?=[要需這这]))?[^不沒没別别免研究怎如何哪什麼么誰谁跳略取]{0,8}";
+const CHECKING =
+  "(?:交叉(?:比[對对]|核[對对]|[驗验][證证])|核[對对]|查[證证]|核[實实]|(?:事[實实])?查核|" +
+  "(?:審核|审核|檢查|检查|驗證|验证|確認|确认)(?=[^\\n]{0,12}(?:[對对]不[對对]|正[確确]|[來来]源|[數数]字|事[實实]|真假)))";
+const WITH_PAGES = "[和跟與与]\\s*原?[網网][頁页]\\s*(?:一句一句)?(?:比[對对]|核[對对]|[對对])";
+const ORDER = new RegExp(
+  `^${POLITE}(?:${CHECKING}|${WITH_PAGES})|^${NAMED}(?:要|需要|都)再?${CHECKING}|^${NAMED}${WITH_PAGES}`
+);
+const ORDER_EN = new RegExp(
+  "^(?:please|also|just|now|finally|afterwards?|carefully|always|(?:can|could|would) you|i(?: want| need|['’]d like) you to|you should|(?:make|be) sure to|help me|let['’]?s|do|with|an?|\\s)*" +
+    "(?:(?:verify|audit)(?=\\s*(?:$|please|it|this|these|them|that|the|its|my|your|every\\w*|all|each|numbers?|figures?|facts?|sources?|claims?|against|with)\\b|\\s*$)|" +
+    "(?:fact|double|cross)[- ]?check(?:ing)?|check (?:it|this|these|them|everything)(?=\\s*(?:please\\s*)?$)|check\\b.{0,20}\\b(?:against|sources|facts|numbers|figures)|compare\\b.{0,20}\\bwith (?:the |its )?(?:web ?)?pages)\\b",
+  "i"
+);
+/** 「this research should be checked」 */
+const ORDER_BE = /^.{0,40}\b(?:should|must|needs? to|has to|have to) be (?:fact[- ]?)?(?:checked|verified)\b/i;
+/** After the word: it is the subject or already done. */
+const NO_ORDER =
+  /^(?:[過过](?!一[次遍](?!了))|[碼码]|的(?!話|话))|[清名]單|[清名]单|方法|技巧|流程|工具|步驟|步骤|方式|機構|机构|機制|机制|平台|制度|標準|标准|怎|如何|什麼|什么|哪|\b(?:methods?|techniques?|process|tools?|organi[sz]ations?|is|are|how)\b/i;
+/** Any "no" after the word, before it at the edge of the piece it was joined to, or as the next words: 「核對先跳過」, 「不用順便核對」. */
+const NO =
+  "不(?!同|動|动|[錯错對对實实]|正[確确]|一致|符)|(?<![分個个特類类區区各級级差性派識识判])[別别](?![的名墅])|免(?!疫|費|费)|[沒没]|" +
+  "跳過|跳过|略過|略过|省略|省[了掉]|取消|算了|晚[點点]|(?<![完好成])[之以][後后]|稍[後后]|下次|改天|有空|等一?下|我自己|" +
+  "\\b(?:no|not|never|\\w+n['’]t|(?:do|does|did|is|are|was|ca|wo|should|need)nt|without|skip(?:ped)?|cancel|avoid|unnecessary|optional|later|myself)\\b";
+const NOT_AFTER = new RegExp(NO, "i");
+const NOT_JOINED = new RegExp(
+  `^(?:先|[這这]次|我|你|也|就|please\\s)*(?:${NO})|(?:${NO})[要用必需想須须]{0,2}你?\\s*$`,
+  "i"
+);
+const NOT_NEXT = /^(?:先|就|可以|也)*(?:跳過|跳过|免了|[略省]|[別别]做)/;
+const EITHER = /[對对]不[對对]|是不是|有[沒没]有|能不能|可不可以/g;
+/** Joined on after a question, what is checked has to be the text's own facts: not 「如何採訪並查證新聞」. */
+const QUESTION = /如何|怎|為什麼|为什么|\b(?:how|why|what)\b/i;
+const OWN_FACTS = /[數数]字|[來来]源|[內内]容|[資资]料|事[實实]|\b(?:the|its|it|all|every|each|these|this|them)\b/i;
 /** The kind of research the user's own words ask for; null when they only say to research. The name 快速研究 with a doubt beside it asks for a full one. */
 export function askedResearchKind(userWords: string): ResearchKind | null {
   if (asksQuickResearch(userWords)) return "quick";
   const words = plainWords(userWords);
-  return QUICK.test(words) || MORE.test(words) || FULL.test(words) ? "full" : null;
+  return QUICK.test(words) || MORE.test(words) || FULL.test(words) || asksForCheck(userWords) ? "full" : null;
 }
 /** A message that only goes on with what was said before it: a yes, or another try. */
 const FOLLOWS =
@@ -125,10 +172,37 @@ export function chatResearchKind(
 /** The message that says what is wanted: a yes or another try means the one it answers. */
 const meant = (messages: readonly string[]): string => messages.find(message => !FOLLOWS.test(message.trim())) ?? "";
 
-/** The pictures and videos the user asked for in words, for the research this answer starts. */
-export function askedMedia(messages: readonly string[]): { images?: true; videos?: true } {
-  const words = plainWords(meant(messages));
-  return { ...(PICTURES.test(words) ? { images: true } : {}), ...(VIDEOS.test(words) ? { videos: true } : {}) };
+/** Whether the user's words ask for what is written to be compared with its pages. */
+export function asksForCheck(userWords: string): boolean {
+  const cut = (text: string, at: RegExp): string[] =>
+    text
+      .split(at)
+      .map(piece => piece.trim())
+      .filter(Boolean);
+  const sentences = cut(userWords.replace(AFTERWARDS, "").replace(QUOTED, " "), SENTENCES);
+  return sentences.some((sentence, at) => {
+    const next = sentences[at + 1] ?? "";
+    if (REFUSED.test(next) || NOT_NEXT.test(next)) return false;
+    return cut(sentence, PIECES).some((piece, index, pieces) => {
+      const order = (ORDER.exec(piece) ?? ORDER_EN.exec(piece) ?? ORDER_BE.exec(piece))?.[0];
+      if (!order || (ORDER_BE.test(piece) && (QUESTION.test(piece) || NOT_AFTER.test(piece)))) return false;
+      const after = [piece.slice(order.length), ...pieces.slice(index + 1)].join(" ").replace(EITHER, "");
+      const joined = (pieces[index - 1] ?? "").replace(EITHER, "");
+      if (NO_ORDER.test(piece.slice(order.length)) || NOT_AFTER.test(after) || NOT_JOINED.test(joined)) return false;
+      return !QUESTION.test(joined) || OWN_FACTS.test(piece);
+    });
+  });
+}
+
+/** What the user asked for in words besides the text, for the research this answer starts: pictures, videos, a comparison with the pages. */
+export function askedMedia(messages: readonly string[]): { images?: true; videos?: true; check?: true } {
+  const said = meant(messages);
+  const words = plainWords(said);
+  return {
+    ...(asksForCheck(said) ? { check: true } : {}),
+    ...(PICTURES.test(words) ? { images: true } : {}),
+    ...(VIDEOS.test(words) ? { videos: true } : {})
+  };
 }
 
 const isResearch = (action: MapChatAction): action is Extract<MapChatAction, { kind: "run_map_action" }> =>
@@ -148,7 +222,9 @@ export function withResearchKind(
       ...(media.images && !action.imagesOff ? { images: true as const } : {}),
       ...(media.videos && !action.videosOff ? { videos: true as const } : {})
     };
-    return quick ? { ...full, quick: true as const } : full;
+    if (!quick) return media.check ? { ...full, check: true as const } : full;
+    const { check: _check, ...brief } = full;
+    return { ...brief, quick: true as const };
   });
 }
 /** Which research the actions start: the quick one, the full one, or none (null). A reply has one kind only. */

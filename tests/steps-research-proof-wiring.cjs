@@ -22,7 +22,8 @@ function answersFor({ cited = [], sources }, checks) {
     return page && !doubted ? { id, verdict: 'same', proofs: [{ source: page.id, quote }], year: '' } : { id, verdict: /\d/.test(text) || doubted ? 'absent' : 'own', proofs: [], year: '' };
   });
 }
-const research = { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] };
+// `check`: a full research compares its text with the pages only when the user's press asked for it (the last test here is one without).
+const research = { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [], switches: { check: true } };
 const forever = signal => new Promise((_, reject) => signal?.addEventListener('abort', () => reject(new Error('aborted'))));
 
 /** One card, a plugin double whose writing call answers `detail`, and an AiCalls double that answers the proof and fix calls from `script`. */
@@ -421,7 +422,7 @@ test('a research is written once the note was written, also when Stop came durin
   const h = await harness({ read: true, script: { proof: options => forever(options.signal) } });
   const batch = new AbortController();
   const child = h.mapDoc.nodes[0];
-  const running = h.view.researchRun.researchCard(child, { choices: { researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: [] }, signal: batch.signal });
+  const running = h.view.researchRun.researchCard(child, { choices: { ...research }, signal: batch.signal });
   await until(() => h.log.proof.length === 1);
   batch.abort();
   assert.equal((await running).kind, 'written');
@@ -974,7 +975,7 @@ test('a sentence the fix rewrote is held once more against the passages already 
   const fixed = 'The tower was built in 1503 by the guild.';
   const h = await rewritten({ fixed, again: agree });
   assert.deepEqual(h.log.order, ['write', 'proof', 'fix', 'recheck']);
-  const most = load('core/research-calls.ts').researchCardSteps({ depth: 'normal' });
+  const most = load('core/research-calls.ts').researchCardSteps({ depth: 'normal', check: true });
   for (const step of ['write', 'proof', 'fix', 'recheck']) assert.ok(h.log.order.filter(name => name === step).length <= most[step], `the estimate counts the ${step} call`);
   const [{ input }] = h.log.recheck;
   assert.deepEqual(JSON.parse(JSON.stringify(input.items)), [{ id: input.items[0].id, text: fixed, passages: [input.items[0].passages[0]] }]);
@@ -1096,4 +1097,36 @@ test('a full research that finds the user\'s own number on no page neither cuts 
   assert.ok(asked.length && !asked.some(text => text.includes('83,500')), asked.join());
   assert.ok(detail.split('\n').some(line => line.endsWith(mine)), detail);
   assert.doesNotMatch(detail.split('### Update log')[0], /9,870/, 'the AI\'s own is cut');
+});
+
+test('a full research nobody asked to compare: only the writing call; the page\'s own sentence still goes under the source of a number, and nothing says it was checked', async () => {
+  const detail = `### Background\n\n${SENTENCE}[^1]\n\n${OTHER}[^2]\n\n### Sources\n\n[^1]: [Tower survey](${SA})\n[^2]: [Guild book](${SB})`;
+  const quotes = [{ url: SA, quote: 'the tower was built in 1530 by the guild of masons' }, { url: SB, quote: 'Not on that page at all, 99.' }];
+  const ran = async (over = {}, request = {}) => {
+    const h = await sourced({ detail, script: { proof: () => proofReply() } });
+    const urls = [];
+    h.host.proofPorts.pageFetch = () => async asked => {
+      urls.push(asked.url);
+      if (over.down) throw new Error('down');
+      return { status: 200, url: asked.url, headers: { 'content-type': 'text/plain' }, text: 'Records show the tower was built in 1530 by the guild of masons. It still stands.' };
+    };
+    const ask = h.host.askModel;
+    h.host.askModel = async (...args) => ({ ...(await ask(...args)), sourceQuotes: over.quotes ?? quotes });
+    await h.run({ request: { researchMode: 'research', switches: undefined, ...request } });
+    return { h, urls, note: await h.note() };
+  };
+  const { h, urls, note } = await ran();
+  assert.deepEqual([h.log.order, h.log.done[0].proof], [['write'], undefined], 'no further call of the AI');
+  assert.deepEqual(urls.sort(), [SA, SB]);
+  const lines = note.detail.split('\n');
+  assert.match(lines[lines.findIndex(line => line.startsWith('[^1]:')) + 1], /^ {4}Original: "Records show the tower was built in 1530 by the guild of masons\." \[Open page\]\(https:\/\/a\.example\.org\/tower#:~:text=/);
+  assert.equal(lines.filter(line => line.includes('%%vam-q:')).length, 1, 'a sentence that is not on the page is left out');
+  assert.doesNotMatch(note.detail, /could not be read|compare with the source/);
+  assert.deepEqual([note.status, trustOf(note), note.researchChecked], ['completed', 1, undefined]);
+  // A page that is down, no sentence handed in, or a run that never looked anything up: the note is as the writer left it.
+  for (const other of [await ran({ down: true }), await ran({ quotes: [] }), await ran({}, { researchMode: 'local' })]) {
+    assert.doesNotMatch(other.note.detail, /vam-q:/);
+    assert.deepEqual([other.note.status, other.h.log.order], ['completed', ['write']]);
+  }
+  assert.deepEqual((await ran({ quotes: [] })).urls, [], 'no page is opened for nothing');
 });

@@ -11,7 +11,9 @@ import type { Note } from "../../repository";
 import { actionStatus, modalActions } from "../../ui/modals/action-bar";
 import { errorNotice } from "./note-style-picker";
 import { withNoteFile } from "./map-copy/map-copies";
-import { bookTokensNumber } from "./book-tokens-text";
+import { bookTokensAtLeastOne, bookTokensNumber } from "./book-tokens-text";
+import { CHECK_TOKENS } from "./note-check-many-modal";
+import type { NoteCheckHere } from "./note-check-view";
 import { TrustInfoModal, trustSample } from "./card-trust";
 import type { CardTaskContext } from "./card-task-context";
 import type { ChatWorkTopic } from "./map-chat-chain-run";
@@ -29,8 +31,10 @@ import type { UiParts } from "./ui-parts";
  * measured both ways they come to 623k, 879k and 1,285k, and the range holds those. Earlier runs (75k to 260k, Sonnet 5.5, main
  * model only) no longer say anything: a newer model opens several times the pages. Other levels are not measured. Measure again
  * when the look-up or its model changes. An estimate, and called one on the screen.
+ * Those runs still compared the text with its pages: 92k tokens, 8.5% of the card (by-step.md there). A full research no longer does
+ * (2026-12-28), so that share is taken off: worked out, not measured again.
  */
-export const FULL_RESEARCH_TOKENS = { low: 600_000, high: 1_300_000 } as const;
+export const FULL_RESEARCH_TOKENS = { low: 550_000, high: 1_200_000 } as const;
 
 /** One card the user can pick for 完整研究. `own`: its text is or may be the user's, which the research would replace, so 全選 leaves it. */
 export interface TrustCandidate {
@@ -62,14 +66,12 @@ export function trustCandidates(
   });
 }
 
-/** Why a card is not 高 after a 完整研究. Each reason has a line that says it and one that says what to do. */
-export type TrustGap = "unfinished" | "offline" | "below" | "check" | "pages" | "numbers" | "nothing" | "changed";
+/** Why a card is not 高 after a research that compared it with its pages. Each reason has a line that says it and one that says what to do. */
+export type TrustGap = "unfinished" | "check" | "pages" | "numbers" | "nothing" | "changed";
 
-export function trustGap(topic: Pick<ChatWorkTopic, "status" | "proof">, web = true): TrustGap {
+export function trustGap(topic: { status: ChatWorkTopic["status"]; proof: ResearchProofOutcome }): TrustGap {
   if (topic.status !== "succeeded") return "unfinished";
-  if (!web) return "offline"; // nothing was looked up, so nothing could be compared
   const { proof } = topic;
-  if (!proof) return "below"; // put together from the cards below it, never looked up itself
   if (proof.skipped) return "check";
   if (proof.compared !== undefined) {
     if (!proof.openNumbers) return proof.compared > 0 ? "changed" : "nothing";
@@ -82,13 +84,11 @@ export function trustGap(topic: Pick<ChatWorkTopic, "status" | "proof">, web = t
 const gapNumbers = (proof: ResearchProofOutcome): number => proof.unverified + proof.unchanged + (proof.uncovered ?? 0);
 
 /** The open sentences with their reasons; one without a record is only known to be unconfirmed. */
-const openSentencesOf = (proof: ResearchProofOutcome | undefined): readonly OpenReason[] | undefined =>
-  proof?.openFrom ?? proof?.open?.map(said => ({ said, group: "unconfirmed" as const }));
+const openSentencesOf = (proof: ResearchProofOutcome): readonly OpenReason[] | undefined =>
+  proof.openFrom ?? proof.open?.map(said => ({ said, group: "unconfirmed" as const }));
 
 const GAP_WHY = {
   unfinished: "ui.trust_gap_unfinished",
-  offline: "ui.trust_gap_offline",
-  below: "ui.trust_gap_below",
   check: "ui.trust_gap_check",
   pages: "ui.trust_gap_pages",
   numbers: "ui.trust_gap_numbers",
@@ -97,8 +97,6 @@ const GAP_WHY = {
 } as const;
 const GAP_NEXT = {
   unfinished: "ui.trust_next_again",
-  offline: "ui.trust_next_offline",
-  below: "ui.trust_next_below",
   check: "ui.trust_next_again",
   pages: "ui.trust_next_pages",
   numbers: "ui.trust_next_numbers",
@@ -125,7 +123,24 @@ const OPEN_KINDS = [
   { group: "no_source", title: "ui.trust_open_no_source", next: "ui.trust_next_sentences" }
 ] as const;
 
-/** Which cards to research: a list to pick from, about how many tokens it takes, and the start. */
+/** What the picked cards are picked for: 核對 rewrites nothing, 完整研究 writes the text anew. */
+export type TrustJob = "check" | "research";
+const JOBS = {
+  check: {
+    title: "ui.trust_raise_button",
+    intro: "ui.note_check_many_intro",
+    start: "ui.note_check_many_start_0",
+    tokens: CHECK_TOKENS
+  },
+  research: {
+    title: "ui.research_all_notes",
+    intro: "ui.trust_pick_intro",
+    start: "ui.trust_pick_start_0",
+    tokens: FULL_RESEARCH_TOKENS
+  }
+} as const;
+
+/** Which cards to check or to research: a list to pick from, about how many tokens it takes, and the start. */
 export class TrustResearchModal extends Modal {
   private readonly picked: Set<string>;
   private submitted = false;
@@ -135,7 +150,8 @@ export class TrustResearchModal extends Modal {
     picked: Iterable<string>,
     private readonly web: boolean,
     private readonly start: (ids: string[]) => void,
-    private readonly openSettings: () => void
+    private readonly openSettings: () => void,
+    private readonly job: TrustJob = "research"
   ) {
     super(app);
     const known = new Set(cards.map(card => card.id));
@@ -143,13 +159,14 @@ export class TrustResearchModal extends Modal {
   }
   onOpen(): void {
     const { contentEl } = this;
-    this.titleEl.setText(t("ui.research_all_notes"));
+    const job = JOBS[this.job];
+    this.titleEl.setText(t(job.title));
     this.modalEl.addClass("vam-trust-modal");
     if (!this.cards.length) {
       contentEl.createEl("p", { cls: "vam-modal-intro", text: t("ui.trust_pick_none") });
       return;
     }
-    contentEl.createEl("p", { cls: "vam-modal-intro", text: t("ui.trust_pick_intro") });
+    contentEl.createEl("p", { cls: "vam-modal-intro", text: t(job.intro) });
     const boxes: Array<{ card: TrustCandidate; box: HTMLInputElement }> = [];
     const head = contentEl.createDiv("vam-trust-pick-head");
     const every = head.createEl("button", { attr: { type: "button" } });
@@ -171,7 +188,7 @@ export class TrustResearchModal extends Modal {
       });
       boxes.push({ card, box });
     }
-    contentEl.createEl("p", { cls: "vam-trust-note", text: t("ui.trust_pick_result") });
+    if (this.job === "research") contentEl.createEl("p", { cls: "vam-trust-note", text: t("ui.trust_pick_result") });
     const actions = modalActions(this);
     const status = actionStatus(actions);
     if (!this.web) {
@@ -192,7 +209,7 @@ export class TrustResearchModal extends Modal {
           all ? "ui.trust_pick_clear" : boxes.some(item => item.card.own) ? "ui.trust_pick_all_ai" : "ui.trust_pick_all"
         )
       );
-      go.setText(count ? t("ui.trust_pick_start_0", count) : t("ui.trust_pick_first"));
+      go.setText(count ? t(job.start, count) : t("ui.trust_pick_first"));
       go.disabled = !count || !this.web;
       status.setText(
         !this.web
@@ -200,8 +217,8 @@ export class TrustResearchModal extends Modal {
           : count
             ? t(
                 "ui.trust_pick_tokens_0_1",
-                bookTokensNumber(count * FULL_RESEARCH_TOKENS.low),
-                bookTokensNumber(count * FULL_RESEARCH_TOKENS.high)
+                bookTokensAtLeastOne(count * job.tokens.low),
+                bookTokensNumber(count * job.tokens.high)
               )
             : ""
       );
@@ -229,7 +246,7 @@ export class TrustResearchModal extends Modal {
   }
 }
 
-/** The cards a 完整研究 left below 高: why each, what to do, and the way to do it again. */
+/** The cards a research compared with their pages and left below 高: why each, what to do, and the way to do it again. */
 export class TrustShortfallModal extends Modal {
   constructor(
     app: App,
@@ -290,10 +307,8 @@ export class TrustShortfallModal extends Modal {
       }
       (byNext.size > 1 || open.length ? group : contentEl).createDiv({ cls: "vam-trust-left-next", text: next });
     }
-    // Nothing to gain from another run on a card with nothing to check; one put together from the cards below it has to run alone.
-    const ids = this.cards
-      .filter(card => card.gap !== "nothing" && (alone || card.gap !== "below"))
-      .map(card => card.id);
+    // Nothing to gain from another check of a card with nothing to check.
+    const ids = this.cards.filter(card => card.gap !== "nothing").map(card => card.id);
     if (!ids.length) return;
     const again = modalActions(this).createEl("button", {
       ...(onlyCompare ? {} : { cls: "mod-cta" }), // comparing them oneself comes first then
@@ -352,13 +367,14 @@ export interface TrustResearchHost {
   multiResearch(): MultiResearch;
   uiParts(): UiParts;
   noteLoading(): NoteLoading;
+  owner(): { readonly noteCheck: Pick<NoteCheckHere, "off" | "startPickedCards"> };
   closed(): boolean;
 }
 
-/** What the last 完整研究 started here left below 高, by map file; kept until the next one or a reload of Obsidian. */
+/** What the last research that compared its cards with their pages left below 高, by map file; kept until the next one or a reload of Obsidian. */
 const LEFT = new WeakMap<VisualAgentMapPlugin, Map<string, TrustShortfall[]>>();
 
-/** From 「怎麼提高可信度」 in the legend to a 完整研究 of the cards the user picks, and what came of it. */
+/** From 「怎麼提高可信度」 in the legend to a 核對 of the cards the user picks, and what the last research left open. */
 export class TrustResearch {
   constructor(private readonly host: TrustResearchHost) {}
   private get plugin(): VisualAgentMapPlugin {
@@ -375,7 +391,7 @@ export class TrustResearch {
   openInfo(): void {
     this.host.uiParts().openMapModal(
       new TrustInfoModal(this.plugin.app, {
-        research: () => this.openPicker(),
+        check: () => this.openPicker(undefined, "check"),
         leftBelow: () => {
           const left = this.leftNow();
           return left.length ? { count: left.length, open: () => this.openShortfall() } : undefined;
@@ -397,31 +413,42 @@ export class TrustResearch {
     if (left.length)
       this.host
         .uiParts()
-        .openMapModal(new TrustShortfallModal(this.plugin.app, left, ids => this.openPicker(ids), this.showSentence));
+        .openMapModal(
+          new TrustShortfallModal(this.plugin.app, left, ids => this.openPicker(ids, "check"), this.showSentence)
+        );
   }
   /** `picked`: the cards ticked at first; else the ones selected on the map. None selected: none ticked, so no run is large by accident. */
-  openPicker(picked?: readonly string[]): void {
+  openPicker(picked?: readonly string[], job: TrustJob = "research"): void {
     const { map, notes } = this.host.session();
     if (!map || this.host.noteLoading().notesLoading() || this.plugin.bookAiBlocked?.()) return;
     const runs = this.host.runAvailability();
     if (runs.bookLock().ai) return void new Notice(t("ui.card_action_off_book_lock"));
-    if (this.plugin.expansionCoordinator.isRunning(runs.multiResearchKey()))
+    const check = job === "check";
+    if (!check && this.plugin.expansionCoordinator.isRunning(runs.multiResearchKey()))
       return void new Notice(t("ui.multi_research_already_running"));
     const nothing = new Set(this.leftNow().flatMap(card => (card.gap === "nothing" ? [card.id] : [])));
-    const cards = trustCandidates(
-      map,
-      notes,
-      id => this.host.cardContext().isFinalQuestionId(id) || !!runs.aiLockReason("write", [id])
-    ).map(card => (nothing.has(card.id) ? { ...card, nothing: true } : card));
+    const web = this.plugin.settings.webResearch !== false;
+    const nodes = new Map(map.nodes.map(node => [node.id, node]));
+    const cards = trustCandidates(map, notes, id =>
+      check
+        ? web && this.host.owner().noteCheck.off(nodes.get(id)!) !== null
+        : this.host.cardContext().isFinalQuestionId(id) || !!runs.aiLockReason("write", [id])
+    ).map(card => ({
+      ...card,
+      // A check changes no word, so whose they are makes no difference.
+      ...(check ? { own: false } : {}),
+      ...(nothing.has(card.id) ? { nothing: true } : {})
+    }));
     const { selected, multiSelected } = this.host.selection().state;
     this.host.uiParts().openMapModal(
       new TrustResearchModal(
         this.plugin.app,
         cards,
         picked ?? (multiSelected.size ? multiSelected : selected ? [selected] : []),
-        this.plugin.settings.webResearch !== false,
-        ids => void this.run(ids),
-        () => this.plugin.openSettingsTab("research")
+        web,
+        ids => (check ? this.host.owner().noteCheck.startPickedCards(ids) : void this.run(ids)),
+        () => this.plugin.openSettingsTab("research"),
+        job
       )
     );
   }
@@ -438,7 +465,7 @@ export class TrustResearch {
       // No sources: the research runs on the cards alone.
     }
     const result = await this.host.multiResearch().startMultiResearch({
-      // The text is written anew (the old one is backed up first), so no unchecked sentence stays beside the checked ones.
+      // The text is written anew (the old one is backed up first), so nothing without a source stays beside what is looked up.
       request: { requirements: "", rewrite: true, ...(referenceGroups.length ? { referenceGroups } : {}) },
       ids,
       sourcesRead
@@ -446,22 +473,21 @@ export class TrustResearch {
     if (result.kind === "settled") await this.keepRun(path, result.topics, paths);
   }
   /**
-   * Reads the cards as they were saved and keeps the ones below 高 for that window, which says why and what to do. `web`: whether the run
-   * could look things up.
+   * Of the cards this run compared with their pages, reads what was saved and keeps the ones below 高 for that window, which says why and
+   * what to do. A run that compared none only takes its cards off that list: they are written anew.
    */
-  async keepRun(
-    path: string,
-    topics: readonly ChatWorkTopic[],
-    paths: ReadonlyMap<string, string>,
-    web = true
-  ): Promise<void> {
-    const left: TrustShortfall[] = [];
-    for (const topic of topics) {
+  async keepRun(path: string, topics: readonly ChatWorkTopic[], paths: ReadonlyMap<string, string>): Promise<void> {
+    const kept = LEFT.get(this.plugin) ?? new Map<string, TrustShortfall[]>();
+    const compared = topics.flatMap(({ proof, ...topic }) => (proof ? [{ ...topic, proof }] : []));
+    const left: TrustShortfall[] = compared.length
+      ? []
+      : (kept.get(path) ?? []).filter(card => !topics.some(topic => topic.id === card.id));
+    for (const topic of compared) {
       const file = paths.get(topic.id);
       const note = file ? await this.plugin.repo.readNote(file).catch(() => undefined) : undefined;
       const level = trustLevel(note);
       if (!level || level === 3) continue;
-      const gap = trustGap(topic, web);
+      const gap = trustGap(topic);
       const sentences = gap === "numbers" || gap === "pages" ? openSentencesOf(topic.proof) : undefined;
       left.push({
         id: topic.id,
@@ -472,7 +498,6 @@ export class TrustResearch {
         ...(sentences?.length ? { sentences } : {})
       });
     }
-    const kept = LEFT.get(this.plugin) ?? new Map<string, TrustShortfall[]>();
     LEFT.set(this.plugin, kept.set(path, left));
   }
 }

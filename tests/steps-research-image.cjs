@@ -12,7 +12,7 @@ const MAP = 'Agent Workspace/Topics/map-a/Map.md';
 const SENTENCE = 'The tower was built in 1530 by the guild.';
 const PICTURE = { title: 'Tower view', url: 'https://img.example.org/tower-view.jpg', source: 'https://example.org/tower-page' };
 const EMBED = `![Tower view](<${PICTURE.url}>)`;
-const research = { researchMode: 'local', researchDepth: 'normal', visualMode: 'on', referenceGroups: [] };
+const research = { researchMode: 'local', researchDepth: 'normal', visualMode: 'on', referenceGroups: [], switches: { check: true } };
 const forever = signal => new Promise((_, reject) => signal?.addEventListener('abort', () => reject(new Error('aborted'))));
 const outcome = h => JSON.parse(JSON.stringify(h.log.done[0].image));
 const brokenPicture = 'https://dead.example.org/gone.png';

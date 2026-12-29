@@ -158,12 +158,10 @@ export class ChatBatchView {
       if (!check.whole) this.checkButton(actions, message, answer);
       return;
     }
-    // After a check that came to nothing its own words say it, once.
-    box.createDiv({
-      text: answer.outcome
-        ? lookedWords(answer.outcome)
-        : t(`ui.map_chat_unproved_${answer.unproved ?? "unchecked"}` as const)
-    });
+    // After a check that came to nothing its own words say it, once. A full research has only the button (the owner, 2026-12-28).
+    const { outcome, unproved = "unchecked" } = answer;
+    if (outcome) box.createDiv({ text: lookedWords(outcome) });
+    else if (unproved !== "full") box.createDiv({ text: t(`ui.map_chat_unproved_${unproved}` as const) });
     if (answer.looking) {
       box.createDiv({ cls: "vam-map-chat-answer-note", text: t("ui.map_chat_open_looking") });
       return;

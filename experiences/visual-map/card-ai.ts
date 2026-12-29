@@ -9,6 +9,7 @@ import type { ChatTurns } from "./chat-turns";
 import type { MapChatPanel, MapChatSteer, MapChatTurnHandle } from "./map-chat";
 import { INTEGRATION_DEPTHS, integrationCalls, subtreeStats, type IntegrationDepth } from "./subtree-plan";
 import { keepsFullResearch } from "../../core/card-depth";
+import { asksForCheck } from "../../core/quick-research";
 import { oneTimeMediaFrom } from "../../core/one-time-media";
 import { topicChatSuggestion, type TopicChatButtonKind } from "./topic-chat";
 import { minutesText, type ResearchDepth } from "./research-pick";
@@ -25,7 +26,7 @@ export interface CardAiHost extends TopicChatWindowHost {
   chatTurns(): Pick<ChatTurns, "applying" | "takeOver">;
   uiParts(): UiParts;
   hoverPreview(): Pick<HoverCard, "close">;
-  noteCheck(): Pick<NoteCheckHere, "off" | "last" | "start" | "open">;
+  noteCheck(): Pick<NoteCheckHere, "off" | "last" | "start" | "open" | "unchecked">;
 }
 
 /** Starts one card's work (TopicChatWindows.submitTopicChatNow): true when it started. */
@@ -91,9 +92,7 @@ export class CardAi {
     const hints = researchDepthHints(settings);
     // The minutes were measured with the web on; without it nothing is known.
     const takes = (depth: ResearchDepth) =>
-      settings.webResearch === false
-        ? ""
-        : `${depth === "full" ? ` · ${t("ui.research_pick_checked")}` : ""} · ${minutesText(depth, 1, settings)}`;
+      settings.webResearch === false ? "" : ` · ${minutesText(depth, 1, settings)}`;
     return [
       {
         kind: "expand",
@@ -291,7 +290,9 @@ export class CardAi {
     const stats = subtreeStats(nodes, node.id);
     const deep = stats.levels > 1;
     if (!deep && !stats.directUnresearchedLeaves) return false;
-    const basis = this.host.runAvailability().researchCallBasis(oneTimeMediaFrom(text));
+    const basis = this.host
+      .runAvailability()
+      .researchCallBasis({ ...oneTimeMediaFrom(text), check: asksForCheck(text) });
     const children = nodes.filter(item => item.parentId === node.id).length;
     const leaves = stats.directUnresearchedLeaves;
     const calls = (depth: IntegrationDepth): number => integrationCalls(stats, depth, basis);
@@ -414,7 +415,17 @@ export class CardAi {
         ? step.label === t("ui.synthesize_subtopics")
         : work.kind === "expand" && !unfinished);
     if (own) chat.markTurn({ replyUndo: { token: step } });
-    if (!unfinished) return;
+    if (!unfinished) {
+      // The card is open beside this reply, so the count of cards just done does not offer it.
+      if (work.kind === "research" && this.host.noteCheck().unchecked([entry.nodeId]).length)
+        // A press that cannot start yet (its diagrams are being drawn) says why and leaves the button.
+        chat.showChoices({
+          prompt: "",
+          picked: false,
+          options: [{ label: t("ui.note_check"), pick: () => this.host.noteCheck().start(entry.nodeId) }]
+        });
+      return;
+    }
     if (own || work.kind !== "research" || !wrote)
       chat.appendLines([
         { status: "skipped", text: t(own ? "ui.card_task_partly_changed" : "ui.card_task_nothing_changed") }

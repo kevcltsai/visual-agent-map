@@ -213,6 +213,7 @@ export type MapChatAction =
       branch?: true;
       /** find_covers, set by the program only, for the plan and the labels: the cards that get a cover, and how many stay as they are. */
       covers?: CoverTargets;
+      check?: true; // research_standard, full: the user's words ask for a comparison with the pages; set by the program (core/quick-research.ts), never by the model
       quick?: true; // research_standard: the user named the quick research; set by the program (core/quick-research.ts), never by the model
     }
   /**

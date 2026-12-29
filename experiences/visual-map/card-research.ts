@@ -43,7 +43,7 @@ import {
   type UiLanguage
 } from "../../i18n";
 import {
-  proofreadsRun,
+  checksAfterWriting,
   type AiResult,
   type ReasoningLevel,
   type TaskContext,
@@ -820,9 +820,9 @@ export class CardResearchRun {
             written: after => void (written = after)
           })
         : undefined;
-    // The book (`pipeline`), a quick research without 「寫完自動核對」 and a host without the port run no proofread.
+    // The book (`pipeline`), any research but a quick one with 「寫完自動核對」, and a host without the port run no proofread.
     const proofPorts = this.ports.proof?.();
-    if (!options.pipeline && proofPorts && context.mode === "task" && proofreadsRun(context)) {
+    if (!options.pipeline && proofPorts && context.mode === "task" && checksAfterWriting(context)) {
       // 校對中: the note is already written and readable; the entry ends with the proofread, on success, failure and Stop.
       const proofId = this.host.proof().progressIds.next("proof");
       const shown = this.ports.progress();
@@ -850,6 +850,21 @@ export class CardResearchRun {
         shown?.end(path, proofId);
       }
     }
+    // Not compared with its pages: the page's own sentence still goes under the source of a number, a date or quoted words.
+    else if (!options.pipeline && proofPorts && context.mode === "task")
+      await this.host.proof().addPassages({
+        path,
+        saved,
+        result,
+        context,
+        language: context.outputLanguage ?? this.ports.settings().language,
+        template: writeContext.detailTemplate,
+        record: mode === "top" ? composed.record : undefined,
+        options: { ...follow, onPassages: change => told("proof", change) },
+        controller,
+        ports: proofPorts,
+        written: after => void (written = after)
+      });
     // The text is final: whoever waits for this topic's content may read it now, and the picture waits for them.
     if (!controller.signal.aborted) options.onStage?.({ step: "textFinal", result });
     if (image) {

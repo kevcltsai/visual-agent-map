@@ -1,3 +1,4 @@
+import { asksForCheck } from "../../core/quick-research";
 import { oneTimeMediaFrom } from "../../core/one-time-media";
 import type { CardTaskContext } from "./card-task-context";
 import type { MapCanvas } from "./map-canvas";
@@ -346,7 +347,10 @@ export class TopicChatWindows {
       const nodes = this.cardContext.subtreePlanNodes();
       const stats = subtreeStats(nodes, node.id);
       if (stats.levels > 1) {
-        const basis = this.runAvailability.researchCallBasis(oneTimeMediaFrom(text));
+        const basis = this.runAvailability.researchCallBasis({
+          ...oneTimeMediaFrom(text),
+          check: asksForCheck(text)
+        });
         depth = "quick";
         otherWays = {
           levels: stats.levels,

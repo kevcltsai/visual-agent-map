@@ -8,7 +8,7 @@ const S = require('./support.cjs');
 const M = loadSource(`
 export { aiModeOptions, quickOptions, researchArgs } from "./experiences/visual-map/ai-mode";
 export { writesWhileSearching, answersDepthQuestion } from "./ai/task-policy";
-export { proofreadsRun } from "./ai/types";
+export { writesForCheck } from "./ai/types";
 export { withoutMarks } from "./core/sentence-marks";
 export { picturesForSlots } from "./core/page-pictures";
 export { taskPrompt } from "./core/steps/task/render";
@@ -104,8 +104,8 @@ test('a mark goes only where the writer put it', () => {
 
 test('深度研究 compares the sides, looks up both and is not proofread after it; a book chapter and an integration are as before', () => {
   const run = M.aiModeOptions(...M.researchArgs(NEW));
-  assert.equal(M.proofreadsRun(run), false);
-  assert.equal(M.proofreadsRun(M.quickOptions({ ...NEW, quickProof: true })), true, 'what the user turned on stays');
+  assert.equal(M.writesForCheck(run), false);
+  assert.equal(M.writesForCheck(M.quickOptions({ ...NEW, quickProof: true })), true, 'what the user turned on stays');
   const prompt = M.taskPrompt(card(run), 'zh-TW', 'claude');
   assert.match(prompt, /「看法」「憑什麼」「弱點」/); assert.match(prompt, /不要硬找對立/); assert.doesNotMatch(prompt, /一分鐘讀得完/);
   const asked = context => M.lookupRequest(context, { scope: '水溫', known: '' }, 'zh-TW').scope;

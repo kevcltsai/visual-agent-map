@@ -1,7 +1,7 @@
 import { deepSummaryOf } from "../../deep-summary";
 import { conclusionBase, type ConclusionBase } from "../../conclusion-base";
 import { conclusionExamples } from "../../summary-examples";
-import { proofreadsRun, type TaskContext } from "../../../ai/types";
+import { writesForCheck, type TaskContext } from "../../../ai/types";
 import { SUMMARY_LIMIT, summaryWidth } from "../../../ai/result-utils";
 import { researchDepthText, writesWhileSearching } from "../../../ai/task-policy";
 import type { ContentLanguage } from "../../../i18n";
@@ -131,7 +131,7 @@ export function outlineWanted(context: TaskContext): boolean {
 export function sourceQuotesWanted(context: TaskContext): boolean {
   return (
     context.researchMode === "research" &&
-    proofreadsRun(context) &&
+    writesForCheck(context) &&
     (context.mode ?? "task") === "task" &&
     !context.searchOnly &&
     !context.lookup &&
@@ -144,7 +144,7 @@ export function sourceQuotesWanted(context: TaskContext): boolean {
 export function claimsWanted(context: TaskContext): boolean {
   return (
     context.researchMode === "research" &&
-    proofreadsRun(context) &&
+    writesForCheck(context) &&
     (context.mode ?? "task") === "task" &&
     !context.searchOnly &&
     !context.countRepair &&

@@ -1,6 +1,9 @@
 import { Notice, TFile, type EventRef } from "obsidian";
 import { chooseContentLanguage } from "../../core/content-language";
+import { cardDepth } from "../../core/card-depth";
+import { noWebSource } from "../../core/card-trust";
 import { isOpen } from "../../core/note-check";
+import { shownCompared } from "../../core/research-checked";
 import { isPlaceholder } from "../../core/note-placeholder";
 import { t, type TranslationKey } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
@@ -386,12 +389,15 @@ export class NoteCheckHere {
     const check = this.checks.of(id);
     if (!check) return undefined;
     const card = squeezed(Object.values(check.texts).join("\n"));
+    const note = this.host.session().notes.get(id);
+    // Researched or rewritten since: what the check came to is about words that are gone.
+    const rewritten = !check.running && !check.part && !!note && !this.checks.knows(id, note);
     return {
       text: checkWords(check),
       running: check.running,
-      whole: !hasRest(check) && !check.gone,
+      whole: !hasRest(check) && !check.gone && !rewritten,
       // A long answer ends in "…".
-      otherText: !check.running && !card.includes(squeezed(now ?? text).replace(/…$/, "")),
+      otherText: rewritten || (!check.running && !card.includes(squeezed(now ?? text).replace(/…$/, ""))),
       ...(check.items.length && !check.running ? { open: () => this.open(id) } : {})
     };
   }
@@ -444,21 +450,54 @@ export class NoteCheckHere {
     const off = this.offMany();
     if (off) return void new Notice(t(off));
     const plugin = this.host.plugin();
-    const { desk } = this;
     const nodes = ids.flatMap(id => this.node(id) ?? []);
     // Those that are left out first: why is what the user has to see.
     const cards = nodes
       .map(node => ({ card: this.cardOf(node), off: this.off(node) }))
       .sort((a, b) => Number(a.off === null) - Number(b.off === null));
-    this.host.uiParts().openMapModal(
-      new CheckManyModal(plugin.app, cards, ready => {
-        if (ready.length === 1) return void this.start(ready[0].id);
-        if (plugin.bookAiBlocked()) return;
-        plugin
-          .confirmAiUsage(plugin.currentModelChoice().model, async () => void desk.batches.start(ready))
-          .catch(error => errorNotice(error));
+    this.host.uiParts().openMapModal(new CheckManyModal(plugin.app, cards, ready => this.startBatch(ready)));
+  }
+  /** The cards picked in 「怎麼提高可信度」, which said what they take. */
+  startPickedCards(ids: readonly string[]): void {
+    const [only, ...others] = ids;
+    if (!others.length) return void (only && this.start(only));
+    const off = this.offMany();
+    if (off) return void new Notice(t(off));
+    this.startBatch(
+      ids.flatMap(id => {
+        const node = this.node(id);
+        return node && this.off(node) === null ? [this.cardOf(node)] : [];
       })
     );
+  }
+  private startBatch(cards: CheckedCard[]): void {
+    const plugin = this.host.plugin();
+    if (cards.length === 1) return void this.start(cards[0].id);
+    if (plugin.bookAiBlocked()) return;
+    plugin
+      .confirmAiUsage(plugin.currentModelChoice().model, async () => void this.desk.batches.start(cards))
+      .catch(error => errorNotice(error));
+  }
+  /** Of these cards, those a full research wrote from the web and nobody compared with the pages since: 「核對」 stands beside them. */
+  unchecked(ids: readonly string[]): string[] {
+    const { notes } = this.host.session();
+    return ids.filter(id => {
+      const node = this.node(id);
+      const note = notes.get(id);
+      const check = this.checks.of(id);
+      return (
+        !!node &&
+        !!note &&
+        cardDepth(note) === 2 &&
+        !noWebSource(note) &&
+        !shownCompared(note) &&
+        !check?.running &&
+        // One that stopped half-way has its own line with the way on, until the user puts that away.
+        !(this.checks.knows(id, note) && !(check?.seen && hasRest(check))) &&
+        !this.webOff() &&
+        !this.host.runAvailability().bookLock([id]).ai
+      );
+    });
   }
   private webOff = (): boolean => this.host.plugin().settings.webResearch === false;
   /** What the selection bar calls. That a check is going on it says on a press: the bar is not drawn anew when one ends. */

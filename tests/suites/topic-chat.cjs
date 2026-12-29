@@ -2205,8 +2205,8 @@ integrationTest('topic chat deeper subtree: the quick way runs at once with a sc
   assert.deepEqual(steps.map(s => s.key), ['a', 'root']); assert.deepEqual(research.map(r => r.key), ['b']); assert.equal(h.control.usageAsks, asks + 1);
   const turns = h.entry('root').session.turns;
   assert.deepEqual(plain(turns.slice(0, 2).map(x => [x.role, x.text])), [['user', 'all'], ['ai', t('ui.topic_chat_quick_scope_0', 2)]], 'the scope line follows the user turn right away');
-  // Default settings: standard depth, pictures on, so a researched card is at most 10 calls (researchCardSteps with sections; no chart in an integration). quick = 1 integrating subtopic + 1 unresearched direct subtopic x 10 + 2 = 13; bottom-up = 3 parents + 1 = 4 (unchanged); research-first = 2 leaves x 10 + 3 parents + 1 = 24.
-  assert.deepEqual(plain(h.entry('root').session.otherWays), plain({ levels: 3, topics: 4, researched: 0, leaves: 2, children: 2, calls: { quick: 13, 'bottom-up': 4, 'research-first': 24 }, selected: 'quick', text: 'all' }));
+  // Default settings: standard depth, pictures on, so a researched card is at most 6 calls (researchCardSteps with sections; no chart in an integration). quick = 1 integrating subtopic + 1 unresearched direct subtopic x 6 + 2 = 9; bottom-up = 3 parents + 1 = 4 (unchanged); research-first = 2 leaves x 6 + 3 parents + 1 = 16.
+  assert.deepEqual(plain(h.entry('root').session.otherWays), plain({ levels: 3, topics: 4, researched: 0, leaves: 2, children: 2, calls: { quick: 9, 'bottom-up': 4, 'research-first': 16 }, selected: 'quick', text: 'all' }));
   const win = h.win(); const other = () => find(win.el, i => hasClass(i, 'vam-topic-chat-other-ways'));
   assert.equal(other().text, t('ui.topic_chat_other_ways'));
   assert.equal(find(win.el, i => i.attrs?.role === 'radiogroup'), undefined, 'no card until asked');
@@ -2730,7 +2730,7 @@ integrationTest('card AI menu: the rows say what AI can do and why one is off; �
   h.chat.clearDraft();
   h.pick('a', 'research'); h.select('b');
   assert.equal(h.strip().hidden, true, 'an untouched sentence goes with its card'); assert.equal(h.chat.draft, '');
-  // Both rows say what they give, in the words of the 全部研究 menu, that 完整研究 checks its pages again, and how long one card takes, in the words of its list (B78): "at
+  // Both rows say what they give, in the words of the 全部研究 menu, and how long one card takes, in the words of its list (B78): "at
   // least" once something was turned on that takes longer, nothing without the web, where it was never measured.
   const settings = h.plugin.settings; const kept = { ...settings };
   // 快速研究 gives the pictures of the pages it finds while it may go online, and names what the user turned on for it.
@@ -2739,7 +2739,7 @@ integrationTest('card AI menu: the rows say what AI can do and why one is off; �
     settings.webResearch = web; settings.quickFindImages = images;
     assert.deepEqual(plain(h.ai.rows(h.node('a')).slice(1, 3).map(row => row.note)), [
       quick.map(part => t(`ui.research_hint_quick${part}`)).join('') + takes(images ? 'ui.research_pick_minutes_least_0' : 'ui.research_pick_minutes_0', 1),
-      t(`ui.research_hint_full${full}`) + (web ? ` · ${t('ui.research_pick_checked')}` : '') + takes('ui.research_pick_minutes_0', 6)
+      t(`ui.research_hint_full${full}`) + takes('ui.research_pick_minutes_0', 5)
     ]);
   }
   Object.assign(settings, { webResearch: kept.webResearch, quickFindImages: kept.quickFindImages });
@@ -2804,6 +2804,18 @@ integrationTest('card AI menu: integrating more than one level asks how deep fir
   h.pick('root', 'synthesize'); h.control.decline = true;
   h.choices().at(-4).click(); await tick(); await tick();
   assert.equal(h.chat.draft, 'Only the parts about light'); assert.equal(runs.length, 1);
+});
+
+integrationTest('card AI menu: a full research that is done offers 「核對」 under its reply; a quick one, and one nothing from the web stands in, do not', async () => {
+  for (const [change, offered] of [[{}, true], [{ researchDepthMark: 'quick' }, false], [{ webBasis: 'memory' }, false]]) {
+    const h = await cardAiHarness(); const started = []; const { noteCheck } = h.view; noteCheck.start = id => { started.push(id); return true; };
+    h.view.topicChatWork.runTopicChatResearch = async node => { Object.assign(h.view.notes.get(node.id), { detail: 'It costs 12.', researchDepthMark: 'full', researchMode: 'research', researchRetrievedAt: '2026-12-29T00:00:00.000Z', researchSources: ['https://a.example'], sources: ['https://a.example'], ...change }); return { result: {}, media: '' }; };
+    h.pick('a', 'research'); h.send(); await h.settled(); await waitFor(() => !h.chat.isBusy && h.last()?.text.includes(t('ui.topic_chat_research_done')));
+    const button = h.choices().find(item => (item.children[0]?.text ?? item.text) === t('ui.note_check')); assert.equal(!!button, offered, JSON.stringify(change));
+    if (!button) continue;
+    noteCheck.start = () => false; button.click(); const again = h.choices().find(item => (item.children[0]?.text ?? item.text) === t('ui.note_check')); assert.equal(again.disabled, false, 'its diagrams are still being drawn: the button stays');
+    noteCheck.start = id => { started.push(id); return true; }; again.click(); assert.deepEqual(started, [h.ids.a]);
+  }
 });
 
 integrationTest('card AI menu: Stop ends the work, an addition waits and comes back to the field instead of going out as a free message; a card deleted before Send runs nothing', async () => {

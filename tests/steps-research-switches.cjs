@@ -109,12 +109,12 @@ test('the switch row: 上網研究 and the three of a quick research, off until 
 });
 
 test('快速研究 does what the user turned on and nothing more: each switch alone, all, none, and without the web', () => {
-  const { proofreadsRun } = load('ai/types.ts');
+  const { writesForCheck } = load('ai/types.ts');
   const { quickResearchCalls } = load('core/research-calls.ts');
   const does = (more, none) => {
     const run = quickOptions({ ...DEFAULT_SETTINGS, ...more }, none);
     assert.equal(run.researchDepth, 'fast');
-    return [run.visualMode, run.videoMode, proofreadsRun(run), !!run.switches.briefPictures].map(String).join(' ');
+    return [run.visualMode, run.videoMode, writesForCheck(run), !!run.switches.briefPictures].map(String).join(' ');
   };
   assert.equal(does({}), 'off off false true');
   assert.equal(does({ quickFindImages: true }), 'on off false true');
@@ -124,8 +124,8 @@ test('快速研究 does what the user turned on and nothing more: each switch al
   assert.equal(does(all), 'on on true true');
   assert.equal(does(all, true), 'off on true false', 'no pictures this time');
   assert.equal(does({ ...all, webResearch: false }), 'off off false true');
-  assert.equal(proofreadsRun(aiModeOptions()), true, 'a full one always');
-  assert.equal(proofreadsRun(aiModeOptions(true, true, 'fast')), false, 'a new card\'s overview never');
+  assert.equal(writesForCheck(aiModeOptions()), true, 'a full one always');
+  assert.equal(writesForCheck(aiModeOptions(true, true, 'fast')), false, 'a new card\'s overview never');
   const calls = more => quickResearchCalls(10, more);
   assert.equal(calls({ quickImages: true }) - calls({}), 10);
   assert.equal(calls({ quickProof: true }) - calls({}), 40, 'the proofread in two calls, the fix and the recheck, as in a full research');

@@ -445,6 +445,7 @@ export function estimateChatCalls(
           }
           const basis = {
             ...options,
+            ...(action.check ? { check: true } : {}),
             ...(action.images ? { images: true } : action.imagesOff ? { images: false } : {})
           };
           const trees =
@@ -820,6 +821,7 @@ export function chatResearchRequest(
     ...(action.imagesOff ? { imagesOff: true as const } : {}),
     ...(action.videos ? { videosRequired: true as const } : {}),
     ...(action.videosOff ? { videosOff: true as const } : {}),
+    ...(action.check && !action.quick ? { check: true as const } : {}),
     ...(action.rewrite ? { rewrite: true as const } : {})
   };
 }

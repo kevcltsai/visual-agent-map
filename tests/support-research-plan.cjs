@@ -97,8 +97,15 @@ const startRaw = (h, extra = {}) => h.view.multiResearch.startMultiResearch({ re
 
 const RA_KEY = `research-all-leaves:${MAP}`;
 const raFinished = h => until(() => h.state2()?.status && h.state2().status !== 'running');
+/** Every card of these runs is compared with its pages once it is written, as with 「再查一次」 (`ResearchSwitches.check`). */
+function checked(h) {
+  const { researchRun } = h.view, switchesFor = researchRun.switchesFor.bind(researchRun);
+  researchRun.switchesFor = (...args) => { const options = switchesFor(...args); return { ...options, switches: { ...options.switches, check: true } }; };
+  return h;
+}
 async function raHarness(options) {
   const h = await harness(options);
+  if (options?.check) checked(h);
   // A root with no mark is a knowledge tree; research all keeps its question-tree chain for the marked roots (`knowledge: true` leaves them unmarked).
   if (!options?.knowledge) for (const node of h.view.map.nodes) if (!node.parentId) node.treeKind = 'analysis';
   h.view.cardContext.readMapSourceGroups = async () => [];
@@ -182,4 +189,4 @@ async function fast({ holds = [], make = harness, ask = answer, lookUp, settle, 
   return { ...h, finished, look, fig, write, raw, note, start: () => { h.select(allIds(h)); return startRaw(h); } };
 }
 
-module.exports = { poll, settled, gates, found, figures, answer, fast, MAP, KEY, RAW, RA_KEY, notices, harness, raHarness, raFinished, keepText, keepHarness, goodPlan, reportFig1, allIds, startRaw };
+module.exports = { checked, poll, settled, gates, found, figures, answer, fast, MAP, KEY, RAW, RA_KEY, notices, harness, raHarness, raFinished, keepText, keepHarness, goodPlan, reportFig1, allIds, startRaw };

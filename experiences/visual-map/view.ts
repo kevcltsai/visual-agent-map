@@ -3694,7 +3694,7 @@ export class VisualAgentMapView extends ItemView {
       multiResearch: () => this.multiResearch,
       uiParts: () => this.uiParts,
       noteLoading: () => this.noteLoading,
-      quickResearch: id => void this.treeProof.levels.card(id),
+      owner: () => this,
       closed: () => this.closed,
       render: () => this.render()
     }));

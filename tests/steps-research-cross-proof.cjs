@@ -98,7 +98,7 @@ test('a settled value is in the note however its numbers are written; a number t
 });
 
 // ---- the batch ----
-const { raHarness, raFinished, notices, allIds, startRaw, poll, settled, gates, answer, fast, goodPlan, figures: settledBy } = require('./support-research-plan.cjs');
+const { checked, raHarness, raFinished, notices, allIds, startRaw, poll, settled, gates, answer, fast, goodPlan, figures: settledBy } = require('./support-research-plan.cjs');
 const READ = 'https://e.org/a';
 const OLD = 'It takes 70 cups a day.', NEW = 'It takes 77 cups a day.';
 const OWN = 'Break-even is 77 cups a day.';
@@ -114,7 +114,7 @@ const takenOut = { differs: { [OWN]: RIGHT }, proof: { checks: [{ id: 'C1', kind
 /** `fast()` with a proofread port: `h.own` holds the cards' own proofreads (by title), `h.cross` the cross ones ('1', '2', …). */
 let left;
 async function batch({ hold = [], reply = bothFixed, own = () => undefined, timeoutMs = 60_000, noPort = false, start = {}, ...rest } = {}) {
-  const h = await fast({ ask: write, ...rest });
+  const h = checked(await fast({ ask: write, ...rest }));
   const single = gates(), cross = gates(), sent = [], charts = [];
   if (!hold.includes('own')) single.open();
   if (!hold.includes('cross')) cross.open();

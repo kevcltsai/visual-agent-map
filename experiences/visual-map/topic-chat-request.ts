@@ -391,6 +391,7 @@ export class TopicChatRequest {
           {
             ...(action.images ? { visualMode: "on" as const } : action.imagesOff ? { visualMode: "off" as const } : {}),
             ...(action.videos ? { videoMode: "on" as const } : action.videosOff ? { videoMode: "off" as const } : {}),
+            ...(action.check ? { check: true as const } : {}),
             ...(noSources ? { noSources } : {})
           },
           choice

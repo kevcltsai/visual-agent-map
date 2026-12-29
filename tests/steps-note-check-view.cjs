@@ -39,6 +39,8 @@ function world({ settings = {}, holds = () => false, agrees = true, lock = false
   const ends = change => checks.tell(check, { running: false, ...change });
   return { plugin, here, view, views, log, desk, checks, check, runs, ends, handlers, node: map.nodes[0] };
 }
+/** Three cards; what a full research wrote on the first, with the web. */
+const written = more => ({ title: 'Card', summary: 'S.', detail: 'A text.', researchDepthMark: 'full', researchMode: 'research', researchRetrievedAt: '2026-12-29T00:00:00.000Z', researchSources: ['https://a.example'], sources: ['https://a.example'], ...more });
 const wrong = { id: '1', state: 'different', text: 'T', places: [], pages: [] };
 const settled = () => new Promise(resolve => setImmediate(resolve));
 
@@ -56,6 +58,41 @@ test('it says why a card cannot be checked: a book under way, the web switched o
   assert.ok(w.here.off(w.node));
   assert.equal(w.here.start('a'), false);
   assert.deepEqual([w.log.asked.length, showing().length], [0, 1], 'nothing is asked, the reason is said');
+});
+test('of the cards just done, those a full research wrote and nobody compared can be checked: no quick one, none checked, none that is being checked', () => {
+  const w = world();
+  const { notes, map } = w.here.host.session();
+  const session = { map: { ...map, nodes: ['a', 'quick', 'memory', 'done', 'running', 'web'].map(id => ({ id, path: `${id}.md` })) }, path: 'Map.md', notes };
+  w.here.host.session = () => session;
+  const { unsourcedHash } = load('core/research-unsourced.ts');
+  for (const [id, more] of Object.entries({ a: {}, quick: { researchDepthMark: 'quick' }, memory: { webBasis: 'memory' }, done: {}, running: {} })) notes.set(id, written(more));
+  notes.get('done').researchChecked = [unsourcedHash(notes.get('done'))];
+  w.checks.checks.set('running', w.check);
+  assert.deepEqual(plain(w.here.unchecked(['a', 'quick', 'memory', 'done', 'running', 'web', 'gone'])), ['a']);
+  // Checked once, then written anew by another research: the result is about words that are gone. The diagrams still being drawn do not hide it.
+  w.checks.checks.set('a', { ...w.check, running: false, card: { ...w.check.card } });
+  w.checks.known.set(w.checks.checks.get('a'), new Set([unsourcedHash(notes.get('a'))]));
+  const ofAnswer = () => { const { whole, otherText } = w.here.ofAnswer({ id: 'a', text: '' }); return [whole, otherText]; };
+  assert.deepEqual([plain(w.here.unchecked(['a'])), ofAnswer()], [[], [true, false]], 'compared: its own result speaks');
+  notes.set('a', written({ detail: 'Written anew, 12.' }));
+  assert.deepEqual([plain(w.here.unchecked(['a'])), ofAnswer()], [['a'], [false, true]]);
+  w.plugin.settings.webResearch = false;
+  assert.deepEqual(plain(w.here.unchecked(['a'])), [], 'nothing to press without the web');
+});
+test('cards picked in 「怎麼提高可信度」 are compared at once, one by itself, several as one batch', async () => {
+  const w = world();
+  const { notes, map } = w.here.host.session();
+  const session = { map: { ...map, nodes: ['a', 'b'].map(id => ({ id, path: `${id}.md` })) }, path: 'Map.md', notes };
+  w.here.host.session = () => session;
+  notes.set('b', written());
+  const batches = [];
+  w.desk.batches.start = cards => void batches.push(cards.map(card => card.id));
+  w.here.startPickedCards(['a']);
+  await settled();
+  assert.deepEqual([w.log.started, batches], [['a'], []]);
+  w.here.startPickedCards(['a', 'b']);
+  await settled();
+  assert.deepEqual(plain(batches), [['a', 'b']]);
 });
 test('the first AI use of all asks before a word leaves the computer; a no starts nothing', async () => {
   const no = world({ agrees: false });

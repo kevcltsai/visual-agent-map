@@ -81,17 +81,28 @@ export interface ResearchSwitches {
   briefPictures?: boolean;
   /** 快速研究 with the user's 「寫完自動核對」 on: its notes are compared with the pages they cite, as a full research; absent: off. */
   briefProof?: boolean;
+  /** The user asked for this run to be compared with its pages after it is written: 「再查一次」 of sentences without a source, or 「核對」 in the words of a chat message. */
+  check?: true;
   /**
    * Each depth answers its own question (`Settings.depthQuestions`): 淺研究 what the title asks, looked up and written in one call,
    * 深度研究 what each side says, with no proofread after it; absent: off.
    */
   depthQuestions?: true;
 }
-/** Whether a research with these options is proofread: a full one unless it answers its own question, a quick one only when the user turned it on. */
-export const proofreadsRun = (run: Pick<TaskContext, "researchDepth" | "switches">): boolean =>
+/**
+ * Whether the writer puts down what a comparison with the pages needs: a link beside each sentence, the page's own words, the claims.
+ * A full research does unless it answers its own question, a quick one only when the user turned the check on.
+ */
+export const writesForCheck = (run: Pick<TaskContext, "researchDepth" | "switches">): boolean =>
   run.researchDepth !== "fast"
     ? run.switches?.depthQuestions !== true
     : run.switches?.briefProof === true && run.switches.web;
+/**
+ * Whether the text is compared with its pages as soon as it is written: only 淺研究 with 「寫完自動核對」 on, or when the user's press
+ * asked for it (`check`). After any other 深度研究 the user decides, with 「核對」 (the owner, 2026-12-28).
+ */
+export const checksAfterWriting = (run: Pick<TaskContext, "researchDepth" | "switches">): boolean =>
+  (run.researchDepth === "fast" || run.switches?.check === true) && writesForCheck(run);
 export interface TaskContext {
   title: string;
   summary: string;

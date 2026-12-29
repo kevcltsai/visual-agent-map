@@ -106,14 +106,14 @@ const ours = summary => ({ summary, summaryTextHash: summaryTextHash(summary) })
 const CHAPTER = { ...ours('Machines can seem to think.'), detail: STORY };
 
 test('on request: told how much first, nothing is sent before the press; then the points, the text and the sentence stay', async () => {
-  const h = await built({ a: CHAPTER, b: { ...ours('Has its conclusion.'), detail: '## Conclusion\n\n- One thing.\n- Another thing.\n\n## More\n\nText. Text two. Text three. Text four.' } });
+  const h = await built({ a: CHAPTER });
   await h.view.conclude.wholeMapPoints();
   same([h.asked.length, h.calls.length], [1, 0]);
   same([h.asked[0].cards, h.asked[0].texts, h.asked[0].calls], [1, 1, 1]);
   assert.ok(h.asked[0].tokens > 2000);
   h.asked[0].go(); await h.settled();
   assert.equal(h.calls.length, 1);
-  assert.equal(cardsOf(h.calls[0]).length, 1, 'a card with a conclusion needs none');
+  assert.equal(cardsOf(h.calls[0]).length, 1);
   const note = await h.note('a');
   assert.equal(note.summary, `Machines can seem to think.\n\n${LINES.map(p => `- ${p}`).join('\n')}`);
   same([note.detail.trim(), summaryOwner(note), from.pointsFromText(note)], [STORY, 'ai', 'now']);
@@ -283,4 +283,91 @@ test('the book to read has the text itself: its points stay on the map, also in 
   const nodes = ['x', 'y'].map(id => ({ id, parentId: null, title: id, summary, translations: { ja: { summary } } }));
   const out = withoutMapPoints({ nodes }, new Map([['x', note], ['y', { summary, detail: STORY }]])).nodes;
   same(out.map(n => [n.summary, n.translations.ja.summary]), [['S.', 'S.'], [summary, summary]]);
+});
+
+// A researched card shows sentences the AI did not write as points: of its preview, of its conclusion, or an older list. The owner opened such
+// a card and asked why nothing there could be taken along (2026-12-30); until then every one of them was passed over as "has points".
+const PREVIEW = 'In one trial of 40 people the effect was small (d=0.08).\n\nOther studies could not repeat it, so nobody is sure yet.';
+const REPORT = '### Conclusion\n\nMachines can seem to think.\n\n- A trial of 40 people found d=0.08.\n- Studies disagree.\n\n### Why\n\nA fitting answer can come without understanding.';
+const RESEARCHED = { ...ours('Machines can seem to think.'), detail: REPORT, aiDetail: 'rewrite', autoPreview: PREVIEW, status: 'completed' };
+const choices = h => { const asked = []; h.view.conclude.askWhich = (offers, theirs) => asked.push({ offers, theirs }); return asked; };
+const shown = note => plain(load('experiences/visual-map/levels/card-points.ts', { obsidian }).pointsOf(note.summary, note.preview, note.detail));
+
+test('a researched card: its sentences give way to points when the user picks that; text and preview stay, one undo brings all back', async () => {
+  const h = await built({ a: RESEARCHED, b: { ...RESEARCHED, autoPreview: undefined } });
+  const which = choices(h), before = { a: await h.note('a'), b: await h.note('b') };
+  assert.match(shown(before.a).join(' '), /d=0\.08/);
+  await h.view.conclude.wholeMapPoints();
+  same([h.calls.length, h.asked.length, which.length], [0, 0, 1]);
+  const every = which[0].offers.at(-1);
+  same([every.plan.cards, every.plan.old, which[0].theirs], [2, 2, 0]);
+  every.go(); await h.settled();
+  for (const key of ['a', 'b']) {
+    const note = await h.note(key);
+    assert.match(shown(note)[0], /Answer without understanding/, key);
+    assert.doesNotMatch(shown(note).join(' '), /d=0\.08/, key);
+    same([note.detail, note.title], [before[key].detail, before[key].title], key);
+    assert.equal(from.pointsFromText(note), 'now');
+  }
+  same([(await h.note('a')).preview, (await h.note('a')).previewAutoHash], [before.a.preview, before.a.previewAutoHash]);
+  await h.view.conclude.wholeMapPoints(); await h.settled();
+  same([which.length, h.calls.length], [1, 1], 'pressed again: nothing left to do');
+  await h.view.historyTravel.travel(false);
+  for (const key of ['a', 'b']) same([(await h.note(key)).summary, (await h.note(key)).preview], [before[key].summary, before[key].preview], key);
+});
+
+test('only the selected cards, or only the cards without points: the others keep what they show', async () => {
+  const h = await built({ a: RESEARCHED, b: RESEARCHED, root: CHAPTER });
+  const which = choices(h), old = (await h.note('b')).summary;
+  h.view.selection.setSelected(h.ids.a);
+  await h.view.conclude.wholeMapPoints();
+  same(which[0].offers.map(({ plan }) => [plan.cards, plan.old]), [[1, 1], [1, 0], [3, 2]]);
+  which[0].offers[0].go(); await h.settled();
+  same([!!(await h.note('a')).pointsFrom, (await h.note('b')).summary, !!(await h.note('root')).pointsFrom], [true, old, false]);
+  h.view.selection.setSelected(null);
+  await h.view.conclude.wholeMapPoints();
+  which[1].offers[0].go(); await h.settled();
+  same([(await h.note('b')).summary, !!(await h.note('root')).pointsFrom], [old, true]);
+});
+
+test('what the user wrote stays: a list, a preview, a conclusion of theirs, and a list nobody can tell the writer of; it is counted', async () => {
+  const list = 'Machines can seem to think.\n\n- One old point\n- Another old point\n- A third one';
+  const h = await built({ a: RESEARCHED, b: RESEARCHED, root: RESEARCHED });
+  const file = key => h.app.vault.getAbstractFileByPath(h.node(key).path);
+  await h.repo.updateNote(h.node('a').path, { summary: list, summaryTextHash: 'manual' });
+  await h.repo.updateNote(h.node('b').path, { preview: 'My own words about it. They say a second thing.' });
+  await h.repo.updateNote(h.node('root').path, { summary: list });
+  assert.equal(summaryOwner(await h.note('root')), 'unknown');
+  const before = await Promise.all(['a', 'b', 'root'].map(key => h.app.vault.read(file(key))));
+  const plan = await h.view.conclude.points.plan('rewrite');
+  same([plan.old, plan.theirs], [0, 3]);
+  await h.view.conclude.points.run({ label: 'x', model: h.view.runAvailability.runChoice() }, 'rewrite'); await h.settled();
+  same(await Promise.all(['a', 'b', 'root'].map(key => h.app.vault.read(file(key)))), before);
+});
+
+test('a list the AI wrote in a research gives way; without a text it stays, because its words stand nowhere else', async () => {
+  const list = 'Machines can seem to think.\n\n- A trial of 40 people\n- Studies disagree\n- A third one';
+  const h = await built({ a: { ...RESEARCHED, ...ours(list) }, b: ours(list) });
+  const plan = await h.view.conclude.points.plan('rewrite');
+  same([plan.old, plan.theirs], [1, 0]);
+  await h.view.conclude.points.run({ label: 'x', model: h.view.runAvailability.runChoice() }, 'rewrite'); await h.settled();
+  assert.match((await h.note('a')).summary, /^Machines can seem to think\.\n\n- \*\*Answer without/);
+  assert.equal((await h.note('b')).summary, list);
+});
+
+test('a preview of an older version without a record keeps every word; a card with only a preview is read from that and is not called unchecked', async () => {
+  const h = await built({ a: RESEARCHED, b: { ...ours('Machines can seem to think.'), autoPreview: PREVIEW } });
+  await h.app.vault.process(h.app.vault.getAbstractFileByPath(h.node('a').path), text => text.replace(/^preview-auto-hash:.*\n/m, ''));
+  const before = await h.note('a');
+  await h.view.conclude.points.run({ label: 'x', model: h.view.runAvailability.runChoice() }, 'rewrite'); await h.settled();
+  const [a, b] = [await h.note('a'), await h.note('b')];
+  same([!!a.pointsFrom, a.preview], [true, before.preview]);
+  same([!!b.pointsFrom, b.preview, load('core/unchecked-points.ts').hasUncheckedPoints(b)], [true, PREVIEW, false]);
+  assert.ok(cardsOf(h.calls[0]).some(card => card.text.includes('Other studies could not repeat it')));
+});
+
+test('nobody pressed: the steps behind a new map and a book never take the place of what a card shows', async () => {
+  const h = await built({ a: RESEARCHED });
+  for (const scope of ['new', 'texts', 'again', 'all']) await h.view.conclude.points.run({ only: new Set([h.ids.a]), label: 'x', model: h.view.runAvailability.runChoice() }, scope);
+  same([h.calls.length, (await h.note('a')).summary], [0, 'Machines can seem to think.']);
 });

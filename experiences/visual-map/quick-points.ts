@@ -1,7 +1,8 @@
-import { composeDeepSummary, sentenceWithList, summaryLead } from "../../core/deep-summary";
-import { detailAiHash, summaryOwner } from "../../core/detail-ai-hash";
+import { composeDeepSummary, deepSummaryOf, sentenceWithList, summaryLead } from "../../core/deep-summary";
+import { detailAiHash, summaryOwner, writtenBy } from "../../core/detail-ai-hash";
 import { mapPool } from "../../core/map-pool";
 import { isPlaceholder } from "../../core/note-placeholder";
+import { followedPreview } from "../../core/repository-note-body";
 import {
   pointsCalls,
   pointsOfReply,
@@ -38,9 +39,15 @@ import type { Action } from "./session/map-session";
 
 /**
  * What a run writes for: "new" the new cards that have only their sentence, "texts" the cards that have a text, "all" both, and "again"
- * the cards whose points were read from a text that says something else now.
+ * the cards whose points were read from a text that says something else now. "rewrite": "all", and also the cards whose place on the right
+ * shows sentences of the AI that were not written as points: of its preview, of the conclusion of its text, or a list from a research.
  */
-export type PointsScope = "new" | "texts" | "again" | "all";
+export type PointsScope = "new" | "texts" | "again" | "all" | "rewrite";
+/**
+ * How the points of a card with a text stand. "lacks": it has none, or its text changed since they were read. "old": what stands there is
+ * the AI's, from before points were written for what the card has to do. "theirs": the user wrote it, or nobody can tell who did.
+ */
+type Standing = "lacks" | "old" | "theirs" | null;
 /** A card and the points it gets. `hash`: they were read from its text, which was this. */
 type Writing = Pick<PointsTarget, "id" | "title" | "now"> & Partial<Pick<TextPointsTarget, "hash">>;
 /** One call: what it answers by card. */
@@ -49,12 +56,18 @@ type Ask = (options: ConcludeOptions, signal: AbortSignal) => Promise<ReadonlyMa
 interface PointsWork {
   cards: PointsTarget[];
   texts: TextPointsTarget[];
+  old: ReadonlySet<string>;
+  theirs: number;
   trees: (of: readonly { id: string }[]) => PointsTree[];
 }
 /** What the user is told before a run that reads texts. */
 export interface PointsPlan {
   cards: number;
   texts: number;
+  /** Of them, those that show something now, which gives way to the new points. */
+  old: number;
+  /** Cards that stay as they are because what they show is the user's, or may be. */
+  theirs: number;
   calls: number;
   tokens: number;
 }
@@ -81,14 +94,16 @@ export class QuickPoints {
   stop(): void {
     this.running?.abort();
   }
-  /** What a run on the whole map would write for and send (nothing is sent). */
-  async plan(): Promise<PointsPlan> {
-    const { cards, texts } = await this.targets("all");
+  /** What a run would write for and send, on the whole map or only on these cards (nothing is sent). */
+  async plan(scope: PointsScope = "all", only?: ReadonlySet<string>): Promise<PointsPlan> {
+    const { cards, texts, old, theirs } = await this.targets(scope, only);
     const calls = textPointsCalls(texts);
     const short = pointsCalls(cards);
     return {
       cards: cards.length + calls.reduce((sum, call) => sum + call.targets.length, 0),
       texts: calls.reduce((sum, call) => sum + call.targets.length, 0),
+      old: calls.reduce((sum, call) => sum + call.targets.filter(({ id }) => old.has(id)).length, 0),
+      theirs,
       calls: calls.length + short.length,
       tokens: textPointsTokens([...calls, ...short])
     };
@@ -119,7 +134,7 @@ export class QuickPoints {
         if (!alive() || failure) return;
         try {
           // Calls run at once: `written += await …` would read the count before waiting and lose what the others added.
-          const saved = await this.write(ask, options, controller.signal, own, alive);
+          const saved = await this.write(ask, options, controller.signal, own, alive, scope);
           written += saved;
         } catch (error) {
           failure ??= error instanceof Error ? error : new Error(String(error));
@@ -161,14 +176,15 @@ export class QuickPoints {
     options: ConcludeOptions,
     signal: AbortSignal,
     own: PointsStep,
-    alive: () => boolean
+    alive: () => boolean,
+    scope: PointsScope
   ): Promise<number> {
     const points = await ask(options, signal);
     // A reply that is being made was asked about the cards as they are: they stay until it is done.
     while (points.size && alive()) {
       if (this.host.chatBusy()) await new Promise(resolve => window.setTimeout(resolve, IDLE_CHECK_MS));
       else {
-        const saved = await this.save(points, options, own, alive);
+        const saved = await this.save(points, options, own, alive, scope);
         if (saved !== null) return saved;
       }
     }
@@ -180,7 +196,7 @@ export class QuickPoints {
   }
   private async targets(scope: PointsScope, only?: ReadonlySet<string>): Promise<PointsWork> {
     const { map } = this;
-    if (!map) return { cards: [], texts: [], trees: () => [] };
+    if (!map) return { cards: [], texts: [], old: new Set(), theirs: 0, trees: () => [] };
     const notes = await this.host.freshNotesOf(map.nodes.map(node => node.id));
     const byId = new Map(map.nodes.map(node => [node.id, node]));
     const titleOf = ({ id }: MapNode): string => notes.get(id)?.title.trim() ?? "";
@@ -188,7 +204,12 @@ export class QuickPoints {
     const bare = new Set(
       scope === "texts" || scope === "again" ? [] : asked.filter(node => this.writable(node, notes, byId))
     );
+    const standing = new Map(scope === "new" ? [] : asked.map(node => [node.id, this.standing(node, notes)]));
+    const withStanding = (which: Standing): string[] =>
+      [...standing].filter(([, stands]) => stands === which).map(([id]) => id);
     return {
+      old: new Set(withStanding("old")),
+      theirs: withStanding("theirs").length,
       cards: pointsTargets(
         map.nodes.map(node => cardOf(node, notes.get(node.id))),
         id => bare.has(byId.get(id)!)
@@ -198,13 +219,22 @@ export class QuickPoints {
           ? []
           : asked
               .filter(
-                node => this.lacksOfText(node, notes) && (scope !== "again" || textIsAnother(notes.get(node.id)!))
+                node =>
+                  mayWrite(standing.get(node.id) ?? null, scope) &&
+                  (scope !== "again" || textIsAnother(notes.get(node.id)!))
               )
               .map(node => {
                 const { id } = node;
-                const { title, summary, detail } = notes.get(id)!;
+                const { title, summary, detail, preview } = notes.get(id)!;
                 const above = titlesAbove(cardsOver(node, byId).map(titleOf).filter(Boolean));
-                return textPointsTarget({ id, title, now: summaryLead(summary).trim(), detail, above });
+                return textPointsTarget({
+                  id,
+                  title,
+                  now: summaryLead(summary).trim(),
+                  detail,
+                  instead: preview,
+                  above
+                });
               }),
       trees: of => {
         const roots = new Set(of.map(({ id }) => byId.get(id)!).map(node => cardsOver(node, byId)[0] ?? node));
@@ -229,20 +259,15 @@ export class QuickPoints {
     });
   }
   /**
-   * A card with a text whose place on the right has no points: neither its own nor a conclusion in the text. Also one whose text was
-   * changed since its points were read from it. Never a sentence of the user's, and not a book that is still being made.
+   * How the points of a card with a text, or with a preview that says more than its sentence, stand; null when there is nothing to read or
+   * the card may not be touched. Never a sentence of the user's, and not a book that is still being made.
    */
-  private lacksOfText(node: MapNode, notes: ReadonlyMap<string, Note>): boolean {
+  private standing(node: MapNode, notes: ReadonlyMap<string, Note>): Standing {
     const note = notes.get(node.id);
-    if (!note?.detail.trim() || !note.title.trim() || note.status === "running") return false;
-    const owner = summaryOwner(note);
-    if (owner === "user" || owner === "none" || note.aiLocked) return false;
-    if (pointsFromText(note) !== "before") {
-      const preview = note.preview.trim() === note.summary.trim() ? "" : note.preview;
-      if (/[\r\n]/.test(note.summary.trim()) || pointsOf(note.summary, preview, note.detail).length) return false;
-    }
-    if (this.host.isFinalQuestion(node.id) || this.host.bookAtWork(node.id)) return false;
-    return !this.host.locked(node.id, notes) && !this.host.held(node);
+    if (!note?.title.trim() || note.status === "running" || note.aiLocked) return null;
+    const stands = standingOf(note);
+    if (!stands || this.host.isFinalQuestion(node.id) || this.host.bookAtWork(node.id)) return null;
+    return this.host.locked(node.id, notes) || this.host.held(node) ? null : stands;
   }
   /**
    * A card that has only the sentence it came with: not the user's words, no text, preview or points of its own, not a book's plan and
@@ -265,7 +290,8 @@ export class QuickPoints {
     said: readonly string[],
     node: MapNode,
     notes: ReadonlyMap<string, Note>,
-    byId: ReadonlyMap<string, MapNode>
+    byId: ReadonlyMap<string, MapNode>,
+    scope: PointsScope
   ): NotePatch | null {
     const now = cardOf(node, notes.get(node.id));
     const summary = composeDeepSummary(target.now, said);
@@ -275,15 +301,17 @@ export class QuickPoints {
     const note = notes.get(node.id)!;
     const { detail } = note;
     if (summaryLead(now.text) !== target.now || detailAiHash(detail) !== target.hash) return null;
+    const stands = this.standing(node, notes);
     // The text says something else now and has no points: the old ones would contradict it. Those the user changed are not "before".
     if (!said.length)
-      return this.lacksOfText(node, notes) && pointsFromText(note) === "before"
+      return stands === "lacks" && pointsFromText(note) === "before"
         ? { summary: target.now, aiDetail: "follow-up", pointsFrom: "" }
         : null;
     // A program step on the sentence: who wrote it, and what it was checked against, stays as it is.
-    return this.lacksOfText(node, notes)
-      ? { summary, aiDetail: "follow-up", pointsFrom: pointsFromMark(summary, detail) }
-      : null;
+    if (!mayWrite(stands, scope)) return null;
+    // A preview that says more than the sentence keeps its words: a new Summary would take the first paragraph of an older one.
+    const kept = previewOf(note) ? { previewSection: note.previewSection ?? note.preview } : {};
+    return { summary, ...kept, aiDetail: "follow-up", pointsFrom: pointsFromMark(summary, detail) };
   }
 
   /** Writes the points of the cards that still say what the AI read; how many, or null while the chat is at work. */
@@ -291,7 +319,8 @@ export class QuickPoints {
     points: ReadonlyMap<Writing, readonly string[]>,
     options: ConcludeOptions,
     own: PointsStep,
-    alive: () => boolean
+    alive: () => boolean,
+    scope: PointsScope
   ): Promise<number | null> {
     let saved = 0;
     let busy = false;
@@ -313,7 +342,7 @@ export class QuickPoints {
             if (!node) continue;
             // Read right before its write: the file may have been typed in meanwhile.
             const notes = await this.host.freshNotesOf([node.id]);
-            const patch = this.patchOf(target, said, node, notes, byId);
+            const patch = this.patchOf(target, said, node, notes, byId, scope);
             if (!patch) continue;
             const outcome = await this.host.noteChange(node, patch, entry => entries.push(entry));
             if (outcome === "written" && said.length) saved++;
@@ -336,6 +365,39 @@ export class QuickPoints {
     });
     return busy ? null : saved;
   }
+}
+
+const mayWrite = (stands: Standing, scope: PointsScope): boolean =>
+  stands === "lacks" || (stands === "old" && scope === "rewrite");
+/** The preview when it says more than the sentence: a new note's preview repeats that. */
+const previewOf = (note: Note): string => (note.preview.trim() === note.summary.trim() ? "" : note.preview.trim());
+
+export function standingOf(note: Note): Standing {
+  const hasText = !!note.detail.trim();
+  const preview = previewOf(note);
+  const owner = summaryOwner(note);
+  if ((!hasText && !preview) || owner === "none") return null;
+  const list = deepSummaryOf(note.summary);
+  if (owner === "user") return list ? "theirs" : null;
+  const from = pointsFromText(note);
+  if (from) return from === "before" && hasText ? "lacks" : null;
+  if (list) {
+    // Without a text the list is the only place its words stand in.
+    if (!hasText) return null;
+    return owner === "ai" ? "old" : "theirs";
+  }
+  if (/[\r\n]/.test(note.summary.trim())) return null;
+  if (!pointsOf(note.summary, preview, note.detail).length) return hasText ? "lacks" : null;
+  if (pointsOf(note.summary, preview, "").length) {
+    const auto = followedPreview(
+      note.previewSection ?? note.preview,
+      "",
+      note.previewAutoHash,
+      note.previewInitialized === true
+    );
+    return auto.preview === null ? "theirs" : "old";
+  }
+  return writtenBy(note.detailAiHash, detailAiHash(note.detail)) === "user" ? "theirs" : "old";
 }
 
 /** The root topic of a card first, then what stands between it and the card. */

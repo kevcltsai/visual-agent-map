@@ -28,6 +28,7 @@ import {
 } from "./parent-conclusions";
 import { QuickPoints, type PointsPlan, type PointsScope } from "./quick-points";
 import type { RunAvailability } from "./run-availability";
+import type { TopicSelection } from "./topic-selection";
 
 /** What a step behind the map did not finish, why, that no card lost anything, and how to run it again. */
 const unfinished = (label: TranslationKey, error: unknown): string =>
@@ -55,7 +56,15 @@ export interface ConcludeMapHost {
   mapWrite(): MapWrite;
   onTab(node: MapNode): boolean;
   repaints(): HeldRepaints;
+  selection(): Pick<TopicSelection, "state">;
   updateHistoryButtons(): void;
+}
+
+/** One way to run the points that the user may choose. */
+export interface PointsOffer {
+  label: string;
+  plan: PointsPlan;
+  go: () => void;
 }
 
 /**
@@ -207,14 +216,43 @@ export class ConcludeMap {
       done: (count: number) => t("ui.quick_points_done_0", count),
       nothing: t("ui.quick_points_nothing")
     };
-    const run = (count: number, scope: PointsScope) =>
-      this.whole(this.points, count, "ui.command_quick_points", say, scope);
+    const run = (count: number, scope: PointsScope, only?: ReadonlySet<string>) =>
+      this.whole(this.points, count, "ui.command_quick_points", say, scope, only);
     // "new" reads no text, also when one could be read by the time it runs: nobody was told about it.
-    if (!plan.texts || this.wholeRunning.has(this.points)) return run(plan.cards, "new");
+    if (this.wholeRunning.has(this.points)) return run(plan.cards, "new");
     const same = this.host.captureSession();
-    this.ask(plan, () => {
-      if (same()) void run(plan.cards, "all").catch(errorNotice);
-    });
+    const go = (cards: number, scope: PointsScope, only?: ReadonlySet<string>) => (): void => {
+      if (same()) void run(cards, scope, only).catch(errorNotice);
+    };
+    const every = await this.points.plan("rewrite");
+    const { selected, multiSelected } = this.host.selection().state;
+    const picked = new Set([...multiSelected, ...(selected ? [selected] : [])]);
+    const some = picked.size ? await this.points.plan("rewrite", picked) : null;
+    if (!every.old) return plan.texts ? this.ask(plan, go(plan.cards, "all")) : run(plan.cards, "new");
+    this.askWhich(
+      [
+        ...(some?.cards && some.cards < every.cards
+          ? [{ label: t("ui.quick_points_picked_0", some.cards), plan: some, go: go(some.cards, "rewrite", picked) }]
+          : []),
+        ...(plan.cards ? [{ label: t("ui.quick_points_missing_0", plan.cards), plan, go: go(plan.cards, "all") }] : []),
+        { label: t("ui.quick_points_every_0", every.cards), plan: every, go: go(every.cards, "rewrite") }
+      ],
+      every.theirs
+    );
+  }
+  /** Some cards show sentences that were not written as points: which of them give way is the user's to say, with what each choice uses. */
+  askWhich(offers: readonly PointsOffer[], theirs: number): void {
+    new ChoiceModal(
+      this.host.plugin().app,
+      t("ui.command_quick_points"),
+      [t("ui.quick_points_which"), ...(theirs ? [t("ui.quick_points_theirs_0", theirs)] : [])].join(" "),
+      offers.map(({ label, plan, go }) => ({
+        label,
+        description: t("ui.quick_points_offer_0_1_2", plan.old, plan.calls, bookTokensAtLeastOne(plan.tokens)),
+        buttonLabel: t("ui.quick_points_ask_go"),
+        action: go
+      }))
+    ).open();
   }
   /** Reading whole texts costs far more than the points of a new card: the user is told how much, and presses. */
   ask({ cards, texts, calls, tokens }: PointsPlan, go: () => void): void {
@@ -228,7 +266,8 @@ export class ConcludeMap {
     count: number,
     label: TranslationKey,
     say: { none: string; started: (count: number) => string; done: (count: number) => string; nothing?: string },
-    scope: PointsScope = "new"
+    scope: PointsScope = "new",
+    only?: ReadonlySet<string>
   ): Promise<void> {
     if (!count) {
       this.finished(label);
@@ -243,7 +282,7 @@ export class ConcludeMap {
       this.wholeRunning.add(writer);
       try {
         const { written, cleared, error, stopped }: ConcludeResult = await writer.run(
-          { model, label: t(label) },
+          { model, label: t(label), ...(only ? { only } : {}) },
           scope
         );
         if (!same()) return;

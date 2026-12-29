@@ -5247,6 +5247,13 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.quick_points_nothing":
     "AI 看过了，没有补上重点：这些卡不用再补，或写出来的不能用。卡片没有改。要再试，就再执行一次。",
   "ui.quick_points_cleared_0": "有 {0} 张卡的内文改过，AI 看完认为没有重点，所以拿掉了旧的重点。按一次撤销就回来。",
+  "ui.quick_points_which":
+    "AI 会先读完每张卡的正文，再写出读的人最需要的几句。卡片旁边原本那几句会换成新的；正文和预览不会改，按一次撤销就全部还原。",
+  "ui.quick_points_theirs_0": "有 {0} 张不会动：那几句是你写的，或看不出是谁写的。",
+  "ui.quick_points_picked_0": "只写选中的卡片（{0} 张）",
+  "ui.quick_points_missing_0": "只补还没有重点的卡片（{0} 张）",
+  "ui.quick_points_every_0": "整张图（{0} 张）",
+  "ui.quick_points_offer_0_1_2": "其中 {0} 张会换掉原本那几句。问 AI {1} 次，约 {2} 万 token（估算值，不是上限）。",
   "ui.saved_card_0": "已另存为新卡：{0}",
   "ui.saved_card_failed_0": "新卡没有存成：{0}",
   "ui.saved_chat_0": "对话已存成笔记：{0}",

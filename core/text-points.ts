@@ -71,12 +71,14 @@ export const textPointsTarget = (card: {
   title: string;
   now: string;
   detail: string;
+  /** What is read in place of a text: the preview of a card that has only that. */
+  instead?: string;
   above?: readonly string[];
 }): TextPointsTarget => ({
   id: card.id,
   title: card.title,
   now: card.now,
-  text: fitted(wordsOf(card.detail)),
+  text: fitted(wordsOf(card.detail.trim() ? card.detail : (card.instead ?? ""))),
   above: [...(card.above ?? [])],
   hash: detailAiHash(card.detail)
 });

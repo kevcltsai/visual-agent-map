@@ -1,10 +1,11 @@
 // Runs the integration layer as parallel shards of tests/run.cjs plus tests/test-vault.mjs, then fails if any part failed.
 // A passing part prints one summary line, a failing part its whole output (VAM_TEST_VERBOSE=1: every part whole), so logs do not interleave. VAM_TEST_SHARDS sets the shard count (default 3).
 import { spawn } from "node:child_process";
-import { mkdirSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { recordDevEvent } from "./dev-metrics.mjs";
+import suiteShards from "../tests/support-shards.cjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 // In CI the integration suites are cut into as many parts as there are CI shards (each runner gets one); locally into 3.
@@ -15,13 +16,24 @@ export const partsFor = shards => [
 ];
 export const parts = partsFor(Math.max(1, Number(process.env.VAM_TEST_SHARDS) || parseShard()?.count || 3));
 
+export const SECONDS_LINE = "test seconds: ";
 const run = part => new Promise(resolve => {
   const startedAt = Date.now();
-  const child = spawn(process.execPath, part.args, { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
+  // In CI a `node --test` part also writes the seconds of each file, printed for scripts/test-seconds.mjs.
+  const times = process.env.VAM_CI_REPORT_DIR && part.args[0] === "--test" ? join(process.env.VAM_CI_REPORT_DIR, `${process.pid}-${startedAt}-${part.args.length}.seconds`) : "";
+  if (times) mkdirSync(process.env.VAM_CI_REPORT_DIR, { recursive: true });
+  const reporters = times ? ["--test-reporter=tap", "--test-reporter-destination=stdout", "--test-reporter=./scripts/test-seconds-reporter.mjs", `--test-reporter-destination=${times}`] : [];
+  const child = spawn(process.execPath, [...(part.flags ?? []), ...reporters, ...part.args], { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
   const chunks = [];
   child.stdout.on("data", chunk => chunks.push(chunk));
   child.stderr.on("data", chunk => chunks.push(chunk));
-  child.on("close", code => resolve({ ...part, code, durationMs: Date.now() - startedAt, output: Buffer.concat(chunks).toString("utf8") }));
+  child.on("close", code => {
+    if (times) try {
+      process.stdout.write(`${SECONDS_LINE}${JSON.stringify(Object.fromEntries(readFileSync(times, "utf8").trim().split("\n").map(line => JSON.parse(line)).map(([file, took]) => [relative(root, file), took])))}\n`);
+      rmSync(times);
+    } catch (error) { process.stdout.write(`no seconds of ${part.name}: ${error}\n`); }
+    resolve({ ...part, code, durationMs: Date.now() - startedAt, output: Buffer.concat(chunks).toString("utf8") });
+  });
   child.on("error", error => resolve({ ...part, code: 1, durationMs: Date.now() - startedAt, output: String(error) }));
 });
 
@@ -30,7 +42,7 @@ const total = (output, key) => output.match(new RegExp(`^(?:# |ℹ )${key} (\\d+
 
 // CI only: VAM_CI_SHARD=i/n makes one runner run its share of the parts (scripts/ci-shard-gate.mjs checks the shares add up to the whole). Unset: nothing changes.
 // A whole part (tests/run.cjs shard, test-vault.mjs) goes to runner ((position - 1) mod n) + 1; with splitFiles, the files of the `node --test` part are
-// spread over the runners instead: biggest file first (ties by path) onto the runner with the least bytes (ties: lowest number), so the result is deterministic.
+// spread over the runners by the seconds they took in CI (scripts/test-seconds.json; refresh it with scripts/test-seconds.mjs).
 export function parseShard(value = process.env.VAM_CI_SHARD) {
   if (!value) return null;
   const match = /^(\d+)\/(\d+)$/.exec(value);
@@ -38,24 +50,44 @@ export function parseShard(value = process.env.VAM_CI_SHARD) {
   if (!match || index < 1 || index > count) throw new Error(`bad VAM_CI_SHARD=${value}`);
   return { index, count };
 }
-export function splitFiles(files, count, sizeOf) {
-  const loads = Array.from({ length: count }, () => ({ bytes: 0, files: [] }));
-  const sized = files.map(file => ({ file, size: sizeOf(file) })).sort((a, b) => b.size - a.size || (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
+const seconds = JSON.parse(readFileSync(join(root, "scripts/test-seconds.json"), "utf8")).files;
+export const secondsOf = file => seconds[file] ?? 1.5; // a new file, or one that took less than 2 seconds
+// Longest first (ties by path) onto the runner with the fewest seconds (ties: lowest number), so the result is deterministic. `start`: the seconds each runner has already.
+export function splitFiles(files, count, weight = secondsOf, start = []) {
+  const loads = Array.from({ length: count }, (_, i) => ({ seconds: start[i] ?? 0, files: [] }));
+  const sized = files.map(file => ({ file, size: weight(file) })).sort((a, b) => b.size - a.size || (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
   for (const { file, size } of sized) {
-    const lightest = loads.reduce((a, b) => (b.bytes < a.bytes ? b : a));
-    lightest.bytes += size; lightest.files.push(file);
+    const lightest = loads.reduce((a, b) => (b.seconds < a.seconds ? b : a));
+    lightest.seconds += size; lightest.files.push(file);
   }
   return loads.map(load => load.files);
 }
+// The files of one `node --test` part, for every runner two parts that run beside each other. `node --test` starts its files by name, so a long file such as
+// steps-screen-contrast.cjs (7.6 of the 15 minutes) only began when most others were done: the long files get a process of their own, one after the other.
+const LONG_SECONDS = 60;
+function splitNodeFiles(files, count, weight) {
+  const later = laterSeconds(count), long = files.filter(file => weight(file) >= LONG_SECONDS);
+  const longs = splitFiles(long, count, weight, later);
+  const others = splitFiles(files.filter(file => !long.includes(file)), count, weight, later.map(value => value * 2)); // two at a time
+  return longs.map((list, i) => ({ long: list, others: others[i] }));
+}
+// What each runner still has to do after the unit layer: the integration parts, which run.cjs shard goes where as in shardParts with `reverse`.
+function laterSeconds(count) {
+  const suites = readdirSync(join(root, "tests/suites")).filter(file => file.endsWith(".cjs"));
+  return suiteShards.shards(suites, "integration", count).map(load => load.seconds).reverse();
+}
 // `reverse` deals whole parts from the last shard down: integration does this so its heaviest part (run.cjs 1/3, map-chat) does not land on shard 1, which already has the slowest unit load.
-export function shardParts(list, shard, { splitNodeTest = false, reverse = false, sizeOf = file => statSync(`${root}${file}`).size } = {}) {
+export function shardParts(list, shard, { splitNodeTest = false, reverse = false, weight = secondsOf } = {}) {
   if (!shard) return list;
   const { index, count } = shard;
   let position = 0;
   return list.flatMap(part => {
     if (splitNodeTest && part.args[0] === "--test") {
-      const files = splitFiles(part.args.slice(1), count, sizeOf)[index - 1];
-      return files.length ? [{ ...part, args: ["--test", ...files] }] : [];
+      const { long, others } = splitNodeFiles(part.args.slice(1), count, weight)[index - 1];
+      return [
+        { ...part, name: `${part.name}, long`, flags: ["--test-concurrency=1"], args: ["--test", ...long] },
+        { ...part, flags: ["--test-concurrency=2"], args: ["--test", ...others] },
+      ].filter(({ args }) => args.length > 1);
     }
     position += 1;
     const target = (position - 1) % count + 1;

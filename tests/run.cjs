@@ -66,28 +66,14 @@ const directory = path.join(__dirname, 'suites');
 assert.deepEqual(fs.readdirSync(directory).filter(file => file.endsWith('.cjs')).sort(), suites.slice().sort(), 'tests/run.cjs must list every file in tests/suites');
 // `--shard=i/n` (1-based) registers only the suites assigned to shard i of n, so `scripts/test-integration.mjs` can run the integration layer in parallel processes.
 // Suites share no files or process state (every temp path comes from mkdtemp, and each suite passes alone in a fresh process), so any partition keeps the same tests.
-// The assignment is greedy by approximate seconds in the run's layer (default 2) and deterministic; the shards partition `suites`, so no suite is dropped or repeated.
-// Unit weights are GitHub-runner seconds / 5 from the 2026-12-10 CI shard logs (map-chat ~70 s; share-viewer parts cut to ~90 s each,
-// the last ~45 s; heavy-lock with the small suites ~38 s). The integration weights are the older per-suite measure.
+// The assignment is greedy by the seconds each suite took in CI (scripts/test-seconds.json, tests/support-shards.cjs) and deterministic; the shards partition `suites`, so no suite is dropped or repeated.
+const { shardOf } = require('./support-shards.cjs');
 const shard = process.argv.find(value => value.startsWith('--shard='))?.split('=')[1];
-const layerWeights = {
-  unit: { 'sharing-viewer.cjs': 18, 'sharing-viewer-2.cjs': 18, 'sharing-viewer-3.cjs': 18, 'sharing-viewer-4.cjs': 18, 'sharing-viewer-5.cjs': 9, 'map-chat.cjs': 14, 'heavy-lock.cjs': 3, 'test-affected.cjs': 3, 'map-view-color.cjs': 4, 'i18n.cjs': 2 },
-  integration: { 'map-chat.cjs': 60, 'expansion-and-synthesis.cjs': 16, 'map-ai-dialog.cjs': 11, 'notes-repository.cjs': 11, 'visual-map-view.cjs': 9, 'outline-import.cjs': 6, 'reframing.cjs': 5, 'map-structure.cjs': 5 }
-};
-const weights = layerWeights[process.argv.find(value => value.startsWith('--layer='))?.split('=')[1]] ?? layerWeights.integration;
-function shardOf(index, count) {
-  const loads = Array.from({ length: count }, () => ({ weight: 0, suites: [] }));
-  for (const suite of suites.slice().sort((a, b) => (weights[b] ?? 2) - (weights[a] ?? 2) || a.localeCompare(b))) {
-    const lightest = loads.reduce((a, b) => (b.weight < a.weight ? b : a));
-    lightest.weight += weights[suite] ?? 2; lightest.suites.push(suite);
-  }
-  return loads[index - 1].suites;
-}
 let selected = suites;
 if (shard) {
   const [index, count] = shard.split('/').map(Number);
   assert.ok(Number.isInteger(index) && Number.isInteger(count) && count >= 1 && index >= 1 && index <= count, `bad --shard=${shard}`);
-  selected = shardOf(index, count);
+  selected = shardOf(suites, process.argv.find(value => value.startsWith('--layer='))?.split('=')[1], index, count);
 }
 // `VAM_AFFECTED_TESTS=a,b` (set by scripts/test-affected.mjs) registers only the listed suites, as repo paths such as tests/suites/map-model.cjs.
 if (process.env.VAM_AFFECTED_TESTS) {

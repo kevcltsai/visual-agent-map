@@ -3406,8 +3406,10 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-level-status > span { margin: 0; white-space: pre; }
 /* Beside the name of a card there is room for all of it; under a long name it takes the next line, and only the words that the AI is slow may go on over one more. */
 h3 > .vam-level-status { max-width: calc(100% - 8px); }
-h3 > .vam-level-status.is-slow { flex-wrap: wrap; height: auto; }
-.vam-level-status > .vam-research-slow { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* That the AI is still waited for is never cut: first the stage gives way, then the words go on over the next line. The stage counts as short there, so that a new stage does not change the height of the card. */
+:is(h3, .vam-read-head, .vam-level-said) > .vam-level-status.is-slow { flex: 0 1 auto; flex-wrap: wrap; max-width: calc(100% - 8px); height: auto; }
+.vam-level-status.is-slow > .vam-research-stage { flex: 1 1 0; min-width: 5em; }
+.vam-level-status > .vam-research-slow { flex: 0 0 auto; max-width: 100%; white-space: pre-wrap; }
 /* The mark of a card: above it as on the map, in the row where the cards stand close. */
 .vam-level-tag:is(.is-name > *, .vam-read-head > *, h3 > *) { position: static; flex: none; margin-inline-start: 8px; font-weight: 500; }
 .vam-level-menu .vam-level-tag { display: none; }
@@ -3681,8 +3683,14 @@ h3 > .vam-level-status.is-slow { flex-wrap: wrap; height: auto; }
 .vam-view .vam-card-name.is-selected { color: color-mix(in srgb, var(--text-accent) 72%, var(--text-normal)); text-decoration: underline; text-underline-offset: 4px; }
 .vam-card-name > .vam-level-check { display: none; }
 .vam-card-name > .vam-level-status { margin: 0; vertical-align: -1px; }
-.vam-view .is-whole.is-root > .vam-level-said > .vam-level-status { display: block; width: fit-content; margin: -4px 0 6px; }
-.vam-view .is-calm .is-whole > .vam-level-status { position: absolute; top: -9px; right: 10px; max-width: 60%; margin: 0; }
+.vam-view .is-whole.is-root > .vam-level-said > .vam-level-status { display: block; width: fit-content; max-width: 100%; margin: -4px 0 6px; }
+.vam-view .is-whole.is-root > .vam-level-said > .vam-level-status.vam-research-chip { display: flex; }
+.vam-view .is-calm .is-whole > .vam-level-status { position: absolute; top: -9px; right: 10px; max-width: 60%; margin: 0; padding: 0 4px; border-radius: 4px; background: var(--vam-card-bg); }
+/* On the edge of a card there is one line of room: a second one would lie over its name. On a narrow card the step gives way after the stage, and on the narrowest the words go on upwards. */
+.vam-view .is-calm .is-whole > .vam-level-status.is-slow { top: auto; right: 0; bottom: calc(100% - 9px); flex-wrap: nowrap; align-items: flex-end; max-width: 100%; }
+.vam-view .is-calm .is-whole > .vam-level-status.is-slow > .vam-research-stage { min-width: 0; }
+.vam-view .is-calm .is-whole > .vam-level-status.is-slow > .vam-research-step { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.vam-view .is-calm .is-whole > .vam-level-status.is-slow > .vam-research-slow { flex: 0 1 auto; min-width: 0; }
 .is-calm .vam-level-menu { bottom: calc(80px + var(--vam-status-clearance, 0px)); }
 .is-calm .vam-level-menu .is-here { scroll-margin-block: 16px; }
 .vam-canvas.has-legend-open :is(.vam-level-read, .vam-level-menu, .vam-level-main) { --vam-legend-room: inherit; }

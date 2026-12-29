@@ -2,7 +2,14 @@
 
 ## [Unreleased]
 
-This version lets you check cards against the web when you choose, keeps VAM's own data out of your notes, and makes reading and sharing work much better, also on a phone.
+This version changes how AI writes for you: key points fit what each card needs, and research explains a card before it judges it.
+
+### Key points and research, written to be understood
+
+- Key points beside a card lead with what that card needs: a conclusion, concepts or steps, and they can mix.
+- Research and Expand first explain what the card's summary says.
+- New cards from the chat get key points by themselves (a setting turns this off).
+- Points a card already has are not rewritten.
 
 ### Check against the web, when you want it
 
@@ -18,7 +25,7 @@ This version lets you check cards against the web when you choose, keeps VAM's o
 
 ### Easier to read and share
 
-- "Read" shows key points beside each card, the most important first. New cards from the chat get them by themselves (a setting turns this off).
+- "Read" shows key points on the right of each card.
 - "Read" can also explain a picture card by card.
 - Exported pages work well on a phone: scroll anywhere, swipe to turn pages.
 - Translated shares now translate diagrams and linked notes, in one press.

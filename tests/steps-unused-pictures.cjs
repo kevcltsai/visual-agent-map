@@ -70,6 +70,9 @@ test('pictures nobody uses can be found: nothing is ticked at first; only the ti
   const { repo, app, trashed, root, picture } = await vault();
   for (const name of ['a.png', 'b.png', 'c.png']) await picture(name, 2048);
   app.vault.getResourcePath = file => `app://${file.path}`;
+  // As the real trash does: the file is gone from the vault afterwards.
+  const trashFile = app.fileManager.trashFile;
+  app.fileManager.trashFile = async file => { await trashFile(file); if (app.vault.getAbstractFileByPath(file.path)) await app.vault.delete(file); };
   const said = [], opened = [];
   const Modal = class extends dom.makeModal() { open() { opened.push(this); super.open(); } };
   const { MAINTENANCE } = load('ui/maintenance.ts', { obsidian: { ...obsidian, Modal, Notice: dom.makeNotice(said) } });

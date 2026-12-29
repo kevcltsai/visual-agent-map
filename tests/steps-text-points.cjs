@@ -15,7 +15,14 @@ const tick = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms));
 const until = async ready => { for (const end = Date.now() + 4000; !ready();) { if (Date.now() > end) throw new Error('condition not reached'); await tick(5); } };
 
 const STORY = 'A green button stood on the table. Nobody had pressed it for years. The old engineer smiled at the visitors. Then the lights went out in the hall. Someone laughed. The machine answered in 1950 words.';
-const SAID = ['A fitting answer can come without understanding', 'Ask it to explain itself, then judge', 'Every test leaves out what nobody asked', 'People trust a voice too early'];
+const SAID = [
+  { name: 'Answer without understanding', says: 'A fitting answer can come without understanding' },
+  { name: 'Explaining as a test', says: 'Ask a machine to explain itself, then judge' },
+  { name: 'Blind spot', says: 'Every test leaves out what nobody asked' },
+  { name: 'Early trust', says: 'People trust a voice too early' }
+];
+const LINES = SAID.map(({ name, says }) => `**${name}**: ${says}`);
+const says = (...texts) => texts.map(text => ({ name: 'A name', says: text }));
 const target = (more = {}) => core.textPointsTarget({ id: 't', title: 'Machines', now: 'Machines can seem to think.', detail: STORY, ...more });
 const cardsOf = prompt => JSON.parse(prompt.split('Cards (JSON array):\n')[1]);
 const answer = prompt => ({ cards: cardsOf(prompt).map(c => ({ id: c.id, points: SAID })) });
@@ -32,11 +39,33 @@ test('what the AI reads: the words without pictures, comments and addresses; of 
 test('what is used of a reply: numbers of the text only, never the sentence again, as many as the AI found worth it, one or six', () => {
   const [call] = core.textPointsCalls([target()]);
   const used = points => [...core.textPointsOfReply(new Map([['c1', points]]), call).values()][0];
-  same(used(SAID), SAID);
-  same(used(SAID.slice(0, 1)), SAID.slice(0, 1));
+  same(used(SAID), LINES);
+  same(used(SAID.slice(0, 1)), LINES.slice(0, 1));
   same(used([]), [], 'the AI says the text has none');
-  same(used(['It took 73 years to build one', ...SAID.slice(0, 2), 'The machine wrote 1950 words'])?.at(-1), 'The machine wrote 1950 words');
-  assert.equal(used(['Machines can seem to think', 'It costs 12 dollars']), undefined);
+  same(used([...says('It took 73 years to build one'), ...SAID.slice(0, 2), { name: 'Output', says: 'The machine wrote 1950 words' }])?.at(-1), '**Output**: The machine wrote 1950 words');
+  assert.equal(used(says('Machines can seem to think', 'It costs 12 dollars')), undefined);
+});
+
+test('a name that cannot stand on a card is left out and its sentence stays; two concepts with one name are one', () => {
+  const [call] = core.textPointsCalls([target()]);
+  const used = points => [...core.textPointsOfReply(new Map([['c1', points]]), call).values()][0];
+  const { says: said } = SAID[0];
+  for (const name of ['', 'x'.repeat(60), 'Rule of 73', 'See [[Private]]', 'Two\nlines', '!!']) same(used([{ name, says: said }]), [said], JSON.stringify(name));
+  same(used([{ name: '**Blind spot**:', says: said }]), [`**Blind spot**: ${said}`], 'its own marks are not doubled');
+  same(used([SAID[0], { ...SAID[1], name: SAID[0].name }]), LINES.slice(0, 1));
+  const long = `A sentence of a concept may be as long as this one here, because ${'it must stand '.repeat(6)}alone`;
+  same(used([{ name: 'Long', says: long }]), [`**Long**: ${long}`], 'as long as the prompt allows');
+  const { parse } = load('core/steps/text-points/step.ts', { obsidian }).textPointsStep;
+  same([...parse(JSON.stringify({ cards: [{ id: 'c1', points: [SAID[0], 'only words', { name: 'No sentence' }] }] }), { cards: [{ id: 'c1' }] }).values()], [[SAID[0]]]);
+});
+
+test('the titles over a card go along, the nearest last, and a card without any sends none', async () => {
+  const h = await built({ a: CHAPTER });
+  await h.view.conclude.wholeMapPoints(); h.asked[0].go(); await h.settled();
+  const [sent] = cardsOf(h.calls[0]);
+  const titles = []; for (let up = h.view.map.nodes.find(n => n.id === h.node('a').parentId); up; up = h.view.map.nodes.find(n => n.id === up.parentId)) titles.unshift((await h.repo.readNote(up.path)).title);
+  same(sent.above ?? [], titles.slice(-3));
+  assert.ok(titles.length, 'this card has one over it');
 });
 
 test('the mark says that the points come from this text, and nothing once the points or the text are others', () => {
@@ -84,7 +113,7 @@ test('on request: told how much first, nothing is sent before the press; then th
   assert.equal(h.calls.length, 1);
   assert.equal(cardsOf(h.calls[0]).length, 1, 'a card with a conclusion needs none');
   const note = await h.note('a');
-  assert.equal(note.summary, `Machines can seem to think.\n\n${SAID.map(p => `- ${p}`).join('\n')}`);
+  assert.equal(note.summary, `Machines can seem to think.\n\n${LINES.map(p => `- ${p}`).join('\n')}`);
   same([note.detail.trim(), summaryOwner(note), from.pointsFromText(note)], [STORY, 'ai', 'now']);
   await h.view.conclude.wholeMapPoints(); await h.settled();
   same([h.asked.length, h.calls.length], [1, 1], 'pressed again: nothing left to do');
@@ -109,7 +138,7 @@ test('the question counts every card that gets points and every call, also the c
 });
 
 test('the AI answered but nothing of it can be used: it says so, not that no card needs points', async () => {
-  const h = await built({ a: CHAPTER }, { reply: prompt => ({ cards: cardsOf(prompt).map(c => ({ id: c.id, points: ['It costs 12 dollars', 'It took 73 years', 'Only 5 remain', 'It weighs 8 kilos'] })) }) });
+  const h = await built({ a: CHAPTER }, { reply: prompt => ({ cards: cardsOf(prompt).map(c => ({ id: c.id, points: says('It costs 12 dollars', 'It took 73 years', 'Only 5 remain', 'It weighs 8 kilos') })) }) });
   const before = await h.note('a');
   await h.view.conclude.wholeMapPoints(); h.asked[0].go(); await h.settled();
   assert.equal((await h.note('a')).summary, before.summary);
@@ -137,7 +166,7 @@ test('its text was changed and the AI finds no point in it: the old points of th
   await h.view.historyTravel.travel(false);
   const back = await h.note('a');
   same([back.summary, from.pointsFromText(back)], [summary, 'before'], 'the mark comes back with the points');
-  const mine = summary.replace(SAID[1], 'My own words');
+  const mine = summary.replace(LINES[1], 'My own words');
   await h.repo.updateNote(h.node('a').path, { summary: mine });
   await again(h);
   assert.equal((await h.note('a')).summary, mine);
@@ -164,7 +193,7 @@ test('its text was changed and no point of the reply can be used: the old points
   await h.view.conclude.wholeMapPoints(); h.asked[0].go(); await h.settled();
   const { summary } = await h.note('a');
   await h.repo.updateNote(h.node('a').path, { detail: `${STORY} One more thing happened.` });
-  bad = ['It costs 12 dollars'];
+  bad = says('It costs 12 dollars');
   await again(h);
   same([h.calls.length, (await h.note('a')).summary], [2, summary]);
   bad = [null];

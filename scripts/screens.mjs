@@ -112,6 +112,9 @@ async function walkThrough({ page, note, look, opens, windows }) {
     if (look === "閱讀" && (await go(["更多卡片動作"]))) await note("閱讀：卡片的 ⋯", ".menu");
     if (look === EXPORTED) return;
     await again();
+    // The points of a card stand beside it on the page of the card above, not over its own text.
+    if (await go("〔總題的標題〕")) await note(`${look}：打開最上層的卡`);
+    await again();
     if ((await go("〔議題的標題〕")) && (await go(["讀內文", "內文"]))) await note(`${look}：它的內文`);
     await again();
     if (look === "閱讀" && (await go("〔議題的標題〕")) && (await go("〔末端卡的標題〕")) && (await go("動手試"))) {

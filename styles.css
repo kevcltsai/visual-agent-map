@@ -3714,11 +3714,13 @@ h3 > .vam-level-status { max-width: calc(100% - 8px); }
 .vam-view .vam-point-list > .vam-point-more { list-style: none; color: var(--text-muted); }
 .vam-read-card :is(.vam-read-inside, .vam-read-card-points) > .vam-point-list { color: var(--text-normal); font-size: 15px; line-height: 1.5; }
 .vam-read-card .vam-point-list > li + li { margin-top: 3px; }
+/* The name of a concept: over its sentence where there is room, before it where a point has one line. */
+.vam-view .vam-point-name { color: var(--text-normal); font-weight: 600; }
+.vam-view .vam-point-list > li > .vam-point-name { display: block; }
 /* Beside a card of the whole map a point has one line; the rest of it shows under the mouse, and a press opens the text. */
 .vam-level-inside .vam-point-list > li { overflow-wrap: normal; }
 .vam-view .vam-level-inside .vam-point-list button { display: inline-block; vertical-align: bottom; max-width: 100%; height: auto; padding: 0; overflow: hidden; border: 0; background: transparent; box-shadow: none; color: inherit; font: inherit; text-align: start; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .vam-view .vam-level-inside .vam-point-list button:is(:hover, :focus-visible) { color: color-mix(in srgb, var(--text-accent) 72%, var(--text-normal)); }
-.vam-read-points > .vam-point-list { margin-bottom: 16px; }
 /* A card's name, wherever it stands without its card: white, with the sign of a card. */
 .vam-view button.vam-card-name { display: inline-flex; align-items: center; justify-content: flex-start; gap: 7px; max-width: 100%; color: var(--text-normal); font-weight: 550; white-space: nowrap; }
 .vam-card-name::before { content: ""; flex: none; width: 9px; height: 7px; border: 1.3px solid var(--text-muted); border-radius: 2px; box-shadow: 1.5px 1.5px 0 -0.2px var(--background-primary), 2px 2px 0 0 var(--text-muted); opacity: 0.85; }

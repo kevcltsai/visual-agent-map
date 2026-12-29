@@ -3,7 +3,7 @@
 import { t } from "./level-words";
 import { showTrust } from "../trust-frame";
 import { countBelow, isPlanned } from "./planned-cards";
-import { drawPoints, MOST_POINTS } from "./point-list";
+import { drawnWhole, drawPoints, MOST_POINTS } from "./point-list";
 import { drawTag, paintCardMarks, type LevelCard } from "./level-face";
 
 export interface ReadingPage {
@@ -177,8 +177,7 @@ function drawKids(root: HTMLElement, kids: readonly LevelCard[], actions: Readin
         });
       }
     }
-    // A picture, a table and a list say it as they are; a whole paragraph is read as points.
-    if (/^\s*(?:[-*+|]|\d+[.)]\s|!\[)/m.test(kid.points))
+    if (drawnWhole(kid.points))
       actions.markdown(kid.points, big.createDiv("vam-read-card-points vam-hover-markdown"), kid.id);
     else if (kid.bullets.length) drawPoints(big.createDiv("vam-read-card-points is-list"), kid.bullets, MOST_POINTS);
     else big.addClass("is-short");
@@ -201,9 +200,10 @@ function drawText(root: HTMLElement, card: LevelCard, actions: ReadingActions): 
   showTrust(paper, card.trust);
   const inside = paper.createDiv("vam-read-paper-in vam-hover-markdown");
   inside.dataset.vamCheckText = card.id;
-  if (card.points) actions.markdown(card.points, inside.createDiv("vam-read-points"), card.id);
+  if (card.over?.length) drawPoints(inside.createDiv("vam-read-points"), card.over);
+  if (card.before) actions.markdown(card.before, inside.createDiv("vam-read-points"), card.id);
   if (card.body) actions.markdown(card.body, inside.createDiv("vam-read-body"), card.id);
-  if (card.points || card.body || card.text) return;
+  if (card.before || card.body || card.text) return;
   const empty = inside.createDiv("vam-read-empty");
   empty.createDiv({ text: t("ui.level_nothing") });
   actions.tools(empty.createDiv("vam-node-tools vam-read-tools"), card.id);

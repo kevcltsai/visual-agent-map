@@ -11,7 +11,8 @@ import { pressTag } from "../card-marks";
 import { marksOf, UNMARKED, UNRATED, type LevelCard } from "./level-face";
 import type { LevelTree } from "./level-tree";
 import type { LevelViewHost } from "./level-host";
-import { pointsOf } from "./card-points";
+import { isPointList, notIn, pointsOf } from "./card-points";
+import { drawnWhole, withoutPlace } from "./point-list";
 import { MapWords, readWords, type CardPart, type NoteWords } from "./card-words";
 import type { LevelPicture } from "./level-picture";
 import { PlannedCards } from "./planned-cards";
@@ -32,7 +33,8 @@ export class LevelCards {
     private readonly host: Pick<LevelViewHost, "session" | "plain" | "mapCanvas" | "suggested" | "refs" | "pictureOf">,
     private readonly treeOf: (id: string) => LevelTree,
     private readonly flows: () => boolean,
-    private readonly planned = new PlannedCards()
+    private readonly planned = new PlannedCards(),
+    private readonly whole = drawnWhole
   ) {}
   private get map(): MapDocument | null | undefined {
     return this.host.session().map;
@@ -97,7 +99,7 @@ export class LevelCards {
     const said = shown?.preview.trim() === shown?.summary.trim();
     const preview = shown ? this.ownText(id, "preview", shown.preview, shown.summary) : "";
     const summary = shown && !plain.lacksSummary(id, note.summary) ? shown.summary : "";
-    // Points read from the text itself stand beside the card; its page has the text and does not say them first.
+    // Points read from the text itself stand beside the card, not on it as its preview.
     const again = !!note && !!pointsFromText(note);
     const points =
       shown && !said ? [again ? "" : unsaidSummary(summary, shown.preview), preview].filter(Boolean).join("\n\n") : "";
@@ -110,15 +112,24 @@ export class LevelCards {
             .filter(Boolean)
             .join("\n\n")
         : "";
-    const own = this.once(`${id}|own`, [points, body], () => ownOf(points, body));
+    // The points stand on the right of the card; a page that has the text does not say them again over it (the owner, 2026-12-29:
+    // 「點入內文，那一些大綱就會重複在 內文最上層。應該要隱藏」).
+    const before = body ? (said || isPointList(preview) ? "" : preview) : points;
+    const own = this.once(`${id}|own`, [before, body], () => ownOf(before, body));
     const picture = this.pictureOf(id, own.own);
-    const texts = [summary, said ? "" : (shown?.preview ?? ""), body ? note!.detail : "", own.own] as const;
-    const { points: bullets, over } = this.once(`${id}|bullets`, texts, () => pointsOf(...texts));
+    const texts = [summary, said ? "" : (shown?.preview ?? ""), body ? note!.detail : ""] as const;
+    const top = !tree.parent(id);
+    const { bullets, over } = this.once(`${id}|bullets`, [...texts, own.own, top, this.flows()], () => {
+      const given = pointsOf(texts[0], texts[1], "");
+      const bullets = given.length ? given : pointsOf(...texts);
+      return { bullets, over: body ? this.withoutPlaceOf(given, preview, { points, before, body, top }) : [] };
+    });
     return {
       id,
       title: this.titleOf(id),
       line: summary ? this.lines(cardSummary(summary)) : "",
       points,
+      before,
       ...own,
       ...(picture ? { picture } : {}),
       why: drawn?.dataset.changeWhy ?? "",
@@ -128,7 +139,7 @@ export class LevelCards {
       kind: drawn?.querySelector(".vam-hypothesis-tag")?.textContent ?? "",
       below,
       bullets,
-      ...(over && !again ? { over } : {}),
+      ...(over.length ? { over } : {}),
       parts: this.template.beside(this.wordsOf(id, note?.detail ?? ""), this.titleOf(id)),
       trust: trustLevel(note),
       depth: cardDepth(note),
@@ -136,6 +147,20 @@ export class LevelCards {
       color: note?.color,
       text: false
     };
+  }
+  /** What a page has to say over its text because no card has the room for it, without what the page says anyway. */
+  private withoutPlaceOf(
+    given: readonly string[],
+    preview: string,
+    { points, before, body, top }: { points: string; before: string; body: string; top: boolean }
+  ): string[] {
+    const flows = this.flows();
+    const whole = !flows && this.whole(points);
+    const left = !top && whole ? notIn(points, given) : withoutPlace(given, top);
+    // A preview that is a list beside another list under the sentence: the card shows only the latter.
+    const shown = flows ? ownOf(preview, body).own !== body : top || !whole;
+    const listed = shown && isPointList(preview) ? notIn(given.join("\n"), pointsOf("", preview, "")) : [];
+    return notIn(flows ? ownOf(before, body).own : `${before}\n\n${body}`, [...left, ...listed]);
   }
   /** The look before this one never had pictures; its cards have fixed heights. */
   private pictureOf(id: string, text: string): LevelPicture | undefined {

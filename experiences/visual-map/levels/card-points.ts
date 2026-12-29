@@ -3,9 +3,10 @@
 // 「右邊在看圖文書的重點 太瑣碎了吧」). A card without points shows the names of the sections of its text there (`parts`, card-words.ts).
 // Nothing of a text is left out here without a word: how many points stay out of sight is counted where they are drawn (point-list.ts).
 // Pure text, no DOM.
-import { sentenceWithList } from "../../../core/deep-summary";
+import { nameOfPoint, sentenceWithList } from "../../../core/deep-summary";
 import { saysNothingNew } from "../../../core/detail-ai-hash";
 import { isPlaceholder } from "../../../core/note-placeholder";
+import { AFTER_NAME } from "./point-name";
 import { conclusionOf, endPart, knownName, opensWithConclusion, tidyText } from "./text-outline";
 
 const HEADING = /^(#{1,6})\s+(.+?)\s*#*\s*$/;
@@ -298,29 +299,37 @@ function pointsOfText(detail: string, line: string): string[] {
   return once([...said.map(([first]) => first), ...said.flatMap(([, ...rest]) => rest)]);
 }
 
-/**
- * The points of a card: the list under its sentence, else what its preview says, else its conclusion (pointsOfText). `over`: they stand over the text
- * its page shows too, because that does not have them itself.
- */
-export function pointsOf(
-  summary: string,
-  preview: string,
-  detail: string,
-  shown = detail
-): { points: string[]; over: boolean } {
-  const line = sentenceWithList(summary)?.lead ?? summary;
-  const wordsOf = (text: string): string => letters(unmarked(plain(tidyText(text).replace(/\n/g, " "))));
-  for (const text of [line === summary ? "" : summary.slice(summary.indexOf(line) + line.length), preview]) {
-    const points = textsOf(unsaid(text, line));
-    if (!points.length) continue;
-    if (!speaks(detail)) return { points, over: false };
-    // The longest words of a point alone mostly tell it, without reading the whole text again for each card of a big map.
-    const longest = (point: string): string =>
-      [...point.matchAll(/[\p{L}\p{N}]+/gu)].reduce((a, [b]) => (b.length > a.length ? b : a), "");
-    if (!shown.includes(preview.trim() || summary) && points.some(point => !shown.includes(longest(point))))
-      return { points, over: true };
-    const said = wordsOf(shown);
-    return { points, over: !said.includes(wordsOf(text)) && points.some(point => !said.includes(letters(point))) };
+/** The points written with a name keep it apart, so that it can stand over its sentence (point-list.ts). */
+function withNames(points: readonly string[], summary: string): string[] {
+  const named = new Map<string, string>();
+  for (const line of sentenceWithList(summary)?.points ?? []) {
+    const found = nameOfPoint(line);
+    if (!found) continue;
+    const [name, says] = [found.name, found.says].map(text => withoutSource(plain(text)));
+    if (name && says) named.set(letters(name + says), name + AFTER_NAME + says);
   }
-  return { points: pointsOfText(detail, line), over: false };
+  return named.size ? points.map(point => named.get(letters(point)) ?? point) : [...points];
+}
+
+/** A preview that is a list and nothing else is the points of the card, not a text of its own. */
+export const isPointList = (preview: string): boolean =>
+  !!preview.trim() && !/!\[/.test(preview) && preview.split("\n").every(line => !line.trim() || LIST.test(line));
+/** Those that a text does not have in the same words. */
+export function notIn(text: string, points: readonly string[]): string[] {
+  if (!points.length) return [];
+  const said = letters(unmarked(plain(tidyText(text).replace(/\n/g, " "))));
+  return points.filter(point => !said.includes(letters(point)));
+}
+
+/**
+ * The points of a card: the list under its sentence, else what its preview says, else its conclusion (pointsOfText). They stand beside
+ * the card; the page of its text begins with the text (LevelCards.of, `over`).
+ */
+export function pointsOf(summary: string, preview: string, detail: string): string[] {
+  const line = sentenceWithList(summary)?.lead ?? summary;
+  for (const text of [line === summary ? "" : summary.slice(summary.indexOf(line) + line.length), preview]) {
+    const points = withNames(textsOf(unsaid(text, line)), summary);
+    if (points.length) return points;
+  }
+  return pointsOfText(detail, line);
 }

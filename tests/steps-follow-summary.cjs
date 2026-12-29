@@ -260,6 +260,10 @@ test('what the card has to do is settled before the sections, and the writer rea
   assert.match(M.outlineText(reply, 'en'), /Q\?\nWhat this card has to do: For a patient\. To know\.\nOutline/);
   assert.match(M.outlineText(reply, 'zh-TW'), /這張卡要做到： For a patient/);
   assert.ok(!M.outlineText({ ...reply, purpose: undefined }, 'en').includes('What this card has to do'));
+  // A seventh section is mostly the one that says what the card is good for: it was dropped without a word.
+  const seven = { ...reply, outline: Array.from({ length: 7 }, (_, at) => ({ section: `S${at + 1}`, shows: 'x', form: 'text' })) };
+  assert.match(M.outlineText(seven, 'en'), /S7/);
+  assert.doesNotMatch(M.outlineText({ ...seven, purpose: undefined }, 'en'), /S7/);
   // The prompts that speak of it use its name.
   assert.ok(M.OUTLINE_POINTS.zh.includes('purpose') && M.OUTLINE_POINTS.en.includes('purpose'));
 });

@@ -459,7 +459,8 @@ export function outlineText(reply: LookupReply, language: ContentLanguage): stri
   const lines = (reply.outline ?? [])
     .map(item => ({ ...item, section: plain(item.section, 80).replace(/[#|]/g, "").trim() }))
     .filter(item => item.section)
-    .slice(0, 6)
+    // Cut: inside, a guard against a runaway list; a card that is explained first has a section for each thing its summary says
+    .slice(0, reply.purpose ? 10 : 6)
     .map(item => `- ${item.section} | ${item.form} | ${plain(item.shows)}`);
   if (!lines.length) return "";
   const purpose = plain(reply.purpose ?? "", 800);

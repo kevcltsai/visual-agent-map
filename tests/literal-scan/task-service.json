@@ -51,6 +51,21 @@
     },
     {
       "file": "core/steps/task/searched-pages.ts",
+      "text": "淺研究沒有拿這些網頁核對內文，所以分不出哪句話出自哪一頁。要逐句核對，選卡片，按「AI」→「核對」。",
+      "reason": "a line the program itself wrote into notes until 2026-12-29, kept only to recognise and remove it; never sent to a model or written again"
+    },
+    {
+      "file": "core/steps/task/searched-pages.ts",
+      "text": "浅研究没有拿这些网页核对内文，所以分不出哪句话出自哪一页。要逐句核对，选卡片，按“AI”→“核对”。",
+      "reason": "a line the program itself wrote into notes until 2026-12-29, kept only to recognise and remove it; never sent to a model or written again"
+    },
+    {
+      "file": "core/steps/task/searched-pages.ts",
+      "text": "Quick research did not check the text against these pages, so it cannot tell which sentence comes from which page. To check it sentence by sentence, select the card and press “AI” → “Check against the web”.",
+      "reason": "a line the program itself wrote into notes until 2026-12-29, kept only to recognise and remove it; never sent to a model or written again"
+    },
+    {
+      "file": "core/steps/task/searched-pages.ts",
       "text": "淺研究沒有拿這些網頁核對內文，所以分不出哪句話出自哪一頁。要逐項核對，請做「深度研究」。",
       "reason": "a line the program itself wrote into notes until 2026-12-28, kept only to recognise and remove it; never sent to a model or written again"
     },

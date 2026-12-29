@@ -103,7 +103,7 @@ export class NoteLoading {
    * nothing can be pressed, until every tab in sight says it is there. The cards' notes are read on meanwhile.
    */
   async shown(open: Promise<void>): Promise<void> {
-    if (this.host.app().workspace?.layoutReady !== false) return open;
+    if (this.host.app()?.workspace?.layoutReady !== false) return open;
     let early = false;
     const drawn = new Promise<void>(done => {
       this.drawn.push(() => {

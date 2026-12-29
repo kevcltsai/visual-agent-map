@@ -9,6 +9,8 @@ class Disk { getFullPath(path) { return `/vault/${path}`; } static readLocalFile
 obsidian.FileSystemAdapter = Disk;
 const { Repository } = load('repository.ts', { obsidian });
 const { createNoteReadContext } = load('core/note-read-context.ts', { obsidian });
+const { MapFiles } = load('experiences/visual-map/map-files.ts', { obsidian });
+const { fetchMaps } = load('experiences/visual-map/card-store-host.ts', { obsidian });
 const { NoteLoading } = load('experiences/visual-map/note-loading.ts', { obsidian });
 const { element, texts } = require('./support-dom.cjs');
 const { withCardBlock, readCardData } = load('core/card-data.ts', { obsidian });
@@ -161,4 +163,26 @@ test('the map that opens changes while the others are read: what is read next is
   repo.cards.touch(map.nodes[0].path);
   assert.equal((await disk.run(() => repo.readNote(map.nodes[0].path))).title, 'Changed');
   assert.ok(notes.length);
+});
+
+test('a vault last used with an older version, which kept no last map: its first map is found without the others, with an index and without', async () => {
+  for (const indexed of [true, false]) {
+    const { app, repo, disk, paths } = await slowVault(40, { indexed });
+    app.loadLocalStorage = () => null;
+    const files = new MapFiles({ app: () => app, plugin: () => ({ repo, settings: repo.settings }) });
+    const found = await disk.run(() => files.firstMap(() => false));
+    assert.equal(found, [...paths].sort((a, b) => a.localeCompare(b))[0]);
+    assert.ok(disk.waits <= 2, `${disk.waits} waits, index: ${indexed}`);
+  }
+});
+
+test('what is read for the notes on no map is fetched before the write queue is taken, so a map opens meanwhile', async () => {
+  const { repo, disk, paths, contents, notes } = await slowVault(12);
+  const map = JSON.parse(contents.get(paths[3]).match(/```agent-map\n([\s\S]*?)\n```/)[1]);
+  contents.set(paths[3], contents.get(paths[3]).replace(/```agent-map\n[\s\S]*?\n```/, () => '```agent-map\n' + JSON.stringify({ ...map, nodes: map.nodes.slice(1) }) + '\n```'));
+  await disk.run(() => fetchMaps(repo));
+  const before = disk.waits;
+  await disk.run(() => repo.adoptOrphanNodeNotes());
+  assert.equal(disk.waits, before, 'nothing is left to wait for');
+  assert.ok(contents.get(paths[3]).includes(notes[6]), 'and the note is back on its map');
 });

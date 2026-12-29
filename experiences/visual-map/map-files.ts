@@ -154,9 +154,38 @@ export class MapFiles {
       if (stale()) return undefined;
       if (map?.id !== undefined && map.id === last.id) return last.path;
     }
+    if (!last && repo.cards) {
+      const first = await this.firstReadable(stale);
+      if (stale()) return undefined;
+      if (first) return first;
+    }
     const files = repo.workspaceExists() ? await repo.mapFiles() : [];
     if (!files.length) return null;
     return stale() ? undefined : ((await this.defaultMap(files, stale)) ?? undefined);
+  }
+  /**
+   * The map {@link defaultMap} finds where none was looked at yet, as in a vault last used with an older version, when it is among the
+   * first few: they are read by themselves. Null when it is not. Before Obsidian has an index the maps are known by their name.
+   */
+  private async firstReadable(stale: () => boolean): Promise<string | null> {
+    const { repo, settings } = this.plugin;
+    if (!repo.workspaceExists()) return null;
+    const { vault, metadataCache } = this.app;
+    const notes = vault.getMarkdownFiles();
+    const indexed = notes.every(file => metadataCache.getFileCache(file));
+    const files = indexed
+      ? await repo.mapFiles()
+      : notes
+          .filter(file => file.name === "Map.md" && file.path.startsWith(`${settings.workspaceFolder}/`))
+          .sort((a, b) => a.path.localeCompare(b.path));
+    // Cut: inside, the maps after these are looked through by `defaultMap`, together with all others.
+    for (const file of files.slice(0, 4)) {
+      await repo.cards?.lookFirst(file.path);
+      const map = await repo.readMap(file.path).catch(() => null);
+      if (stale()) return null;
+      if (map && !map.aim) return file.path;
+    }
+    return null;
   }
   /**
    * The map a view without one opens: the one looked at last (found by its id when it moved), else the first that is not an old

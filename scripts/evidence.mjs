@@ -8,17 +8,25 @@ import { NOT_PRODUCT } from "./fixed.mjs";
 const PICTURE = /\.(png|jpe?g|webp)$/i;
 /** A release changes these by itself; nothing a user does is different for it. */
 const VERSION_ONLY = /^(manifest\.json|NOTICE)$/;
-const WORDS = /^i18n\/[\w-]+\.ts$/;
+const WORDS = /^i18n\/(en|zh-TW|zh-CN)\.ts$/;
+/** Files no user meets that fixed.mjs still counts as the product. */
+const SETTINGS = /^(\.gitignore|\.prettier(rc\.json|ignore)|\.worktreeinclude|LICENSE|LICENSES\/.*)$/;
+/** A PR begun before this gate existed cannot have a list older than itself. */
+const GATE_SINCE = "2026-12-30T12:00:00Z";
+/** A list has to hold these besides what the change is for: someone looked at the screens, and someone tried to break it. */
+const KINDS = ["look", "break"];
 /** What the checker may fill in; everything else of a test stays as it was agreed. */
-const RESULT = ["passes", "commit", "screenshot", "note"];
+const RESULT = ["passes", "commit", "screenshot", "note", "withdrawn"];
 
 export const HOW =
-  'The list is a JSON file on main of vam-ai-team: {"quote": "<the owner\'s words>", "checker": "<model>, <path of all the checker was sent and said>", "untried": [], ' +
-  '"tests": [{"id", "category", "description", "steps": [], "passes": false}]}. It is committed before the first commit of the PR; the checker then only adds "passes": true, ' +
+  'The list is a JSON file on main of vam-ai-team: {"quote": "<the owner\'s words>", "message": "<cmsg_… of them>", "checker": "<model>, <path of all the checker was sent and said>", "untried": [], ' +
+  '"tests": [{"id", "category", "description", "steps": [], "passes": false}]}, with at least one test of category "look" and one "break". It is committed before the first commit of the PR; the checker then only adds "passes": true, ' +
   '"commit", "screenshot" (a picture in that repository) and "note". Name it in the PR text: "Acceptance: <path>"';
 
 const bodyLines = (body, name) => [...(body ?? "").replace(/\r/g, "").matchAll(new RegExp(`^${name}:[ \\t]*(.+)$`, "gm"))].map(([, line]) => line.trim());
 const same = text => `${text}`.replace(/\s+/g, " ").trim();
+/** A test the owner himself took back, in his words: it no longer has to pass, and stays in the list. */
+const withdrawn = test => /「[^」<>]{2,}」.*cmsg_\w{20,}/.test(test.withdrawn ?? "");
 const agreed = test => JSON.stringify(Object.keys(test).filter(key => !RESULT.includes(key)).sort().map(key => [key, test[key]]));
 
 function parse(text) {
@@ -37,31 +45,46 @@ export function listRefusal(path, io, passing = true) {
   const list = parse(text);
   if (!list) return `${path} is not a JSON list of tests`;
   if (!list.tests.length) return `${path} has no test`;
-  if (!same(list.quote ?? "")) return `${path} does not quote the owner`;
-  const seen = `${list.checker ?? ""}`.split(",").at(-1).trim();
-  if (!seen || io.read(seen) === null) return `${path} does not name a file, on main of vam-ai-team, with all the checker was sent and said`;
+  if (!same(list.quote ?? "") || !/^cmsg_\w{20,}$/.test(list.message ?? "")) return `${path} does not quote the owner, with the id of his message`;
+  const [model, seen, more] = `${list.checker ?? ""}`.split(",").map(part => part.trim());
+  if (!model || !seen || more !== undefined || seen === path || !io.read(seen)?.trim()) return `${path}: "checker" is "<model>, <path>", the path a file on main of vam-ai-team with all the checker was sent and said`;
 
-  const [first] = io.history(path), start = first && parse(io.read(path, first.sha));
-  if (!start) return `the first version of ${path} is not a list of tests`;
-  if (start.tests.some(test => test.passes !== false)) return `${path} did not start with every test failing`;
-  if (same(start.quote) !== same(list.quote)) return `the owner's words in ${path} were changed`;
+  // Every version of the list, the oldest first: a test starts failing and untried, and is then never taken out or rewritten.
+  const history = io.history(path), known = new Map();
+  for (const [index, version] of history.entries()) {
+    const then = parse(io.read(path, version.sha));
+    if (!then) return `a version of ${path} is not a list of tests`;
+    if (same(then.quote) !== same(list.quote)) return `the owner's words in ${path} were changed`;
+    const there = new Map(then.tests.map(test => [test.id, test]));
+    for (const [id, first] of known) {
+      if (!there.has(id)) return `${path}: test ${id} was taken out. A test is never removed`;
+      if (agreed(there.get(id)) !== agreed(first)) return `${path}: test ${id} was rewritten after it was agreed. Only ${RESULT.join(", ")} may change`;
+    }
+    for (const test of then.tests) {
+      if (known.has(test.id)) continue;
+      if (test.passes !== false || test.commit || test.screenshot) return `${path}: test ${test.id} did not start failing and untried${index ? ", though it was added later" : ""}`;
+      known.set(test.id, test);
+    }
+  }
+  if (!history.length) return `${path} has no history on main of vam-ai-team`;
   const now = new Map(list.tests.map(test => [test.id, test]));
   if (now.size !== list.tests.length || list.tests.some(test => !test.id)) return `${path}: every test needs an id of its own`;
-  for (const test of start.tests) {
-    if (!now.has(test.id)) return `${path}: test ${test.id} was taken out. A test is never removed`;
-    if (agreed(now.get(test.id)) !== agreed(test)) return `${path}: test ${test.id} was rewritten after it was agreed. Only ${RESULT.join(", ")} may change`;
-  }
+  for (const id of known.keys()) if (!now.has(id)) return `${path}: test ${id} was taken out. A test is never removed`;
+  for (const test of list.tests) if (!known.has(test.id) || agreed(test) !== agreed(known.get(test.id))) return `${path}: test ${test.id} is not as it was agreed`;
 
   const pictures = new Set();
   for (const test of list.tests) {
     if (!same(test.description ?? "") || !test.steps?.length) return `${path}: test ${test.id} needs a description and steps`;
-    if (!passing) continue;
+    if (!passing || withdrawn(test)) continue;
     if (test.passes !== true) return `${path}: test ${test.id} has not passed ("${same(test.description)}"). Repair it and have the checker try it`;
     if (!/^[0-9a-f]{40}$/.test(test.commit ?? "")) return `${path}: test ${test.id} does not name the full commit that was tried`;
     const shot = test.screenshot ?? "";
     if (!PICTURE.test(shot) || !(io.size(shot) >= 1000)) return `${path}: test ${test.id} has no screenshot on main of vam-ai-team (${shot || "none named"})`;
-    if (pictures.has(shot)) return `${path}: ${shot} stands for two tests. Each needs its own`;
-    pictures.add(shot);
+    const taken = io.history(shot)[0]?.date;
+    if (!(Date.parse(taken) >= Date.parse(history[0].date))) return `${path}: ${shot} is older than the list, so it is not of this try`;
+    const picture = io.sha(shot) ?? shot;
+    if (pictures.has(picture)) return `${path}: ${shot} stands for two tests. Each needs its own`;
+    pictures.add(picture);
   }
   return "";
 }
@@ -69,7 +92,8 @@ export function listRefusal(path, io, passing = true) {
 // files: the PR's changed files as GitHub lists them. io also: started: when the PR's first commit was made; changedSince(commit): the
 // files changed from it to the PR's head, or null when the head is not built on it. forMac: it changes what hands do, which counts on a Mac.
 export function evidenceRefusal(body, files, io, { release = false, forMac = false } = {}) {
-  const product = files.filter(file => !NOT_PRODUCT.test(file.filename) && !(release && VERSION_ONLY.test(file.filename)));
+  const inProduct = name => !NOT_PRODUCT.test(name) && !SETTINGS.test(name);
+  const product = files.filter(file => (inProduct(file.filename) || inProduct(file.previous_filename ?? file.filename)) && !(release && VERSION_ONLY.test(file.filename)));
   if (!product.length) return "";
   const named = bodyLines(body, "Acceptance");
   if (!named.length) return `it changes the product and names no list of tests that passed. ${HOW}`;
@@ -80,21 +104,25 @@ export function evidenceRefusal(body, files, io, { release = false, forMac = fal
       return `"Acceptance: none - <why>" is only for a few words of i18n/*.ts put right. ${HOW}`;
     return "";
   }
-  const touched = new Set(product.map(file => file.filename)), tests = [], untried = [];
+  const touched = new Set(product.flatMap(file => [file.filename, file.previous_filename ?? file.filename])), tests = [], untried = [];
   for (const path of named) {
     const why = listRefusal(path, io);
     if (why) return `${why}. ${HOW}`;
     const list = parse(io.read(path));
-    if (!(Date.parse(io.history(path)[0].date) < Date.parse(io.started))) return `${path} was first written after the work began. What passes is agreed first`;
-    for (const commit of new Set(list.tests.map(test => test.commit))) {
-      const changed = io.changedSince(commit);
-      if (changed === null) return `${path} was tried on ${commit.slice(0, 9)}, which this PR's head is not built on. Try the head again`;
-      const stale = changed.filter(file => touched.has(file));
+    if (Date.parse(io.started) >= Date.parse(GATE_SINCE) && !(Date.parse(io.history(path)[0].date) < Date.parse(io.started)))
+      return `${path} was first written after the work began. What passes is agreed first`;
+    for (const kind of KINDS) if (!list.tests.some(test => test.category === kind)) return `${path} has no test of category "${kind}"`;
+    for (const commit of new Set(list.tests.filter(test => !withdrawn(test)).map(test => test.commit))) {
+      const changed = io.changedSince(commit), then = io.changedAt(commit);
+      if (changed === null || then === null) return `which files changed since ${commit.slice(0, 9)}, the commit ${path} was tried on, cannot be told: the head is not built on it, or over 300 files changed. Try the head again`;
+      // Also what the change held when it was tried: a file put back afterwards is a change too.
+      const stale = changed.filter(file => touched.has(file) || (then.includes(file) && inProduct(file)));
       if (stale.length) return `${stale.slice(0, 5).join(", ")} changed after ${path} was tried. The checker tries it again`;
     }
     tests.push(...list.tests);
     untried.push(...(list.untried ?? []));
   }
+  if (untried.some(item => !same(item.what ?? "") || !same(item.notes ?? ""))) return 'each entry of "untried" needs "what" and the words for the release notes in "notes"';
   if (forMac && !tests.some(test => test.platform === "mac") && !untried.some(item => /\bmac\b/i.test(item.what ?? "")))
     return 'it changes keys, mouse or scrolling, and those count only when seen on a Mac: a test with "platform": "mac", or "Mac" under "untried" with what the release notes say';
   return "";
@@ -112,7 +140,7 @@ export function sentences(section) {
 // section: the release notes of the version the PR sets. onMain(commit): whether main holds it.
 export function releaseRefusal(body, section, io, onMain) {
   const how =
-    'Put "Release acceptance: <path>" in the PR text. That JSON file, on main of vam-ai-team, is {"calibration": {"fault": "<put in on purpose>", "list": "<path>"}, ' +
+    'Put "Release acceptance: <path>" in the PR text. That JSON file, on main of vam-ai-team, is {"calibration": {"fault": "<put in on purpose>", "list": "<path>", "test": "<id that caught it>"}, ' +
     '"walk": "<list of the main flows on the last commit>", "notes": [{"sentence": "<of the release notes, word for word>", "list": "<path>", "test": "<id>"}]}';
   const [path] = bodyLines(body, "Release acceptance");
   if (!path) return `it sets a new version and names nothing behind the release notes. ${how}`;
@@ -121,13 +149,14 @@ export function releaseRefusal(body, section, io, onMain) {
   if (!table) return `there is no JSON ${path} on main of vam-ai-team. ${how}`;
 
   // The checker first has to find a fault we know is there.
-  const { fault, list: trap } = table.calibration ?? {};
-  if (!fault || !trap) return `${path} does not say which fault put in on purpose the checker had to find. ${how}`;
+  const { fault, list: trap, test: caughtBy } = table.calibration ?? {};
+  if (!fault || !trap || !caughtBy) return `${path} does not say which fault put in on purpose the checker had to find. ${how}`;
   let why = listRefusal(trap, io, false);
   if (why) return `${why}. ${how}`;
-  const failed = parse(io.read(trap)).tests.filter(test => test.passes === false && test.commit);
-  if (!failed.length) return `${trap}: no test was turned down, so the fault "${fault}" was not found. What that checker passed does not count`;
-  if (failed.some(test => onMain(test.commit))) return `${trap} was tried on a commit of main. The fault put in must never be there`;
+  const caught = parse(io.read(trap)).tests.find(test => test.id === caughtBy);
+  if (!(caught?.passes === false && /^[0-9a-f]{40}$/.test(caught.commit ?? "") && same(caught.note ?? "") && io.size(caught.screenshot ?? "") >= 1000) || io.history(trap).length < 2)
+    return `${trap}: test ${caughtBy} was not turned down with a commit, a screenshot and a note, so the fault "${fault}" was not found. What that checker passed does not count`;
+  if (onMain(caught.commit)) return `${trap} was tried on a commit of main. The fault put in must never be there`;
 
   why = table.walk ? listRefusal(table.walk, io) : `${path} has no walk through the main flows`;
   if (why) return `${why}. ${how}`;
@@ -143,10 +172,11 @@ export function releaseRefusal(body, section, io, onMain) {
     const { list, test } = rows.get(sentence);
     why = listRefusal(list, io);
     if (why) return `"${sentence}": ${why}`;
-    const { tests, untried = [] } = parse(io.read(list));
-    if (!tests.some(item => item.id === test)) return `"${sentence}": ${list} has no test ${test}`;
-    const unsaid = untried.find(item => !same(item.notes ?? "") || !same(section).includes(same(item.notes)));
-    if (unsaid) return `"${sentence}": ${list} says "${unsaid.what}" was not tried, so the release notes have to say it, in the words of its "notes"`;
+    if (!parse(io.read(list)).tests.some(item => item.id === test && item.passes === true)) return `"${sentence}": ${list} has no passing test ${test}`;
+  }
+  for (const list of new Set([table.walk, ...sentences(section).map(sentence => rows.get(sentence).list)])) {
+    const unsaid = (parse(io.read(list)).untried ?? []).find(item => !same(item.notes ?? "") || !same(section).includes(same(item.notes)));
+    if (unsaid) return `${list} says "${unsaid.what}" was not tried, so the release notes have to say it, in the words of its "notes"`;
   }
   return "";
 }

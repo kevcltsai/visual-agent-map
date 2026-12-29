@@ -158,7 +158,8 @@ export function removalRefusal(body, gone) {
 
 // Added lines that handle keys, the mouse or the trackpad: those behave differently on a Mac.
 const HANDS = /^\+.*\b(keydown|keyup|metaKey|ctrlKey|wheel|pointer(down|move|up)|mouse(down|move|up)|dblclick|contextmenu|dragstart|scrollTop)\b/m;
-export const forMac = files => files.some(file => /\.(ts|css)$/.test(file.filename) && !NOT_PRODUCT.test(file.filename) && HANDS.test(file.patch ?? ""));
+// GitHub leaves out the patch of a very large diff: what it does with hands is then not known, so it counts.
+export const forMac = files => files.some(file => /\.(ts|css)$/.test(file.filename) && !NOT_PRODUCT.test(file.filename) && !/^i18n\//.test(file.filename) && (file.patch === undefined ? file.changes > 0 : HANDS.test(file.patch)));
 
 // Runs the team's own check on one sheet for real AI. read(path): a file on main of the team repository, or null.
 export function checkSheet(id, read) {
@@ -180,17 +181,29 @@ export function checkSheet(id, read) {
   }
 }
 
-// What evidence.mjs reads from the team repository, and from the PR.
-function teamIo(gh, pr) {
+// What evidence.mjs reads from the team repository, and from the PR. Only "there is no such file" is null; any other failure stops the merge.
+export function teamIo(gh, pr) {
   const path = file => file.split("/").map(encodeURIComponent).join("/");
+  const found = new Map();
   const file = (name, ref) => {
-    try { return gh(`${TEAM}/${path(name)}${ref ? `?ref=${ref}` : ""}`); } catch { return null; }
+    const url = `${TEAM}/${path(name)}${ref ? `?ref=${ref}` : ""}`;
+    if (!found.has(url)) {
+      try { const item = gh(url); found.set(url, Array.isArray(item) ? null : item); } catch (error) { if (!/HTTP 404/.test(`${error.stderr}`)) throw error; found.set(url, null); }
+    }
+    return found.get(url);
   };
-  const read = (name, ref) => { const found = file(name, ref); return found ? Buffer.from(found.content, "base64").toString("utf8") : null; };
+  // Over 1 MB GitHub leaves the content out; the blob still has it.
+  const read = (name, ref) => {
+    const item = file(name, ref);
+    if (!item) return null;
+    const { content } = item.content || !item.size ? item : gh(`repos/kevcltsai/vam-ai-team/git/blobs/${item.sha}`);
+    return Buffer.from(content ?? "", "base64").toString("utf8");
+  };
   const size = name => file(name)?.size ?? null;
+  const sha = name => file(name)?.sha ?? null;
   // Newest first from GitHub; a list's history is far shorter than a page.
   const history = name => gh(`repos/kevcltsai/vam-ai-team/commits?path=${path(name)}&per_page=100`).reverse().map(item => ({ sha: item.sha, date: item.commit.committer.date }));
-  return { read, size, history, ...pr };
+  return { read, size, sha, history, ...pr };
 }
 
 // The files that test-push.mjs, as it is at the PR's head, names neither as a push check nor as CI only.
@@ -252,23 +265,32 @@ async function main(number, checkOnly) {
   const fixed = fixedLines(pr.body, files.some(file => !NOT_PRODUCT.test(file.filename)));
   if (fixed.why) return fixed.why;
 
-  const changelog = at(pr.head.sha, "CHANGELOG.md"), manifest = at(pr.head.sha, "manifest.json");
-  const version = files.some(file => file.filename === "manifest.json") && JSON.parse(manifest).version;
-  const release = Boolean(version) && version !== JSON.parse(at("main", "manifest.json")).version;
+  const changelog = at(pr.head.sha, "CHANGELOG.md"), version = JSON.parse(at(pr.head.sha, "manifest.json")).version;
+  const before = JSON.parse(at("main", "manifest.json")).version;
+  // A new version, or other release notes for one that has no tag yet.
+  const notes = text => { try { return changelogSection(text, version); } catch { return ""; } };
+  const tagged = () => { try { gh(`${repo}/git/ref/tags/${version}`); return true; } catch (error) { if (/HTTP 404/.test(`${error.stderr}`)) return false; throw error; } };
+  const release = version !== before || (files.some(file => file.filename === "CHANGELOG.md") && notes(changelog) !== notes(at("main", "CHANGELOG.md")) && !tagged());
+  const compare = (from, to) => {
+    try {
+      const { status, files: changed = [] } = gh(`${repo}/compare/${from}...${to}`);
+      // GitHub lists at most 300 files: past that, which ones changed is not known.
+      return changed.length < 300 ? { status, files: changed.map(file => file.filename) } : null;
+    } catch (error) { if (/HTTP 404/.test(`${error.stderr}`)) return null; throw error; }
+  };
+  const commits = [];
+  for (let page = 1; commits.length === (page - 1) * 100; page++) commits.push(...gh(`${repo}/pulls/${number}/commits?per_page=100&page=${page}`));
   const io = teamIo(gh, {
-    started: gh(`${repo}/pulls/${number}/commits?per_page=1`)[0].commit.committer.date,
-    changedSince: commit => {
-      try {
-        const { status, files: changed = [] } = gh(`${repo}/compare/${commit}...${pr.head.sha}`);
-        // GitHub lists at most 300 files: past that, which ones changed is not known.
-        return ["ahead", "identical"].includes(status) && changed.length < 300 ? changed.map(file => file.filename) : null;
-      } catch { return null; }
-    }
+    // The author's date: a rebase or an amend keeps it.
+    started: commits.map(item => item.commit.author.date).sort()[0],
+    changedSince: commit => { const found = compare(commit, pr.head.sha); return found && ["ahead", "identical"].includes(found.status) ? found.files : null; },
+    changedAt: commit => compare("main", commit)?.files ?? null
   });
-  const unshown = evidenceRefusal(pr.body, files, io, { release, forMac: forMac(files) });
+  const unshown = evidenceRefusal(pr.body, files, io, { release: version !== before, forMac: forMac(files) });
   if (unshown) return unshown;
   if (release) {
-    const onMain = commit => ["ahead", "identical"].includes(gh(`${repo}/compare/${commit}...main`).status);
+    if (gh(`${repo}/compare/${pr.head.sha}...main`).ahead_by) return "a version or its release notes can only go in on top of the latest main: merge origin/main, walk through the main flows again, push";
+    const onMain = commit => ["ahead", "identical"].includes(compare(commit, "main")?.status);
     const unbacked = releaseRefusal(pr.body, changelogSection(changelog, version), io, onMain);
     if (unbacked) return unbacked;
   }

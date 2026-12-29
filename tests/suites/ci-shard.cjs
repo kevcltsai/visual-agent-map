@@ -308,64 +308,93 @@ test('merge-pr: two branches that each pass but break the check together are not
 
 test('merge-pr: a product change needs an agreed list of tests that all passed, each with a screenshot', async () => {
   const { evidenceRefusal, releaseRefusal } = await mod('evidence.mjs');
-  const commit = 'a'.repeat(40), trapped = 'b'.repeat(40);
-  const agreed = { id: 'T1', category: 'old data', description: '舊圖看得到新寫法', steps: ['開舊圖', '補重點'], passes: false };
-  const done = (more = {}) => ({ ...agreed, passes: true, commit, screenshot: 'r/1.png', note: '看到了', ...more });
-  const list = (tests, more = {}) => JSON.stringify({ quote: '看得到', checker: 'opus, r/seen.md', untried: [], tests, ...more });
-  const team = { 'r/seen.md': 'all', 'r/ok.json': list([done()]) };
-  let first = list([agreed]);
-  const io = { read: (file, ref) => ref ? first : team[file] ?? null, size: file => file.endsWith('.png') ? 5000 : null,
-    history: () => [{ sha: 's', date: '2026-12-01T00:00:00Z' }], started: '2026-12-02T00:00:00Z', changedSince: () => [] };
+  const { forMac, teamIo } = await mod('merge-pr.mjs');
+  const commit = 'a'.repeat(40), trapped = 'b'.repeat(40), message = `cmsg_${'x'.repeat(24)}`;
+  const agreed = (id, category) => ({ id, category, description: `${id} 看得到`, steps: ['開舊圖', '補重點'], passes: false });
+  const first = [agreed('T1', 'old data'), agreed('L1', 'look'), agreed('B1', 'break')];
+  const pass = (test, more = {}) => ({ ...test, passes: true, commit, screenshot: `r/${test.id}.png`, note: '看到了', ...more });
+  const list = (tests, more = {}) => JSON.stringify({ quote: '看得到', message, checker: 'opus, r/seen.md', untried: [], tests, ...more });
+  const team = { 'r/seen.md': 'all' }, versions = {};
+  const put = (path, ...all) => { versions[path] = all; team[path] = all.at(-1); };
+  const good = () => put('r/ok.json', list(first), list(first.map(test => pass(test))));
+  good();
+  const io = { read: (file, ref) => (ref === undefined ? team[file] : versions[file][ref]) ?? null, size: file => file.endsWith('.png') ? 5000 : null, sha: file => file,
+    history: file => file.endsWith('.png') ? [{ sha: 0, date: '2027-01-02T00:00:00Z' }] : versions[file].map((_, sha) => ({ sha, date: '2027-01-01T00:00:00Z' })),
+    started: '2027-01-01T06:00:00Z', changedSince: () => [], changedAt: () => ['core/a.ts', 'core/put-back.ts'] };
   const files = [{ filename: 'core/a.ts', changes: 40 }, { filename: 'tests/x.cjs' }];
   const says = (body, more = {}, changed = files, how = {}) => evidenceRefusal(body, changed, { ...io, ...more }, how);
   const PR = 'Acceptance: r/ok.json';
   assert.equal(says(PR), '');
-  assert.equal(says('', {}, [{ filename: 'scripts/x.mjs' }, { filename: 'README.md' }]), '');
+  assert.equal(says('', {}, [{ filename: 'scripts/x.mjs' }, { filename: 'README.md' }, { filename: '.gitignore' }]), '');
   // What PR 1013 came with: lines that say it was tried, and no list.
   assert.match(says('Tested: opened | a map | points changed | Linux\nTested: looked | not needed: no layout changed'), /names no list/);
   assert.match(says('Acceptance: r/none.json'), /there is no list/);
   assert.match(says('Acceptance: none - only the prompt changed'), /only for a few words/);
+  assert.match(says('Acceptance: none - one misspelled word', {}, [{ filename: 'i18n/han-fold.ts', changes: 2 }]), /only for a few words/);
   assert.equal(says('Acceptance: none - one misspelled word', {}, [{ filename: 'i18n/en.ts', changes: 2 }]), '');
   assert.match(says(PR, { size: () => null }), /no screenshot/);
-  assert.match(says(PR, { history: () => [{ sha: 's', date: '2026-12-03T00:00:00Z' }] }), /after the work began/);
+  assert.match(says(PR, { sha: () => 'same picture' }), /stands for two tests/);
+  assert.match(says(PR, { history: file => [{ sha: 0, date: file.endsWith('.png') ? '2026-01-01T00:00:00Z' : '2027-01-01T00:00:00Z' }] , read: (file, ref) => ref === undefined ? team[file] : versions[file][0] }), /older than the list/);
+  assert.match(says(PR, { started: '2026-12-31T00:00:00Z' }), /after the work began/);
+  assert.equal(says(PR, { started: '2026-12-29T00:00:00Z' }), '', 'begun before the gate');
   assert.match(says(PR, { changedSince: () => ['core/a.ts'] }), /changed after/);
+  assert.match(says(PR, { changedSince: () => ['core/put-back.ts'] }), /changed after/);
   assert.equal(says(PR, { changedSince: () => ['core/other.ts'] }), '');
-  assert.match(says(PR, { changedSince: () => null }), /not built on/);
+  assert.match(says(PR, { changedSince: () => null }), /cannot be told/);
   assert.match(says(PR, {}, files, { forMac: true }), /seen on a Mac/);
-  const { forMac } = await mod('merge-pr.mjs'), view = 'experiences/visual-map/view.ts';
-  assert.ok(forMac([{ filename: view, patch: '@@ -1 +1 @@\n+  root.addEventListener("wheel", move);' }]));
-  assert.ok(!forMac([{ filename: view, patch: '@@ -1 +1 @@\n-  root.addEventListener("wheel", move);\n+  const title = "a";' }]), 'taken out');
-  assert.ok(!forMac([{ filename: 'scripts/wander/app.mjs', patch: '+ keydown' }, { filename: view }]));
 
-  const refused = (tests, pattern, more) => { team['r/ok.json'] = list(tests, more); assert.match(says(PR), pattern); team['r/ok.json'] = list([done()]); };
-  refused([done({ passes: false })], /has not passed/);
-  refused([done({ description: '簡單一點的題目' })], /was rewritten/);
-  refused([done({ steps: ['開舊圖'] })], /was rewritten/);
-  refused([done({ id: 'T2' })], /was taken out/);
-  refused([done(), done({ id: 'T2' })], /stands for two tests/);
-  refused([done()], /words in .* were changed/, { quote: '別的話' });
-  first = list([done()]);
-  assert.match(says(PR), /did not start with every test failing/);
-  first = list([agreed]);
+  const refused = (versionsNow, pattern) => { put('r/ok.json', ...versionsNow); assert.match(says(PR), pattern); good(); };
+  const tried = first.map(test => pass(test));
+  refused([list(first), list([pass(first[0], { passes: false }), tried[1], tried[2]])], /has not passed/);
+  refused([list(first), list([{ ...tried[0], description: '簡單一點' }, tried[1], tried[2]])], /was rewritten/);
+  refused([list(first), list(tried.slice(1))], /was taken out/);
+  refused([list(first), list([...tried, pass(agreed('T2', 'x'))])], /added later/);
+  refused([list(first), list([...first, agreed('T2', 'x')]), list(tried)], /was taken out/);
+  refused([list(tried)], /did not start failing/);
+  refused([list(first, { quote: '別的話' }), list(tried)], /words in .* were changed/);
+  refused([list([first[0]]), list([tried[0]])], /category "look"/);
+  refused([list(first, { message: '' }), list(tried, { message: '' })], /id of his message/);
+  refused([list(first), list(tried, { checker: 'r/seen.md' })], /"checker" is/);
+  put('r/ok.json', list(first), list([pass(first[0], { passes: false, withdrawn: `「這題不用了」 ${message}` }), tried[1], tried[2]]));
+  assert.equal(says(PR), '', 'the owner took it back');
+  good();
 
-  const trap = list([done({ passes: false, commit: trapped })]);
-  team['r/trap.json'] = trap;
+  const down = pass(first[0], { passes: false, commit: trapped, note: '舊圖還是舊寫法' });
+  put('r/trap.json', list(first), list([down, first[1], first[2]]));
   const section = '### Points\n\n- Points are new. Old maps too.';
   const notes = [{ sentence: 'Points are new.', list: 'r/ok.json', test: 'T1' }, { sentence: 'Old maps too.', list: 'r/ok.json', test: 'T1' }];
   const release = (more = {}, text = section, onMain = at => at === commit) => {
-    team['r/release.json'] = JSON.stringify({ calibration: { fault: '舊圖留舊寫法', list: 'r/trap.json' }, walk: 'r/ok.json', notes, ...more });
+    team['r/release.json'] = JSON.stringify({ calibration: { fault: '舊圖留舊寫法', list: 'r/trap.json', test: 'T1' }, walk: 'r/ok.json', notes, ...more });
     return releaseRefusal('Release acceptance: r/release.json', text, io, onMain);
   };
   assert.equal(release(), '');
   assert.match(releaseRefusal('', section, io, () => true), /names nothing/);
   assert.match(release({ notes: notes.slice(0, 1) }), /1 sentence\(s\).*Old maps too/);
-  assert.match(release({ notes: [notes[0], { ...notes[1], test: 'T9' }] }), /has no test T9/);
-  assert.match(release({ calibration: { fault: 'x', list: 'r/ok.json' } }), /was not found/);
+  assert.match(release({ notes: [notes[0], { ...notes[1], test: 'T9' }] }), /no passing test T9/);
+  assert.match(release({ calibration: { fault: 'x', list: 'r/ok.json', test: 'T1' } }), /was not found/);
   assert.match(release({}, section, () => true), /must never be there/);
-  team['r/ok.json'] = list([done()], { untried: [{ what: 'Windows', notes: 'Not tried on Windows.' }] });
+  put('r/ok.json', list(first), list(tried, { untried: [{ what: 'Windows', notes: 'Not tried on Windows.' }] }));
   assert.match(release(), /Windows.*was not tried/);
   const said = `${section} Not tried on Windows.`;
   assert.equal(release({ notes: [...notes, { sentence: 'Not tried on Windows.', list: 'r/ok.json', test: 'T1' }] }, said), '');
+
+  const view = 'experiences/visual-map/view.ts';
+  assert.ok(forMac([{ filename: view, patch: '@@ -1 +1 @@\n+  root.addEventListener("wheel", move);' }]));
+  assert.ok(forMac([{ filename: view, changes: 9000 }]), 'a patch GitHub leaves out');
+  assert.ok(!forMac([{ filename: view, patch: '@@ -1 +1 @@\n-  root.addEventListener("wheel", move);\n+  const title = "a";' }]), 'taken out');
+  assert.ok(!forMac([{ filename: 'scripts/wander/app.mjs', patch: '+ keydown' }]));
+
+  const gh = url => {
+    if (url.includes('gone')) throw Object.assign(new Error('x'), { stderr: 'HTTP 404' });
+    if (url.includes('down')) throw Object.assign(new Error('rate limit'), { stderr: 'HTTP 403' });
+    if (url.includes('git/blobs')) return { content: Buffer.from('big').toString('base64') };
+    return url.includes('folder') ? [] : { content: '', size: 2e6, sha: 's' };
+  };
+  const real = teamIo(gh, {});
+  assert.equal(real.read('gone'), null);
+  assert.equal(real.read('folder'), null);
+  assert.equal(real.read('large'), 'big');
+  assert.throws(() => real.read('down'), /rate limit/);
 });
 
 test('a repeated failure: its file is read from the log, an unchecked push is named, and merge-pr wants the file in the push check', async () => {

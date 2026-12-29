@@ -470,7 +470,7 @@ test('the preview (快速研究): each card one look-up and one brief with no pl
     assert.equal(h.asks.length, 3);
     assert.equal(h.calls.length, 1);
     h.asks.length = 0;
-    await h.view.researchAll.startResearchAll(undefined, false, true);
+    await h.view.researchAll.startResearchAll(undefined, true);
     await ended(h);
     assert.deepEqual([...new Set(titles(h))], ['Kid1', 'Kid2', 'Root']);
     assert.equal((await h.note(h.kids[0])).researchOverview, undefined);
@@ -580,7 +580,7 @@ test('words the user changed stay at every level, also when no number changed', 
   await settled();
   assert.equal((await h.note(h.kids[0])).summary, 'My own words');
   assert.match((await h.note(h.kids[1])).summary, /^Edited in the note itself\./);
-  await h.view.researchAll.startResearchAll(undefined, false, true);
+  await h.view.researchAll.startResearchAll(undefined, true);
   await ended(h);
   const note = await h.note(h.kids[0]);
   assert.equal(note.summary, 'My own words', 'a deep research keeps it too');
@@ -1090,7 +1090,7 @@ test('a card researched by itself (card menu, topic chat, new card) also looks u
 });
 
 // ---- what the user is told when a run ends or has nothing to do, and whose summary it may replace ----
-const RA = h => h.view.researchAll.startResearchAll(undefined, false, true);
+const RA = h => h.view.researchAll.startResearchAll(undefined, true);
 test('the arrow menu and the narrow ⋯ list the same entries in the same order: 詳細摘要, 快速研究, 完整研究, then the others', async () => {
   const h = await tree();
   const arrow = [];
@@ -1153,7 +1153,7 @@ test('the light level with nothing left says why and what to choose', async () =
   await h.sync();
   await h.view.treeProof.levels.start('preview');
   assert.equal(h.asks.length, 0);
-  assert.match(notices.at(-1), /^All 3 cards already have content.*“Detailed summary”.*“Re-research all”/);
+  assert.match(notices.at(-1), /^All 3 cards already have content.*“Detailed summary”.*“Research all” and choose “All”/);
 });
 
 test('the deep research lists the locked card; a second one says why nothing starts', async () => {
@@ -1172,7 +1172,7 @@ test('the deep research lists the locked card; a second one says why nothing sta
   const asked = h.asks.length;
   assert.equal(await RA(h), true);
   assert.equal(h.asks.length, asked);
-  assert.match(notices.at(-1), /^All 5 cards already have content.*select a card and press "AI", then "Full research".*“Re-research all”/);
+  assert.match(notices.at(-1), /^All 5 cards already have content.*select a card and press "AI", then "Full research".*“Research all” and choose “All”/);
 });
 
 test('a question tree that is all researched says so too, before anything is asked', async () => {

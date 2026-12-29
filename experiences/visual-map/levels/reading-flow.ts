@@ -332,14 +332,14 @@ function drawText(
   const inside = paper.createDiv("vam-read-paper-in vam-hover-markdown");
   // 「核對這幾句」 finds the card of a selection by this.
   inside.dataset.vamCheckText = card.id;
+  if (card.over?.length) drawPoints(inside.createDiv("vam-read-points"), card.over);
   if (text) {
-    if (card.over?.length) drawPoints(inside.createDiv("vam-read-points"), card.over);
     const body = inside.createDiv("vam-read-body");
     actions.markdown(text, body, card.id, () => {
       foldEnd(body);
       drawn();
     });
-  } else if (!card.text) {
+  } else if (!card.text && !card.over?.length) {
     const empty = inside.createDiv("vam-read-empty");
     empty.createDiv({ text: t("ui.level_nothing") });
     actions.tools(empty.createDiv("vam-node-tools vam-read-tools"), card.id);

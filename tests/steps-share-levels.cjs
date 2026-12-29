@@ -71,6 +71,38 @@ test('what a note hides and the folders of the notes it links to do not travel i
   assert.ok(!/Private|Hidden/.test(JSON.stringify(nodes.map(item => item.reading))));
 });
 
+const many = n => Array.from({ length: n }, (_, i) => `Point number ${'abcdefghi'[i]}`);
+const LISTED = n => `So it is.\n\n${many(n).map(name => `- ${name}`).join('\n')}`;
+test('points over the text of a page, in the file: what no card shows, in the older look too, and nothing twice for a card around a picture', () => {
+  const cards = { a: note({ summary: LISTED(9), detail: 'A text of its own.' }), b: note({ summary: LISTED(3), detail: 'A text of its own.' }) };
+  const over = (levels, more = {}) => {
+    const all = { ...map, ...more };
+    const { nodes } = plain(withLevels({ nodes: all.nodes.map(({ id }) => ({ id })) }, { map: all, notes: new Map(Object.entries(cards)), levels }, true));
+    return ['a', 'b'].map(id => nodes.find(item => item.id === id)?.reading?.over);
+  };
+  for (const tabs of [false, true]) assert.deepEqual(over({ shown: true, tabs, two: false }), [many(9).slice(6), undefined], `tabs: ${tabs}`);
+  const image = { id: 'i', kind: 'annotated-image', path: 'p.png', x: 0, y: 0, w: 400, h: 300, anchors: [{ id: 'one', at: { kind: 'image-2d', x: 0.1, y: 0.5 } }, { id: 'two', at: { kind: 'image-2d', x: 0.9, y: 0.5 } }], relations: [{ id: 'r1', from: 'one', to: 'a', label: '', direction: 'none', ring: true }, { id: 'r2', from: 'two', to: 'b', label: '', direction: 'none', ring: true }] };
+  assert.deepEqual(over({ shown: true, tabs: false, two: false }, { nodes: [node('a', null), node('b', null)], canvasItems: [image] }), [many(9).slice(6), undefined], 'they hang on the picture, which shows their points');
+  assert.deepEqual(over({ shown: true, tabs: false, two: false }, { nodes: [node('a', null), node('b', 'a')] }), [many(9), undefined], 'a card with nothing above it says them all');
+});
+
+test('in another language the page says the points no card has room for, once; a card without a text says them all, as in its own language', () => {
+  const dom = require('./support-dom.cjs');
+  const { createLevelTexts } = load('experiences/sharing/viewer/level-texts.ts');
+  const over = (reading, parent, text = 'Ein eigener Text.', told = {}) => {
+    const item = { id: 'a', title: 'A', reading };
+    const host = { make: tag => dom.element(tag), ui: () => ({ levels: {} }), language: () => 'de', translated: () => true, info: new Map([['a', item]]), texts: new Map(), refs: [], cards: new Map(), assets: {}, markersOf: () => [], textOf: () => ({ title: 'A', summary: LISTED(9), previewHtml: '<p>x</p>' }), fillNote: into => { into.text = text; } };
+    return plain(createLevelTexts(host, told)(() => ({ kids: () => [], parent: () => parent })).of('a').over ?? []);
+  };
+  for (const told of [{}, { tabs: true }]) {
+    assert.deepEqual(over({ text: true }, 'up', undefined, told), many(9).slice(6));
+    assert.deepEqual(over({ text: true }, null, undefined, told), many(9));
+    assert.deepEqual(over({ text: true }, 'up', 'Ein Text: point number h.', told), ['Point number g', 'Point number i']);
+    assert.deepEqual(over({ preview: true, points: true }, 'up', '', told), many(9));
+    assert.deepEqual(over({}, 'up', '', told), []);
+  }
+});
+
 const STATE = `(() => {
   const canvas = document.querySelector('.vam-canvas'), seen = el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
   const cards = selector => [...document.querySelectorAll(selector)].filter(seen).map(el => el.dataset.levelId);

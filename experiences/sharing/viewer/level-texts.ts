@@ -139,6 +139,17 @@ function textsWith(
         })
       : list(bullets);
 
+  /** The preview is not translated: a card without a text says its points on its page, as it does in its own language. */
+  function overIn(id: string, says: ShareReading, bullets: readonly string[], top: boolean): readonly string[] {
+    if (!says.text) return says.preview ? bullets : [];
+    const left = withoutPlace(bullets, top);
+    if (!left.length) return left;
+    const text = host.make("div");
+    host.fillNote(text, id);
+    const said = letters(text.textContent ?? "");
+    return left.filter(point => !said.includes(letters(point)));
+  }
+
   const flat = (summary: string): string =>
     told.tabs ? cardSummary(summary) : cardSummary(summary).replace(/\n\s*\n/g, "\n");
   /** 查不到來源 on the map opens a menu; here a press says how many claims, as on the page's own card. */
@@ -190,7 +201,7 @@ function textsWith(
     const body = says.text ? NOTE : "";
     const bullets = bulletsIn(says, summary);
     // In another language they are told by the translated summary, as beside the card.
-    const over = !host.translated() ? list(says.over) : body ? withoutPlace(bullets, !tree.parent(id), !told.tabs) : [];
+    const over = host.translated() ? overIn(id, says, bullets, !tree.parent(id)) : list(says.over);
     // Every card of the map has a status, and the small cards keep room for its mark.
     const mark = marksOf(drawn, "complete", pressOf);
     const picture = pictureOf(item);

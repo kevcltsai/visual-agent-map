@@ -20,9 +20,10 @@ export const MOST_NAMES = 7;
 const shownOf = (points: readonly string[], most: number): readonly string[] =>
   points.length === most + 1 ? points : points.slice(0, most);
 /** The points that stand nowhere but over the text: those beyond what a card shows, and all of a card without a card above it. */
-/** On the older page a card shows its whole list (reading-page.ts), so there only the latter. */
-export const withoutPlace = (points: readonly string[], top: boolean, flows = true): readonly string[] =>
-  top ? points : !flows ? [] : points.slice(shownOf(points, MOST_POINTS).length);
+export const withoutPlace = (points: readonly string[], top: boolean): readonly string[] =>
+  top ? points : points.slice(shownOf(points, MOST_POINTS).length);
+/** The older page draws a picture, a table and a list as they are, whole; a paragraph is read as points. */
+export const drawnWhole = (points: string): boolean => /^\s*(?:[-*+|]|\d+[.)]\s|!\[)/m.test(points);
 /** `press`: what a point leads to; without it the card around the list answers. */
 export function drawPoints(
   into: HTMLElement,

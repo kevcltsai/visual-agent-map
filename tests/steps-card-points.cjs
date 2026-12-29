@@ -126,10 +126,10 @@ test('what someone wrote as a list, or in a line or two, stands there as it is',
   assert.deepEqual(plain(pointsOf('X', '', '## 背景\n\n人少吃一餐。\n\n## 效果\n\n瘦 8 公斤。')), ['背景：人少吃一餐', '效果：瘦 8 公斤']);
 });
 
-const cardOf = (note, { top = false } = {}) => {
+const cardOf = (note, { top = false, older = false } = {}) => {
   const notes = { get: id => (id === 'a' ? { title: 'A', detail: '', preview: '', ...note } : undefined) };
   const host = { session: () => ({ map: { nodes: [{ id: 'a', path: 'x/A.md' }] }, notes }), plain: () => ({ previewNote: (_, shown) => shown, lacksSummary: () => false }), mapCanvas: () => ({ cardEls: new Map() }), suggested: () => ({ cards: { textWithout: (_, text) => text } }), refs: () => ({ linked: { cardOf: () => undefined, titleOf: () => undefined } }) };
-  return new LevelCards(host, () => ({ kids: () => [], parent: () => (top ? null : 'up') }), () => true).of('a');
+  return new LevelCards(host, () => ({ kids: () => [], parent: () => (top ? null : 'up') }), () => !older).of('a');
 };
 const all = (root, name) => [...(root.classList?.contains(name) ? [root] : []), ...(root.children ?? []).flatMap(child => all(child, name))];
 const words = el => [el.textContent ?? el.text ?? '', ...(el.children ?? []).map(words)].join('');
@@ -192,6 +192,19 @@ test('points without any other place stay over the text: those beyond what a car
   assert.equal(all(all(flow, 'vam-read-points')[0], 'vam-point-list')[0].children.length, 3);
   const outline = cardOf({ summary: LINE, preview: '- 只限制時間而且每天都要一樣\n- 不是人人適合，先問醫生', detail: '我想先試。' });
   assert.deepEqual([outline.own.trim(), outline.bullets.length], ['我想先試。', 2]);
+});
+
+test('two lists on one card, a long preview and the older look: no point is said twice on a page, and none is lost', () => {
+  const list = names => names.map(name => `- ${name}`).join('\n');
+  const [mine, other] = [`${LINE}\n\n${list(['只限制時間而且每天都要一樣', '不是人人適合'])}`, list(['先問醫生再開始', '不是人人適合', '孕婦不要試'])];
+  const over = (note, at) => plain(cardOf(note, at).over ?? []);
+  // The card shows the list under its sentence; the one of the preview has no other place.
+  assert.deepEqual(over({ summary: mine, preview: other, detail: '試。' }), ['先問醫生再開始', '孕婦不要試']);
+  assert.deepEqual(over({ summary: mine, preview: other, detail: '試。' }, { top: true, older: true }), ['只限制時間而且每天都要一樣', '不是人人適合', '先問醫生再開始', '孕婦不要試']);
+  assert.deepEqual(over({ summary: mine, preview: other, detail: '試。' }, { older: true }), [], 'the older look draws both lists on the card');
+  // A paragraph over a longer text, on the top card of the older look: the page says it once.
+  const long = cardOf({ summary: LINE, preview: PROSE, detail: `${RESEARCH}\n\n${'還有很多別的話。'.repeat(30)}` }, { top: true, older: true });
+  assert.deepEqual([long.over, long.before], [undefined, PROSE]);
 });
 
 test('over a text stands the sentence of the card above, in the way back', () => {

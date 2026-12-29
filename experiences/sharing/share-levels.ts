@@ -59,6 +59,13 @@ export function shareReadings(
       below.set(parentId, [...(below.get(parentId) ?? []), id]);
       above.set(id, parentId);
     }
+  const pictures = readPictures(map);
+  // A card around a picture without a topic hangs on the picture there, though the map gives it no card above.
+  for (const { tree } of pictures)
+    for (const { id } of map.nodes) {
+      const over = above.has(id) || !tree.has(id) ? null : tree.parent(id);
+      if (over) above.set(id, over);
+    }
   const host = {
     session: () => ({ map, notes: given, path: "" }),
     plain: () => ({ previewNote: (_id: string, note: Note) => note, lacksSummary: () => false }),
@@ -73,14 +80,16 @@ export function shareReadings(
         kids: (id: string) => below.get(id) ?? [],
         parent: (id: string) => above.get(id) ?? null
       }) as unknown as LevelTree,
-    () => !tabs
+    () => !tabs,
+    undefined,
+    // The page draws at most six of them beside a card, also in the older look.
+    () => false
   );
   // The trees of a picture book are not shown there, nor are one or two topics that stand alone: their names do not count.
   const trees = zoneTrees(map.nodes).filter(({ kind }) => kind !== "book");
   const known = new Set(zoneTrees(map.nodes).flatMap(({ ids }) => ids));
   const alone = map.nodes.filter(({ id }) => !known.has(id)).map(({ id }) => id);
   const onMap = [...trees.flatMap(({ ids }) => ids), ...(alone.length > 2 ? alone : [])];
-  const pictures = readPictures(map);
   // The cards around a picture are read there, also where they stand in no tree of the map.
   const around = map.nodes.map(({ id }) => id).filter(id => pictures.some(({ tree }) => tree.has(id)));
   const shown = only ?? [...new Set([...onMap, ...around])];

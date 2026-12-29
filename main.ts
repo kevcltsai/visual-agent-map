@@ -2370,9 +2370,8 @@ export default class VisualAgentMapPlugin extends Plugin {
       if (open) return this.showLeaf(open);
     }
     const leaves = this.app.workspace.getLeavesOfType(VIEW_TYPE);
-    // The map tab last looked at, also for a named map: another tab must not lose its map behind the user's back.
     let leaf = lastMapLeaf(this.app, leaves, this.lastMapView, saved => this.findMapLeaf(saved));
-    // Replacing the map in a tab stops its running work, so a tab that is busy keeps its map and the target gets a new tab.
+    // The tab last looked at. Replacing its map stops its work: a busy tab keeps its map and the target gets a new one.
     if (path && leaf?.view instanceof VisualAgentMapView && leaf.view.hasRunningWork()) leaf = undefined;
     const fresh = !leaf;
     if (!leaf) leaf = this.app.workspace.getLeaf("tab");

@@ -167,8 +167,7 @@ import {
   CARD_ACTION_REASONS,
   CARD_COMMANDS,
   type CardActionContext,
-  type CardActionHost,
-  cardActionOf
+  type CardActionHost
 } from "./card-actions";
 import { createCardSearchField } from "../../ui/card-search-field";
 import { OutlineAiDraft } from "./outline-ai-draft";
@@ -2428,18 +2427,10 @@ export class VisualAgentMapView extends ItemView {
         copied: !!sessionFor(this.plugin).getReference()
       },
       splitOffered: () => !!node && this.knowledgeRefLayer.split.offered(node),
-      analysisRole: id => analysisRoles(this.map?.nodes ?? []).get(id) ?? null,
-      note: id => this.notes.get(id),
-      finalQuestion: id => this.cardContext.isFinalQuestionId(id),
-      textAfterResearch: id => {
-        const note = this.notes.get(id);
-        return note && this.cardContext.textAfterResearch(note);
-      },
+      ...this.cardContext.cardFacts(),
       isMerging: id => this.runAvailability.isMerging(id),
       aiWriting: id => this.topicRemoval.aiWriting(id),
-      titles: ids => ids.map(id => this.notes.get(id)?.title ?? id).join(t("ui.list_separator")),
       stylesEditable: !!node && this.topicProperties.markersEditable(node),
-      aimMap: !!this.map?.aim,
       summaryFieldOffered: () => {
         const note = node ? this.notes.get(node.id) : undefined;
         return (
@@ -3435,7 +3426,7 @@ export class VisualAgentMapView extends ItemView {
       chat: () => this.chat,
       chatTurns: () => this.chatTurns,
       uiParts: () => this.uiParts,
-      cardAction: (id, node) => cardActionOf(id, this.cardActionContext(node)),
+      cardActionContext: node => this.cardActionContext(node),
       hoverPreview: () => this.hoverPreview,
       noteCheck: () => this.noteCheck,
       researchStageClock: () => this.researchStageClock

@@ -4,7 +4,7 @@ import { t } from "../../i18n";
 import type { MapNode } from "../../map-model";
 import { shortcutLabel } from "../../ui/modals/keyboard-shortcuts-modal";
 import { researchDepthHints } from "./ai-mode";
-import { CARD_ACTION_REASONS, TEXT_AFTER, type CardActionId } from "./card-actions";
+import { CARD_ACTION_REASONS, TEXT_AFTER, cardActionOf, type CardActionContext } from "./card-actions";
 import type { ChatTurns } from "./chat-turns";
 import type { MapChatPanel, MapChatSteer, MapChatTurnHandle } from "./map-chat";
 import { INTEGRATION_DEPTHS, integrationCalls, subtreeStats, type IntegrationDepth } from "./subtree-plan";
@@ -27,7 +27,7 @@ export interface CardAiHost extends TopicChatWindowHost {
   chatTurns(): Pick<ChatTurns, "applying" | "takeOver">;
   uiParts(): UiParts;
   /** An action of the card's own menu: why it cannot run now (null when it can), and its start. */
-  cardAction(id: CardActionId, node: MapNode): { off: string | null; run: () => void };
+  cardActionContext(node: MapNode): CardActionContext;
   hoverPreview(): Pick<HoverCard, "close">;
   noteCheck(): Pick<NoteCheckHere, "off" | "last" | "start" | "open" | "unchecked">;
   researchStageClock(): Pick<ResearchStageClock, "cardStage">;
@@ -111,7 +111,7 @@ export class CardAi {
         note: hints.quick + takes("quick") + rewrites,
         icon: "scan-text",
         // The right-click's 快速研究 itself: it runs on the card, beside the chat and beside other cards.
-        ...this.host.cardAction("brief-research", node)
+        ...cardActionOf("brief-research", this.host.cardActionContext(node))
       },
       {
         kind: "research",

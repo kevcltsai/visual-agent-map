@@ -39,7 +39,8 @@ import {
   readSourceGroups,
   scrubReferenceGroups
 } from "../../core/source-gateway";
-import { type MapDocument, type MapNode } from "../../map-model";
+import { analysisRoles, type MapDocument, type MapNode } from "../../map-model";
+import type { CardActionContext } from "./card-actions";
 import { imageOfRoot } from "./image-root";
 import { withoutLogSections } from "../../core/steps/task/merge-check";
 import {
@@ -305,6 +306,23 @@ export class CardTaskContext {
         handwritten
       )
     );
+  }
+  /** What the card actions ask about the map and any card of it. */
+  cardFacts(): Pick<
+    CardActionContext,
+    "aimMap" | "analysisRole" | "note" | "finalQuestion" | "textAfterResearch" | "titles"
+  > {
+    return {
+      aimMap: !!this.map?.aim,
+      analysisRole: id => analysisRoles(this.map?.nodes ?? []).get(id) ?? null,
+      note: id => this.notes.get(id),
+      finalQuestion: id => this.isFinalQuestionId(id),
+      textAfterResearch: id => {
+        const note = this.notes.get(id);
+        return note && this.textAfterResearch(note);
+      },
+      titles: ids => ids.map(id => this.notes.get(id)?.title ?? id).join(t("ui.list_separator"))
+    };
   }
   /**
    * What a research that is no whole rewrite (one card, or 快速研究) does with the text a card has: "kept", new text is added,

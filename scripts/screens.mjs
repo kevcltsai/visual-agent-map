@@ -68,11 +68,13 @@ const OPENS = [
 /** The windows: a command, the names to press one after the other (the first with the right button when `right`), or a button of the settings. */
 const command = id => `(() => { const { callback, checkCallback } = plugin.commands.find(command => command.id === "${id}"); void (callback ? callback() : checkCallback(false)); })()`;
 const setting = name => `(() => { const seen = new Set(), find = value => { if (!value || typeof value !== "object" || value instanceof Node || seen.has(value)) return null; seen.add(value); if (value.name === ${JSON.stringify(name)} && value.render) return value; for (const inside of Object.values(value)) { const hit = find(inside); if (hit) return hit; } return null; }; const row = new page.names.Setting(document.body.createDiv()); find(plugin.tab.getSettingDefinitions()).render(row); (row.settingEl ?? row.el).querySelector("button,.clickable-icon").click(); })()`;
+// The maps of these pages keep their data in the notes, which the switch leaves alone: this one is taken for a newer one.
+const links = `(() => { plugin.repo.cards.linksParents = () => false; plugin.repo.cards.ownMaps = async () => [plugin.views()[0].path]; plugin.ownData.parentLinks.set(true, () => {}); })()`;
 const WINDOWS = [
   ["做圖文書", command("book-pipeline")], ["完整的 Prompt", command("preview-full-prompt")], ["打開舊版", command("open-old-version")], ["匯入大綱", command("import-outline")],
   ["建立問題樹", command("build-analysis-tree")], ["鍵盤快捷鍵", command("map-keyboard-shortcuts")], ["分享", command("share-map")], ["把 VAM 的紀錄移出筆記", command("record-out")], ["卡片大綱", command("open-topic-outline")],
   ["切換心智圖", ["心智圖選單", "切換心智圖"]], ["研究這棵樹", ["更多樹的操作", ["淺研究文字＋圖表＋網頁上的圖", "快速研究文字＋圖表＋網頁上的圖"]]], ["筆記風格", ["〔議題的標題〕", "筆記風格…"], "right"], ["卡片設定", ["〔議題的標題〕", "卡片設定…"], "right"],
-  ["沒用到的圖片", command("maintenance"), { row: "找出沒用到的圖" }], ["除錯紀錄", command("maintenance"), { row: "開啟 AI 提示監看器" }], ["回報問題", setting("還是連不上？")], ["我的風格", setting("我的風格")]
+  ["沒用到的圖片", command("maintenance"), { row: "找出沒用到的圖" }], ["除錯紀錄", command("maintenance"), { row: "開啟 AI 提示監看器" }], ["回報問題", setting("還是連不上？")], ["我的風格", setting("我的風格")], ["在筆記裡連到上層卡片", links]
 ];
 
 /** The page as a file, without Obsidian around it. */
@@ -179,7 +181,8 @@ async function walkThrough({ page, note, look, opens, windows }) {
 /** The screens of the version in `from`: `{ <screen>: [<item>, …] }`; `only` one way through them; the rest goes to onAppPage. `look(page, <screen>)` may look at each of them on the way. */
 export async function listScreens({ chrome, from = root, pictures, look: alsoLook, only, ...more } = {}) {
   const { onAppPage } = require("../tests/support-app-page.cjs"), { inventoryVault, pictureVault } = require("../tests/support-inventory-map.cjs");
-  const given = { ...(await inventoryVault()), ...more }, picture = { ...(await pictureVault()), ...more }, screens = {};
+  // Without a mouse on every machine: CI has none, a Mac has one, and there ⋯ on a card being read waits for the pointer.
+  const same = { noMouse: true, ...more }, given = { ...(await inventoryVault()), ...same }, picture = { ...(await pictureVault()), ...same }, screens = {};
   if (pictures) mkdirSync(pictures, { recursive: true });
   const settingsOf = { 閱讀: { mapView: "levels" }, 原本的閱讀: { mapView: "levels", readingLook: "tabs" }, 編輯: { mapView: "all" }, 圖片展開: { mapView: "levels" }, [EXPORTED]: { mapView: "levels" } };
   // Several pages at once; the menus are shared out, as each of them starts the map anew.

@@ -19,9 +19,12 @@ import {
   type CardProps
 } from "./card-data";
 import { isShared } from "./card-props";
+import { linksParents } from "./map-page";
+import type { NoteLanguage } from "../i18n";
 import { isMarkedMap } from "./map-file-in";
 import { mapPool, NOTE_READS } from "./map-pool";
 import { frontmatter } from "./repository-frontmatter";
+import { differOnlyInPlace, withParentLink } from "./repository-note-references";
 import { withUsersSummary } from "./users-summary";
 
 /** In a map file that was put back to the old way: the {@link CardData.round} whose data went back to the notes. */
@@ -45,6 +48,15 @@ interface KeptMap {
    * itself, and only then: one that does was given its data back.
    */
   pad: ReadonlyMap<string, CardProps>;
+  /** The path of the card above by card id, for a map whose notes link to it; undefined: they do not. */
+  above: ReadonlyMap<string, string | null> | undefined;
+}
+/** The path of the card above, by card id. */
+function cardsAbove(content: string): Map<string, string | null> | undefined {
+  if (!linksParents(content)) return undefined;
+  const { nodes } = mapCards(content);
+  const paths = new Map(nodes.map(node => [node.id, node.path]));
+  return new Map(nodes.map(({ id, parentId }) => [id, (typeof parentId === "string" && paths.get(parentId)) || null]));
 }
 /** Card data from somewhere else than the map file that is looked at. */
 type Kept = Pick<KeptMap, "id" | "cards" | "round">;
@@ -91,6 +103,13 @@ export class CardStore {
   private now: { path: string; text: string; raw: string } | null = null;
   /** Notes this program just put on a map, with their record still in them: the next write takes it out. */
   private readonly entered = new Set<string>();
+  /**
+   * Notes whose card above is another since a map file was written here: they are written for that line alone. Forgotten when
+   * Obsidian is closed in between; the line is then right with the next write of the note.
+   */
+  private readonly moved = new Set<string>();
+  /** Whether notes link to the card above on a map nothing says it of yet, and in which language. */
+  asSet: () => { parentLinks: boolean; language: NoteLanguage } = () => ({ parentLinks: false, language: "en" });
   /** Files to look at again; null: all of them. */
   private touched: Set<string> | null = null;
   private looking: Promise<void> | null = null;
@@ -198,6 +217,38 @@ export class CardStore {
   keepsMap(id: string): boolean {
     return [...this.maps].some(([path, map]) => map.id === id && this.keeps(path));
   }
+  /** The files of the maps that keep their own data and take changes to it. */
+  async ownMaps(): Promise<string[]> {
+    await this.look();
+    return [...this.maps.keys()].filter(path => this.takes(path));
+  }
+  /** Whether a new map has its notes link to the card above: as the maps here do, whichever computer said so, or as the setting is. */
+  linksParents(): boolean {
+    const own = [...this.maps.values()].filter(map => !map.readOnly);
+    return own.length ? own.some(map => map.above) : this.asSet().parentLinks;
+  }
+  /** The text of the note at `path` with the link to the card above it, or without one, as its map says. */
+  placed(path: string, text: string): string {
+    const card = this.on ? this.cardAt(path) : undefined;
+    const map = card && this.maps.get(card.mapPath);
+    if (!map || map.readOnly) return text;
+    const above = map.above?.get(card.id) ?? null;
+    return withParentLink(text, above === null ? null : this.nowAt(above), this.asSet().language);
+  }
+  /**
+   * The note at `path` when nothing but that line is due: it alone changes, not how the user wrote the properties. Null: nothing is due.
+   */
+  movedOnly(path: string, content: string): string | null {
+    const text = this.staysAsIs(path) && this.moved.has(path) ? this.placed(path, content) : content;
+    if (text !== content) return text;
+    this.moved.delete(path);
+    return null;
+  }
+  /** What a rebuild of the note at `path`, which made `result` of it, writes. */
+  rebuilt(path: string, result: string, content: string): string {
+    const text = this.placed(path, this.settled(path, result, content));
+    return this.staysAsIs(path) && differOnlyInPlace(text, content) ? (this.movedOnly(path, content) ?? content) : text;
+  }
   /** Whether the card at `path` was just put on its map and not written since. */
   isNew(path: string): boolean {
     return this.entered.has(path) && !!this.cardAt(path);
@@ -250,7 +301,7 @@ export class CardStore {
    * The map file at `mapPath` came back as it was, while leaving gave its notes everything ({@link giveBack}): they let go of it again.
    * `change` is done to the note that is left.
    */
-  async takeAgain(mapPath: string, change: (note: string) => string): Promise<void> {
+  async takeAgain(mapPath: string, change: (note: string, path: string) => string): Promise<void> {
     await this.look();
     await this.letGo(
       [...this.byNote].flatMap(([path, card]) => (card.mapPath === mapPath ? path : [])),
@@ -261,7 +312,7 @@ export class CardStore {
    * What a note says itself is the newer of the two: the map has it before the first note lets go, so nothing is in memory only when
    * Obsidian is closed in between. A note that cannot be written keeps its record and holds none of the others back.
    */
-  private async letGo(paths: readonly string[], change = (note: string): string => note): Promise<void> {
+  private async letGo(paths: readonly string[], change = (note: string, _path: string): string => note): Promise<void> {
     const held: TFile[] = [];
     const maps = new Set<string>();
     await mapPool(paths, NOTE_READS, async path => {
@@ -280,7 +331,7 @@ export class CardStore {
     for (const mapPath of maps) await this.settle(mapPath);
     await mapPool(held, NOTE_READS, async file => {
       try {
-        await this.takeRecord(file, change);
+        await this.takeRecord(file, note => change(note, file.path));
       } catch (error) {
         this.failed?.(file.path, error);
       }
@@ -347,7 +398,7 @@ export class CardStore {
     const { note, props } = splitNote(withUsersSummary(path, text));
     if (canSplit(text)) this.queue(card, changeOf(this.propsOf(card), props));
     if (this.pending.get(card.mapPath)?.size) this.flushSoon(card.mapPath);
-    return note;
+    return this.placed(path, note);
   }
 
   /** `change` sees and returns the text as {@link read} gives it. */
@@ -401,6 +452,7 @@ export class CardStore {
       if (card && undo && !stands) this.queue(card, undo);
       throw error;
     }
+    if (written !== undefined) this.moved.delete(file.path);
     // Also when this write changes none: an earlier one may have reached its note only.
     if (card && this.pending.get(card.mapPath)?.size) await this.flush(card.mapPath);
     return result;
@@ -416,7 +468,7 @@ export class CardStore {
     const card = text === was ? undefined : this.cardAt(path);
     // A map that was given back to its notes, or cannot be written now: the note stays as it is written.
     if (!card || this.maps.get(card.mapPath)?.readOnly) return text;
-    return settledNote(withUsersSummary(path, text, was), was);
+    return this.placed(path, settledNote(withUsersSummary(path, text, was), was));
   }
 
   /** Has `change` wait for the next write of the map file. */
@@ -551,6 +603,10 @@ export class CardStore {
       if (old === undefined) this.entered.add(path);
       else if (old !== path) renamed.push([old, path]);
     }
+    const above = cardsAbove(after);
+    const earlier = above && cardsAbove(before);
+    if (above && earlier)
+      for (const { id, path } of mapCards(after).nodes) if (above.get(id) !== earlier.get(id)) this.moved.add(path);
     this.mapFiles?.wrote(mapPath, before, after, renamed);
   }
 
@@ -771,7 +827,7 @@ export class CardStore {
       else pad = new Map([...all].filter(([card]) => !cards.has(card) && nodes.some(node => node.id === card)));
     } else if (held.state === "none") return;
     const ids = new Map(nodes.map(node => [node.path, node.id]));
-    this.maps.set(path, { id, ids, round, readOnly, gaveBack, cards, pad });
+    this.maps.set(path, { id, ids, round, readOnly, gaveBack, cards, pad, above: cardsAbove(content) });
     for (const [notePath, card] of ids) {
       const other = this.byNote.get(notePath);
       // The same map at its old place, before it was moved.

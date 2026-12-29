@@ -7517,6 +7517,29 @@ test('T4b read-through: a chapter with sections is read once, after the chapter 
   assert.match(log[0], /edits=1/); assert.match(log[0], /applied=1/); assert.match(log[0], /refused=0/); assert.match(log[0], /overlapBefore=\d+/); assert.match(log[0], /overlapAfter=\d+/);
 });
 
+for (const how of ['chapter', 'book', 'read']) test(`a chapter that leaves the map while its AI change is on its way to the note is not written (${how})`, async () => {
+  let armed = false, before;
+  const over = { ports: {} };
+  let r;
+  const leave = async () => { before = r.raw(1); await r.repo.updateMap(r.mapPath, d => { d.nodes = d.nodes.filter(n => n.id !== r.nodes[1].id); d.nodes.forEach(n => { if (n.parentId === r.nodes[1].id) n.parentId = r.nodes[0].id; }); }); await r.runs.mapModified(r.mapPath); };
+  const script = {
+    aiProof: async request => ({ checks: how === 'chapter' && request.title === 'SecretTitleA' ? [problem(request)] : [], prior: [], dropped: {} }),
+    aiBookProof: async request => ({ checks: how === 'book' ? [bookProblem(request, 2, 3)] : [], prior: [], dropped: {} }),
+    aiFix: async request => { armed = true; const quote = request.targets[0].quote; return [{ id: request.targets[0].id, chapter: request.targets[0].chapter, quote, replacement: 'Corrected b' }]; }
+  };
+  // The card goes after the map was asked and before the note is written: the last moment there is.
+  over.ports.updateNoteRawGuarded = async (path, transform, options) => {
+    if (armed && path === r.nodes[1].path) { armed = false; await leave(); }
+    return r.repo.updateNoteRawGuarded(path, transform, options);
+  };
+  r = how === 'read' ? await rtRig(async request => { armed = true; return cutDup(request); }, { ports: over.ports }) : await aiRig(script, over);
+  await r.runs.start(r.mapPath); await r.runs.confirmGate1(r.mapPath); while (r.runs.isRunning(r.mapPath)) await tick(); await settle();
+  assert.ok(before !== undefined, 'the change was on its way');
+  assert.equal(r.raw(1), before, 'the note of the card that left stays as it was');
+  const s = await r.state();
+  assert.equal(s.pauseReason, 'map'); same(s.changed.missing, [r.nodes[1].id]);
+});
+
 test('T4b read-through: a flat book (no sections) never calls it and keeps no state for it', async () => {
   const calls = [];
   const r = await rig({ ai: true, ports: { chapterRead: async request => { calls.push(request); return []; } } });

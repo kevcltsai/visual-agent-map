@@ -124,7 +124,7 @@ async function tooFaint({ send }, tries = 5) {
   await evaluate('document.fonts.ready.then(() => 0)');
   const things = await evaluate(`(${readable})()`), scale = await evaluate('devicePixelRatio');
   const take = async css => { await set(still + css); return pixelsOf(Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64')); };
-  const drawn = await take(''), empty = { 字: await take(HIDE.text), 線: await take(HIDE.lines), 圖形: things.some(({ kind }) => kind === '圖形') ? await take(HIDE.shapes) : null };
+  const drawn = await take(''), empty = { 字: await take(HIDE.text), 線: await take(HIDE.lines), 圖形: things.some(({ kind }) => kind === '圖形') ? await take(HIDE.text + HIDE.shapes) : null };
   empty.箭頭 = things.some(({ kind }) => kind === '箭頭') ? await take(HIDE.heads) : null;
   // Something came or went between the pictures: they can not be compared.
   await set(still);
@@ -133,9 +133,11 @@ async function tooFaint({ send }, tries = 5) {
   if (!same && tries > 1) { await new Promise(done => setTimeout(done, 500)); return tooFaint({ send }, tries - 1); }
   if (!same) throw new Error('the page does not come to rest, so it can not be measured');
   const measure = ({ kind, boxes }) => {
+    // The number written on a bar stands on its middle: the bar is measured without it, or the edge of a letter counts as the bar.
+    const full = kind === '圖形' ? empty.字 : drawn;
     const ratios = boxes.map(box => {
       const [left, top, right, bottom] = box.map(value => Math.round(value * scale)); let most = 1;
-      for (let y = Math.max(0, top); y < Math.min(drawn.height, bottom); y++) for (let x = Math.max(0, left); x < Math.min(drawn.width, right); x++) most = Math.max(most, ratioOf(drawn.at(x, y), empty[kind].at(x, y)));
+      for (let y = Math.max(0, top); y < Math.min(drawn.height, bottom); y++) for (let x = Math.max(0, left); x < Math.min(drawn.width, right); x++) most = Math.max(most, ratioOf(full.at(x, y), empty[kind].at(x, y)));
       return most;
     }).sort((a, b) => a - b);
     // Of a line the better places count: it may run under a card.

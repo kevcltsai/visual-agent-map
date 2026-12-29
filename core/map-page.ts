@@ -2,7 +2,7 @@ import { parseYaml, stringifyYaml } from "obsidian";
 import type { MapDocument } from "../map-model";
 import { mapCards, piecesOf } from "./card-data";
 import { frontmatter } from "./repository-frontmatter";
-import { noteLink } from "./repository-note-references";
+import { canLink, noteLink } from "./repository-note-references";
 
 /**
  * What a person sees of the file of a map that keeps its own data (core/card-data.ts): its title, which is also a name it is found by,
@@ -27,11 +27,31 @@ const nameOf = (path: string): string => path.slice(path.lastIndexOf("/") + 1).r
 const shown = (name: string): string =>
   name.replace(/[[\]|]/g, char => ({ "[": "［", "]": "］", "|": "｜" })[char] ?? char).replace(/%%/g, "％％");
 
-/** No link of Obsidian can hold these. */
-const UNLINKABLE = /[[\]|#^]|%%/;
+/** In a map file: each card's note has a link to the card above it, so the list links the cards at the top only. */
+export const PARENT_LINKS_KEY = "agent-map-parent-links";
+const PARENT_LINKS = new RegExp(`^${PARENT_LINKS_KEY}:[ \\t]*true[ \\t]*\\r?$`, "m");
+export const linksParents = (content: string): boolean =>
+  PARENT_LINKS.test(/^---\r?\n[\s\S]*?\n---(?:\r?\n|$)/.exec(content)?.[0] ?? "");
 
-/** One line a card, below the card it hangs on, in the order the map keeps them. A card no link can lead to has its name only. */
-export function contentsLines({ nodes }: Pick<MapDocument, "nodes">, hasNote: (path: string) => boolean): string[] {
+/** What would mean something in Markdown or HTML is written as its number. */
+const coded = (text: string): string => text.replace(/[&<>"'*_`~=$\\]/g, char => `&#${char.charCodeAt(0)};`);
+const decoded = (text: string): string => text.replace(/&#(\d+);/g, (_, code: string) => String.fromCharCode(+code));
+/** A line that opens the note when it is pressed, and that Obsidian does not count as a link: the graph has no line for it. */
+const anchor = (path: string, name: string): string =>
+  `<a class="internal-link" data-href="${coded(path)}" href="${coded(path)}">${coded(name)}</a>`;
+const ANCHOR = /^<a class="internal-link" data-href="([^"]*)" href="\1">([^<]*)<\/a>$/;
+/** How many cards the list in `text` leads to. */
+export const listedLinks = (text: string): number => (text.match(/- (?:\[\[|<a class="internal-link")/g) ?? []).length;
+
+/**
+ * One line a card, below the card it hangs on, in the order the map keeps them. A card no link can lead to has its name only.
+ * `parentLinks`: see {@link PARENT_LINKS_KEY}.
+ */
+export function contentsLines(
+  { nodes }: Pick<MapDocument, "nodes">,
+  hasNote: (path: string) => boolean,
+  parentLinks = false
+): string[] {
   const below = new Map<string | null, MapDocument["nodes"]>();
   for (const node of nodes) {
     const siblings = below.get(node.parentId ?? null);
@@ -42,9 +62,9 @@ export function contentsLines({ nodes }: Pick<MapDocument, "nodes">, hasNote: (p
   const list = (parent: string | null, depth: number): void => {
     for (const { id, path } of below.get(parent) ?? []) {
       const name = shown(nameOf(path));
-      lines.push(
-        `${"\t".repeat(depth)}- ${hasNote(path) && !UNLINKABLE.test(path) ? `[[${noteLink(path)}|${name}]]` : name}`
-      );
+      const link = noteLink(path);
+      const linked = parentLinks && depth ? anchor(link, name) : `[[${link}|${name}]]`;
+      lines.push(`${"\t".repeat(depth)}- ${hasNote(path) && canLink(path) ? linked : name}`);
       list(id, depth + 1);
     }
   };
@@ -69,6 +89,8 @@ function ownLines(list: readonly string[], maps: readonly Named[]): (line: strin
     if (text === undefined) return null;
     const wiki = /^\[\[([^\]|]+)\|([^\]]*)\]\]$/.exec(text);
     if (wiki) return { target: wiki[1].replace(/\.md$/i, ""), name: wiki[2] };
+    const opens = ANCHOR.exec(text);
+    if (opens) return { target: decoded(opens[1]), name: decoded(opens[2]) };
     const link = /^\[([^\]]*)\]\(<?(.+?)>?\)$/.exec(text);
     if (!link) return { name: text };
     try {
@@ -129,12 +151,14 @@ function withContents(
   const program = PROGRAM_PART.exec(content)?.index ?? content.length;
   const head = content.slice(0, program).split("\n");
   const { start, end, own } = listIn(head, [before, map]);
-  const block = [CONTENTS_START, ...contentsLines(map, hasNote), CONTENTS_END];
+  const block = [CONTENTS_START, ...contentsLines(map, hasNote, linksParents(content)), CONTENTS_END];
   if (start < 0) return [...trimmed(head), "", ...block, "", content.slice(program)].join("\n");
   // What stood apart, with lines of the list between, stays apart.
   const typed = trimmed(head.slice(start, end).map(line => (MARKER.test(line) || own(line) ? "" : line)));
   const apart = typed.filter((line, index) => line.trim() || typed[index - 1]?.trim());
-  const rest = head.slice(end).filter(line => !MARKER.test(line));
+  // A VAM that does not know the lines that open a note took them for the user's and moved them below the list.
+  const left = (line: string): boolean => ANCHOR.test(line.replace(/^\s*- /, "").trimEnd()) && own(line);
+  const rest = head.slice(end).filter(line => !MARKER.test(line) && !left(line));
   const next = [
     ...head.slice(0, start),
     ...(start && head[start - 1].trim() ? [""] : []),

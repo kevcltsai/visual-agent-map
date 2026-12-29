@@ -18,7 +18,7 @@ function writePage(directory, { files, settings, map, from = root, theme = 'ligh
   fs.writeFileSync(page, `<!doctype html><meta charset="utf-8"><style>${css}</style><style>${fs.readFileSync(path.join(from, 'styles.css'), 'utf8')}</style><body class="theme-${theme}"><script>${inline(fs.readFileSync(path.join(__dirname, 'app-page/obsidian.js'), 'utf8'))}</script><script>${inline(start)}</script><script>window.MAIN=${inline(JSON.stringify(main))};window.GIVEN=${inline(JSON.stringify({ files, settings, map, diagrams }))}</script></body>`);
   return pathToFileURL(page).href;
 }
-/** `given.before(send)`: what the page needs before it loads, `given.limit`: how long it may take, `given.theme`: light or dark, `given.height`: of the window, `given.sharp`: pixels of the screen for one of the page. Opens the map in the plugin and gives `drive` the page: `evaluate`, real mouse and keys, and `quiet`, which waits until nothing changes any more. */
+/** `given.before(send)`: what the page needs before it loads, `given.limit`: how long it may take, `given.theme`: light or dark, `given.height`: of the window, `given.sharp`: pixels of the screen for one of the page. `given.noMouse`: a machine without a mouse, where what waits for the pointer stands there all the time. Opens the map in the plugin and gives `drive` the page: `evaluate`, real mouse and keys, and `quiet`, which waits until nothing changes any more. */
 async function onAppPage(chrome, directory, given, drive) {
   return dumpDomLight(chrome, directory, writePage(directory, given), given.limit ?? 120000, async send => {
     const evaluate = async expression => {
@@ -55,6 +55,6 @@ async function onAppPage(chrome, directory, given, drive) {
     };
     await start();
     return drive({ send, evaluate, quiet, press, start, savedHtml, openHtml });
-  });
+  }, given.noMouse ? ['--blink-settings=primaryHoverType=1,availableHoverTypes=1'] : []);
 }
 module.exports = { onAppPage };

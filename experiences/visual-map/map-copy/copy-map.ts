@@ -14,7 +14,7 @@ import { mapPool, NOTE_READS } from "../../../core/map-pool";
 import type { PendingCopy, PendingNote } from "../../../core/pending-notes";
 import { frontmatter } from "../../../core/repository-frontmatter";
 import { noteTitle } from "../../../core/repository-note-body";
-import { withoutPlaceLines } from "../../../core/repository-note-references";
+import { withoutPlaceLines, withParentLink } from "../../../core/repository-note-references";
 import { withUsersSummary } from "../../../core/users-summary";
 import { foldEntryName, safeName } from "../../../core/repository-names";
 import type { MapDocument, MapNode } from "../../../map-model";
@@ -129,11 +129,15 @@ export async function copyMap(
     repo.pendingNotes.hold(copy);
     const derive = repo.noteDeriver(map, mapPath);
     const data = new Map<string, CardProps>();
+    const above = new Map(map.nodes.map(node => [node.id, node.parentId]));
+    const paths = new Map(map.nodes.map(node => [node.id, node.path]));
+    const linked = repo.cards.linksParents();
     for (const note of copy.notes) {
       note.text = derive(note.path, note.text);
       if (!repo.cards.active) continue;
       const { note: text, props } = splitNote(withUsersSummary(note.path, note.text));
-      note.text = withoutPlaceLines(text);
+      const parent = linked ? paths.get(above.get(note.id) ?? "") : undefined;
+      note.text = withParentLink(withoutPlaceLines(text), parent ?? null, repo.cards.asSet().language);
       data.set(note.id, props);
     }
     await repo.pendingNotes.begin(copy);

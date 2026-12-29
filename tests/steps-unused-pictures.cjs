@@ -67,12 +67,12 @@ test('the dark picture of a figure is never listed: it is in use while its pictu
 });
 
 test('pictures nobody uses can be found: nothing is ticked at first; only the ticked pictures go to the trash, and one used meanwhile stays', async () => {
-  const { repo, app, trashed, root, picture } = await vault();
+  const { repo, app, files, trashed, root, picture } = await vault();
   for (const name of ['a.png', 'b.png', 'c.png']) await picture(name, 2048);
   app.vault.getResourcePath = file => `app://${file.path}`;
   // As the real trash does: the file is gone from the vault afterwards.
   const trashFile = app.fileManager.trashFile;
-  app.fileManager.trashFile = async file => { await trashFile(file); if (app.vault.getAbstractFileByPath(file.path)) await app.vault.delete(file); };
+  app.fileManager.trashFile = async file => { await trashFile(file); files.delete(file.path); };
   const said = [], opened = [];
   const Modal = class extends dom.makeModal() { open() { opened.push(this); super.open(); } };
   const { MAINTENANCE } = load('ui/maintenance.ts', { obsidian: { ...obsidian, Modal, Notice: dom.makeNotice(said) } });

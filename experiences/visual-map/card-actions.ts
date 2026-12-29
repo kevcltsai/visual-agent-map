@@ -843,9 +843,10 @@ const ACTIONS: readonly CardAction[] = [
     warning: true,
     // removeByKey: a leaf refuses itself merging, a card with subtopics its whole branch (confirmRemoveNode).
     available: ctx =>
-      then(gate(ctx, [...CARD, "bookStructure"]), () =>
-        merging(ctx, hasChildren(ctx) ? branch(ctx, card(ctx).id) : [card(ctx).id])
-      ),
+      then(gate(ctx, [...CARD, "bookStructure"]), () => {
+        const ids = hasChildren(ctx) ? branch(ctx, card(ctx).id) : [card(ctx).id];
+        return then(merging(ctx, ids), () => writing(ctx, ids));
+      }),
     run: ctx => ctx.host.remove(card(ctx))
   },
   {

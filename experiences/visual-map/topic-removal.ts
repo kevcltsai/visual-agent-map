@@ -195,15 +195,7 @@ export class TopicRemoval {
   async removeInQueue(node: MapNode, branch: boolean, adopterId?: string): Promise<void> {
     await this.removeToUnassignedEntry(node, branch, adopterId);
   }
-  /** AI is on this card, which leaves the map: it stops, and the note does not go away as "running" with nobody to end it. */
-  private async stopResearch(card: MapNode): Promise<void> {
-    if (!this.plugin.topicRuns.noteRuns.holds(card.path, "takeOff")) return;
-    this.plugin.topicRuns.stopTask(card.path);
-    if (!this.app.vault.getAbstractFileByPath(card.path)) return;
-    const was = this.notes.get(card.id)?.detail.trim() ? "completed" : "idea";
-    await this.plugin.repo.markInterruptedRun(card.path, "", () => true, was);
-  }
-  /** The same, handing back the undo step it pushed (undefined when nothing was removed). */
+  /** The same, handing back the undo step it pushed (undefined when nothing was removed). A card AI is writing stays, whoever asked. */
   async removeToUnassignedEntry(
     node: MapNode,
     branch: boolean,
@@ -214,10 +206,10 @@ export class TopicRemoval {
     const before = clone(this.map),
       ids = branch ? new Set([node.id, ...descendants(before.nodes, node.id)]) : new Set([node.id]);
     if (!this.runAvailability.mergeUnlocked(adopterId ? [...ids, adopterId] : ids)) return;
+    if (this.refusedByWriting(ids)) return;
     const removed = before.nodes.filter(item => ids.has(item.id)),
       titles = this.titlesOf(removed),
       parkFolder = this.plugin.repo.topicFolder(this.path, "Unassigned");
-    for (const item of removed) await this.stopResearch(item);
     const tx = this.mapWrite.beginMapTransaction();
     // A card whose note file is already gone is only taken off the map: there is nothing to park.
     for (const item of removed)
@@ -410,7 +402,7 @@ export class TopicRemoval {
     this.mapQueue.enqueue(async () => {
       const previous = this.history.undoEntry;
       const ids = this.branchIds(node.id);
-      if (branch && this.refusedByWriting(ids)) return;
+      if (this.refusedByWriting(branch ? ids : [node.id])) return;
       const spot = this.spotOf(node);
       let entry: Action | undefined;
       // With the bar the focus goes to it instead: a second Delete must not take the next card, which may have a branch too.
@@ -426,12 +418,20 @@ export class TopicRemoval {
       else if (entry) this.offerBranch({ entry, node, title, cards: ids.length, at: spot, next: next?.id });
     });
   }
-  /** Says which card AI is writing now, when there is one: its branch may not leave the map. */
-  private refusedByWriting(ids: Iterable<string>): boolean {
+  /** Which card AI is writing now, when there is one, and what to do first: it may not leave the map. */
+  private heldByWriting(ids: Iterable<string>): string | null {
     const wanted = new Set(ids);
     const busy = this.map?.nodes.find(node => wanted.has(node.id) && this.aiWriting(node.id));
-    if (busy) new Notice(t("ui.remove_selected_ai_writing_0", this.notes.get(busy.id)?.title ?? busy.path));
-    return !!busy;
+    return busy ? t("ui.remove_selected_ai_writing_0", this.notes.get(busy.id)?.title ?? busy.path) : null;
+  }
+  private refusedByWriting(ids: Iterable<string>): boolean {
+    const held = this.heldByWriting(ids);
+    if (held) new Notice(held);
+    return !!held;
+  }
+  /** The same for the AI chat, which says it in its result line. */
+  removalHeldBy(node: MapNode, branch: boolean): string | null {
+    return this.heldByWriting(branch ? this.branchIds(node.id) : [node.id]);
   }
   /** 逐層看 shows the cards at places of its own, and a card open for reading covers the stage: the bar stands at the bottom, over both. */
   private get pinned(): boolean {

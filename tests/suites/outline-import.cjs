@@ -857,6 +857,22 @@ integrationTest('quick explore from the view: the generator gets the topic, pres
   assert.equal(h.view.history.canUndo, true);
 });
 
+integrationTest('an outline by AI under a card is asked for with the same facts about the card from the import window as from its own expand', async () => {
+  const h = await placementHarness({ promptPresets: [{ id: 'mine', kind: 'outline', name: 'Mine', text: 'Tree for {research topic}' }] });
+  const asked = [];
+  h.plugin.outlineGeneration = { generate: async request => { asked.push(request); return { markdown: '# T\n## A\n', nodes: api.parseOutline('# T\n## A').nodes }; } };
+  const card = h.oldChild, topic = await h.titleOf(card.id);
+  h.view.notes = new Map(await Promise.all(h.view.map.nodes.map(async n => [n.id, await h.repo.readNote(n.path)])));
+  await h.view.outlineAi.quickOutline(card).generate({ presetId: 'mine', language: 'en' }, new AbortController().signal);
+  const window = h.view.outlineAi.outlineGenerator(topic);
+  await window.generate({ topic, presetText: 'Tree for {research topic}', placement: { kind: 'under', parentId: card.id } }, new AbortController().signal, () => ({}));
+  const facts = ['topic', 'path', 'siblings', 'finalQuestion', 'noteDetail', 'noteSummary', 'existingChildren'];
+  const of = request => Object.fromEntries(facts.map(key => [key, request[key]]));
+  assert.equal(asked.length, 2);
+  assert.ok(asked[0].path.length, 'the card stands under another one');
+  assert.deepEqual(plain(of(asked[1])), plain(of(asked[0])));
+});
+
 const draftInputs = (over = {}) => ({ topic: 'T', presetId: 'knowledge-tree', presetText: 'p', placement: 'tree', target: { map: 'editable' }, shallow: false, ...over });
 integrationTest('the import window generator asks about AI usage first, hides the window only once AI starts, and says so when it does not start', async () => {
   const h = await placementHarness();

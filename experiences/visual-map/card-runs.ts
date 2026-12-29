@@ -39,9 +39,7 @@ const NOTE_QUESTIONS = {
   /** Leaving the map would stop something on it. */
   leaveMap: ["run", "expand", "batch", "queued"],
   /** A "running" status of the note is true; otherwise a reload left it. */
-  alive: ["run", "task", "expand", "batch", "inBatch"],
-  /** Taking it off the map has a task to stop first. */
-  takeOff: ["task"]
+  alive: ["run", "task", "expand", "batch", "inBatch"]
 } as const satisfies Record<string, readonly NoteRunKind[]>;
 
 export type NoteRunQuestion = keyof typeof NOTE_QUESTIONS;

@@ -326,6 +326,15 @@ test('N4 activateView(path): an idle first tab is reused as before; without a pa
   assert.equal(state.state.file, 'Maps/A/Map.md');
 });
 
+test('opening a map file as a mind map replaces the map tab looked at last, never another one behind it', async () => {
+  const w = makeWorld(); const a = w.makeView('Maps/A/Map.md'), b = w.makeView('Maps/B/Map.md');
+  const replaced = [];
+  for (const [name, { leaf }] of [['A', a], ['B', b]]) leaf.setViewState = async () => { replaced.push(name); };
+  w.plugin.onActiveLeafChange(b.leaf);
+  await w.plugin.activateView('Maps/C/Map.md');
+  assert.deepEqual(replaced, ['B']);
+});
+
 test('N5 hasRunningWork: false when idle, true for each kind of work', () => {
   const idle = () => makeWorld().makeView('Maps/A/Map.md');
   assert.equal(idle().view.hasRunningWork(), false);

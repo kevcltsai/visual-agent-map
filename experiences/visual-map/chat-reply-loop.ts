@@ -64,7 +64,7 @@ export interface ChatReplyLoopHost {
   chatLog(): Pick<ChatRecords, "acceptChatRead">;
   chatReplyLater(): ChatReplyLater;
   chatImageStart(): Pick<ChatImagesStart, "chatPlaceCanvasImage">;
-  mapSwitch(): Pick<ChatMapSwitch, "create" | "rename">;
+  mapSwitch(): Pick<ChatMapSwitch, "create" | "createInNewTab" | "mapStays" | "rename">;
   chatGate(): ChatWriteGate;
   chatReplyBatch(): ChatReplyBatch;
   chatReplyLayout(): ChatReplyLayout;
@@ -175,6 +175,9 @@ export class ChatReplyLoop {
     /** Why the rest is skipped: the user stopped it, or the map is not the one the reply was about. */
     const lost = (): ChatOutcome =>
       skipped(!this.closed && !alive() ? "ui.map_chat_skip_stopped" : "ui.map_chat_skip_map_changed");
+    const [first] = result.actions;
+    if (first?.kind === "create_map" && !scope && same() && this.mapSwitch.mapStays)
+      return this.buildInNewTab(first, result, baseline, alive, same);
     const lines: MapChatLine[] = [];
     const later: number[] = [];
     /** Positions of the actions that get no result line (`read_md_file`). */
@@ -333,6 +336,33 @@ export class ChatReplyLoop {
     }
     if (!scope) this.chatHighlight.selectReply(run, same);
     return this.chatReplyLater.finishReply(reply, result, options, later, hidden, refTitles, selection);
+  }
+  /**
+   * A reply that starts with create_map while other AI work runs here: the new map and everything the reply builds in it go to a
+   * new tab (its own undo step there), and this map, its work and the conversation stay. What the reply starts there is not
+   * waited for here: a continuation would go on about this map.
+   */
+  private async buildInNewTab(
+    first: Extract<MapChatAction, { kind: "create_map" }>,
+    result: Parameters<ChatReplyLoop["applyMapChatActions"]>[0],
+    baseline: Parameters<ChatReplyLoop["applyMapChatActions"]>[1],
+    alive: () => boolean,
+    same: () => boolean
+  ): Promise<MapChatLine[]> {
+    const rest = result.actions.slice(1);
+    const titles = chatRefTitles(result.actions);
+    // This reply writes nothing on this map: "Undo this reply" must not point at the one before it.
+    this.chatTurn.chatReplyStep = undefined;
+    const { outcome, build, created } = await this.mapSwitch.createInNewTab(first.title, same);
+    const line = chatLine(this.chatReplyLater.chatActionLabel(first, titles, []), outcome);
+    if (build) return [line, ...(await build({ ...result, actions: rest }, { ...baseline, topicHashes: {} }, alive))];
+    const reason = skipped(created ? "ui.map_chat_skip_map_not_opened" : "ui.map_chat_skip_map_not_created");
+    return [
+      line,
+      ...rest
+        .filter(action => action.kind !== "read_md_file")
+        .map(action => chatLine(this.chatReplyLater.chatActionLabel(action, titles, []), reason))
+    ];
   }
   /** A reply's rename_map or create_map. Returns the map folder before and after, when a rename moved it. */
   private async switchMap({

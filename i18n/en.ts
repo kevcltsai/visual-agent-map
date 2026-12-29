@@ -1142,7 +1142,8 @@ export const en = {
   "ui.research_one_topic": "Research 1 card",
   "ui.delete_selected": "Delete selected",
   "ui.remove_selected_topics": "Remove selected cards",
-  "ui.remove_selected_ai_writing_0": '"{0}" is being researched; remove it when that finishes',
+  "ui.remove_selected_ai_writing_0":
+    'AI is still working on "{0}". Wait until it finishes, or stop it first, then remove the card.',
   "ui.selected_branches_leave_the_map_their_notes_move_to_unassign":
     "Selected branches leave the map; their notes move to the Unassigned folder and can be restored.",
   "ui.confirm_removal": "Confirm removal",

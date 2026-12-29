@@ -782,7 +782,7 @@ test('Remove selected rechecks AI writing when it runs: a card that started rese
   for (let i = 0; i < 6; i++) await tick();
   assert.equal(h.map().nodes.some(n => n.id === h.ids.kid), true, 'nothing left the map');
   assert.equal(h.view.history.past.length, steps, 'no step');
-  assert.equal(String(h.Notice.all.at(-1).message), '"Kid" is being researched; remove it when that finishes');
+  assert.equal(String(h.Notice.all.at(-1).message), 'AI is still working on "Kid". Wait until it finishes, or stop it first, then remove the card.');
 });
 
 test('a new card that has to wait does not take the user away from another card they went to meanwhile', async () => {
@@ -866,7 +866,7 @@ test('Delete with cards picked says why when AI is writing one of them', async (
   send(h, 'branch', 'Delete');
   for (let i = 0; i < 6; i++) await tick();
   assert.equal(h.map().nodes.length, 4, 'nothing left the map');
-  assert.equal(String(h.Notice.all.at(-1).message), '"Kid" is being researched; remove it when that finishes');
+  assert.equal(String(h.Notice.all.at(-1).message), 'AI is still working on "Kid". Wait until it finishes, or stop it first, then remove the card.');
 });
 
 test('a picture, a text block, a bracket or a frame that is removed says so and offers Undo, as a card does', async () => {

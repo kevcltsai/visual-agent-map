@@ -3820,7 +3820,9 @@ export class VisualAgentMapView extends ItemView {
           moveTopic: (...args) => this.topicMove.moveTopic(...args),
           chatMoveBefore: (...args) => this.topicMove.chatMoveBefore(...args),
           chatReorderChildren: (...args) => this.topicMove.chatReorderChildren(...args),
-          removeToUnassignedEntry: (...args) => this.topicRemoval.removeToUnassignedEntry(...args)
+          removeToUnassignedEntry: (...args) => this.topicRemoval.removeToUnassignedEntry(...args),
+          removalHeldBy: (...args) => this.topicRemoval.removalHeldBy(...args),
+          setFolded: (...args) => this.layoutControls.setFolded(...args)
         }),
         locks: () => this.runAvailability,
         history: () => this.historyTravel,

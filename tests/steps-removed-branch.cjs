@@ -196,15 +196,28 @@ test('逐層看 shows the cards at places of its own: the bar stands at the bott
   assert.equal(find(map, i => i.hasClass('vam-removed-branch')), undefined);
 });
 
-test('a card taken off the map while AI is on it: the AI stops, and the note is not left as "running"', async () => {
-  const h = await harness();
-  const lease = h.card('Lease'), task = new AbortController();
-  await h.view.plugin.repo.updateNote(lease.path, { status: 'running' });
-  h.view.plugin.topicRuns.registerTask(lease.path, task);
-  await h.view.topicRemoval.removeToUnassigned(lease, false);
+test('a single card AI is writing stays, from its own menu, Delete and the AI chat alike: the AI goes on and the user reads what to do first', async () => {
+  const SAY = 'AI is still working on "Lease". Wait until it finishes, or stop it first, then remove the card.';
+  const h = await harness({ writing: 'Lease' });
+  const task = new AbortController();
+  h.view.plugin.topicRuns.registerTask(h.card('Lease').path, task);
+  h.view.topicRemoval.removeByKey(h.card('Lease'));
   await h.settle();
-  assert.equal(task.signal.aborted, true);
-  const gone = h.view.app.vault.getMarkdownFiles().find(({ path }) => /Unassigned\/.*Lease/.test(path));
-  assert.ok(gone, 'the note moved');
-  assert.doesNotMatch(await h.view.app.vault.read(gone), /^status: running$/m);
+  assert.equal(h.titles().length, 5, 'the key and the menu take nothing');
+  assert.deepEqual(h.notices.map(String), [SAY]);
+  h.view.plugin.views ??= () => [h.view];
+  h.view.plugin.orphansAdopted ??= Promise.resolve();
+  for (const [title, branch] of [['Lease', false], ['Rent', true]]) {
+    const actions = [{ kind: 'delete_topic', nodeId: h.card(title).id, branch }];
+    const [line] = await h.view.chatTurns.apply({ actions, rejected: [] }, { mdHashes: {}, topicHashes: {} }, () => true);
+    assert.equal(line.status, 'skipped');
+    assert.ok(line.text.includes(SAY), line.text);
+  }
+  assert.equal(h.titles().length, 5, 'nor does the AI chat');
+  assert.equal(h.notices.length, 1, 'the chat says it in its own line');
+  assert.equal(task.signal.aborted, false);
+  // The card above it, alone, is not being written: it may go.
+  await h.view.topicRemoval.removeToUnassigned(h.card('Rent'), false);
+  await h.settle();
+  assert.deepEqual(h.titles(), ['Root', 'Street', 'Lease', 'Staff']);
 });

@@ -1063,7 +1063,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.research_one_topic": "研究 1 张卡片",
   "ui.delete_selected": "删除所选",
   "ui.remove_selected_topics": "删除选择的卡片",
-  "ui.remove_selected_ai_writing_0": "“{0}”正在研究，完成后才能删",
+  "ui.remove_selected_ai_writing_0": "AI 还在处理“{0}”。等它做完，或先停止它，再移除卡片",
   "ui.selected_branches_leave_the_map_their_notes_move_to_unassign":
     "选择的分支会从图中移除，笔记移到 Unassigned 文件夹（放暂时不在图上的笔记），可撤销。",
   "ui.confirm_removal": "确认移除",

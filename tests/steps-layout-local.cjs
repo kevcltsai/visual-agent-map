@@ -155,6 +155,25 @@ for (const dir of DIRS) {
     assert.ok(Math.max(Math.abs(now.x - at[0]), Math.abs(now.y - at[1])) <= 180, 'the selected card moves at most one card height');
   });
 
+  for (const tidy of [false, true])
+  test(`folding in the AI chat leaves every card where the card's own button does (${dir}, tidy after fold ${tidy ? 'on' : 'off'})`, async () => {
+    const places = [];
+    for (const way of ['button', 'chat']) {
+      const h = await fixtureHarness(dir);
+      h.view.plugin.settings.autoTidyOnFold = tidy;
+      // A card the user moved by hand: a new layout of the whole map would take it back.
+      Object.assign(h.named('perf-b4'), { x: h.named('perf-b4').x + 37, y: h.named('perf-b4').y + 900 });
+      const fold = async kind => {
+        if (way === 'chat') assert.equal((await chatApply(h, [{ kind, nodeId: h.id('perf-b2') }]))[0].status, 'done');
+        else h.view.layoutControls.toggleCollapsed(h.named('perf-b2'));
+        await h.settled(); await h.settled();
+        return h.view.map.nodes.map(n => [h.view.notes.get(n.id).title, n.x, n.y, !!n.collapsed]);
+      };
+      places.push([await fold('collapse_topic'), await fold('expand_topic')]);
+    }
+    assert.equal(JSON.stringify(places[1]), JSON.stringify(places[0]));
+  });
+
   test(`A9 fix (${dir}): a card that grew pushes only what it covers and its later siblings, not the whole map`, async () => {
     const h = await fixtureHarness(dir);
     const grown = h.id('perf-b2-l3');

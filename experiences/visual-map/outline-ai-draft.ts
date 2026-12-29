@@ -120,7 +120,8 @@ export class OutlineAiDraft {
                   ...this.summaryOf(parentNote),
                   existingChildren: (this.host.session.map?.nodes ?? [])
                     .filter(item => item.parentId === parent.id)
-                    .map(item => this.host.session.notes.get(item.id)?.title ?? "")
+                    .map(item => this.host.session.notes.get(item.id)?.title ?? ""),
+                  ...this.host.place(parent)
                 }
               : {};
           const run: { task?: OutlineDraftTask } = {};

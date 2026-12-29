@@ -152,19 +152,19 @@ const NOTE_KINDS = {
   batchDone: { batches: new Map([['A.md', batch({ status: 'done', currentPath: 'A.md', queuedPaths: ['A.md'] })]]) },
   noBatches: { expanding: undefined, batches: undefined }
 };
-const NOTE_COLUMNS = ['research', 'followUp', 'running', 'expandNow', 'growEnd', 'researching', 'leaveMap', 'alive', 'takeOff'];
+const NOTE_COLUMNS = ['research', 'followUp', 'running', 'expandNow', 'growEnd', 'researching', 'leaveMap', 'alive'];
 const NOTE_TABLE = {
-  none: '.........',
-  run: 'xxx.xxxx.',
-  task: 'xx.....xx',
-  expand: 'x..xxxxx.',
-  chart: '.....x...',
-  batchOwn: '...x..xx.',
-  batchCurrent: '.......x.',
-  batchQueue: '.....xxx.',
-  'run+batchQueue': 'xxx.xxxx.',
-  batchDone: '.........',
-  noBatches: '.........'
+  none: '........',
+  run: 'xxx.xxxx',
+  task: 'xx.....x',
+  expand: 'x..xxxxx',
+  chart: '.....x..',
+  batchOwn: '...x..xx',
+  batchCurrent: '.......x',
+  batchQueue: '.....xxx',
+  'run+batchQueue': 'xxx.xxxx',
+  batchDone: '........',
+  noBatches: '........'
 };
 test('which AI work holds a note, per question', () => {
   const actual = {};

@@ -1063,7 +1063,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.research_one_topic": "研究 1 張卡片",
   "ui.delete_selected": "刪除所選",
   "ui.remove_selected_topics": "刪除選取的卡片",
-  "ui.remove_selected_ai_writing_0": "「{0}」正在研究，完成後才能刪",
+  "ui.remove_selected_ai_writing_0": "AI 還在處理「{0}」。等它做完，或先停止它，再移除卡片",
   "ui.selected_branches_leave_the_map_their_notes_move_to_unassign":
     "選取的分支會從圖中移除，筆記移到 Unassigned 資料夾（放暫時不在圖上的筆記），可復原。",
   "ui.confirm_removal": "確認移除",

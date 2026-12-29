@@ -643,5 +643,5 @@ test('remove-selected: a card the AI is writing in a picked branch (folded below
   // Merging is told first, as before.
   writing.add('a');
   eq(availability('remove-selected', 'more', ctxFor(['a'], 'merging', { aiWriting: id => writing.has(id) })), { ok: false, reasonKey: R.merging });
-  assert.equal(S.load('i18n.ts').translate('zh-TW', 'ui.remove_selected_ai_writing_0', '市場'), '「市場」正在研究，完成後才能刪');
+  assert.equal(S.load('i18n.ts').translate('zh-TW', 'ui.remove_selected_ai_writing_0', '市場'), 'AI 還在處理「市場」。等它做完，或先停止它，再移除卡片');
 });

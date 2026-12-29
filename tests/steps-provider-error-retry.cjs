@@ -125,13 +125,13 @@ test('counterexample: a topic that is not in error state gets no button', () => 
   assert.equal(view.runAvailability.otherProviderTarget(nodes), null);
 });
 
-test('D4: retry with another provider keeps the batch requirements, sources, note style and rewrite flag; only the model changes', async () => {
+test('D4: retry with another provider keeps the batch requirements, sources, note style, rewrite flag and the check it was asked for; only the model changes', async () => {
   const { view, nodes, started } = fixture({ notes: { a: failed('gpt-5.6-luna', CODEX_QUOTA) } });
   const groups = [{ id: 'kept-source' }];
-  view.multiResearch.batchRequests.set('key', { requirements: 'be brief', noteStyle: 'builtin:x', rewrite: true, referenceGroups: groups });
+  view.multiResearch.batchRequests.set('key', { requirements: 'be brief', noteStyle: 'builtin:x', rewrite: true, check: true, referenceGroups: groups });
   await view.researchStatus.retryWithOtherProvider(nodes, 'claude:sonnet', 'key');
   assert.deepEqual(JSON.parse(JSON.stringify(started[0].request)), {
-    requirements: 'be brief', noteStyle: 'builtin:x', rewrite: true, referenceGroups: groups, model: 'claude:sonnet'
+    requirements: 'be brief', noteStyle: 'builtin:x', rewrite: true, check: true, referenceGroups: groups, model: 'claude:sonnet'
   });
 });
 

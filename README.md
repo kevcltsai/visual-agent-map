@@ -57,7 +57,7 @@ The interface is in English, Traditional Chinese and Simplified Chinese; AI answ
 
 - **The AI checks before it writes.** Research looks at the whole map, so a card leaves to another card what that card covers. The AI decides on its own whether to search the web; pictures, videos and charts follow the research depth you pick.
 - **Compare a card with its pages whenever you want.** AI sometimes writes things a page does not say. Press "Check against the web" for a card, a few sentences or several cards: VAM opens the pages and compares the text with them, sentence by sentence. It rewrites nothing; you decide what to change.
-- **Each card shows its trust level.** Low, Medium or High says how far the text was compared with its pages. Research writes the text and does not compare it, so a new card starts at Low until you check it. High means every number was found on its pages, not that everything is right.
+- **Each card shows its trust level.** Low, Medium or High says how far the text was compared with its pages. Unless you have it checked, a research only writes, so a new card starts at Low until you check it. High means every number was found on its pages, not that everything is right.
 - **You choose the models.** Pick a model once in the chat box, and chat, trees and research all use it; picture books have their own four models.
 - **You see the usage up front.** Large jobs show an estimate before they start, and **Research all** lets you choose the cards and the depth.
 

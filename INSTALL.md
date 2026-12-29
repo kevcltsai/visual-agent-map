@@ -56,7 +56,7 @@ To start from a goal, run **Build issue tree**. The AI proposes a tree from this
 
 A map can hold two kinds of tree. In an **issue tree** the cards below are the evidence for the answer above, so **Research all** works from the bottom up. In a **knowledge tree**, the default, every card covers its own part and all cards are written at the same time. When you change a card, the cards that rest on it turn yellow. **Proofread all**, in the menu beside **Research all**, then reads the whole tree, fixes what no longer agrees, shows each change before and after, and can be undone as one step. It never adds or deletes cards.
 
-Research and expansion may use the web: the AI decides whether a search is needed. In **Settings → Visual Agent Map → Advanced** you turn web research on or off and set the AI task time limit and the maximum number of AI calls for automatic runs; images, videos and charts follow the research depth, and a quick research searches for images or videos only when you turn that on in the ⚙ below the chat. A full research outlines, and writes; it does not compare the text with the pages. To do that, select a card and press **AI** → **Check against the web**, which changes nothing by itself, or say in the chat that the research should be checked. A quick research can check itself with **Check automatically after writing**, in the ⚙ below the chat. When a research that was asked to check itself is done, its message tells how many could not be verified; if the check fails, times out or is stopped the note is kept and the message says it was not checked. When a researched note ends without a picture and finding images is on, one extra image search runs using only the parent's and the card's titles. A map chat request such as "no images this time" applies to that run only. Estimates and confirmations say "at most N AI calls" and include these steps. The AI may propose merging, splitting, moving or adding cards while researching; nothing changes until you press **Apply** in the list that appears. When a research finishes, its message says whether images and videos were looked for.
+Research and expansion may use the web: the AI decides whether a search is needed. In **Settings → Visual Agent Map → Advanced** you turn web research on or off and set the AI task time limit and the maximum number of AI calls for automatic runs; images, videos and charts follow the research depth, and a quick research searches for images or videos only when you turn that on in the ⚙ below the chat. A full research outlines and writes; it does not compare the text with the pages. To do that, select a card and press **AI** → **Check against the web**, which changes nothing by itself, or say in the chat that the research should be checked. A quick research can check itself with **Check automatically after writing**, in the ⚙ below the chat. When a research that was asked to check itself is done, its message tells how many could not be verified; if the check fails, times out or is stopped the note is kept and the message says it was not checked. When a researched note ends without a picture and finding images is on, one extra image search runs using only the parent's and the card's titles. A map chat request such as "no images this time" applies to that run only. Estimates and confirmations say "at most N AI calls" and include these steps. The AI may propose merging, splitting, moving or adding cards while researching; nothing changes until you press **Apply** in the list that appears. When a research finishes, its message says whether images and videos were looked for.
 
 ## Share a map
 
@@ -100,7 +100,7 @@ From 0.34.0 to 0.39.0, a merged card that kept the name already filled in stayed
 
 ### What the trust levels mean now
 
-- **Low:** not compared with web pages, or no record of it. This includes what a research wrote until you check it, research from older versions, and text you wrote.
+- **Low:** not compared with web pages, or no record of it. This includes what a research wrote until it is checked, research from older versions, and text you wrote.
 - **Medium:** compared, but part of it is not confirmed. Those sentences are marked in the note.
 - **High:** compared, and every number on the card was found on its pages. It does not mean everything is right.
 
@@ -260,7 +260,7 @@ AI 對話也會送出你選取的標註圖（圖片本身）。研究、展開�
 
 ### 可信度現在代表什麼
 
-- **低：** 沒跟網頁比對過，或沒有紀錄。研究寫好還沒按過「核對」的、舊版做的研究、你自己寫的都算。
+- **低：** 沒跟網頁比對過，或沒有紀錄。核對之前的研究內容、舊版做的研究、你自己寫的都算。
 - **中：** 比對過，但有一部分沒確認。那些句子在筆記裡有標示。
 - **高：** 比對過，而且卡上每個數字都在網頁上找到了。這不代表內容全對。
 

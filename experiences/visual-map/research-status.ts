@@ -83,7 +83,9 @@ export class ResearchStatus {
       const note = this.notes.get(id);
       return note ? [note.title] : [];
     });
-    const basis = this.runAvailability.researchCallBasis({}, new Set(listed));
+    // Cards that failed in a research asked to compare its text are compared when they are tried again.
+    const check = retryBatchKey !== undefined && !!this.multiResearch.batchRequests.get(retryBatchKey)?.check;
+    const basis = this.runAvailability.researchCallBasis({ check }, new Set(listed));
     const dialog = new MultiResearchModal(
       this.plugin.app,
       names,
@@ -107,7 +109,11 @@ export class ResearchStatus {
             // No sources: the batch runs on the topics alone.
           }
           await this.multiResearch.startMultiResearch({
-            request: { ...request, ...(referenceGroups.length ? { referenceGroups } : {}) },
+            request: {
+              ...request,
+              ...(check ? { check: true as const } : {}),
+              ...(referenceGroups.length ? { referenceGroups } : {})
+            },
             retryOf: retryBatchKey,
             sourcesRead
           });
@@ -185,6 +191,7 @@ export class ResearchStatus {
         ...(kept?.noOwnRequest ? { noOwnRequest: true as const } : {}),
         ...(kept?.noteStyle ? { noteStyle: kept.noteStyle } : {}),
         ...(sameBatch && kept?.rewrite ? { rewrite: true } : {}),
+        ...(kept?.check ? { check: true as const } : {}),
         ...(sameBatch && kept?.settled ? { settled: kept.settled } : {}),
         ...(referenceGroups?.length ? { referenceGroups } : {}),
         model

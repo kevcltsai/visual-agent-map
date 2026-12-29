@@ -21,6 +21,8 @@ import explainZh from "./explain.zh.md";
 import explainEn from "./explain.en.md";
 import outlinePointsZh from "./outline-points.zh.md";
 import outlinePointsEn from "./outline-points.en.md";
+import foundOnlyZh from "./found-only.zh.md";
+import foundOnlyEn from "./found-only.en.md";
 import labelConceptsZh from "./label-concepts.zh.md";
 import labelConceptsEn from "./label-concepts.en.md";
 import swapsZh from "./swaps.zh.md";
@@ -33,6 +35,8 @@ const GOAL = { shallow: pair(goalShallowZh, goalShallowEn), deep: pair(goalDeepZ
 const DEPTH = { shallow: pair(shallowZh, shallowEn), deep: pair(deepZh, deepEn) };
 const EXPLAIN = pair(explainZh, explainEn);
 export const OUTLINE_POINTS = pair(outlinePointsZh, outlinePointsEn);
+/** For a look-up that sees search results only: what the model remembers may not go under an address. */
+export const FOUND_ONLY = pair(foundOnlyZh, foundOnlyEn);
 export const LABEL_CONCEPTS = pair(labelConceptsZh, labelConceptsEn);
 
 export type CardQuestionDepth = "shallow" | "deep";

@@ -25,6 +25,8 @@ void count;
 const DICTIONARY_PREFIXES = ['research.'];
 const RESEARCH_KEYS = Object.keys(zhTW).filter(key => DICTIONARY_PREFIXES.some(prefix => key.startsWith(prefix)));
 const dictionaryPairs = Object.keys(zhTW).filter(key => DICTIONARY_PREFIXES.some(prefix => key.startsWith(prefix))).map(key => [zhCN[key], zhTW[key]]).sort((a, b) => b[0].length - a[0].length);
+// The same text where a card is explained first (core/steps/card-question/swaps.zh.md): half of it is replaced, in each script.
+dictionaryPairs.push(...['只使用本次提供的议题与来源背景，不要搜索网络或读取其他文件。|只使用本次提供的議題與來源背景，不要搜尋網路或讀取其他檔案。', '某一项事实没有数据支持时，说那一项缺什么，不得用模型记忆补成确定事实或编造来源；词义和稳定的道理照「先講懂」的规定直接讲。|某一項事實沒有資料支持時，說那一項缺什麼，不得用模型記憶補成確定事實或編造來源；詞義和穩定的道理照「先講懂」的規定直接講。'].map(pair => pair.split('|')));
 // The R1 heading-verbatim additions (zh-CN only): the output-language sentence names the note language for the standard
 // headings, and a clause after the fixed heading list says to copy them exactly. Both are removed before comparing.
 const NOTE = entry('zh-CN').note, NOTE_ZH = entry(NOTE).prompt.zh.plain, CN_ZH = entry('zh-CN').prompt.zh.plain;

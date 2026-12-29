@@ -26,7 +26,7 @@ import mediaVideosBriefEn from "./media-videos-brief.en.md";
 import mediaVideosBriefZh from "./media-videos-brief.zh.md";
 import outlineFirstEn from "./outline-first.en.md";
 import outlineFirstZh from "./outline-first.zh.md";
-import { allowExplaining, OUTLINE_POINTS } from "../card-question";
+import { allowExplaining, FOUND_ONLY, OUTLINE_POINTS } from "../card-question";
 import outlineThinkEn from "./outline-think.en.md";
 import outlineThinkZh from "./outline-think.zh.md";
 import outlineValueEn from "./outline-value.en.md";
@@ -137,6 +137,8 @@ export interface LookupReply {
   notFound: string[];
   /** Only when the request asked for an outline. */
   question?: string;
+  /** What the card has to do, for whom: only for a card that is explained first ({@link explaining}). */
+  purpose?: string;
   outline?: OutlineSection[];
 }
 
@@ -251,6 +253,7 @@ export function parseLookupReply(raw: string): LookupReply {
     ...(Array.isArray(value.outline)
       ? {
           question: str(value, "question"),
+          ...(str(value, "purpose") ? { purpose: str(value, "purpose") } : {}),
           outline: value.outline.filter(isRecord).map(item => ({
             section: str(item, "section"),
             shows: str(item, "shows"),
@@ -299,15 +302,20 @@ export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupRep
           : mediaNoneEn
       ).trimEnd()
     };
+    const foundOnly = request.explains && request.searchOnly ? FOUND_ONLY[zh ? "zh" : "en"] : "";
     if (request.searchOnly && request.outline)
       return renderTemplate(zh ? outlineZh : outlineEn, {
         outline: renderTemplate(zh ? outlineFirstZh : outlineFirstEn, {
           think: outlineThink(request, zh),
-          value: (zh ? outlineValueZh : outlineValueEn).trimEnd()
+          value: [(zh ? outlineValueZh : outlineValueEn).trimEnd(), foundOnly].filter(Boolean).join("\n")
         }).trimEnd(),
         ...brief
       });
-    if (request.searchOnly) return renderTemplate(zh ? briefZh : briefEn, brief);
+    if (request.searchOnly)
+      return renderTemplate(zh ? briefZh : briefEn, {
+        ...brief,
+        media: [foundOnly, brief.media].filter(Boolean).join(zh ? "" : " ")
+      });
     const outline = request.settled
       ? renderTemplate(zh ? outlineSettledZh : outlineSettledEn, {
           outline: request.settled,
@@ -371,9 +379,27 @@ export const researchLookupDraftStep: StepDefinition<ResearchLookupRequest, Look
   }
 };
 
+/**
+ * `step` for a card that is explained first: the model settles what the card has to do and for whom before it lists sections, in a field
+ * of its own, so that it is thought through and the writer reads the same.
+ */
+export function explaining<Request, Reply>(step: StepDefinition<Request, Reply>): StepDefinition<Request, Reply> {
+  const { question, ...others } = (step.schema as { properties: Record<string, unknown> }).properties;
+  const { required } = step.schema as { required: string[] };
+  return {
+    ...step,
+    schema: {
+      ...(step.schema as object),
+      properties: { question, purpose: text(), ...others },
+      required: ["question", "purpose", ...required.filter(name => name !== "question")]
+    }
+  };
+}
+
 const LABELS = {
   zh: {
     question: "這張卡片的問題：",
+    purpose: "這張卡要做到：",
     outline: "大綱（段名｜形式｜要讓讀者看到什麼）：",
     facts: "有來源網頁的事實（可附連結）：",
     leads: "線索（來源沒打開，不附連結）：",
@@ -387,6 +413,7 @@ const LABELS = {
   },
   en: {
     question: "The question of this card:",
+    purpose: "What this card has to do:",
     outline: "Outline (section | form | contents):",
     facts: "Facts from pages (cite with the link):",
     leads: "Leads, not opened (no link):",
@@ -435,7 +462,8 @@ export function outlineText(reply: LookupReply, language: ContentLanguage): stri
     .slice(0, 6)
     .map(item => `- ${item.section} | ${item.form} | ${plain(item.shows)}`);
   if (!lines.length) return "";
-  return `${labels.question} ${plain(reply.question ?? "")}\n${labels.outline}\n${lines.join("\n")}`;
+  const purpose = plain(reply.purpose ?? "", 800);
+  return `${labels.question} ${plain(reply.question ?? "")}\n${purpose ? `${labels.purpose} ${purpose}\n` : ""}${labels.outline}\n${lines.join("\n")}`;
 }
 
 /** The pages a search-only look-up named for its facts, once each, in their order; only addresses its own search returned. */

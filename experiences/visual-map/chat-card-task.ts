@@ -26,6 +26,9 @@ export const isCardTaskSentence = (kind: TopicChatButtonKind, text: string): boo
 // Cut: inside, only the sentence in the field is shorter; the research gets the whole summary
 const POINT_MAX = 80;
 
+/** A quotation inside a quotation. */
+const INNER_QUOTES: Record<string, string> = { "「": "『", "」": "』", "“": "‘", "”": "’", '"': "'" };
+
 /**
  * The sentence of this card: a 深度研究 says what it will make understood, from the summary (its title when it has none). Null: the
  * run does not start from the summary (`Settings.followSummary`), so the field does not say it does.
@@ -33,7 +36,20 @@ const POINT_MAX = 80;
 export function cardTaskSentence(kind: TopicChatButtonKind, card: { title: string; summary: string | null }): string {
   if (kind !== "research" || card.summary === null) return topicChatSuggestion(kind);
   const point = truncateSummary(summaryLead(card.summary).replace(/\s+/g, " ").trim() || card.title.trim(), POINT_MAX);
-  return point ? t("ui.card_task_research_0", point.replace(/[。.；;，,]+$/, "")) : topicChatSuggestion(kind);
+  // In quotation marks: they are the card's words, not a request of the user (`withoutCardWords`).
+  const inner = point.replace(/[。.；;，,]+$/, "").replace(/[「」“”"]/g, mark => INNER_QUOTES[mark]);
+  return inner ? t("ui.card_task_research_0", inner) : topicChatSuggestion(kind);
+}
+
+/**
+ * `text` without the words of the card that {@link cardTaskSentence} put into it: a summary that speaks of checking, pictures or videos
+ * asks for none of them.
+ */
+export function withoutCardWords(text: string): string {
+  const [before, after] = t("ui.card_task_research_0", "\u0000").split("\u0000");
+  const at = text.indexOf(before);
+  const end = at < 0 ? -1 : text.indexOf(after[0], at + before.length);
+  return end < 0 ? text : text.slice(0, at) + text.slice(end + 1);
 }
 
 /**

@@ -61,6 +61,7 @@ import {
   lookupQuotes,
   lookupPages,
   lookupText,
+  explaining,
   outlineText,
   researchLookupDraftStep,
   researchLookupOutlineStep,
@@ -252,7 +253,8 @@ export class AiTaskService {
         : "";
     if (signal?.aborted) throw cancelled();
     const heard = { onExchange, onRequestAccepted, onWebSearchEvent };
-    const step = request.outline && request.searchOnly ? researchLookupOutlineStep : researchLookupStep;
+    const drafting = request.explains ? explaining(researchLookupOutlineStep) : researchLookupOutlineStep;
+    const step = request.outline && request.searchOnly ? drafting : researchLookupStep;
     const ask = (part: Partial<ResearchLookupRequest>, stop?: AbortSignal, watch?: ResearchObserver) =>
       this.lookUpOnce(step, { ...request, ...part }, model, effort, calls, stop, watch, heard);
     const askAll = (whole: ResearchLookupRequest, stop?: AbortSignal, watch?: ResearchObserver): Promise<FoundReply> =>
@@ -405,7 +407,7 @@ export class AiTaskService {
     signal?: AbortSignal,
     onRequestAccepted?: () => void
   ): Promise<string> {
-    const step = prepareStep(researchLookupDraftStep, request);
+    const step = prepareStep(request.explains ? explaining(researchLookupDraftStep) : researchLookupDraftStep, request);
     return calls.run(
       step,
       {

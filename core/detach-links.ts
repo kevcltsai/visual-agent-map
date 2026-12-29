@@ -91,7 +91,22 @@ function cleanBrackets(line: string): string {
   return text.replace(/[ \t]?\uE003/g, "");
 }
 
-function cleanRuns(line: string, titles: readonly string[]): string {
+/** Whether the text of a link only repeats the name its page has in the search results; a short name (`Notion`) may be a word of the sentence. */
+function namesItsPage(title: string, page: string | undefined): boolean {
+  const plain = (value: string): string =>
+    value
+      .toLocaleLowerCase()
+      .replace(/(?:…|\.{3})\s*$/, "")
+      .replace(/[\s[\]()]+/g, "");
+  const said = plain(title);
+  return said.length >= 12 && !!page && plain(page).startsWith(said);
+}
+
+/** What follows takes the name before it as its subject (`[A long title](a) 發現…`, `[A long title](a) introduced…`). No list is complete: `EMPTY_TITLE` is what the prompts ask for. */
+const TAKES_SUBJECT =
+  /^(?:[a-z,]|[的是在用把從从對对也都則则還还曾就已將将有說说讓让以，、：:]|一[文書书篇]|這[篇本]|这[篇本]|裡|里|中|發現|发现|指出|提出|認為|认为|顯示|显示|證明|证明|主張|主张|介紹|介绍|整理|比較|比较|研究|分析|解釋|解释|描述|記錄|记录|收錄|收录|討論|讨论|回顧|回顾|追蹤|追踪|報告|报告|強調|强调|建議|建议|列出|寫道|写道|提到|談到|谈到)/;
+
+function cleanRuns(line: string, titles: readonly string[], cites: ReadonlySet<number>): string {
   let done = "";
   let at = 0;
   for (const match of line.matchAll(RUN)) {
@@ -114,7 +129,9 @@ function cleanRuns(line: string, titles: readonly string[]): string {
           stops ||
           /^[（(]/.test(rest) ||
           (/[。！？）]$/.test(said) && /^[A-Z]/.test(rest)) ||
-          numbers.every(index => EMPTY_TITLE.test(titles[index].trim()))
+          numbers.every(
+            index => EMPTY_TITLE.test(titles[index].trim()) || (cites.has(index) && !TAKES_SUBJECT.test(rest))
+          )
         : numbers.every(index => EMPTY_TITLE.test(titles[index].trim())) &&
           (start ? ends : ends || BOLD_ENDS.test(said) || /[。.，,、；;）)]/.test(next));
     if (!goes) {
@@ -179,7 +196,9 @@ export function detachLinks(
   keep: (keys: readonly string[]) => boolean,
   markers: readonly string[],
   template: DetailTemplate,
-  previous = ""
+  previous = "",
+  /** The pages the search returned, with their names there: a link after a sentence that only repeats that name is a citation. */
+  pages: readonly { url: string; title: string }[] = []
 ): { text: string; links: Removed[] } {
   const lines = text.split("\n");
   const code = fencedLines(lines);
@@ -197,6 +216,8 @@ export function detachLinks(
   );
   const links: Removed[] = [];
   const titles: string[] = [];
+  const cites = new Set<number>();
+  const pageNames = new Map(pages.flatMap(page => urlKeysOf(page.url).map(key => [key, page.title] as const)));
   const held: string[] = [];
   const hold = (value: string): string => `\uE004${held.push(value) - 1}\uE005`;
   const marked = lines.map((line, index) => {
@@ -209,6 +230,7 @@ export function detachLinks(
       else if (/^<a[\s>]/i.test(match)) title = match.replace(/^<a\b[^>]*>/i, "").replace(/<\/a\s*>$/i, "");
       else title = /^https?:\/\/([^/?#]+)/i.exec(address)?.[1] ?? "";
       links.push({ url: address, title });
+      if (urlKeysOf(address).some(key => namesItsPage(title, pageNames.get(key)))) cites.add(titles.length);
       titles.push(title);
       return `\uE000${titles.length - 1}\uE001${isMarked ? "\uE002" : ""}${tail}`;
     });
@@ -232,7 +254,10 @@ export function detachLinks(
       notes.add(note[1]);
       return undefined;
     }
-    const cleaned = cleanRuns(cleanBrackets(own), titles).replace(TOKENS, (_token, at: string) => titles[Number(at)]);
+    const cleaned = cleanRuns(cleanBrackets(own), titles, cites).replace(
+      TOKENS,
+      (_token, at: string) => titles[Number(at)]
+    );
     return own.includes("\uE000") && LINE_START.test(cleaned) ? undefined : cleaned;
   });
   return {

@@ -1314,7 +1314,7 @@ export const en = {
   "ui.card_task_partly_changed": "Some notes were already written before it ended.",
   "ui.card_task_again": "Try again",
   "ui.card_task_research_0":
-    "Make this card understood: {0}. Then say where the sides differ and when it does not hold.",
+    "Make this card understood: “{0}”. Then say where the sides differ and when it does not hold.",
   "ui.card_history_open": "Earlier chats with this card",
   "ui.card_history_title_0": "Earlier chats with “{0}”",
   "ui.card_depth_message_0_1_2":

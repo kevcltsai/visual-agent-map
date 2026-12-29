@@ -1226,7 +1226,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.card_task_nothing_changed": "卡片和笔记都没有改动。",
   "ui.card_task_partly_changed": "结束前已写好一部分笔记。",
   "ui.card_task_again": "再试一次",
-  "ui.card_task_research_0": "把这张卡片讲懂：{0}。再说清楚各方差在哪、什么情况不成立。",
+  "ui.card_task_research_0": "把这张卡片讲懂：“{0}”。再说清楚各方差在哪、什么情况不成立。",
   "ui.card_history_open": "看这张卡片以前的对话",
   "ui.card_history_title_0": "“{0}”以前的对话",
   "ui.card_depth_message_0_1_2":

@@ -9,13 +9,16 @@ const replay = require('./support-replay.cjs');
 const M = replay.loadSource(`
 export { taskPrompt } from "./core/steps/task/render";
 export { lookupRequest, lookThenWrite } from "./experiences/visual-map/card-lookup";
-export { researchLookupStep, researchLookupDraftStep, lookupText } from "./core/steps/research-lookup/step";
-export { cardQuestion, allowExplaining, EXPLAIN_SWAPS, OUTLINE_POINTS } from "./core/steps/card-question";
+export { researchLookupStep, researchLookupOutlineStep, researchLookupDraftStep, lookupText, explaining, outlineText } from "./core/steps/research-lookup/step";
+export { asksForCheck } from "./core/quick-research";
+export { movePagesToEnd } from "./core/quick-pages";
+export { cardQuestion, allowExplaining, EXPLAIN_SWAPS, OUTLINE_POINTS, FOUND_ONLY } from "./core/steps/card-question";
 export { conceptCards } from "./experiences/visual-map/subtree-plan";
 export { explainsCard } from "./ai/task-policy";
 export { runLog } from "./core/conclusion-base";
 export { outlineGenerateStep } from "./core/steps/outline-generate/step";
 export { cardTaskSentence, isCardTaskSentence } from "./experiences/visual-map/chat-card-task";
+export { onceFrom } from "./experiences/visual-map/topic-chat-work";
 export { topicChatSuggestion } from "./experiences/visual-map/topic-chat";
 export { settingsFromSaved } from "./settings-from-saved";
 export { t } from "./i18n";
@@ -24,7 +27,7 @@ const { VisualAgentMapView } = replay.load('experiences/visual-map/view.ts',
   { obsidian: { ...S.obsidian, Component: class {}, MarkdownRenderChild: class {} } },
   { window: { setTimeout, clearTimeout }, CSS: { escape: s => s } });
 
-const LANGS = ['zh-TW', 'en'];
+const LANGS = ['zh-TW', 'zh-CN', 'en'];
 const TITLE = 'Germinal centres: antibodies improve with practice';
 const SUMMARY = 'B cells mutate, and the better binders are kept.';
 const context = (language, depth, on, more = {}) => ({
@@ -62,7 +65,7 @@ test('every sentence the switch replaces still stands in a rule file: a reworded
     const full = path.join(root, dir);
     if (!fs.existsSync(full)) return [];
     return fs.readdirSync(full, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? walk(path.join(dir, entry.name)) : [path.join(dir, entry.name)]);
-  }).concat(['i18n/zh-TW.ts', 'i18n/en.ts']);
+  }).concat(['i18n/zh-TW.ts', 'i18n/zh-CN.ts', 'i18n/en.ts']);
   const all = files.map(file => fs.readFileSync(path.join(root, file), 'utf8')).join('\n');
   for (const [language, swaps] of Object.entries(M.EXPLAIN_SWAPS)) {
     assert.ok(swaps.length > 5);
@@ -232,4 +235,63 @@ test('the sentence in the field says what this card will make understood, and is
   assert.equal(M.cardTaskSentence('research', { title: 'T', summary: null }), M.topicChatSuggestion('research'), 'switched off: the field promises nothing new');
   assert.equal(M.cardTaskSentence('expand', { title: 'T', summary: 'S' }), M.topicChatSuggestion('expand'));
   assert.ok(M.cardTaskSentence('research', { title: 'T', summary: 'x'.repeat(900) }).length < 260);
+});
+
+test('the words of a card stand in quotation marks in the field: they are not taken for a request to check', () => {
+  const summary = '先「核對來源」再下結論；請幫我核對數字，查證每一個來源。';
+  const said = M.cardTaskSentence('research', { title: 'T', summary });
+  assert.ok(M.asksForCheck('請幫我核對數字'), 'the same words outside quotation marks are a request');
+  assert.deepEqual({ ...M.onceFrom(said) }, {}, said);
+  assert.deepEqual({ ...M.onceFrom(`${said} Please shorten it.`) }, {});
+  assert.deepEqual({ ...M.onceFrom(`${said}\n請幫我核對數字。`) }, { check: true }, 'what the user adds still counts');
+  const film = M.cardTaskSentence('research', { title: 'T', summary: 'A lesson with videos and with pictures' });
+  assert.notDeepEqual({ ...M.onceFrom('A lesson with videos') }, {});
+  assert.deepEqual({ ...M.onceFrom(film) }, {});
+});
+
+test('what the card has to do is settled before the sections, and the writer reads it', () => {
+  for (const step of [M.researchLookupDraftStep, M.researchLookupOutlineStep]) {
+    assert.equal(step.schema.properties.purpose, undefined);
+    const { schema } = M.explaining(step);
+    assert.deepEqual(Object.keys(schema.properties).slice(0, 3), ['question', 'purpose', 'outline']);
+    assert.deepEqual([...schema.required].sort(), Object.keys(schema.properties).sort());
+  }
+  const reply = M.researchLookupDraftStep.parse(JSON.stringify({ question: 'Q?', purpose: 'For a patient.\nTo know.', outline: [{ section: 'A', shows: 'B', form: 'text' }] }));
+  assert.match(M.outlineText(reply, 'en'), /Q\?\nWhat this card has to do: For a patient\. To know\.\nOutline/);
+  assert.match(M.outlineText(reply, 'zh-TW'), /這張卡要做到： For a patient/);
+  assert.ok(!M.outlineText({ ...reply, purpose: undefined }, 'en').includes('What this card has to do'));
+  // The prompts that speak of it use its name.
+  assert.ok(M.OUTLINE_POINTS.zh.includes('purpose') && M.OUTLINE_POINTS.en.includes('purpose'));
+});
+
+test('a look-up that sees search results only is told not to put what it remembers under an address; one that opens pages is not', () => {
+  for (const language of LANGS) {
+    const rule = M.FOUND_ONLY[language === 'en' ? 'en' : 'zh'];
+    const request = (depth, on) => M.lookupRequest(context(language, depth, on), { scope: 'S', known: '' }, language);
+    for (const outline of [true, false]) assert.ok(M.researchLookupStep.render({ ...request('fast', true), outline }).includes(rule), `${language} ${outline}`);
+    assert.ok(!M.researchLookupStep.render(request('normal', true)).includes(rule));
+    assert.ok(!M.researchLookupStep.render(request('fast', false)).includes(rule));
+  }
+});
+
+const PAGE = { url: 'https://www.example.org/pmc/PMC7812803/', title: 'Permissive selection followed by affinity-based proliferation of GC light zone B cells dictates cell fate' };
+const NOTION = { url: 'https://notion.example/', title: 'Notion' };
+const moved = detail => {
+  const result = { summary: '', detail };
+  M.movePagesToEnd(result, { input: {}, pages: [PAGE, NOTION], events: [], known: [], given: [], markers: [], language: 'zh-TW' });
+  return result.detail.split('### ')[1];
+};
+test('quick research: the name of a page does not stay behind as words of the text', () => {
+  const link = `[Permissive selection followed by affinity-based proliferation…](<${PAGE.url}>)`;
+  const text = moved(`### 篩選\n先做寬容的篩選，保住多樣性。${link} 所以這是整體趨勢。\n\n再練一輪。${link}\n\n### 來源\n- ${link}`);
+  assert.ok(!text.includes('Permissive'), text);
+  assert.ok(text.includes('保住多樣性。所以這是整體趨勢。'), text);
+  assert.ok(moved(`### A\n抓得牢的留下 [來源](<${PAGE.url}>)。\n`).includes('抓得牢的留下。'));
+  // A long name that the next words take as their subject is no citation.
+  for (const next of ['發現 B 細胞會競爭。', '是一篇好讀的論文。', '都指出同一件事。', 'introduced the idea.'])
+    assert.ok(moved(`### A\n有篇論文值得看。${link} ${next}`).includes(`proliferation… ${next}`), next);
+  // In doubt the words stay: a short name may be the subject, a link inside the sentence or alone in a list is what the text speaks of.
+  assert.ok(moved(`### A\n有兩個工具。[Notion](${NOTION.url}) 可以共用筆記。`).includes('Notion 可以共用'));
+  assert.ok(moved(`### A\n想多讀的人從 ${link} 開始。\n`).includes('Permissive selection'));
+  assert.ok(moved(`### A\n值得讀的：\n- ${link}\n`).includes('Permissive selection'));
 });

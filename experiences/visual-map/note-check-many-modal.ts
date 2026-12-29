@@ -8,7 +8,7 @@ import type { CheckedCard } from "./note-check-run";
  * What one card takes: 26k to 135k tokens and 15 to 36 seconds in the four cards of the trial (Sonnet, 2026-12-28; vam-ai-team
  * research/2026-12-28-check-on-its-own/trial/result.md), three cards at a time. Rounded. An estimate, and called one on the screen.
  */
-const TOKENS = { low: 30_000, high: 140_000 } as const;
+export const CHECK_TOKENS = { low: 30_000, high: 140_000 } as const;
 const minutes = (count: number): number => Math.max(1, Math.round(Math.ceil(count / 3) * 0.6));
 
 /** Before several cards are checked: how many, what it takes, and which of them cannot be checked now and why. */
@@ -34,7 +34,7 @@ export class CheckManyModal extends Modal {
     const actions = modalActions(this);
     if (count)
       actionStatus(actions).setText(
-        `${t("ui.research_pick_tokens_0_1", bookTokensNumber(count * TOKENS.low), bookTokensNumber(count * TOKENS.high))} · ${t("ui.research_pick_minutes_0", minutes(count))}`
+        `${t("ui.research_pick_tokens_0_1", bookTokensNumber(count * CHECK_TOKENS.low), bookTokensNumber(count * CHECK_TOKENS.high))} · ${t("ui.research_pick_minutes_0", minutes(count))}`
       );
     actions
       .createEl("button", { text: t("ui.cancel"), attr: { type: "button" } })

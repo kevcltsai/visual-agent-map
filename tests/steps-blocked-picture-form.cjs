@@ -96,7 +96,7 @@ async function run(fixMode, withPreview) {
   host.proofPorts = { aiCalls: () => aiCalls, pageFetch: () => async () => { throw new Error('no network'); }, parseHtml: x => x, timeoutMs: () => 60_000 };
   repo.settings = host.settings;
   const done = [];
-  const handle = await startResearch(host, node, { map: mapDoc, request: { task: 'go', researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: groups }, done: result => done.push(result), queueCharts: () => {} });
+  const handle = await startResearch(host, node, { map: mapDoc, request: { task: 'go', researchMode: 'local', researchDepth: 'normal', visualMode: 'off', referenceGroups: groups, switches: { check: true } }, done: result => done.push(result), queueCharts: () => {} });
   await handle?.finished;
   return { raw: () => contents.get(node.path), seen, done };
 }

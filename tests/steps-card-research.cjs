@@ -47,7 +47,7 @@ async function world({ ask, proof, repoPatch } = {}) {
   charts.addChartsAfterWrite = job => { log.order.push('charts'); log.charts.push(job); };
   const raw = () => contents.get(node.path);
   const run = options => plugin.topicRuns.start(node.path, 'research', {
-    map, request: { task: 'go', researchMode: 'local', researchDepth: 'normal', visualMode: proof ? 'on' : 'off', referenceGroups: [] },
+    map, request: { task: 'go', researchMode: 'local', researchDepth: 'normal', visualMode: proof ? 'on' : 'off', referenceGroups: [], switches: { check: true } },
     ancestors: async () => '', userTexts: () => '', readRaw: async () => raw(),
     onStage: stage => log.order.push(stage.step),
     record: write => { log.order.push(`undo ${write.kind}`); log.writes.push(write); },

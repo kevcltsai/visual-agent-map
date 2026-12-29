@@ -280,11 +280,13 @@ test('research progress: the plan follows the run: web, depth, pictures and the 
   const { planSteps } = load('experiences/visual-map/research-progress.ts');
   const ports = (web = true) => ({ proof: () => ({}), settings: () => ({ webResearch: web }) });
   const list = (context, online, run = {}, p = ports()) => [...planSteps(context, online, run, p).list];
-  assert.deepEqual(list({ mode: 'task', researchDepth: 'deep', visualMode: 'on' }, true), ['lookup', 'write', 'proof', 'image']);
+  const check = { switches: { check: true } };
+  assert.deepEqual(list({ mode: 'task', researchDepth: 'deep', visualMode: 'on' }, true), ['lookup', 'write', 'image'], 'a full research compares only when asked');
+  assert.deepEqual(list({ mode: 'task', researchDepth: 'deep', visualMode: 'on', ...check }, true), ['lookup', 'write', 'proof', 'image']);
   assert.deepEqual(list({ mode: 'task', researchDepth: 'fast', visualMode: 'off' }, true), ['lookup', 'write'], 'quick research has no proofread');
   assert.deepEqual(list({ mode: 'task', researchDepth: 'fast', visualMode: 'on' }, false, {}, ports(false)), ['write'], 'web off: no look-up, no picture');
-  assert.deepEqual(list({ mode: 'task', researchDepth: 'deep', visualMode: 'on' }, true, { pipeline: {} }), ['lookup', 'write'], 'the book runs no proofread or picture');
-  assert.deepEqual(list({ mode: 'task', researchDepth: 'deep', visualMode: 'off' }, true, {}, { settings: () => ({}) }), ['lookup', 'write'], 'no proofread port, no proofread');
+  assert.deepEqual(list({ mode: 'task', researchDepth: 'deep', visualMode: 'on', ...check }, true, { pipeline: {} }), ['lookup', 'write'], 'the book runs no proofread or picture');
+  assert.deepEqual(list({ mode: 'task', researchDepth: 'deep', visualMode: 'off', ...check }, true, {}, { settings: () => ({}) }), ['lookup', 'write'], 'no proofread port, no proofread');
 });
 
 test('research progress: one step or no plan shows no count; web off starts at writing', () => {

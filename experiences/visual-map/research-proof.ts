@@ -34,7 +34,7 @@ import {
   type NoteRun
 } from "../../core/steps/research-proof/step";
 import { noteLanguageOf, translateNote, type ContentLanguage } from "../../i18n";
-import { proofreadsRun, type AiResult, type ReasoningLevel, type TaskContext } from "../../ai/types";
+import { checksAfterWriting, type AiResult, type ReasoningLevel, type TaskContext } from "../../ai/types";
 import { standardTemplate, type DetailTemplate } from "../../ai/detail-templates";
 import { numberSources, numbersWanted } from "../../core/numbered-sources";
 import { quietSources } from "../../core/quiet-sources";
@@ -58,6 +58,7 @@ import { allowedUrl } from "../../core/argument-map/source-proof";
 import { sourceQuotesWanted } from "../../core/steps/task/prompt-policy";
 import { webUrlKey } from "../../core/web-sources";
 import type { AiNoteWriter, GuardedNoteStore } from "./ai-note-write";
+import { PASSAGES_MS, withPassages } from "./research-passages";
 import { followUpWrite, proofReason, stopWindow, writeSkipped, FollowUpProgressIds } from "./research-guard";
 import {
   backedBy,
@@ -141,7 +142,7 @@ export class ResearchProof {
   constructor(private readonly host: ResearchProofHost) {}
   /** Whether the cards of this run are proofread; never on a host without the port. */
   proofreads(run: Pick<TaskContext, "researchDepth" | "switches">): boolean {
-    return !!this.host.proof() && proofreadsRun(run);
+    return !!this.host.proof() && checksAfterWriting(run);
   }
 
   /** The one call of the proofread between the saved notes of a tree, never sent again; a reason string when it brought nothing. */
@@ -316,6 +317,47 @@ export class ResearchProof {
     );
     if (marked.answer === "written") input.written(marked.after);
     return outcome;
+  }
+
+  /**
+   * The page's own sentence under the sources of a note a full research just wrote, which is not compared with its pages: no call of
+   * the AI (research-passages.ts). It never fails the research; without it the sources stand with their titles alone.
+   */
+  async addPassages(
+    input: Pick<
+      Parameters<ResearchProof["check"]>[0],
+      "path" | "saved" | "result" | "context" | "language" | "template" | "record" | "controller" | "ports" | "written"
+    > & { options: ProofOptions & { onPassages: ProofOptions["onProofWritten"] } }
+  ): Promise<void> {
+    const { path, saved, controller, ports, options } = input;
+    if (!sourceQuotesWanted(input.context)) return;
+    const own = stopWindow(controller, PASSAGES_MS);
+    try {
+      const detail = await withPassages({
+        ...input,
+        fetch: ports.pageFetch(own.signal),
+        parseHtml: html => ports.parseHtml(html),
+        signal: own.signal,
+        watch: own.watch
+      });
+      if (detail === null || controller.signal.aborted) return;
+      const wrote = await this.host.writer().write(
+        followUpWrite({
+          path,
+          saved,
+          patch: { detail: neutralizeText(detail) },
+          options,
+          template: input.template,
+          signal: controller.signal,
+          written: options.onPassages
+        })
+      );
+      if (wrote.answer === "written") input.written(wrote.after);
+    } catch (error) {
+      console.debug("VAM page sentences not added", error);
+    } finally {
+      own.end();
+    }
   }
 
   private async check(input: {

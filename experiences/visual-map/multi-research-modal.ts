@@ -25,6 +25,8 @@ export interface MultiResearchRequest {
   videosRequired?: boolean;
   /** Map chat only: the user said "not this time" for videos: this batch adds none whatever the setting says (never saved). */
   videosOff?: boolean;
+  /** Map chat only: the user's words asked for the text to be compared with its pages once it is written. */
+  check?: true;
   /** Map chat only: sentences of the notes the user had looked up again; a rewrite that drops them does not put them back. */
   superseded?: readonly string[];
   /** Map chat only: `requirements` holds nothing but the program's own words (look these sentences up again), so there is no check to answer. */

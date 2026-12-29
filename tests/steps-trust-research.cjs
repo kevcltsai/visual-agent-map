@@ -1,5 +1,5 @@
-// From the 可信度 legend's ⓘ to a 完整研究 (experiences/visual-map/trust-research.ts): which cards are offered, what the user is told
-// before the run, and why a card did not reach 高 after it. No AI call.
+// From the 可信度 legend's ⓘ to a 核對, and from the tags to a 完整研究 (experiences/visual-map/trust-research.ts): which cards are offered,
+// what the user is told before the run, and why a card did not reach 高 after a research that compared it. No AI call.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load, obsidian } = require('./support.cjs');
@@ -74,9 +74,9 @@ test('nothing is ticked by itself, so no large run starts by accident; the card 
   assert.equal(none.go().disabled, true);
   const one = picker(['b', 'gone']);
   assert.equal(boxes(one.modal).map(box => box.checked).join(), 'false,true,false');
-  assert.match(text(one.modal.modalEl), /0\.6M–1\.3M tokens/);
-  // One card measured before and after the shared look-ups, and its two sisters scaled by it (the source is at the constant).
-  const now = 879_045, before = 1_475_287;
+  assert.match(text(one.modal.modalEl), /0\.6M–1\.2M tokens/);
+  // One card measured before and after the shared look-ups, less the comparison with its pages, and its two sisters scaled by it (the source is at the constant).
+  const now = 879_045 - 92_000, before = 1_475_287;
   for (const run of [1_045_088, before, 2_157_343].map(was => was * now / before))
     assert.ok(run >= M.FULL_RESEARCH_TOKENS.low && run <= M.FULL_RESEARCH_TOKENS.high, String(run));
   assert.match(text(one.modal.modalEl), /Estimate/, 'the number is called an estimate');
@@ -114,10 +114,9 @@ test('web research off: the run cannot raise a card, so it does not start and th
 
 test('why a card is not High, from what the run itself recorded', () => {
   const proof = extra => ({ fixed: 0, unverified: 0, unreadable: 0, unchanged: 0, noSources: false, claimsChecked: 4, uncovered: 0, ...extra });
-  const gap = (extra, status = 'succeeded') => M.trustGap({ status, proof: extra && proof(extra) });
-  assert.equal(gap(undefined, 'failed'), 'unfinished');
-  assert.equal(gap(undefined, 'stopped'), 'unfinished');
-  assert.equal(gap(undefined), 'below');
+  const gap = (extra, status = 'succeeded') => M.trustGap({ status, proof: proof(extra) });
+  assert.equal(gap({}, 'failed'), 'unfinished');
+  assert.equal(gap({}, 'stopped'), 'unfinished');
   assert.equal(gap({ skipped: { phase: 'proof', reason: 'timeout' } }), 'check');
   assert.equal(gap({ unreadable: 1, uncovered: 2 }), 'pages');
   assert.equal(gap({ noSources: true }), 'pages');
@@ -125,14 +124,13 @@ test('why a card is not High, from what the run itself recorded', () => {
   assert.equal(gap({ claimsChecked: 0 }), 'nothing');
   assert.equal(gap({}), 'changed');
   assert.equal(gap({ compared: 5, openNumbers: 1, open: [], openFrom: [] }), 'numbers', 'a number left only in the summary is no later change');
-  assert.equal(M.trustGap({ status: 'succeeded' }, false), 'offline', 'nothing was looked up at all');
 });
 
 function harness({ topics, saved, selected = null, tab = { closed: false }, shown = [true] }) {
   const session = { map: { title: 'Investing', nodes: [node('a'), node('b')] }, path: 'Map.md' };
   notices.length = 0;
   const opened = [];
-  const calls = [];
+  const calls = [], checks = [];
   const notes = new Map([['a', aiCard('A')], ['b', aiCard('B')]]);
   session.notes = notes;
   const plugin = {
@@ -157,9 +155,10 @@ function harness({ topics, saved, selected = null, tab = { closed: false }, show
     }),
     uiParts: () => ({ openMapModal: modal => (opened.push(modal), modal.open(), modal) }),
     noteLoading: () => ({ notesLoading: () => false }),
+    owner: () => ({ noteCheck: { off: () => null, startPickedCards: ids => void checks.push([...ids]) } }),
     closed: () => tab.closed
   };
-  return { trust: new M.TrustResearch(host), opened, calls, notes };
+  return { trust: new M.TrustResearch(host), opened, calls, notes, checks, topics };
 }
 
 test('the whole way: ⓘ, pick, run, and the cards that stayed below High are named with why and what next', async () => {
@@ -176,31 +175,35 @@ test('the whole way: ⓘ, pick, run, and the cards that stayed below High are na
   btns(info.contentEl)[0].click();
   const pick = h.opened[1];
   assert.equal(boxes(pick).map(box => box.checked).join(), 'true,false');
+  assert.match(text(pick.modalEl), /rewrites nothing/);
   btns(pick.modalEl).at(-1).click();
-  await dom.tick(); await dom.tick(); await dom.tick();
-  assert.equal(h.calls[0].request.rewrite, true, 'the text is written anew, with a backup');
-  assert.deepEqual([...h.calls[0].ids], ['a']);
+  assert.deepEqual([h.checks, h.calls.length], [[['a']], 0], 'a check, not a research');
+  // What a research that compared its cards left open; one that compared none only takes its cards off the list.
+  await h.trust.keepRun('Map.md', h.topics, new Map([['a', 'a.md'], ['b', 'b.md']]));
   assert.equal(notices.length, 0, 'nothing is said: the card frames show it');
   h.trust.openInfo();
   btns(h.opened.at(-1).contentEl)[1].click();
   const why = h.opened.at(-1);
-  assert.match(text(why.contentEl), /B .*could not be opened.*Next: run it again/);
+  assert.match(text(why.contentEl), /B .*could not be opened.*Next: check it again/);
   // The same list is behind the ⓘ later on.
   h.trust.openInfo();
   assert.equal(dom.buttons(h.opened.at(-1).contentEl).length, 2);
+  await h.trust.keepRun('Map.md', [{ id: 'a', title: 'A', status: 'succeeded' }], new Map([['a', 'a.md']]));
+  h.trust.openInfo();
+  assert.equal(dom.buttons(h.opened.at(-1).contentEl).length, 2, 'a full research of another card leaves it');
   // A card that has reached High since is no longer counted.
   h.notes.set('b', checked(researched('B')));
   h.trust.openInfo();
   assert.equal(dom.buttons(h.opened.at(-1).contentEl).length, 1);
 });
 
-test('run again leaves out a card with nothing to check, and one put together from the cards below unless it is the only one', () => {
+test('check again leaves out a card with nothing to check', () => {
   const again = [];
   const open = left => { const modal = new M.TrustShortfallModal({}, left, ids => again.push(ids.join()), () => {}); modal.open(); return btns(modal.modalEl); };
   const card = (id, gap) => ({ id, title: id, level: 2, gap });
-  open([card('a', 'pages'), card('b', 'nothing'), card('c', 'below')]).at(-1).click();
-  open([card('c', 'below')]).at(-1).click();
-  assert.deepEqual(again, ['a', 'c']);
+  open([card('a', 'pages'), card('b', 'nothing'), card('c', 'numbers')]).at(-1).click();
+  open([card('c', 'numbers')]).at(-1).click();
+  assert.deepEqual(again, ['a,c', 'c']);
   assert.equal(open([card('b', 'nothing')]).length, 0);
 });
 
@@ -224,12 +227,12 @@ test('the next step is said once: above the button when every card has the same,
   const card = (id, gap, ...groups) => ({ id, title: id, level: 2, path: `${id}.md`, gap, ...(groups.length ? { sentences: groups.map(group => ({ said: `${id}-${group}`, group, ...(group === 'no_source' ? {} : { url: 'https://a.org' }) })) } : {}) });
   const same = said([card('A', 'numbers', 'no_source'), card('B', 'pages', 'no_source')]);
   assert.equal(same.split('Next:').length - 1, 1);
-  assert.match(same, /B-no_source Next: if you will use these/);
-  const mixed = said([card('A', 'numbers', 'no_source', 'unconfirmed'), card('C', 'offline'), card('B', 'numbers', 'unconfirmed', 'found_after_all')]);
+  assert.match(same, /B-no_source Next: if you need it/);
+  const mixed = said([card('A', 'numbers', 'no_source', 'unconfirmed'), card('C', 'unfinished'), card('B', 'numbers', 'unconfirmed', 'found_after_all')]);
   assert.match(mixed, /^AI sometimes.* Has a source.* A A-unconfirmed Source ↗ B B-unconfirmed Source ↗ Not necessarily.* The AI wrote that nothing was found.* B B-found_after_all Source ↗ Next: .* No source given A A-no_source Next: .* C .*Next: /, 'the kinds in order, each with its cards; then the cards with another reason');
   assert.equal(mixed.split('Next:').length - 1, 4);
   assert.equal(mixed.split('goes back to the page').length - 1, 1, 'why it is compared is said once');
-  assert.doesNotMatch(said([card('C', 'offline')]), /goes back to the page/, 'only with sentences to compare');
+  assert.doesNotMatch(said([card('C', 'unfinished')]), /goes back to the page/, 'only with sentences to compare');
 });
 
 test('a sentence with a page has the way to it, with the words its series leads in with; a run again is not the first choice when comparing is', () => {
@@ -239,7 +242,7 @@ test('a sentence with a page has the way to it, with the words its series leads 
     return modal;
   };
   const bare = open({ said: 's', group: 'unconfirmed' });
-  assert.match(text(bare.contentEl), /not yet confirmed.* Next: if you will use these/, 'no page to open: not told to open one');
+  assert.match(text(bare.contentEl), /not yet confirmed.* Next: if you need it/, 'no page to open: not told to open one');
   assert.equal(btns(bare.modalEl).at(-1).hasClass('mod-cta'), true);
   assert.match(text(open({ said: 'read', group: 'unconfirmed', url: 'https://a.org', read: true }, { said: 'unread', group: 'unconfirmed', url: 'https://b.org', read: false }).contentEl), /unread .* read /, 'the page nobody read comes first');
   const one = open({ said: 'Japan 7,550', text: '2025/26 (1,000 bags): Japan 7,550', group: 'unconfirmed', url: 'https://usda.gov/coffee', read: true }, { said: 's2', group: 'unconfirmed' }, { said: 's3', group: 'unconfirmed', url: 'javascript:alert(1)' });
@@ -269,8 +272,9 @@ test('the line of a sentence: the detail before the summary, as the reader sees 
   assert.equal(sentenceLine(note, 'Not there.'), undefined);
 });
 
-test('the toolbar\'s full research keeps why a card stayed below High for the ⓘ, and says nothing', async () => {
-  const topics = [{ id: 'a', title: 'A', status: 'succeeded' }, { id: 'b', title: 'B', status: 'succeeded' }];
+test('a research that compared its cards keeps why one stayed below High for the ⓘ, and says nothing; a full research compares none', async () => {
+  const proof = { fixed: 0, unverified: 1, unreadable: 0, unchanged: 0, noSources: false, claimsChecked: 4, uncovered: 0 };
+  const topics = [{ id: 'a', title: 'A', status: 'succeeded', proof }, { id: 'b', title: 'B', status: 'succeeded', proof }];
   const paths = new Map([['a', 'a.md'], ['b', 'b.md']]);
   const h = harness({ topics, saved: { 'a.md': checked(researched('A')), 'b.md': researched('B') } });
   await h.trust.keepRun('Map.md', topics, paths);
@@ -283,4 +287,20 @@ test('the toolbar\'s full research keeps why a card stayed below High for the �
   await high.trust.keepRun('Map.md', topics.slice(0, 1), paths);
   high.trust.openInfo();
   assert.equal(btns(high.opened.at(-1).contentEl).length, 1, 'every card High: nothing to explain');
+
+  const full = harness({ topics, saved: { 'a.md': researched('A'), 'b.md': researched('B') } });
+  await full.trust.keepRun('Map.md', topics.map(({ proof: _, ...topic }) => topic), paths);
+  full.trust.openInfo();
+  assert.equal(btns(full.opened.at(-1).contentEl).length, 1, 'not compared: not told as fallen short');
+});
+
+test('the tags still open a full research, which writes the text anew', async () => {
+  const h = harness({ topics: [], saved: {} });
+  h.trust.openPicker(['b']);
+  const [pick] = h.opened;
+  assert.match(text(pick.modalEl), /written anew/);
+  btns(pick.modalEl).at(-1).click();
+  await dom.tick(); await dom.tick(); await dom.tick();
+  assert.equal(h.calls[0].request.rewrite, true, 'the text is written anew, with a backup');
+  assert.deepEqual([[...h.calls[0].ids], h.checks], [['b'], []]);
 });

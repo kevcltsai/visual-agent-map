@@ -64,7 +64,7 @@ export interface ResearchPaintHost {
     readonly uiParts: Pick<UiParts, "newMenu" | "openMapModal" | "iconButton">;
     readonly researchStatus: ResearchStatus;
     readonly bookBar: Pick<BookBar, "showsBookBar">;
-    readonly noteCheck: Pick<NoteCheckHere, "render">;
+    readonly noteCheck: Pick<NoteCheckHere, "render" | "unchecked" | "startMany">;
     readonly historyTravel: Pick<HistoryTravel, "undoStep" | "offeredByReply">;
     readonly researchBar: Pick<
       ResearchBar,
@@ -448,7 +448,8 @@ export class ResearchPaint {
     const store = justDoneOf(this.plugin);
     const step = store.stepOf(mapId);
     this.renderRest(parent);
-    const { length } = store.cards(mapId, this.map.nodes, this.notes);
+    const cards = store.cards(mapId, this.map.nodes, this.notes);
+    const { length } = cards;
     if (!length) return;
     parent.addClass("has-run");
     const label = t("ui.just_done_0", length);
@@ -460,6 +461,17 @@ export class ResearchPaint {
     button.createSpan({ text: String(length) });
     button.createSpan({ cls: "vam-just-done-close", text: "✕" });
     button.addEventListener("click", () => store.seeAll(mapId));
+    // A full research does not compare what it wrote with the pages: whether that is worth it is the user's to say.
+    const { noteCheck } = this.host.owner();
+    const unchecked = noteCheck.unchecked(cards);
+    if (unchecked.length)
+      parent
+        .createEl("button", {
+          cls: "vam-just-done-undo",
+          text: t("ui.note_check"),
+          attr: { type: "button", title: t("ui.note_check_written_0", unchecked.length) }
+        })
+        .addEventListener("click", () => noteCheck.startMany(unchecked));
     if (!step || !this.host.session().history.stepsBackTo(step)) return;
     // One 「復原」 at a time: the one beside the reply that did it, while the chat shows that reply.
     if (this.host.owner().historyTravel.offeredByReply(step)) return;

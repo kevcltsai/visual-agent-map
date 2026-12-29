@@ -22,7 +22,7 @@ import { normalizeDetailHeadings, normalizeMathDelimiters } from "../ai/markdown
 import { checkCounts, countIssueText, standardTemplate } from "../ai/detail-templates";
 import { decidedTemplateFromDetail, demoteUnknownHeadings } from "../ai/detail-sections";
 import { foldEmptySections } from "../ai/empty-sections";
-import { proofreadsRun, type AiResult, type ReasoningLevel, type TaskContext } from "../ai/types";
+import { writesForCheck, type AiResult, type ReasoningLevel, type TaskContext } from "../ai/types";
 import { isSearchNotPerformed } from "../ai/search-not-performed";
 import {
   noteLanguageOf,
@@ -939,7 +939,7 @@ export class AiTaskService {
         if (withLookup && context.lookup?.quotes?.length)
           result.sourceQuotes = [...(result.sourceQuotes ?? []), ...context.lookup.quotes].slice(0, 120);
         // Its pages were opened, or are compared afterwards: the line that says none was, and to run a full one, goes; the links stay.
-        if (provesWeb && proofreadsRun(context)) result.detail = takeSearchedPages(result.detail, true).detail;
+        if (provesWeb && writesForCheck(context)) result.detail = takeSearchedPages(result.detail, true).detail;
         // Looked up and written in one call: no look-up named pages, so the list is what the text itself cites.
         const inOneCall = provesWeb && !withLookup && writesWhileSearching(context);
         const searchedPages = inOneCall

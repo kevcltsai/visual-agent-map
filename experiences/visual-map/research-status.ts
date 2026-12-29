@@ -16,6 +16,7 @@ import { type TopicSelection } from "./topic-selection";
 import { justDoneOf } from "./just-done";
 import { keptAsDraft } from "./research-report";
 import { TrustResearch } from "./trust-research";
+import type { NoteCheckHere } from "./note-check-view";
 import { type UiParts } from "./ui-parts";
 
 /** What the several-topic research and its retries need from the map view. */
@@ -28,7 +29,10 @@ export interface ResearchStatusHost {
   multiResearch(): MultiResearch;
   uiParts(): UiParts;
   noteLoading(): NoteLoading;
-  quickResearch(id: string): void;
+  owner(): {
+    readonly noteCheck: Pick<NoteCheckHere, "off" | "startPickedCards">;
+    readonly treeProof: { readonly levels: { card(id: string): unknown } };
+  };
   closed(): boolean;
   render(): void;
 }
@@ -212,7 +216,7 @@ export class ResearchStatus {
       cardDepth(note) < 2 &&
       justDoneOf(this.plugin).wasQuick(this.map.id, id)
     )
-      return this.host.quickResearch(id);
+      return void this.host.owner().treeProof.levels.card(id);
     this.selection.retryFailed(ids);
     if (!this.host.closed()) this.host.render();
     this.openMultiResearch();

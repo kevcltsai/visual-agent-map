@@ -435,13 +435,13 @@ test('both depths say what the chosen cards take, and follow the choice; the sta
   const f = open([tree('r', card('r'), card('a'))], { depth: 'quick' });
   const boxes = () => dom.findAll(f.modal.contentEl, el => el.cls?.includes('vam-research-pick-depth-row')).map(el => dom.texts(el).join(' '));
   assert.match(boxes()[0], /0\.3M–0\.4M tokens.*About 1 min/);
-  assert.match(boxes()[1], /1\.2M–2\.6M tokens.*About 6 min/);
+  assert.match(boxes()[1], /1\.1M–2\.4M tokens.*About 5 min/);
   assert.match(f.go().text, /quick research \(2\) · .*0\.3M–0\.4M tokens/);
   f.byHand();
   f.tick('a');
-  assert.match(boxes()[1], /0\.6M–1\.3M tokens/);
+  assert.match(boxes()[1], /0\.6M–1\.2M tokens/);
   f.change(radio(f.modal, 'full'));
-  assert.match(f.go().text, /full research \(1\) · .*0\.6M–1\.3M tokens/);
+  assert.match(f.go().text, /full research \(1\) · .*0\.6M–1\.2M tokens/);
 });
 
 test('cards quick research leaves as they are are counted in words', () => {
@@ -477,15 +477,15 @@ test('quick research with the switches on: says it checks the pages, and its est
     const row = dom.findAll(modal.contentEl, el => String(el.cls ?? '').split(' ').includes('vam-research-pick-depth-row'))[0];
     return dom.findAll(row, el => el.text).map(el => el.text).join(' | ');
   };
-  assert.match(quick({}), /Sources are not checked.*M–.*About \d+ min/);
+  assert.match(quick({}), /M–.*About \d+ min/);
+  assert.doesNotMatch(quick({}), /check/i, 'nothing is said of a check that is not made (the owner, 2026-12-28)');
   const checked = quick({ quickProof: true });
   assert.match(checked, /Checks the web pages again.*M tokens or more.*min or more/);
-  assert.doesNotMatch(checked, /not checked/);
-  assert.match(quick({ quickFindImages: true }), /Sources are not checked.*M tokens or more/);
+  assert.match(quick({ quickFindImages: true }), /M tokens or more/);
 });
 
 test('minutes: near what the measured runs took', () => {
-  for (const [depth, count, low, high] of [['quick', 1, 1, 2], ['quick', 47, 4, 5], ['full', 1, 4, 8], ['full', 3, 6, 7], ['full', 47, 22, 24]]) {
+  for (const [depth, count, low, high] of [['quick', 1, 1, 2], ['quick', 47, 4, 5], ['full', 1, 4, 8], ['full', 3, 5, 6], ['full', 47, 21, 23]]) {
     const minutes = P.researchMinutes(depth, count);
     assert.ok(minutes >= low && minutes <= high, `${depth} ${count}: ${minutes}`);
   }

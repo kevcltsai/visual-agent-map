@@ -12,6 +12,8 @@ export interface ChatBatchRequest {
   imagesOff?: true;
   videosRequired?: true;
   videosOff?: true;
+  /** Their words asked for the text to be compared with its pages. */
+  check?: true;
   rewrite?: true;
   /** 「不要用我的筆記」: these cards are researched without the map's data sources, a rerun too. */
   noSources?: true;
@@ -54,8 +56,8 @@ export interface ChatBatchAnswer {
   open?: string[];
   /** They were looked up again and still have no source: said once more, without a button that would lead nowhere. */
   again?: true;
-  /** Nobody checked the sources of this answer: a quick research never does, with web research off nothing was looked up, or the check did not happen. */
-  unproved?: "quick" | "offline" | "unchecked";
+  /** Nobody checked the sources of this answer: a quick research never does, a full one leaves it to the user, with web research off nothing was looked up, or the check did not happen. */
+  unproved?: "quick" | "full" | "offline" | "unchecked";
   /** The card was researched again somewhere else and now says this; `open` and `unproved` are then about these words. */
   now?: string;
   /** They are being looked up again now (in memory only: a reload brings the choice back). */

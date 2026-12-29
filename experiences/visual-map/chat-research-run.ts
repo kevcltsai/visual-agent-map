@@ -577,8 +577,10 @@ export class ChatResearchRun {
           ? unchecked && !unsourced.length
             ? "unchecked"
             : undefined
-          : quick && !proofed.length
-            ? "quick"
+          : !proofed.length
+            ? quick
+              ? "quick"
+              : "full"
             : proofed.length && unproofed
               ? "unchecked"
               : unchecked

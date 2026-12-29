@@ -1,4 +1,5 @@
 import { asksForOwnNotes } from "../../core/own-notes";
+import { asksForCheck } from "../../core/quick-research";
 import { oneTimeMediaFrom } from "../../core/one-time-media";
 import { t, type ContentLanguage } from "../../i18n";
 import { type MapDocument, type MapNode } from "../../map-model";
@@ -23,6 +24,8 @@ import { summaryOwner } from "../../core/detail-ai-hash";
 
 /** What the user's words say about this one run. */
 export type OnceOptions = Partial<Pick<TaskOptions, "visualMode" | "videoMode">> & {
+  /** 「核對」 in the user's words: the card is compared with its pages once it is written. */
+  check?: true;
   /** 「不要用我的筆記」: the map's sources stay out. */
   noSources?: true;
   /** Read for this request already (it asks for the user's notes): these go along and nothing more is read. */
@@ -30,6 +33,7 @@ export type OnceOptions = Partial<Pick<TaskOptions, "visualMode" | "videoMode">>
 };
 export const onceFrom = (text: string): OnceOptions => ({
   ...oneTimeMediaFrom(text),
+  ...(asksForCheck(text) ? { check: true as const } : {}),
   ...(asksForOwnNotes(text) === false ? { noSources: true as const } : {})
 });
 

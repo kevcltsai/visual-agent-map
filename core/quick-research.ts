@@ -87,6 +87,9 @@ const mediaWords = (zh: string, en: string, more = ""): RegExp =>
   );
 const PICTURES = mediaWords("圖片|图片|照片", "pictures?|images?|photos?", "找圖|找图|配圖|配图|附圖|附图|");
 const VIDEOS = mediaWords("影片|视频", "videos?");
+/** Words that ask for what is written to be compared with its pages: a full research does that only when asked (the owner, 2026-12-28). */
+const CHECKED =
+  /(?<!不要|不用|不必|不需要|別|别|無需|无需|先不)(?:核對|核对|查證|查证|核實|核实|審核|审核|驗證|验证)|(?:檢查|检查|確認|确认)[^，,。.！!？?\n]{0,12}(?:對不對|对不对|正確|正确|來源|来源|數字|数字|事實|事实|真假)|\b(?:verify|audit|fact[- ]?check|double[- ]check|check (?:the |its )?sources)\b/i;
 /** The kind of research the user's own words ask for; null when they only say to research. The name 快速研究 with a doubt beside it asks for a full one. */
 export function askedResearchKind(userWords: string): ResearchKind | null {
   if (asksQuickResearch(userWords)) return "quick";
@@ -125,10 +128,18 @@ export function chatResearchKind(
 /** The message that says what is wanted: a yes or another try means the one it answers. */
 const meant = (messages: readonly string[]): string => messages.find(message => !FOLLOWS.test(message.trim())) ?? "";
 
-/** The pictures and videos the user asked for in words, for the research this answer starts. */
-export function askedMedia(messages: readonly string[]): { images?: true; videos?: true } {
-  const words = plainWords(meant(messages));
-  return { ...(PICTURES.test(words) ? { images: true } : {}), ...(VIDEOS.test(words) ? { videos: true } : {}) };
+/** Whether the user's words ask for what is written to be compared with its pages. */
+export const asksForCheck = (userWords: string): boolean => CHECKED.test(plainWords(userWords));
+
+/** What the user asked for in words besides the text, for the research this answer starts: pictures, videos, a comparison with the pages. */
+export function askedMedia(messages: readonly string[]): { images?: true; videos?: true; check?: true } {
+  const said = meant(messages);
+  const words = plainWords(said);
+  return {
+    ...(asksForCheck(said) ? { check: true } : {}),
+    ...(PICTURES.test(words) ? { images: true } : {}),
+    ...(VIDEOS.test(words) ? { videos: true } : {})
+  };
 }
 
 const isResearch = (action: MapChatAction): action is Extract<MapChatAction, { kind: "run_map_action" }> =>
@@ -148,7 +159,9 @@ export function withResearchKind(
       ...(media.images && !action.imagesOff ? { images: true as const } : {}),
       ...(media.videos && !action.videosOff ? { videos: true as const } : {})
     };
-    return quick ? { ...full, quick: true as const } : full;
+    if (!quick) return media.check ? { ...full, check: true as const } : full;
+    const { check: _check, ...brief } = full;
+    return { ...brief, quick: true as const };
   });
 }
 /** Which research the actions start: the quick one, the full one, or none (null). A reply has one kind only. */

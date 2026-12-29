@@ -1,6 +1,6 @@
 // Plugin-level progress store for in-flight research, keyed by note path. No DOM; views subscribe and re-read via get().
 import type { ResearchSource } from "../../ai/research-observer";
-import { proofreadsRun, type TaskContext } from "../../ai/types";
+import { checksAfterWriting, type TaskContext } from "../../ai/types";
 
 export type ResearchStage = "waiting" | "searching" | "reading" | "writing" | "charts" | "proof" | "image";
 /** A step the card counts ("step 2 of 4"): what the reader can tell apart, not each tool call. */
@@ -28,7 +28,7 @@ export function planSteps(
   const list: ResearchStep[] = [];
   if (online) list.push("lookup");
   list.push("write");
-  if (!run.pipeline && host.proof && context.mode === "task" && proofreadsRun(context)) list.push("proof");
+  if (!run.pipeline && host.proof && context.mode === "task" && checksAfterWriting(context)) list.push("proof");
   const web = (context.switches?.web ?? host.settings().webResearch) !== false;
   if (!run.pipeline && context.visualMode === "on" && web) list.push("image");
   return { list };

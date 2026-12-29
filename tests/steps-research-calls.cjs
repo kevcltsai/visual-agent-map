@@ -20,35 +20,34 @@ test('researchCardCalls: the table (diagrams on / off, pictures on / off, every 
   const calls = (depth, diagrams, images) => {
     const base = M.researchCardCalls({ depth, diagrams, images, web: false });
     const picture = images && depth !== 'fast' ? 1 : 0; // 淺研究 searches no picture
-    const compared = depth === 'fast' ? 0 : 2; // a long note is compared in two calls, and what the fix wrote once more
-    assert.equal(M.researchCardCalls({ depth, diagrams, images }), base + 1 + picture + compared, 'the look-up is one more call');
-    assert.equal(M.researchCardCalls({ depth, diagrams, images, web: true }), base + 1 + picture + compared);
+    assert.equal(M.researchCardCalls({ depth, diagrams, images }), base + 1 + picture, 'the look-up is one more call');
+    assert.equal(M.researchCardCalls({ depth, diagrams, images, web: true }), base + 1 + picture);
     return base;
   };
   // Brief: the writing call; no proofread, fix or charts.
   for (const diagrams of [true, false]) for (const images of [true, false]) assert.equal(calls('fast', diagrams, images), 1);
-  // Standard and In-depth: write, proofread, fix, plus one chart call when diagrams are on.
+  // Standard and In-depth: the writing call, plus one chart call when diagrams are on. No comparison with the pages: that is 核對.
   for (const depth of ['normal', 'deep']) {
-    for (const images of [true, false]) { assert.equal(calls(depth, true, images), 4, depth); assert.equal(calls(depth, false, images), 3, depth); }
+    for (const images of [true, false]) { assert.equal(calls(depth, true, images), 2, depth); assert.equal(calls(depth, false, images), 1, depth); }
   }
   // Nothing said counts as the worst case.
-  assert.equal(M.researchCardCalls(), 8);
-  assert.equal(M.researchCardCalls({}), 8);
+  assert.equal(M.researchCardCalls(), 4);
+  assert.equal(M.researchCardCalls({}), 4);
   assert.equal(M.researchCardCalls({ depth: 'fast' }), 2);
 });
 
 const DEPTHS = [undefined, 'fast', 'normal', 'deep'];
 const BASES = DEPTHS.flatMap(depth => [true, false].flatMap(diagrams => [true, false].flatMap(images => [true, false].map(web => ({ depth, diagrams, images, web })))));
-/** What 2 to 12 cards of one tree add: the plan, and with the web the figures with the second writings (a call a card) and the cross proofread with its second ask. */
-const extra = (cards, web) => 1 + (web ? cards + 2 : 0);
+/** What 2 to 12 cards of one tree add: the plan, and with the web the figures with the second writings (a call a card). */
+const extra = (cards, web) => 1 + (web ? cards : 0);
 const tree = ids => ({ parents: { root: null, ...Object.fromEntries(ids.map(id => [id, 'root'])) }, selectedCount: 0 });
 const ten = Array.from({ length: 10 }, (_, i) => 'n' + i);
 const research = ids => ({ kind: 'run_map_action', action: 'research_standard', nodeIds: ids, title: '', goal: '', direction: '', mode: '', images: false });
 
-test('researchBatchCalls: every planned tree adds its plan; the fast flow (2 to 12 cards, plan switch and web on) adds per tree of two or more a call a card and 2', () => {
+test('researchBatchCalls: every planned tree adds its plan; the fast flow (2 to 12 cards, plan switch and web on) adds per tree of two or more a call a card', () => {
   const sizes = [[], [1], [2], [7], [12], [13], [20], [1, 1], [2, 2], [6, 7], [1, 12]];
   const added = basis => sizes.map(trees => M.researchBatchCalls(trees, basis) - trees.reduce((sum, size) => sum + size, 0) * M.researchCardCalls(basis));
-  assert.deepEqual(added({}), [0, 1, 5, 10, 15, 1, 1, 2, 10, 2, 2]);
+  assert.deepEqual(added({}), [0, 1, 3, 8, 13, 1, 1, 2, 6, 2, 2]);
   const plansOnly = [0, 0, 1, 1, 1, 1, 1, 0, 2, 2, 1];
   assert.deepEqual(added({ plan: false }), plansOnly, 'switch off: a tree with one card is not planned');
   assert.deepEqual(added({ web: false }), plansOnly, 'the switch needs the web');
@@ -107,7 +106,7 @@ test('parity: no consumer keeps a number of its own; each reads the shared funct
 });
 
 test('confirmation texts say the most calls: Brief and Standard, pictures on and off (zh-TW, en)', () => {
-  const cases = [['fast', true, 2], ['fast', false, 2], ['normal', true, 8], ['normal', false, 7], ['fast', true, 1, false], ['normal', true, 4, false]];
+  const cases = [['fast', true, 2], ['fast', false, 2], ['normal', true, 4], ['normal', false, 3], ['fast', true, 1, false], ['normal', true, 2, false]];
   for (const [lang, plural] of [
     ['zh-TW', n => `最多 ${n} 次 AI 呼叫（失敗後自動重送、整理很長的參考文件另計）`],
     ['en', n => `At most ${n} AI calls (automatic resends after a failure and condensing very long reference documents are extra)`]
@@ -175,6 +174,9 @@ test('a style that leaves the sections to the AI adds the call that settles them
 
 test('a full research with everything on: the steps and their sum', () => {
   const steps = M.researchCardSteps({ depth: 'normal', sectionDraft: true });
-  assert.deepEqual({ ...steps }, { sections: 1, lookUp: 3, write: 1, countRepair: 0, picture: 1, proof: 2, fix: 1, recheck: 1, charts: 1 });
-  assert.equal(M.researchCardCalls({ depth: 'normal', sectionDraft: true }), 11);
+  assert.deepEqual({ ...steps }, { sections: 1, lookUp: 3, write: 1, countRepair: 0, picture: 1, proof: 0, fix: 0, recheck: 0, charts: 1 });
+  assert.equal(M.researchCardCalls({ depth: 'normal', sectionDraft: true }), 7);
+  const checked = M.researchCardSteps({ depth: 'normal', check: true });
+  assert.deepEqual([checked.proof, checked.fix, checked.recheck], [2, 1, 1], 'one that is compared with its pages');
+  assert.equal(M.researchBatchCalls([2], { check: true }) - M.researchBatchCalls([2], {}), 2 * 4 + 2, 'and the cards with each other');
 });

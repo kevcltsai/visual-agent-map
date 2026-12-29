@@ -519,6 +519,7 @@
     "ui.note_check_why_gone_note"
   ],
   "facts": {
+    "ui.note_check_written_0": "the tooltip of the button that checks the cards just done; it goes with that line",
     "ui.level_points_more_0": "how many points of a card stand in its text and not beside it; a press on the card shows them all",
     "ui.deleted_notes_folder_0": "the name of a folder in the trash, not on the screen",
     "ui.0_moved": "a choice in the card settings",

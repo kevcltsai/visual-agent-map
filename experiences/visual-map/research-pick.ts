@@ -30,9 +30,11 @@ export const QUICK_RESEARCH_TOKENS = { low: 140_000, high: 210_000 } as const;
 /**
  * Minutes from the press to the last text, for this many cards: a card alone, then what each more adds, since cards run side by side.
  * Measured on 2026-12-24 (Sonnet 5.6 and Opus 5.6, level 中): 快速研究 1 card 1.0 to 1.3, 47 cards 4.4; 完整研究 1 card 4.6 and 7.9,
- * 3 cards 6.1, 47 cards 22.7. An estimate, and called one on the screen.
+ * 3 cards 6.1, 47 cards 22.7. Those still compared the text with its pages, 57 to 65 seconds a card (vam-ai-team
+ * 2026-12-24-full-research-slow/seconds.md); a full research no longer does, so that minute is off the first card: worked out, not
+ * measured again. An estimate, and called one on the screen.
  */
-const MINUTES = { quick: { alone: 1.2, more: 0.07 }, full: { alone: 6, more: 0.36 } } as const;
+const MINUTES = { quick: { alone: 1.2, more: 0.07 }, full: { alone: 5, more: 0.36 } } as const;
 export const researchMinutes = (depth: ResearchDepth, count: number): number =>
   Math.max(1, Math.round(MINUTES[depth].alone + (count - 1) * MINUTES[depth].more));
 
@@ -471,15 +473,8 @@ export class ResearchPickModal extends Modal {
       const words = row.createDiv();
       words.createDiv({ text: t(depth === "full" ? "ui.research_all_notes" : "ui.research_all_preview") });
       words.createDiv({ cls: "vam-trust-pick-own", text: hints[depth] });
-      if (web)
-        words.createDiv({
-          cls: "vam-trust-pick-own",
-          text: t(
-            (depth === "full" ? !settings.depthQuestions : settings.quickProof)
-              ? "ui.research_pick_checked"
-              : "ui.research_pick_unchecked"
-          )
-        });
+      if (web && depth === "quick" && settings.quickProof)
+        words.createDiv({ cls: "vam-trust-pick-own", text: t("ui.research_pick_checked") });
       const takes = words.createDiv("vam-research-pick-takes");
       box.disabled = depth === "quick" && !possible;
       row.toggleClass("is-disabled", box.disabled);

@@ -59,6 +59,21 @@ test('map chat: a request that names the quick research gets the quick one; aski
   assert.equal(researchKindOf(withResearchKind([other, research], true)), 'quick');
   assert.deepEqual(JSON.parse(JSON.stringify(withResearchKind(withResearchKind([research], true), false))), [research]);
 });
+test('a full research compares its text with the pages only when the words of the request ask for a check', () => {
+  const { withResearchKind, askedMedia, asksForCheck } = load('core/quick-research.ts');
+  const { chatResearchRequest } = load('core/map-chat-plan.ts');
+  const research = { kind: 'run_map_action', action: 'research_standard', nodeIds: ['a'], title: '', direction: '', mode: '' };
+  const of = (words, quick = false) => withResearchKind([research], quick, askedMedia([words]))[0];
+  for (const words of ['深度研究這張卡，再核對數字', '查證這三張', '检查来源对不对', '確認一下數字正確', 'do a full research and verify it', 'fact-check these cards']) {
+    assert.equal(of(words).check, true, words);
+    assert.equal(chatResearchRequest(of(words), () => ({})).check, true, words);
+  }
+  for (const words of ['深度研究這張卡', '深度研究，不用核對', '仔細查清楚', '研究健康檢查要做哪些項目', 'dig deeper into this', '深度研究：請研究這些卡片：「核對清單」']) {
+    assert.equal('check' in of(words), false, words);
+    assert.equal(asksForCheck(words), false, words);
+  }
+  assert.equal('check' in of('淺研究，核對數字', true), false, 'a quick one goes by its own switch');
+});
 test('chat research is quick unless the words or the cards need a full one', () => {
   const { chatResearchKind } = load('core/quick-research.ts');
   const research = more => ({ kind: 'run_map_action', action: 'research_standard', nodeIds: ['a', 'b'], title: '', direction: '', mode: '', ...more });

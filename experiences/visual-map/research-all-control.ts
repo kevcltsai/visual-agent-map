@@ -559,7 +559,7 @@ export class ResearchAllControl {
         // Nothing the user can act on, so it is told in the log only.
         if (summaryOnly)
           this.plugin.logs?.appendLog("info", `research-all older notes read as summaries: ${summaryOnly}`);
-        await this.host.researchStatus().trust.keepRun(mapPath, [...cameOut.values()], pathsNow, settled.switches.web);
+        await this.host.researchStatus().trust.keepRun(mapPath, [...cameOut.values()], pathsNow);
       }
       reportProposals();
       if (live()) {

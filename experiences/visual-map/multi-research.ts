@@ -275,6 +275,7 @@ export class MultiResearch {
           ...(request.noOwnRequest ? { noOwnRequest: true as const } : {}),
           ...(request.noteStyle ? { noteStyle: request.noteStyle } : {}),
           ...(rewrite ? { rewrite: true } : {}),
+          ...(request.check ? { check: true as const } : {}),
           ...(request.referenceGroups?.length ? { referenceGroups: request.referenceGroups } : {}),
           // A brief (全部研究預覽) tried again stays a brief.
           ...(light ? { settled: request.settled } : {}),
@@ -290,7 +291,9 @@ export class MultiResearch {
               ...(request.imagesRequired ? { visualMode: "on" as const } : {}),
               ...(request.imagesOff && !request.imagesRequired ? { visualMode: "off" as const } : {}),
               ...(request.videosRequired ? { videoMode: "on" as const } : {}),
-              ...(request.videosOff && !request.videosRequired ? { videoMode: "off" as const } : {})
+              ...(request.videosOff && !request.videosRequired ? { videoMode: "off" as const } : {}),
+              // 「再查一次」 is about sentences without a source: what it writes is compared with the pages too.
+              check: !!(request.check || request.superseded)
             },
             request.settled
           ),

@@ -1,5 +1,5 @@
 import { isLightResearch, QUICK_SEARCHES } from "../../../ai/task-policy";
-import { proofreadsRun, type TaskContext } from "../../../ai/types";
+import { writesForCheck, type TaskContext } from "../../../ai/types";
 import type { ResearchLookupRequest } from "./step";
 
 /** The searches a 快速研究 may make for its text; one more when it also looks for videos. */
@@ -27,4 +27,4 @@ export const ownSearches = (context: TaskContext, withLookup: boolean): ReturnTy
   );
 
 /** Whether the pages a search named are listed at the end of the note. The proofread compares each sentence with the link beside it, so there they stay with their sentences. */
-export const listsPages = (context: TaskContext): boolean => !isLightResearch(context) || !proofreadsRun(context);
+export const listsPages = (context: TaskContext): boolean => !isLightResearch(context) || !writesForCheck(context);

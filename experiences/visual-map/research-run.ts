@@ -155,10 +155,12 @@ export class ResearchRun {
   }
   /** The switches of one run: the current settings (or `base`), under what this run alone says. Never saved. */
   switchesFor(
-    once: Partial<Pick<TaskOptions, "researchDepth" | "visualMode" | "videoMode">>,
+    { check, ...once }: Partial<Pick<TaskOptions, "researchDepth" | "visualMode" | "videoMode">> & { check?: boolean },
     base: TaskOptions = this.runAvailability.modeOptions()
   ): TaskOptions {
-    return { ...base, ...once };
+    const { switches } = base;
+    // Compared with its pages once it is written: only when the user asked for that.
+    return { ...base, ...once, ...(check && switches ? { switches: { ...switches, check: true as const } } : {}) };
   }
   /** The language a card is written in: the run's own, else the card's as the map was when the run started. */
   cardLanguage(

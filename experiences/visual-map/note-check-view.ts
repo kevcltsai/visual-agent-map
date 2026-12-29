@@ -1,6 +1,9 @@
 import { Notice, TFile, type EventRef } from "obsidian";
 import { chooseContentLanguage } from "../../core/content-language";
+import { cardDepth } from "../../core/card-depth";
+import { noWebSource } from "../../core/card-trust";
 import { isOpen } from "../../core/note-check";
+import { shownCompared } from "../../core/research-checked";
 import { isPlaceholder } from "../../core/note-placeholder";
 import { t, type TranslationKey } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
@@ -444,21 +447,50 @@ export class NoteCheckHere {
     const off = this.offMany();
     if (off) return void new Notice(t(off));
     const plugin = this.host.plugin();
-    const { desk } = this;
     const nodes = ids.flatMap(id => this.node(id) ?? []);
     // Those that are left out first: why is what the user has to see.
     const cards = nodes
       .map(node => ({ card: this.cardOf(node), off: this.off(node) }))
       .sort((a, b) => Number(a.off === null) - Number(b.off === null));
-    this.host.uiParts().openMapModal(
-      new CheckManyModal(plugin.app, cards, ready => {
-        if (ready.length === 1) return void this.start(ready[0].id);
-        if (plugin.bookAiBlocked()) return;
-        plugin
-          .confirmAiUsage(plugin.currentModelChoice().model, async () => void desk.batches.start(ready))
-          .catch(error => errorNotice(error));
+    this.host.uiParts().openMapModal(new CheckManyModal(plugin.app, cards, ready => this.startBatch(ready)));
+  }
+  /** The cards picked in 「怎麼提高可信度」, which said what they take. */
+  startPickedCards(ids: readonly string[]): void {
+    const [only, ...others] = ids;
+    if (!others.length) return void (only && this.start(only));
+    const off = this.offMany();
+    if (off) return void new Notice(t(off));
+    this.startBatch(
+      ids.flatMap(id => {
+        const node = this.node(id);
+        return node && this.off(node) === null ? [this.cardOf(node)] : [];
       })
     );
+  }
+  private startBatch(cards: CheckedCard[]): void {
+    const plugin = this.host.plugin();
+    if (cards.length === 1) return void this.start(cards[0].id);
+    if (plugin.bookAiBlocked()) return;
+    plugin
+      .confirmAiUsage(plugin.currentModelChoice().model, async () => void this.desk.batches.start(cards))
+      .catch(error => errorNotice(error));
+  }
+  /** Of these cards, those a full research wrote from the web and nobody compared with the pages since: 「核對」 stands beside them. */
+  unchecked(ids: readonly string[]): string[] {
+    const { notes } = this.host.session();
+    return ids.filter(id => {
+      const node = this.node(id);
+      const note = notes.get(id);
+      return (
+        !!node &&
+        !!note &&
+        cardDepth(note) === 2 &&
+        !noWebSource(note) &&
+        !shownCompared(note) &&
+        !this.checks.of(id) &&
+        this.off(node) === null
+      );
+    });
   }
   private webOff = (): boolean => this.host.plugin().settings.webResearch === false;
   /** What the selection bar calls. That a check is going on it says on a press: the bar is not drawn anew when one ends. */

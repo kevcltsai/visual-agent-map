@@ -3,6 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const S = require('./support.cjs');
+const { checked } = require('./support-research-plan.cjs');
 const { core, fixture, DEFAULT_SETTINGS, obsidian, withExpansionCoordinator, attachTopicRuns, startResearch, until } = S;
 
 const { loadSource } = require('./support-replay.cjs');
@@ -123,7 +124,7 @@ async function harness({ script = {}, depth = 'normal' } = {}) {
   Object.assign(view, { path: MAP, map: mapDoc, contentEl: { querySelector: () => null }, render() {}, ancestorContext: async () => '' }); Object.assign(view.mapWrite ??= {}, { hydrate });
   view.plugin.topicRuns.charts.ask = () => {};
   await hydrate();
-  const request = { researchMode: 'local', researchDepth: depth, visualMode: 'off', referenceGroups: [] };
+  const request = { researchMode: 'local', researchDepth: depth, visualMode: 'off', referenceGroups: [], switches: { check: true } };
   const start = () => startResearch(host, node, { map: mapDoc, request: { task: 'go', ...request }, done: r => log.done.push(r), notify() {} });
   return { host, view, node, log, mapDoc, hydrate, store, request, start, note: () => repo.readNote(node.path, mapDoc) };
 }
@@ -174,6 +175,7 @@ test('the card and progress views name the stage 核對中 (all three languages)
 test('multi-select and 全部研究 research: what the proofread came to is tallied, and the notice does not tell it (no next step in it)', async () => {
   const h = await harness({ read: true, script: { proof: () => ({ checks: [{ ...check(), kind: 'fluency' }], prior: [] }), fix: () => ({ edits: [{ id: 'C1', chapter: 2, quote: SENTENCE, replacement: 'The guild built the tower in 1530.' }] }) } });
   h.view.selection = h.view.selection ?? { state: { multiSelected: new Set(), multiSelectMode: false }, exitMultiSelect() {} };
+  checked(h);
   const { web } = await h.view.multiResearch.startMultiResearch({ request: { requirements: '', ...h.request, imageSearch: false }, ids: [h.node.id] });
   const [outcome] = web.proof;
   assert.deepEqual([web.proof.length, outcome.fixed, outcome.unchanged], [1, 1, 0]);

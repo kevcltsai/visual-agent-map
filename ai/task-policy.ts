@@ -1,5 +1,5 @@
 import type { ReasoningLevel } from "./types";
-import { proofreadsRun, type TaskContext } from "./types";
+import { writesForCheck, type TaskContext } from "./types";
 import { translate, type ContentLanguage } from "../i18n";
 import { wantsFullText } from "../core/full-text";
 import { inLanguage } from "../core/steps/_shared/fragments";
@@ -34,7 +34,7 @@ export const writesWhileSearching = (context: TaskContext): boolean =>
   context.visualMode !== "on" &&
   context.videoMode !== "on" &&
   !context.lookup &&
-  !proofreadsRun(context);
+  !writesForCheck(context);
 /** The sentence that says how deep to go. */
 export function researchDepthText(context: TaskContext, language: ContentLanguage): string {
   if (answersDepthQuestion(context))

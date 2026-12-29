@@ -21,9 +21,9 @@ export function trustSample(parent: HTMLElement, level: TrustLevel): HTMLElement
   return sample;
 }
 
-/** What that window can start: the choice of cards for 完整研究, and the cards the last one left below 高 (none: no button). */
+/** What that window can start: the choice of cards for 核對, and the cards the last research that compared them left below 高 (none: no button). */
 export interface TrustActions {
-  research(): void;
+  check(): void;
   leftBelow(): { count: number; open: () => void } | undefined;
 }
 
@@ -53,7 +53,7 @@ export class TrustInfoModal extends Modal {
     const start = buttons.createEl("button", { cls: "mod-cta", text: t("ui.trust_raise_button") });
     start.addEventListener("click", () => {
       this.close();
-      this.actions.research();
+      this.actions.check();
     });
     const left = this.actions.leftBelow();
     if (left) {

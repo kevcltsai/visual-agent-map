@@ -591,7 +591,7 @@ test('answer: a finished research tells the finding as the saved note has it, an
   const { message, start, chat } = await answered();
   const before = chat.refreshed;
   await settle(start, [done(1)]);
-  assert.deepEqual(plain(message.batch.answers), [{ id: 'n1', title: 'Topic 1', text: 'Finding of n1.' }]);
+  assert.deepEqual(plain(message.batch.answers), [{ id: 'n1', title: 'Topic 1', text: 'Finding of n1.', unproved: 'full' }], 'what a full research wrote has 「核對來源」 beside it');
   assert.equal(chat.refreshed, before + 2, 'once for the end, once for the finding');
 });
 test('answer: a card written from others of the batch speaks for them; a failed card and an empty note tell nothing', async () => {

@@ -3689,6 +3689,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.note_check_many_fine_other_0": "另外 {0} 張都沒有要看的",
   "ui.note_check_many_before": "還沒核對，裡面是上次的結果",
   "ui.note_check_written_0": "拿這 {0} 張和網頁對，只標出來，不重寫",
+  "ui.note_title_changed_0_1": "筆記裡的名稱剛改成「{0}」，已換成你打的「{1}」。按復原可以換回來。",
+  "ui.note_summary_kept_both": "你打字時筆記裡的摘要也改了，兩段都留著，想只留一段可以再改摘要。",
   "ui.synced_0_topic_filenames_failed_1":
     "已同步 {0} 份卡片檔名，{1} 份失敗。請確認失敗卡片所在的資料夾可寫入（未唯讀、未被其他程式鎖定），再執行一次。",
   "ui.repair_workspace_blocked_0":

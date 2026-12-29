@@ -18,6 +18,7 @@ import {
   stat,
   unlink
 } from "node:fs/promises";
+import { homedir, platform } from "node:os";
 import { basename, dirname, join, sep } from "node:path";
 import { linkPath } from "./compare";
 import { nameKey } from "./names";
@@ -27,8 +28,8 @@ export interface VaultPlace {
   root: string;
 }
 interface Electron {
-  ipcRenderer?: { sendSync?(channel: string): unknown };
   remote?: {
+    app?: { getPath?(name: "userData"): string };
     dialog?: { showOpenDialog?(options: object): Promise<{ canceled: boolean; filePaths: string[] }> };
   };
 }
@@ -40,11 +41,25 @@ function electron(): Electron | undefined {
   }
 }
 
-/** The vaults Obsidian knows, the last opened first. It is not a documented call: where it gives nothing, the user picks a folder. */
-export async function knownVaults(): Promise<VaultPlace[]> {
+/** The folder Obsidian keeps its own files of this computer in; asked of the app, else where each system puts it. */
+function obsidianFolder(): string {
+  const told = electron()?.remote?.app?.getPath?.("userData");
+  if (told) return told;
+  const home = homedir();
+  const os = platform();
+  if (os === "darwin") return join(home, "Library", "Application Support", "obsidian");
+  if (os === "win32") return join(process.env.APPDATA || join(home, "AppData", "Roaming"), "obsidian");
+  return join(process.env.XDG_CONFIG_HOME || join(home, ".config"), "obsidian");
+}
+
+/**
+ * The vaults Obsidian knows, the last opened first, read from its own list. It is not a documented file: where it gives nothing,
+ * the user picks a folder.
+ */
+export async function knownVaults(folder = obsidianFolder()): Promise<VaultPlace[]> {
   let list: unknown;
   try {
-    list = electron()?.ipcRenderer?.sendSync?.("vault-list");
+    list = (JSON.parse(await readFile(join(folder, "obsidian.json"), "utf8")) as { vaults?: unknown } | null)?.vaults;
   } catch {
     return [];
   }

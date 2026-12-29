@@ -506,3 +506,14 @@ test('a card without a text, and what else it carries', () => {
   assert.equal(questionOf('水溫', '水溫'), '');
   assert.equal(questionOf('水溫？', '水溫？'), '');
 });
+
+test('the other vaults come from the list Obsidian keeps on this computer, the last opened first; folders that are gone are left out', async () => {
+  const data = path.join(home, 'obsidian data');
+  fs.mkdirSync(data, { recursive: true });
+  assert.equal((await X.knownVaults(data)).length, 0, 'no list: the user picks a folder');
+  fs.writeFileSync(path.join(data, 'obsidian.json'), 'not json');
+  assert.equal((await X.knownVaults(data)).length, 0);
+  const vaults = { a: { path: source, ts: 1 }, b: { path: brain, ts: 2 }, c: { path: path.join(home, 'gone'), ts: 3 }, d: null };
+  fs.writeFileSync(path.join(data, 'obsidian.json'), JSON.stringify({ vaults }));
+  assert.deepEqual(plain((await X.knownVaults(data)).map(vault => vault.name)), ['brain', 'map vault']);
+});

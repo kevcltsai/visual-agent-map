@@ -4,7 +4,8 @@ import { parseMap, serializeMap, type MapDocument } from "../map-model";
 import type { CardStore } from "./card-store";
 import { mapCards, readCardData, withCardBlock, writeCardData, type CardProps } from "./card-data";
 import { splitFrontmatter } from "./link-rewrite";
-import { mapJson, writeMapPage } from "./map-page";
+import { linksParents, listedLinks, mapJson, PARENT_LINKS_KEY, writeMapPage } from "./map-page";
+import { setFrontmatterKeys } from "./repository-frontmatter";
 import { rebaseLegacyAimNotePaths } from "./legacy-aim-paths";
 
 /**
@@ -71,8 +72,20 @@ export function newMapContent(
   const content = serializeMap(map, language);
   if (!cards.active || map.aim || (fromMapId !== undefined && !cards.keepsMap(fromMapId))) return content;
   if (!data) cards.enter(map.nodes.map(node => node.path));
-  return writeMapContent(writeCardData(withCardBlock(content), data ?? new Map()), map, hasNote);
+  const kept = writeCardData(withCardBlock(content), data ?? new Map());
+  return writeMapContent(withParentLinks(kept, cards.linksParents()), map, hasNote);
 }
+/** The file of a map that keeps its own data with only its list written anew, and `on`: whether its notes link to the card above. */
+export function relinked(content: string, on: boolean, hasNote: (path: string) => boolean): string {
+  if (content.includes("\r\n")) {
+    const text = relinked(content.replace(/\r\n/g, "\n"), on, hasNote);
+    return /^[^\n]*\r\n/.test(content) ? text.replace(/\n/g, "\r\n") : text;
+  }
+  return writeMapPage(withParentLinks(content, on), mapCards(content), parseMap(content), hasNote);
+}
+/** The map file told whether the notes of its cards link to the card above; its list follows with {@link writeMapContent}. */
+export const withParentLinks = (content: string, on: boolean): string =>
+  linksParents(content) === on ? content : setFrontmatterKeys(content, { [PARENT_LINKS_KEY]: on || null });
 /**
  * Links the cards that have only their name in the list of the map `file`, though their note is there: the map was saved while the note
  * was elsewhere (an undo brings the map back first).
@@ -80,9 +93,8 @@ export function newMapContent(
 export async function relist(vault: Vault, file: TFile, hasNote: (path: string) => boolean): Promise<void> {
   const listed = (content: string): string => writeMapContent(content, parseMap(content), hasNote);
   // Never the other way: a note that is not here may only not have arrived yet (Sync).
-  const links = (text: string): number => text.split("- [[").length;
   const content = await vault.read(file);
-  if (links(listed(content)) > links(content)) await vault.process(file, listed);
+  if (listedLinks(listed(content)) > listedLinks(content)) await vault.process(file, listed);
 }
 /** Node id, x and y of every node, sorted by id: the part of a Map.md that a drag or a layout changes (viewport left out). */
 export function coordinatePrint(map: MapDocument): string {

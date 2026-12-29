@@ -67,6 +67,7 @@ const SETTINGS = [
   "mapChatOpen",
   "mapChatImageMode",
   "mapChatRecords",
+  "parentLinks",
   "autoTidyOnFold",
   "bookPlanModel",
   "bookWriteModel",

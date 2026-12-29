@@ -371,3 +371,22 @@ test('nobody pressed: the steps behind a new map and a book never take the place
   for (const scope of ['new', 'texts', 'again', 'all']) await h.view.conclude.points.run({ only: new Set([h.ids.a]), label: 'x', model: h.view.runAvailability.runChoice() }, scope);
   same([h.calls.length, (await h.note('a')).summary], [0, 'Machines can seem to think.']);
 });
+
+test('the chat writes the points of a researched card anew: they take the place of what its preview or its conclusion showed, the rest stays, and one undo brings it back', async () => {
+  const h = await built({ a: RESEARCHED, b: { ...RESEARCHED, autoPreview: undefined } });
+  const steps = 'Machines can seem to think.\n\n- First ask it to explain\n- Then ask what it never saw';
+  for (const key of ['a', 'b']) {
+    const was = await h.note(key);
+    h.control.reply = async () => ({ reply: 'Done', actions: [{ kind: 'update_summary', nodeId: h.ids[key], summary: steps }], rejected: [], remaining: '' });
+    h.view.selection.selected = h.ids[key];
+    await h.send('Write the points on the right of this card anew'); await h.settled();
+    const now = await h.note(key);
+    // A preview that only repeats the sentence follows it.
+    same([now.summary, now.detail, now.preview], [steps, was.detail, key === 'a' ? was.preview : steps], key);
+    same(shown(now), ['First ask it to explain', 'Then ask what it never saw'], key);
+    assert.notDeepEqual(shown(was), shown(now));
+    await h.view.historyTravel.travel(false);
+    assert.equal((await h.note(key)).summary, was.summary);
+    assert.deepEqual(shown(await h.note(key)), shown(was));
+  }
+});

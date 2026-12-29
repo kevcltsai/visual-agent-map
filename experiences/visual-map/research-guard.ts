@@ -103,10 +103,15 @@ export const stepReason = (signal: AbortSignal, error: unknown): ProofSkipReason
 export function outlinePatch(
   saved: Note,
   researched: boolean,
-  input: { summary: string | undefined; preview: string }
-): Pick<NotePatch, "summary" | "summaryTextHash" | "autoPreview" | "researchOutline" | "aiDetail"> | undefined {
+  input: { summary: string | undefined; preview: string; points?: boolean }
+):
+  | Pick<NotePatch, "pointsRead" | "summary" | "summaryTextHash" | "autoPreview" | "researchOutline" | "aiDetail">
+  | undefined {
   const { summary } = input;
-  if (researched) return summary?.trim() ? { summary, aiDetail: "result" } : undefined;
+  if (researched)
+    return summary?.trim()
+      ? { summary, aiDetail: "result", ...(input.points ? { pointsRead: true as const } : {}) }
+      : undefined;
   return {
     summary: summary ?? saved.summary,
     autoPreview: neutralizeText(input.preview),
@@ -120,6 +125,7 @@ export function outlinePatch(
 /** What a proofread or a picture search writes after a research run. */
 export type FollowUpPatch = Pick<
   NotePatch,
+  | "pointsRead"
   | "summary"
   | "summaryTextHash"
   | "autoPreview"

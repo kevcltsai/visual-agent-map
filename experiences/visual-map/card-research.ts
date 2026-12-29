@@ -3,6 +3,8 @@
  * charts, and the undo step of each. Whoever starts one (a batch, the chats, a picture book) hears the stages and gets one outcome.
  * It imports neither obsidian nor the view.
  */
+import { askForPoints, pointsUnderTheirs } from "../../core/card-points-reply";
+import { summaryLead } from "../../core/deep-summary";
 import { hasUncheckedPoints } from "../../core/unchecked-points";
 import { userWordsOf } from "../../core/user-words-write";
 import { withoutEarlierText } from "../../core/earlier-text";
@@ -604,10 +606,16 @@ export class CardResearchRun {
         }
       });
     // Model text never makes a hidden callout (the stylesheet hides that type vault-wide); the pipeline writes its own after this.
-    const preview = result.preview || (own ? result.summary : "");
+    const preview = result.preview || (own ? summaryLead(result.summary) : "");
+    /** A sentence the user wrote stays; the points of this text go under it, unless the user wrote those too. */
+    const summaryOver = (latest: Note): string =>
+      own ? (result.cardPoints && pointsUnderTheirs(latest, result.summary)) || latest.summary : result.summary;
     const patchOver = (latest: Note, detail: string): NotePatch => ({
-      ...(options.pipeline?.keepSummary ? {} : { summary: own ? latest.summary : neutralizeText(result.summary) }),
+      ...(options.pipeline?.keepSummary ? {} : { summary: neutralizeText(summaryOver(latest)) }),
       ...(own ? { summaryTextHash: SUMMARY_MANUAL } : {}),
+      ...(result.cardPoints && (!own || pointsUnderTheirs(latest, result.summary))
+        ? { pointsRead: true as const }
+        : {}),
       ...(preview && !options.pipeline ? { autoPreview: neutralizeText(dropPlaceholderPictures(preview)) } : {}),
       detail: neutralizeText(detail),
       aiDetail: mode === "fresh" ? "rewrite" : "result",
@@ -967,8 +975,12 @@ export class CardResearchRun {
     const context: TaskContext = withThinkingOrigin(
       {
         title: note.title,
-        summary: summaryForPrompt(note.summary, outputLanguage),
-        ...(hasUncheckedPoints(note) ? { uncheckedPoints: true as const } : {}),
+        ...(options.pipeline
+          ? {
+              summary: summaryForPrompt(note.summary, outputLanguage),
+              ...(hasUncheckedPoints(note) ? { uncheckedPoints: true as const } : {})
+            }
+          : askForPoints(note, summaryForPrompt(note.summary, outputLanguage))),
         rules: "",
         detail: withoutEarlierText(note.detail),
         task: note.prompt,

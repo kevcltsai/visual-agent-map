@@ -1,3 +1,4 @@
+import { askForPoints, withCardPoints } from "../../core/card-points-reply";
 import type { ModelChoice } from "../../ai/model-resolution";
 import { Notice } from "obsidian";
 import { t } from "../../i18n";
@@ -180,7 +181,7 @@ const replacesOutline = (note: Note): boolean =>
  */
 export const hasDetailSummary = (note: Note): boolean =>
   note.researchOutline === true ||
-  (summaryOwner(note) === "ai" && !deepSummaryOf(note.summary ?? "") && isDeepSummary(note.summary ?? ""));
+  (summaryOwner(note) === "ai" && summaryLead(note.summary ?? "").trim().length >= DEEP_SUMMARY_PARAGRAPH_MIN);
 
 /** The cards that only hold a place: no text, no summary about a subject, no card below, and a title that names nothing. */
 const emptyPlaces = (
@@ -448,7 +449,8 @@ export class ResearchLevels {
           path,
           saved,
           researched: !!content,
-          summary: text.summary,
+          summary: withCardPoints(text.summary, text.points ?? []),
+          points: !!text.points,
           preview: text.preview,
           language: request.language,
           map,
@@ -820,11 +822,16 @@ export class ResearchLevels {
         summary:
           rule === "keep"
             ? undefined
-            : withLostExamples(
-                saved.summary,
-                text.summary,
-                Math.max(summaryWidth(text.summary), DEEP_SUMMARY_MAX_RANGE.max)
+            : withCardPoints(
+                withLostExamples(
+                  // Of points the AI wrote nothing is put back: the reply has them anew.
+                  askForPoints(saved, saved.summary).summary,
+                  text.summary,
+                  Math.max(summaryWidth(text.summary), DEEP_SUMMARY_MAX_RANGE.max)
+                ),
+                text.points ?? []
               ),
+        points: !!text.points && rule !== "keep",
         preview: text.preview,
         language,
         map,

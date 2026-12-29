@@ -7,15 +7,15 @@ const { researchOutlineStep, deepSummaryParagraph, RESEARCH_OUTLINE_SCHEMA } = l
 const request = { title: 'T', language: 'zh-TW', cards: [{ id: 'a', title: 'A', parentId: null, summary: '' }], write: ['a'], findings: '', covers: false, today: '2026-12-18', summaryMax: 200 };
 const parse = row => researchOutlineStep.parse(JSON.stringify({ cards: [{ card: 'n1', preview: '第一段預覽。', cover: 'none', ...row }] }), request);
 
-test('the schema has no points and the card text is one paragraph, as it came', () => {
-  assert.ok(!('points' in RESEARCH_OUTLINE_SCHEMA.properties.cards.items.properties));
+test('the points are a field of their own and the card text is one paragraph, as it came', () => {
+  assert.ok(RESEARCH_OUTLINE_SCHEMA.properties.cards.items.required.includes('points'));
   const text = '塞車不是車太多，而是前面一輛車煞車，後面每輛都要多煞一點，壓力往後放大。所以只要有一點干擾，後面就停下。';
   assert.equal(parse({ summary: text }).get('a').summary, text);
 });
 
-test('an old reply with points still parses, and the points are not written', () => {
-  const text = parse({ summary: '一句話。', points: ['甲', '乙', '丙'] }).get('a').summary;
-  assert.equal(text, '一句話。');
+test('points of another form are not written, and the card has its text all the same', () => {
+  const { summary, points } = parse({ summary: '一句話。', points: ['甲', '乙', '丙'] }).get('a');
+  assert.deepEqual([summary, points], ['一句話。', undefined]);
 });
 
 test('a paragraph up to a fifth over the limit stays whole; further over, whole sentences go from the end', () => {

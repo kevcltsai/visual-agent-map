@@ -1,4 +1,6 @@
 import { withoutEarlierText } from "../../core/earlier-text";
+import { pointsUnderTheirs } from "../../core/card-points-reply";
+import { summaryLead } from "../../core/deep-summary";
 import type { ResearchCharts } from "./research-charts";
 import { integratedDepth } from "../../core/card-depth";
 import {
@@ -327,10 +329,15 @@ export class IntegrateChildren {
       language: noteLanguage
     });
     // The AI's preview only goes with the AI's own text: an edited summary or draft carries none.
-    const preview = (summary === result.summary && draft === result.detail && result.preview) || (own ? summary : "");
+    const preview =
+      (summary === result.summary && draft === result.detail && result.preview) || (own ? summaryLead(summary) : "");
+    /** The points go with the AI's own text only, as its preview does. */
+    const points = result.cardPoints && summary === result.summary && draft === result.detail;
     const patchOver = (latest: Note, detail: string): NotePatch => ({
-      summary: own ? latest.summary : neutralizeText(summary),
+      // A sentence the user wrote stays; the points of this text go under it, unless the user wrote those too.
+      summary: neutralizeText(own ? (points && pointsUnderTheirs(latest, summary)) || latest.summary : summary),
       ...(own ? { summaryTextHash: SUMMARY_MANUAL } : {}),
+      ...(points && (!own || pointsUnderTheirs(latest, summary)) ? { pointsRead: true as const } : {}),
       ...(preview ? { autoPreview: neutralizeText(dropPlaceholderPictures(preview)) } : {}),
       detail: neutralizeText(detail),
       aiDetail: mode === "fresh" ? "rewrite" : "result",

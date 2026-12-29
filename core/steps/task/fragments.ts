@@ -146,6 +146,10 @@ import ShallowSearchZH from "./shallow-search.zh.md";
 import ShallowSearchEN from "./shallow-search.en.md";
 import DeepViewsZH from "./deep-views.zh.md";
 import DeepViewsEN from "./deep-views.en.md";
+import JsonCardPointsZH from "./json-card-points.zh.md";
+import JsonCardPointsEN from "./json-card-points.en.md";
+import JsonCardPointsTopZH from "./json-card-points-top.zh.md";
+import JsonCardPointsTopEN from "./json-card-points-top.en.md";
 import JsonPreviewTopZH from "./json-preview-top.zh.md";
 import JsonPreviewTopEN from "./json-preview-top.en.md";
 import PreviewDescriptionZH from "./schema-preview-description.zh.md";
@@ -335,6 +339,10 @@ export const JSON_NOTE_VISUAL: FragmentPair = pair(JsonVisualZH, JsonVisualEN);
 export const JSON_NOTE_PARENT: FragmentPair = pair(JsonParentZH, JsonParentEN);
 /** Added after the JSON contract only for a request that asks for the preview (see wantsNotePreview). */
 export const JSON_PREVIEW: FragmentPair = pair(JsonPreviewZH, JsonPreviewEN);
+/** The points on the right of the card, written in the same reply. A template: `{{aim}}` is what they are for (quick-points/aim). */
+export const JSON_CARD_POINTS: FragmentPair = { zh: JsonCardPointsZH, en: JsonCardPointsEN };
+/** One more line when Detail returns only new findings: the points are still those of the whole card. */
+export const JSON_CARD_POINTS_TOP: FragmentPair = pair(JsonCardPointsTopZH, JsonCardPointsTopEN);
 /** The same as a list of points: a research whose depth answers its own question. */
 export const JSON_PREVIEW_POINTS: FragmentPair = pair(JsonPreviewPointsZH, JsonPreviewPointsEN);
 export const PREVIEW_POINTS_DESCRIPTION: FragmentPair = pair(PreviewPointsDescriptionZH, PreviewPointsDescriptionEN);

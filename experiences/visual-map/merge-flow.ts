@@ -608,6 +608,9 @@ export class MergeFlow {
           summary,
           detail,
           ...(draft.preview && summary === draft.summary && detail === draft.detail ? { preview: draft.preview } : {}),
+          ...(draft.cardPoints && summary === draft.summary && detail === draft.detail
+            ? { cardPoints: true as const }
+            : {}),
           visualReferences: draft.visualReferences,
           formatIssues: draft.formatIssues,
           sourceContent: task.sourceContent,
@@ -629,6 +632,8 @@ export class MergeFlow {
       detail: string;
       /** The AI's own preview for this summary and Detail (absent when the text was edited or none came). */
       preview?: string;
+      /** The list in `summary` is the points of `detail` (AiResult.cardPoints). */
+      cardPoints?: true;
       visualReferences: AiResult["visualReferences"];
       formatIssues: AiResult["formatIssues"];
       sourceContent: string;
@@ -851,6 +856,7 @@ export class MergeFlow {
             ? {
                 patch: {
                   summary: content.summary,
+                  ...(content.cardPoints ? { pointsRead: true as const } : {}),
                   ...(content.preview ? { autoPreview: dropPlaceholderPictures(content.preview) } : {}),
                   // A new note: only an image repeated inside the merged Detail is dropped.
                   detail: this.mergedText(content, mergeTemplate, language, sources),
@@ -922,6 +928,7 @@ export class MergeFlow {
           summary: string;
           detail: string;
           preview?: string;
+          cardPoints?: true;
           visualReferences: AiResult["visualReferences"];
           formatIssues: AiResult["formatIssues"];
           task: MergeTask;
@@ -946,6 +953,7 @@ export class MergeFlow {
       const references = visualReferencesMarkdown(content.visualReferences, noteLanguageOf(language));
       patch = {
         summary: content.summary,
+        ...(content.cardPoints ? { pointsRead: true as const } : {}),
         ...(content.preview ? { autoPreview: dropPlaceholderPictures(content.preview) } : {}),
         // The merge rewrites the target's Detail in full: only an image repeated inside the new Detail is dropped.
         detail: this.mergedText(content, detailTemplate, language, sources),

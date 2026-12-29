@@ -76,6 +76,8 @@ import {
   JSON_CONTRACT,
   JSON_NOTE_PARENT,
   JSON_NOTE_VISUAL,
+  JSON_CARD_POINTS,
+  JSON_CARD_POINTS_TOP,
   JSON_PREVIEW,
   JSON_PREVIEW_POINTS,
   JSON_PREVIEW_TOP,
@@ -118,6 +120,7 @@ import {
   pagePicturesWanted,
   nearCardsWanted,
   pictureSlotsWanted,
+  cardPointsWanted,
   deepSummaryForm,
   summaryBase,
   checkAnswerWanted,
@@ -133,6 +136,7 @@ import {
 import { explainsCard } from "../../../ai/task-policy";
 import { allowExplaining, LABEL_CONCEPTS } from "../card-question";
 import { renderTemplate } from "../../step-runner";
+import { pointsAim } from "../quick-points/step";
 import SynthesizeOutlineLabelZH from "./synthesize-outline-label.zh.md";
 import SynthesizeOutlineLabelEN from "./synthesize-outline-label.en.md";
 
@@ -577,6 +581,16 @@ export function assembleTaskPrompt(
         : answersDepthQuestion(context)
           ? fixed(inLanguage(JSON_PREVIEW_POINTS, language), "json-preview-points")
           : fixed(inLanguage(JSON_PREVIEW, language), "json-preview")
+    );
+  if (cardPointsWanted(context))
+    add(
+      fixed(
+        [
+          renderTemplate(inLanguage(JSON_CARD_POINTS, language), { aim: pointsAim(language) }).trimEnd(),
+          ...(previewCoversExistingNote(context) ? [inLanguage(JSON_CARD_POINTS_TOP, language)] : [])
+        ].join("\n"),
+        "json-card-points"
+      )
     );
   {
     const body = selection.tone.body ?? bodyOf("tone", selection.tone.id);

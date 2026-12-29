@@ -227,7 +227,8 @@ export class MergeDrafts {
         visualMode: "off",
         detailTemplate: this.ports.detailTemplate(language),
         // The merged card gets the AI's preview in the same reply. The repair keeps it (its result replaces the draft).
-        notePreview: true
+        notePreview: true,
+        cardPoints: true
       };
       const ask = (context: TaskContext): Promise<AiResult> =>
         // Each request is its own attempt of one entry: the repair request clears the first request's preview.

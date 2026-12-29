@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The first map opens sooner in a vault with many maps whose files are slow to read, for example a synced folder. While your maps are read, the tab says so.
+
 ## [0.41.0] - 2026-12-30
 
 This version changes how AI writes for you: key points fit what each card needs, and research explains a card before comparing or judging.

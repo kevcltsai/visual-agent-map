@@ -30,6 +30,8 @@ export function readOrder(nodes: readonly MapNode[]): number[] {
 }
 /** How long a map open reads before the cards are drawn ahead of their notes. */
 const FRAME_DELAY_MS = 150;
+/** How long a tab may stay empty before it says that the maps are being read. */
+const OPENING_DELAY_MS = 400;
 /** 「閱讀」 gives a card the room its conclusion takes, so its first frame waits for the top cards, this many times the delay at most. */
 const FRAME_WAITS = 6;
 
@@ -66,6 +68,28 @@ export class NoteLoading {
   }
   private get closed(): boolean {
     return this.host.closed();
+  }
+  private opening = 0;
+  /**
+   * Runs `work`, which ends with a map on this tab. Before the first one VAM reads every map of the vault, which takes long on a slow
+   * disk: a tab that is still empty then says so. The line goes with the first thing drawn, or when `work` ends.
+   */
+  async whileOpening<T>(work: () => Promise<T>): Promise<T> {
+    if (this.opening++) return work().finally(() => this.opening--);
+    const lines: HTMLElement[] = [];
+    const timer = window.setTimeout(() => {
+      if (this.closed || this.contentEl.children.length) return;
+      const line = this.contentEl.createDiv({ cls: "vam-map-load-status", text: t("ui.map_search_all_loading") });
+      line.setAttr("role", "status");
+      lines.push(line);
+    }, OPENING_DELAY_MS);
+    try {
+      return await work();
+    } finally {
+      this.opening--;
+      window.clearTimeout(timer);
+      for (const line of lines) line.remove();
+    }
   }
   /** True while this map is a Finder copy of another map's folder: its cards are that map's notes, so nothing may be written. */
   copyLocked = false;

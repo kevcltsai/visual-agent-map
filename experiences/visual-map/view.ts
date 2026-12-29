@@ -701,6 +701,10 @@ export class VisualAgentMapView extends ItemView {
     this.registerDomEvent(this.contentEl, "keydown", event => this.onMapKeydown(event));
     this.registerDomEvent(this.contentEl, "focusin", event => this.uiParts.trackMapFocus(event.target));
     this.mapWindow.bind();
+    await this.noteLoading.whileOpening(() => this.openFirst(epoch));
+  }
+  /** The map a new tab shows by itself, once VAM is ready. */
+  private async openFirst(epoch: number): Promise<void> {
     await this.plugin.ready;
     if (this.closed || this.mapQueue.viewEpoch !== epoch) return;
     if (!this.path && !this.mapOpenPending()) {
@@ -1731,7 +1735,7 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   async openMap(path: string): Promise<void> {
-    await this.mapFiles.open(path);
+    await this.noteLoading.whileOpening(() => this.mapFiles.open(path));
   }
   private async openMapInMutation(path: string): Promise<void> {
     const viewEpoch = this.mapQueue.viewEpoch,

@@ -1,0 +1,61 @@
+// The first map of a vault on a slow disk (a synced folder whose files are not on this computer yet): what VAM reads before it, the maps
+// and, while Obsidian has no index, every note, is read some at a time. 0.41.0 read the maps one by one, and 42 of them kept the tab empty for half a minute.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { fixture, load, obsidian, DEFAULT_SETTINGS } = require('./support.cjs');
+const { Repository } = load('repository.ts', { obsidian });
+const { withCardBlock, readCardData } = load('core/card-data.ts', { obsidian });
+
+const AT_ONCE = 8;
+/** `maps` maps of two cards each, on a disk that answers all reads asked for so far together: `waits` counts how often one had to wait for it. */
+async function slowVault(maps, { indexed = true } = {}) {
+  const { app, contents } = fixture('en');
+  const made = new Repository(app, { ...DEFAULT_SETTINGS, language: 'en' }), paths = [], notes = [];
+  for (let i = 0; i < maps; i++) {
+    const path = await made.createMap(`Map ${i}`), map = await made.readMap(path);
+    for (const name of ['One', 'Two']) map.nodes.push(await made.createNote(`${name} of ${i}`, 'model-a', map, path, 'workspace'));
+    await made.saveMap(path, map);
+    paths.push(path); notes.push(...map.nodes.map(node => node.path));
+  }
+  if (!indexed) app.metadataCache.getFileCache = () => null;
+  const disk = { waits: 0, most: 0, asked: [] };
+  for (const method of ['read', 'cachedRead']) app.vault[method] = file => new Promise(done => disk.asked.push(() => done(contents.get(file.path))));
+  disk.run = async work => {
+    let ended = false; const result = work().finally(() => { ended = true; });
+    while (!ended) {
+      for (let i = 0; i < 5; i++) await new Promise(done => setImmediate(done));
+      const now = disk.asked.splice(0);
+      if (now.length) { disk.waits++; disk.most = Math.max(disk.most, now.length); now.forEach(answer => answer()); }
+    }
+    return result;
+  };
+  const repo = new Repository(app, { ...DEFAULT_SETTINGS, language: 'en' });
+  repo.cards.start();
+  return { app, repo, contents, disk, paths, notes };
+}
+
+test('the maps are read some at a time before the first note is', async () => {
+  const { repo, disk, notes } = await slowVault(40);
+  assert.equal((await disk.run(() => repo.readNote(notes[0]))).title, 'One of 0');
+  assert.ok(disk.waits <= 40 / AT_ONCE + 2, `${disk.waits} waits for 40 maps`);
+  assert.ok(disk.most <= AT_ONCE, `${disk.most} files at once`);
+});
+
+test('without an index of Obsidian, the notes are read some at a time to find the maps, and the maps keep their order', async () => {
+  const { repo, disk, paths } = await slowVault(20, { indexed: false });
+  const found = await disk.run(() => repo.mapFiles());
+  assert.deepEqual(found.map(file => file.path).sort(), [...paths].sort());
+  assert.ok(disk.waits <= Math.ceil(repo.app.vault.getMarkdownFiles().length / AT_ONCE) + 2 + 20 / AT_ONCE, `${disk.waits} waits for ${repo.app.vault.getMarkdownFiles().length} files`);
+});
+
+test('a map file that changes while the others are read counts as it is at the end', async () => {
+  const { app, repo, contents, disk, paths, notes } = await slowVault(20);
+  const { cachedRead } = app.vault; let changed = false;
+  app.vault.cachedRead = file => cachedRead(file).then(text => {
+    if (file.path === paths[19] && !changed) { changed = true; contents.set(paths[0], withCardBlock(contents.get(paths[0]))); repo.cards.touch(paths[0]); }
+    return text;
+  });
+  await disk.run(() => repo.readNote(notes[0]));
+  assert.equal(readCardData(contents.get(paths[0])).state, 'whole');
+  assert.equal(repo.cards.keeps(paths[0]), true);
+});

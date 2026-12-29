@@ -1031,6 +1031,7 @@
         "ui.plain_rewrite_stop",
         "ui.outline_ai_running",
         "ui.map_notes_loading_0_1",
+        "ui.map_search_all_loading",
         "ui.knowledge_ref_loading",
         "ui.research_announcement_0_1",
         "ui.research_step_0_1",

@@ -696,18 +696,26 @@ export class CardStore {
     }
   }
   private async lookNow(): Promise<void> {
-    const paths = this.touched ?? this.app.vault.getMarkdownFiles().map(file => file.path);
+    const paths = [...(this.touched ?? this.app.vault.getMarkdownFiles().map(file => file.path))];
     this.touched = new Set();
-    for (const path of paths) {
+    // At a start these are all the maps of the vault, and a file not read since the computer has it may take a second. So they are read
+    // some at a time, and taken over one after the other, in the order of `paths`: of two maps with the same note, the last one has it.
+    const texts = await mapPool(paths, NOTE_READS, async path => {
+      const file = this.app.vault.getAbstractFileByPath(path);
+      if (!(file instanceof TFile) || !this.mayBeMap(file)) return null;
+      return this.app.vault.cachedRead(file).catch(() => null);
+    });
+    for (const [index, path] of paths.entries()) {
       try {
-        await this.lookAt(path);
+        await this.lookAt(path, this.touched.has(path) ? null : texts[index]);
       } catch {
         // Tried again with the next read or write; the other maps are not held up by it.
         this.unread.push(path);
       }
     }
   }
-  private async lookAt(path: string): Promise<void> {
+  /** `text` is what the file held a moment ago; one that changed since is in `touched` and looked at again. */
+  private async lookAt(path: string, text: string | null): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(path);
     const known = this.maps.get(path);
     if (!(file instanceof TFile)) {
@@ -719,7 +727,7 @@ export class CardStore {
       if (known) this.forget(path);
       return;
     }
-    const content = await this.app.vault.cachedRead(file);
+    const content = text ?? (await this.app.vault.cachedRead(file));
     const { id, nodes } = mapCards(content);
     if (id === undefined) {
       // Nobody can tell its cards: as they were, or as the copy has them, only to be read from.

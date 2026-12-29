@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-This version changes how AI writes for you: key points fit what each card needs, and research explains a card before it judges it.
+This version changes how AI writes for you: key points fit what each card needs, and research explains a card before comparing or judging.
 
 ### Key points and research, written to be understood
 
@@ -58,7 +58,7 @@ This version changes how AI writes for you: key points fit what each card needs,
 ### Fixed
 
 - A detailed summary that research updates no longer ends in half a sentence.
-- Quick research no longer leaves web page names as loose words in the text.
+- Quick research no longer leaves web page names behind after its sentences.
 - "#" words that AI wrote no longer turn into tags. Older ones are cleaned once.
 - AI no longer throws away what you added or changed while it was writing.
 - Undo keeps working after you switch maps, and during a picture book.
@@ -71,7 +71,7 @@ This version changes how AI writes for you: key points fit what each card needs,
 
 - On new or moved-out maps, Obsidian's graph and notes no longer link parent and child cards, and tables on VAM's properties are empty.
 - Moving VAM's data out also clears that map's undo steps.
-- AI-written key points are not checked online, so some can be wrong.
+- Key points on a card not yet researched were not checked online. Run quick research on it first.
 
 ## [0.40.0] - 2026-12-25
 

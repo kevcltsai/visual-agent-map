@@ -139,7 +139,7 @@ function joinedBatch(batch: ChatBatch, more: ChatBatch): ChatBatch {
 
 /** What the chat's research batches need from the map view. */
 export interface ChatResearchHost {
-  plugin(): Pick<VisualAgentMapPlugin, "expansionCoordinator" | "logs" | "repo" | "settings">;
+  plugin(): Pick<VisualAgentMapPlugin, "expansionCoordinator" | "logs" | "repo" | "settings" | "topicRuns">;
   session(): MapSession;
   chatTurn(): ChatTurnState;
   runAvailability(): Pick<RunAvailability, "chatChoice" | "modeOptions" | "multiResearchKey" | "otherProviderTarget">;
@@ -739,7 +739,13 @@ export class ChatResearchRun {
       work.researchIds = [...(work.researchIds ?? []), ...covered.ids];
     }
     const researchTargets = lacking.filter(id => !covered.ids.includes(id));
-    if (!researchTargets.length) return skipped("ui.map_chat_skip_research_running");
+    // 快速研究 started elsewhere (a card's menu, 全部研究) is no batch of the chat: nothing would start, and "done" would be untrue.
+    const running = (id: string): boolean => {
+      const path = this.map?.nodes.find(node => node.id === id)?.path;
+      return !!path && this.plugin.topicRuns.noteRuns.holds(path, "research");
+    };
+    if (!researchTargets.length || (wish.quick && !this.queue.busy(key) && researchTargets.every(running)))
+      return skipped("ui.map_chat_skip_research_running");
     this.chatHighlight.chatSelect(researchTargets);
     if (!this.selection.state.multiSelected.size) return skipped("ui.map_chat_skip_unavailable");
     // The search count comes when the batch ends, long after this turn: it joins this answer's lines if no newer turn began.

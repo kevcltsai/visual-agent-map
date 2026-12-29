@@ -110,6 +110,33 @@ test('a 快速研究 that failed is tried again as one, by every way to try it a
   }
 });
 
+test('several failed cards of a 快速研究 are tried again together, wherever it was started, and the list goes away', async () => {
+  const starts = {
+    'the AI chat': (h, kids) => [[h.view.runAvailability.multiResearchKey(), kids]],
+    'the research window': (h, kids) => [[h.view.runAvailability.researchAllKnowledgeKey(), kids]],
+    'each card\'s own menu': (h, kids) => kids.map(kid => [`brief:${h.view.path}:${kid.id}`, [kid]])
+  };
+  for (const [name, from] of Object.entries(starts)) {
+    const h = await open();
+    const kids = h.kids.slice(0, 2);
+    h.view.noteRecord.justDone.begin(h.view.map.id, { depth: 'quick', ids: kids.map(kid => kid.id) });
+    for (const kid of kids) h.view.notes.get(kid.id).status = 'error';
+    for (const [key, cards] of from(h, kids)) h.host.expansionBatches.set(key, { status: 'completed', failures: cards.map(() => 'x'), failedPaths: cards.map(kid => kid.path), stoppedPaths: [], done: cards.length, total: cards.length });
+    // A card that came out since is not tried again.
+    h.host.expansionBatches.set(`brief:${h.view.path}:${h.kids[2].id}`, { status: 'completed', failures: ['x'], failedPaths: [h.kids[2].path], stoppedPaths: [], done: 1, total: 1 });
+    const batches = [], buttons = [];
+    h.view.uiParts.button = (_parent, text, run) => { buttons.push({ text, run }); return dom.element('button'); };
+    h.view.multiResearch.startMultiResearch = async batch => { batches.push(batch); return { kind: 'not_started' }; };
+    let closed = 0;
+    h.view.researchStatus.renderRetry(dom.element('div'), () => { closed++; });
+    assert.match(buttons[0].text, /2/, name);
+    buttons[0].run(); await settled();
+    assert.equal(closed, 1, name);
+    assert.deepEqual(batches.flatMap(batch => plain(batch.ids)).sort(), kids.map(kid => kid.id).sort(), name);
+    for (const batch of batches) assert.equal(batch.request.settled.researchDepth, 'fast', name);
+  }
+});
+
 test('a 快速研究 whose words are forgotten (the map was closed) is still tried again as one; a full research is not', async () => {
   for (const quick of [true, false]) {
     const h = await open();

@@ -181,6 +181,11 @@
           "kind": "owner",
           "why": "the conversation goes with the user to the new map in the same tab, unless work is running there: then it opens a tab like the button",
           "said": "Kevin 2026-12-30 「全部都要修」 with the report's proposal for item 2 (cmsg_019FpzVaC7q4FXLaoAXCBhwVPuPze8mJNM1VB3Gsd22GR8)"
+        },
+        {
+          "entry": "chat:create_map",
+          "kind": "asks",
+          "why": "what the AI made out of a sentence is shown first and starts with 「套用」; the button names one thing only"
         }
       ],
       "test": [

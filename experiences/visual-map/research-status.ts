@@ -146,22 +146,27 @@ export class ResearchStatus {
       .map(path => this.map!.nodes.find(node => node.path === path))
       .filter((node): node is MapNode => !!node);
   }
-  renderRetryFailedButton(parent: HTMLElement, batchKey: string, batch: ExpansionBatchState): void {
+  renderRetryFailedButton(parent: HTMLElement, batchKey: string, batch: ExpansionBatchState, close?: () => void): void {
     const failed = this.retryableFailures(batch);
     if (failed.length) {
-      this.uiParts.button(parent, t("ui.retry_failed_topics", failed.length), () => this.retryFailed(batchKey));
-      this.renderOtherProviderButton(parent, failed, batchKey);
+      this.uiParts.button(parent, t("ui.retry_failed_topics", failed.length), () => {
+        close?.();
+        this.retryFailed(batchKey);
+      });
+      this.otherProviderButton(parent, failed, model => {
+        close?.();
+        void this.retryWithOtherProvider(failed, model, batchKey);
+      });
     }
   }
   /** "Retry with <other provider>": only when {@link otherProviderTarget} has one. Never an automatic switch. */
   renderOtherProviderButton(parent: HTMLElement, nodes: MapNode[], retryBatchKey?: string): void {
+    this.otherProviderButton(parent, nodes, model => void this.retryWithOtherProvider(nodes, model, retryBatchKey));
+  }
+  private otherProviderButton(parent: HTMLElement, nodes: MapNode[], run: (model: string) => void): void {
     const target = this.runAvailability.otherProviderTarget(nodes);
     if (!target) return;
-    this.uiParts.button(
-      parent,
-      t("ui.retry_with_other_provider_0", this.plugin.modelLabel(target)),
-      () => void this.retryWithOtherProvider(nodes, target, retryBatchKey)
-    );
+    this.uiParts.button(parent, t("ui.retry_with_other_provider_0", this.plugin.modelLabel(target)), () => run(target));
   }
   /** Retries `nodes` with `model` for this run only (through the batch's run-once model): no setting or frontmatter is written. */
   private async retryWithOtherProvider(nodes: MapNode[], model: string, retryBatchKey?: string): Promise<void> {
@@ -255,12 +260,30 @@ export class ResearchStatus {
     if (!this.host.closed()) this.host.render();
     this.openMultiResearch();
   }
-  /** The ways to try the failed cards of the last research on a selection again. */
+  /**
+   * The ways to try the failed cards of the list again. Cards that failed in a 快速研究 have them from wherever it was started: several
+   * together, each with all that was asked for it. `close`: the list goes away, as the work is on the cards now.
+   */
   renderRetry(parent: HTMLElement, close: () => void): void {
     const key = this.runAvailability.multiResearchKey();
+    const failed = [...this.plugin.expansionBatches].flatMap(([batchKey, batch]) => {
+      const nodes = this.retryableFailures(batch);
+      if (batchKey === key) return nodes.length ? [{ batchKey, nodes }] : [];
+      // One that came out since is no failure any more.
+      const still = nodes.filter(node => this.notes.get(node.id)?.status === "error");
+      return still.length && this.wasQuickBatch(batchKey, still) ? [{ batchKey, nodes: still }] : [];
+    });
+    const quick = failed.every(({ batchKey, nodes }) => this.wasQuickBatch(batchKey, nodes));
     const batch = this.plugin.expansionBatches.get(key);
-    if (!batch) return;
-    parent.addEventListener("click", close);
-    this.renderRetryFailedButton(parent, key, batch);
+    if (!quick) return void (batch && this.renderRetryFailedButton(parent, key, batch, close));
+    const all = [...new Set(failed.flatMap(({ nodes }) => nodes))];
+    // One card has its 「再研究」 in its own row.
+    if (all.length < 2 && !failed.some(({ batchKey }) => batchKey === key)) return;
+    const again = (model?: string): void => {
+      close();
+      for (const { batchKey, nodes } of failed) void this.retryQuick(nodes, batchKey, model);
+    };
+    this.uiParts.button(parent, t("ui.retry_failed_topics", all.length), () => again());
+    this.otherProviderButton(parent, all, again);
   }
 }

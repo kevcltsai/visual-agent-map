@@ -994,6 +994,16 @@ integrationTest('map chat: P2.2d: with one card selected, a research action that
   assert.equal(started.length, 1); eq(started[0].selected, [h.ids.b], 'only the one selected card is researched');
 });
 
+integrationTest('map chat: 快速研究 of a card that is researched already from its own menu is told as skipped, not as done', async () => {
+  const h = await harness(); await h.view.mapWrite.hydrate();
+  const seen = [];
+  h.view.multiResearch.startMultiResearch = batch => { seen.push(batch); return openBatch(); };
+  h.view.plugin.topicRuns.noteRuns.holds = (path, kind) => kind === 'research' && path === h.view.map.nodes.find(node => node.id === h.ids.a).path;
+  const ask = nodeIds => apply(h, [{ kind: 'run_map_action', action: 'research_standard', nodeIds, title: '', goal: '', direction: '', quick: true }]);
+  const [line] = await ask([h.ids.a]);
+  assert.equal(line.status, 'skipped'); assert.equal(seen.length, 0);
+  assert.equal((await ask([h.ids.a, h.ids.b]))[0].status, 'done', 'another card with it: that one starts');
+});
 integrationTest('map chat: select_topics(all) then research_standard starts the research once on every topic (Quick when nothing names a mode), outside any mutate', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate();
   const started = [];

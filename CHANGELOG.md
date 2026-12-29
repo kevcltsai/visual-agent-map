@@ -5,6 +5,10 @@
 - "Research all" and "Re-research all" are one window now. It opens on the cards nobody researched yet; "All" is the row below. Before you start, it says how many cards already have content and are rewritten, how many keep their text, and where the old version is.
 - The "AI" menu of a card says what a quick or full research does with the text the card already has.
 - Deleting a map right after one of its notes was renamed or moved no longer says that the map file can't be found. The map was deleted all along.
+- When the system's trash refuses one note, deleting a map takes nothing away and says which note it was. Before, the map and the other notes were gone and could not be put back.
+- Back on a map whose linked card changed while you were on another tab, its lines and tree frames are where they belong.
+- A copy of a tree takes the pictures along whose lines lead to its cards.
+- Exporting a card with a very long title: the note opens with the whole title, because the file name can only hold part of it.
 
 ### Your notes and Obsidian's graph
 

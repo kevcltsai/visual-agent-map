@@ -2519,9 +2519,7 @@ export class VisualAgentMapView extends ItemView {
       this.renderWhenShown = false;
       this.render();
     }
-    const camera = this.mapCamera.cameraWhenShown;
-    this.mapCamera.cameraWhenShown = null;
-    camera?.();
+    this.mapCamera.moveWhenShown();
   }
   private renderWhenShown = false;
   /** A run begins or ends, or cards moved: shown now, on a map that is slow to draw without drawing all of it (step-paint.ts). */
@@ -4262,7 +4260,8 @@ export class VisualAgentMapView extends ItemView {
       plainTabBar: () => this.treeProof.plainBar,
       levels: () => this.levels,
       treeProofMenu: () => this.treeProofMenu,
-      moveTree: (rootId, delta, zones) => this.topicMove.moveTreeByGrip(rootId, delta, zones)
+      moveTree: (rootId, delta, zones) => this.topicMove.moveTreeByGrip(rootId, delta, zones),
+      drawLater: () => (this.renderWhenShown = true)
     }));
   }
   private cardDragLinesState?: CardDragLines;

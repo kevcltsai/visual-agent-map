@@ -303,6 +303,11 @@ test('F01-x a visible reference gets one connector from its parent card whose en
   assert.ok(end.y >= 80 - 12 && end.y <= 130 + 12, `end y ${end.y} within the ref card`);
 });
 
+test('lines drawn while the tab is hidden, where every card measures 0, are drawn again when it is shown', async () => {
+  const { h } = await connectorHarness();
+  h.view.contentEl.isShown = () => true; h.view.edgeLayer.drawEdges(); assert.equal(h.view.renderWhenShown, false);
+  h.view.contentEl.isShown = () => false; h.view.edgeLayer.drawEdges(); assert.equal(h.view.renderWhenShown, true);
+});
 test('F01-x the connector follows a moved reference card and a moved parent card', async () => {
   const { h, ref, connectors } = await connectorHarness();
   h.view.edgeLayer.drawEdges();

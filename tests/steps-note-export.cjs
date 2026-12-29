@@ -9,7 +9,7 @@ const path = require('node:path');
 const { load, obsidian, plain, root } = require('./support.cjs');
 
 // One bundle, so the records and the vaults share the folder the test sets.
-const contents = [...['session', 'records', 'vaults', 'undo', 'clean', 'names', 'compare'].map(name => `export * from './experiences/note-export/${name}';`), "export { setExternalSourcesDir } from './experiences/visual-map/external-sources';"].join('\n');
+const contents = [...['session', 'records', 'vaults', 'undo', 'clean', 'names', 'compare', 'compose'].map(name => `export * from './experiences/note-export/${name}';`), "export { setExternalSourcesDir } from './experiences/visual-map/external-sources';"].join('\n');
 const program = () => load('', { obsidian }, {}, { entryPoints: undefined, stdin: { contents, resolveDir: root, loader: 'ts', sourcefile: 'note-export-entry.ts' } });
 let X = program();
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -305,6 +305,13 @@ test('file names every system takes', () => {
   assert.equal(X.fileName('CON'), 'CON -'); assert.equal(X.fileName(' ..隱藏. '), '隱藏'); assert.equal(X.fileName('???'), '？？？'); assert.equal(X.fileName('***'), '');
   assert.ok(Buffer.byteLength(X.fileName('水'.repeat(300))) <= 200);
   assert.ok(!X.fileName('😀'.repeat(300)).includes('\ufffd'));
+});
+
+test('a title too long for a file name opens the note in full; one that fits is not said twice', () => {
+  const long = `${'水'.repeat(80)}的結尾`, note = title => ({ id: 'a', title, summary: '結論。', question: '', body: [], settled: [], questions: [], author: 'user' });
+  const head = title => X.noteParts('a', { tree: { card: () => note(title), kids: () => [] }, notes: new Set(['a']), words }, {}).head;
+  assert.equal(head(long), `# ${long}\n\n**結論。**`);
+  assert.equal(head('水'), '**結論。**');
 });
 
 test('the text of a card without a trace of the program', () => {

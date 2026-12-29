@@ -91,12 +91,17 @@ export function fillSplitMap(
   fillBranch(map, was, plan.nodes, pathOf);
   appendKnowledgeRef(map, plan.home);
 }
-/** Fills an empty map with the cards `nodes` of `was` (one branch, its top card first) and with what belongs to them alone. */
+/** A loose picture whose lines lead to cards of the branch: a copy takes it along, a split leaves it on the map it stands on. */
+export const linkedPicture = (item: CanvasItem, ids: ReadonlySet<string>): boolean =>
+  isAnnotatedImage(item) && !item.topicId && !!item.relations?.some(line => ids.has(line.from) || ids.has(line.to));
+
+/** Fills an empty map with the cards `nodes` of `was` (one branch, its top card first) and with what belongs to them alone, and what `also` names. */
 export function fillBranch(
   map: MapDocument,
   was: MapDocument,
   nodes: readonly MapNode[],
-  pathOf: (path: string) => string = path => path
+  pathOf: (path: string) => string = path => path,
+  also: (item: CanvasItem, ids: ReadonlySet<string>) => boolean = () => false
 ): void {
   const ids = new Set(nodes.map(node => node.id));
   const [top] = nodes;
@@ -113,7 +118,7 @@ export function fillBranch(
   const relations = (was.topicRelations ?? []).filter(link => ids.has(link.from) && ids.has(link.to));
   if (relations.length) map.topicRelations = clone(relations);
   const items = (was.canvasItems ?? [])
-    .filter(item => goes(item, ids))
+    .filter(item => goes(item, ids) || also(item, ids))
     .map((item): CanvasItem => {
       const at = item as { x?: unknown; y?: unknown };
       const next = clone(item) as CanvasItem & { x?: number; y?: number };

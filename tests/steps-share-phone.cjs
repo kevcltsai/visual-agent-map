@@ -32,7 +32,8 @@ const onPhone = (t, phone, levels, drive, more = {}) =>
       await send('Emulation.setTouchEmulationEnabled', { enabled: true });
       await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, left: 0, right: 0, bottom: 0, ...phone.safe } });
       await page.reload();
-      const touch = (type, touchPoints) => send('Input.dispatchTouchEvent', { type, touchPoints });
+      /** `at`: when the finger did it (seconds since 1970), for what depends on its speed; without it, whenever this machine gets to it. */
+      const touch = (type, touchPoints, at) => send('Input.dispatchTouchEvent', { type, touchPoints, ...(at ? { timestamp: at } : {}) });
       const swipe = async (x, y, by, rest = 0, across = 0) => {
         await touch('touchStart', [{ x, y }]);
         await pause(rest);
@@ -244,12 +245,14 @@ for (const [name, phone] of [['upright', PHONES.upright], ['sideways', PHONES.si
         await swipe(middle.x, middle.y, 0, 600, -150);
         assert.deepEqual([await title(), await still()], [first, ['', '']], 'a finger that rested first marks words');
         const drag = async (by, end) => {
-          await touch('touchStart', [{ ...middle, id: 0 }]);
+          // A flick is told by its speed: a busy machine may take longer over it than a finger does.
+          const began = Date.now() / 1000;
+          await touch('touchStart', [{ ...middle, id: 0 }], began);
           for (let i = 1; i <= 3; i++) {
-            await touch('touchMove', [{ x: middle.x + (by * i) / 3, y: middle.y, id: 0 }]);
+            await touch('touchMove', [{ x: middle.x + (by * i) / 3, y: middle.y, id: 0 }], began + i / 100);
             await pause(10);
           }
-          await end();
+          await end(began + 0.04);
           await pause(500);
         };
         await drag(-120, async () => {
@@ -260,7 +263,7 @@ for (const [name, phone] of [['upright', PHONES.upright], ['sideways', PHONES.si
         assert.deepEqual([await title(), await still()], [first, ['', '']], 'a second finger ends it');
         await drag(-120, () => touch('touchCancel', []));
         assert.deepEqual([await title(), await still()], [first, ['', '']], 'the app around the page took the finger');
-        await drag(-60, () => touch('touchEnd', []));
+        await drag(-60, left => touch('touchEnd', [], left));
         assert.equal(await title(), second, 'a short quick flick turns too');
         await back();
         await evaluate('scrollTo(0, 0)');

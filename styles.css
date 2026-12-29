@@ -3404,8 +3404,9 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 :is(.vam-stage, .vam-level-read) :is(.vam-level-card, .vam-read-card).vam-node.is-last.is-last { outline: calc(3px / var(--vam-zoom, 1)) solid var(--interactive-accent); outline-offset: calc(2px / var(--vam-zoom, 1)); }
 .vam-level-status { flex: none; max-width: 40%; margin-inline-start: 8px; }
 .vam-level-status > span { margin: 0; white-space: pre; }
-/* Beside the name of a card there is room for all of it; under a long name, or in a narrow window, it goes on over the next line. */
-h3 > .vam-level-status { flex-wrap: wrap; max-width: calc(100% - 8px); height: auto; }
+/* Beside the name of a card there is room for all of it; under a long name it takes the next line, and only the words that the AI is slow may go on over one more. */
+h3 > .vam-level-status { max-width: calc(100% - 8px); }
+h3 > .vam-level-status.is-slow { flex-wrap: wrap; height: auto; }
 .vam-level-status > .vam-research-slow { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* The mark of a card: above it as on the map, in the row where the cards stand close. */
 .vam-level-tag:is(.is-name > *, .vam-read-head > *, h3 > *) { position: static; flex: none; margin-inline-start: 8px; font-weight: 500; }

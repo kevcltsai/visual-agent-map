@@ -8,6 +8,7 @@
 - When the system's trash refuses one note, deleting a map takes nothing away and says which note it was. Before, the map and the other notes were gone and could not be put back.
 - Back on a map whose linked card changed while you were on another tab, its lines and tree frames are where they belong.
 - A copy of a tree takes the pictures along whose lines lead to its cards.
+- In the chat, two ways of asking for a better text no longer let the AI turn a sentence of yours round: "I don't think this reads well, change it" and "make clear why up turned into down".
 - Exporting a card with a very long title: the note opens with the whole title, because the file name can only hold part of it.
 
 ### Your notes and Obsidian's graph

@@ -46,6 +46,16 @@ test('every stage text gains the model; an entry without one keeps the bare stag
   assert.equal(v.researchStageClock.researchStageText({ ...base, stage: 'searching', query: 'q', model: 'm1' }).includes('q'), true);
 });
 
+test('looking up says how many pages were read, in front of the search that runs; the other stages do not', () => {
+  const words = (stage, extra = {}) =>
+    view().researchStageClock.researchStageText({ attemptId: 'a', startedAt: 0, stageAt: 0, slow: false, stage, pages: 12, ...extra });
+  const read12 = t('ui.research_pages_read_0', 12);
+  assert.equal(words('reading'), read12);
+  assert.equal(words('searching', { query: 'q' }), t('ui.research_step_with_stage_0_1', read12, t('ui.research_stage_searching_0', 'q')));
+  assert.equal(words('reading', { pages: undefined }), t('ui.research_stage_reading'));
+  for (const stage of ['waiting', 'writing', 'charts', 'proof', 'image']) assert.ok(!words(stage).includes('12'), stage);
+});
+
 test('the progress formats follow decision #14 D4 in every language', () => {
   const text = file => read(file).match(/"ui\.progress_stage_with_model_0_1": "([^"]*)"/)?.[1];
   assert.equal(text('i18n/en.ts'), '{0} ({1})');

@@ -955,3 +955,52 @@ test('answer: a reopened conversation still has the finding; a broken line is ig
   assert.equal(batch.answers[0].unproved, 'quick');
   assert.equal(batch.answers[0].now, 'later');
 });
+
+// ---- the line of a running batch says what its cards say ----
+const running = (count, extra = {}) => batchOf(count, 0, { ended: false, running: true, ...extra });
+function liveBatch(batch, open = false) {
+  const made = makePanel(); const stages = {}; let now = 100000;
+  made.panel.host.cardStage = id => stages[id] ?? null; made.panel.host.now = () => now;
+  if (open) made.answer.linesOpen = true;
+  made.panel.refreshBatch(made.panel.attachBatch(batch));
+  const all = cls => dom.findAll(made.panel.logEl, el => dom.hasCls(el, cls));
+  const words = el => el.text || el.children.map(words).join('');
+  return { ...made, stages, at: ms => { now = ms; }, moved: () => made.panel.researchMoved(),
+    line: () => words(all('vam-progress-disclosure-label')[0]), clock: () => words(all('vam-progress-disclosure-meta')[0]), cards: () => all('vam-map-chat-task-step').map(words) };
+}
+test('a running batch of one card: the chat line says the same as the card and moves with it', () => {
+  const h = liveBatch(running(1));
+  const idle = t('ui.map_chat_task_batch_running');
+  assert.equal(h.line(), idle); assert.equal(h.clock(), '', 'no seconds before the card has begun');
+  h.stages.n1 = { text: 'read 3', pages: 3, startedAt: 40000 }; h.moved();
+  assert.equal(h.line(), 'read 3'); assert.equal(h.clock(), t('ui.map_chat_stage_elapsed_0', '1:00'));
+  h.stages.n1 = { text: 'writing', pages: 0, startedAt: 40000 }; h.at(110000); h.moved();
+  assert.equal(h.line(), 'writing'); assert.equal(h.clock(), t('ui.map_chat_stage_elapsed_0', '1:10'));
+  delete h.stages.n1; h.moved(); assert.equal(h.line(), idle);
+});
+test('a running batch of several cards: the pages of all of them, none lost when a card goes on to write or fails; the open record says it card by card', () => {
+  const batch = running(3); const h = liveBatch(batch, true); const idle = t('ui.map_chat_task_batch_running');
+  const read = count => t('ui.research_step_with_stage_0_1', idle, t('ui.research_pages_read_0', count));
+  h.stages.n1 = { text: 'searching', pages: 0, startedAt: 90000 }; h.moved();
+  assert.equal(h.line(), idle, 'no page yet, no number');
+  h.stages.n1 = { text: 'read 4', pages: 4, startedAt: 90000 }; h.stages.n2 = { text: 'read 2', pages: 2, startedAt: 95000 }; h.moved();
+  assert.equal(h.line(), read(6));
+  assert.deepEqual(h.cards(), ['「Topic 1」 read 4', '「Topic 2」 read 2', `「Topic 3」 ${t('ui.map_chat_task_batch_item_running')}`]);
+  const slow = words => t('ui.research_step_with_stage_0_1', words, t('ui.research_slow_waiting'));
+  h.stages.n1.slow = true; h.moved(); assert.equal(h.cards()[0], `「Topic 1」 ${slow('read 4')}`); assert.equal(h.line(), read(6), 'the other one goes on');
+  h.stages.n2.slow = true; h.moved(); assert.equal(h.line(), slow(read(6)), 'nothing answers'); h.stages.n2.slow = false;
+  h.stages.n1 = { text: 'writing', pages: 0, startedAt: 90000 }; h.moved();
+  assert.equal(h.line(), read(6)); assert.equal(h.cards()[0], '「Topic 1」 writing');
+  delete h.stages.n1; delete h.stages.n2; batch.succeeded = ['n1']; batch.failed = ['n2']; h.panel.refreshBatch(h.answer);
+  assert.ok(h.line().startsWith(read(6)), 'a finished and a failed card did read their pages');
+  assert.ok(h.line().includes(t('ui.map_chat_count_failed_0', 1)));
+  assert.equal(h.cards()[0], `「Topic 1」 ${t('ui.map_chat_task_batch_item_done')}`);
+  h.stages.n1 = { text: 'checking', pages: 0, startedAt: 90000 }; h.moved();
+  assert.equal(h.cards()[0], '「Topic 1」 checking', 'its note is written and compared with the sources now, as the card says');
+  delete h.stages.n1; h.moved(); assert.equal(h.cards()[0], `「Topic 1」 ${t('ui.map_chat_task_batch_item_done')}`);
+  batch.running = false; batch.ended = true; h.panel.refreshBatch(h.answer);
+  assert.ok(!h.line().includes(t('ui.research_pages_read_0', 6)), 'a batch that has ended says no number');
+  h.stages.n3 = { text: 'late', pages: 9, startedAt: 0 }; const over = h.line(); h.moved(); assert.equal(h.line(), over);
+  Object.assign(batch, { running: true, ended: false, failed: [] }); h.stages.n3 = { text: 'read 1', pages: 1, startedAt: 99000 }; h.panel.refreshBatch(h.answer);
+  assert.equal(h.line(), read(1), 'run again, it counts anew');
+});

@@ -2351,8 +2351,9 @@ test('R2 M2: one persistent announcer speaks a stage only when it changes; the s
   store.end('a.md'); view.researchPaint.onResearchProgress('a.md'); view.map.nodes = nodes;
   assert.equal(announcer.textContent, '', 'also when the card left the map, or another map is open, before its work ended');
   // The node lives outside contentEl, which render() empties, and the card chip is not a live region.
-  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', '..', 'experiences/visual-map/view.ts'), 'utf8');
-  assert.match(source, /this\.mapCanvas\.announcer =\s*\(this\.containerEl as HTMLElement \| undefined\)\?\.createDiv/);
+  const read = file => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', '..', file), 'utf8'), source = read('experiences/visual-map/view.ts');
+  assert.match(source, /researchStageClock\.startAnnouncer\(this\.containerEl\)/);
+  assert.match(read('experiences/visual-map/research-stage-clock.ts'), /const el = container\?\.createDiv\([\s\S]*?\);\s*this\.mapCanvas\.announcer = el/);
   const chip = source.slice(source.indexOf('const stageEl = chip.createSpan'), source.indexOf('const elapsedEl'));
   assert.doesNotMatch(chip, /aria-live|"role"/);
 });

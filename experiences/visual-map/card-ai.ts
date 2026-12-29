@@ -19,6 +19,8 @@ import type { TopicChatWindowHost } from "./topic-chat-window";
 import type { HoverCard } from "./hover-card";
 import type { UiParts } from "./ui-parts";
 import { checkWords, type NoteCheckHere } from "./note-check-view";
+import type { StageWords } from "./chat-live-stage";
+import type { ResearchStageClock } from "./research-stage-clock";
 
 /** What the card's AI menu and its work need beyond the topic chat's own host. */
 export interface CardAiHost extends TopicChatWindowHost {
@@ -27,6 +29,7 @@ export interface CardAiHost extends TopicChatWindowHost {
   uiParts(): UiParts;
   hoverPreview(): Pick<HoverCard, "close">;
   noteCheck(): Pick<NoteCheckHere, "off" | "last" | "start" | "open" | "unchecked">;
+  researchStageClock(): Pick<ResearchStageClock, "cardStage">;
 }
 
 /** Starts one card's work (TopicChatWindows.submitTopicChatNow): true when it started. */
@@ -433,6 +436,17 @@ export class CardAi {
     chat.showChoices({ prompt: "", picked: false, options: [{ label: t("ui.card_task_again"), pick: again }] });
   }
 
+  /**
+   * What the card says it is doing, said by the chat window too. A research always has the card's words (between two of its calls
+   * the card only says that AI works on it); null: the chat window's own stage stands.
+   */
+  private stageWords({ kind, entry }: NonNullable<CardAi["work"]>): StageWords | null {
+    const step = entry.session.step;
+    const stage = this.host.researchStageClock().cardStage(step?.id ?? entry.nodeId);
+    if (stage) return stage;
+    return (step?.kind ?? kind) === "research" ? { text: t("ui.ai_running") } : null;
+  }
+
   /** The work's state changed: draws it as the newest turn of the chat window. A window that moved on (another map) is left alone. */
   private show(work: NonNullable<CardAi["work"]>, asked: string): void {
     const { entry, chat } = work;
@@ -447,6 +461,7 @@ export class CardAi {
       work.turn = chat.begin(asked, undefined, false, "preparing");
       if (kept?.task) chat.cardBar.task.start(kept.task, kept.text);
       else if (kept?.text.trim()) chat.restoreDraft([kept.text]);
+      chat.sayStage(() => this.stageWords(work));
       chat.setStage("waiting");
     }
     if (!chat.hasTurn(work.turn)) return;

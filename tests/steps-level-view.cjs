@@ -1011,10 +1011,20 @@ test('a research on the card being read can be stopped there, and a slow one sen
 
 test('the state of a research keeps its parts apart: step, stage and time do not run together', () => {
   const { statusOf } = replay.load(`${base}/level-face.ts`, { obsidian });
-  const said = (children, textContent) => statusOf({ className: 'vam-status', children: children.map(text => ({ textContent: text })), textContent }, {}).textContent;
-  assert.equal(said(['0/2 done', 'Waiting', ' ・0:12'], '0/2 doneWaiting ・0:12'), '0/2 done · Waiting · 0:12');
-  assert.equal(said(['Waiting', ''], 'Waiting'), 'Waiting');
+  /** What stands in the chip, and what is on screen as one line. */
+  const drawn = (children, textContent, slow) => {
+    const chip = { parts: [], createSpan(options) { this.parts.push(options); } };
+    statusOf({ className: 'vam-status', children: children.map(([cls, text]) => ({ className: cls, textContent: text })), textContent, parentElement: { querySelector: selector => (selector.endsWith('> .vam-research-slow') && slow ? { className: 'vam-status vam-research-slow', textContent: slow } : null) } }, chip);
+    return chip;
+  };
+  const said = (...args) => { const chip = drawn(...args); return chip.textContent || chip.parts.map(part => part.text).join(''); };
+  const running = [['vam-research-step', '0/2 done'], ['vam-research-stage', 'Waiting'], ['vam-research-elapsed', ' ・0:12']];
+  assert.equal(said(running, '0/2 doneWaiting ・0:12'), '0/2 done · Waiting · 0:12');
+  assert.deepEqual(drawn(running, '').parts.map(part => part.cls), ['vam-research-step', 'vam-research-stage', 'vam-research-elapsed'], 'each keeps its own place: on a narrow card the stage gives way, not the time');
+  assert.equal(said([['vam-research-stage', 'Waiting'], ['', '']], 'Waiting'), 'Waiting');
   assert.equal(said([], 'Queued'), 'Queued');
+  assert.equal(said(running, '', 'Still waiting'), '0/2 done · Waiting · 0:12 · Still waiting', 'an AI that does not answer is said here too, not only on the free map');
+  assert.equal(drawn(running, '', 'Still waiting').parts.at(-1).cls, 'vam-research-slow', 'a part of the chip, without a dot of its own');
 });
 
 test('⋯ on the card being read opens the list its right button has, and the press does not open the card again', async () => {

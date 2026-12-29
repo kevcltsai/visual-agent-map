@@ -1,5 +1,6 @@
 // Plugin-level progress store for in-flight research, keyed by note path. No DOM; views subscribe and re-read via get().
 import type { ResearchSource } from "../../ai/research-observer";
+import { webUrlKey } from "../../core/web-sources";
 import { checksAfterWriting, type TaskContext } from "../../ai/types";
 
 export type ResearchStage = "waiting" | "searching" | "reading" | "writing" | "charts" | "proof" | "image";
@@ -71,6 +72,8 @@ export interface ResearchProgress {
   preview?: ResearchPreview;
   /** Searches and pages of the current attempt; absent until the first one. */
   sources?: ResearchSourceItem[];
+  /** How many different web pages the current attempt has opened, all of them (`sources` stops at a limit and joins the pages of one site); absent until the first one. */
+  pages?: number;
   /** The model that runs this task; shown after the stage name. */
   model?: string;
   /** The note style line ("Note style: … · …"); shown after the model. Absent unless a style file or a topic-type structure applies. */
@@ -105,8 +108,10 @@ export class ResearchProgressStore {
   private listeners = new Set<(path: string) => void>();
   private lastNotified = new Map<string, number>();
   private pending = new Map<string, { handle: unknown }>();
-  /** The plan of each path's latest research; its proofread and picture entries (which begin anew) count on with it. */
-  private plans = new Map<string, readonly ResearchStep[]>();
+  /** The pages behind each entry's `pages`. */
+  private opened = new WeakMap<ResearchProgress, Set<string>>();
+  /** Each path's latest research: its plan and when it began. Its proofread and picture entries (which begin anew) count on with both, the steps and the seconds. */
+  private plans = new Map<string, { list: readonly ResearchStep[]; startedAt: number }>();
   constructor(private clock: ResearchProgressClock = realClock) {}
 
   /** `steps`: a research's plan (it starts a new count), or the step a later entry of the same research is on. */
@@ -119,12 +124,12 @@ export class ResearchProgressStore {
     steps?: ResearchSteps | ResearchStep
   ): void {
     this.cancelPending(path);
-    if (typeof steps === "object") this.plans.set(path, steps.list);
-    const list = steps === undefined ? undefined : this.plans.get(path);
-    const plan = list && { list, ...(typeof steps === "string" ? { reached: steps } : {}) };
+    if (typeof steps === "object") this.plans.set(path, { list: steps.list, startedAt: now });
+    const research = steps === undefined ? undefined : this.plans.get(path);
+    const plan = research && { list: research.list, ...(typeof steps === "string" ? { reached: steps } : {}) };
     this.entries.set(path, {
       attemptId,
-      startedAt: now,
+      startedAt: research?.startedAt ?? now,
       stage: "waiting",
       stageAt: now,
       slow: false,
@@ -186,15 +191,21 @@ export class ResearchProgressStore {
     const entry = this.current(path, attemptId);
     if (!entry) return;
     const text = (source.kind === "search" ? source.query : siteName(source.url)).trim();
+    if (!text) return;
     const sources = (entry.sources ??= []);
-    if (
-      !text ||
-      sources.length >= SOURCE_LIMIT ||
-      sources.some(item => item.kind === source.kind && item.text === text)
-    )
-      return;
-    sources.push({ kind: source.kind, text });
-    this.notify(path);
+    const counted = source.kind === "page" && this.countPage(entry, source.url);
+    const listed =
+      sources.length < SOURCE_LIMIT && !sources.some(item => item.kind === source.kind && item.text === text);
+    if (listed) sources.push({ kind: source.kind, text });
+    if (listed || counted) this.notify(path);
+  }
+  /** Look-ups that run at the same time may open the same page: it is one page. */
+  private countPage(entry: ResearchProgress, url: string): boolean {
+    const opened = this.opened.get(entry) ?? new Set<string>();
+    this.opened.set(entry, opened.add(webUrlKey(url)));
+    const more = opened.size !== entry.pages;
+    entry.pages = opened.size;
+    return more;
   }
   newAttempt(path: string, attemptId: string, now: number): void {
     const entry = this.entries.get(path);
@@ -208,6 +219,8 @@ export class ResearchProgressStore {
     delete entry.preview;
     delete entry.query;
     delete entry.sources;
+    delete entry.pages;
+    this.opened.delete(entry);
     this.notify(path);
   }
   /** Removes the entry (and so its preview). With an attempt id, only if that attempt still owns it (a chart step may have taken over). */

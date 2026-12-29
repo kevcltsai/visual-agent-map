@@ -1,7 +1,7 @@
 type PaintWindow = Partial<
   Pick<Window, "setInterval" | "clearInterval" | "requestAnimationFrame" | "cancelAnimationFrame">
 >;
-type IntervalSlot = "stage" | "chain-wait";
+type IntervalSlot = "stage" | "chain-wait" | "batch";
 type FrameSlot = "stream" | "scroll";
 type PaintSlot = IntervalSlot | FrameSlot;
 interface PendingPaint {

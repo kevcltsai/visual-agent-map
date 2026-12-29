@@ -2847,6 +2847,36 @@ integrationTest('card AI menu: Stop ends the work, an addition waits and comes b
   assert.equal(h.free, 1, 'without a strip the message is an ordinary one');
 });
 
+integrationTest('card AI menu: while a card is researched the chat window says the stage and the model the card says, and moves with it; stopped, it says none', async () => {
+  for (const quick of [false, true]) {
+    const h = await cardAiHarness(); const requests = providerSpy(h); requests.hold = deferred();
+    const { ResearchProgressStore } = load('experiences/visual-map/research-progress.ts');
+    const store = h.plugin.researchProgress ?? (h.plugin.researchProgress = new ResearchProgressStore());
+    h.plugin.modelLabel = model => `L:${model}`;
+    const off = store.subscribe(() => h.chat.researchMoved());
+    const path = h.node('b').path; const clock = h.view.researchStageClock;
+    const line = () => find(h.chat.el, i => hasClass(i, 'vam-progress-disclosure-label')).text;
+    h.pick('b', 'research', quick); if (!quick) h.send();
+    await waitFor(() => requests.length > 0);
+    store.begin(path, 'x', Date.now(), 'reader', undefined, { list: ['lookup', 'write'] });
+    const same = said => { assert.equal(line(), clock.researchStageText(store.get(path), false)); assert.ok(line().includes(said), line()); };
+    same('L:reader');
+    const notice = () => find(h.chat.el, i => hasClass(i, 'vam-map-chat-progress-slow')); let resent = 0;
+    store.markSlow(path, 'x', true, () => { resent++; }); assert.ok(notice().children[0].text.includes(t('ui.research_slow_waiting')), 'no answer for long: the card says so, and so does the chat');
+    find(notice(), i => i.tag === 'button').click(); assert.equal(resent, 1, 'sent again from here as from the card');
+    store.markSlow(path, 'x', false); assert.equal(notice(), undefined);
+    store.stage(path, 'x', 'reading', Date.now());
+    store.source(path, 'x', { kind: 'page', url: 'https://example.org/1' }); same(t('ui.research_pages_read_0', 1));
+    store.source(path, 'x', { kind: 'page', url: 'https://example.org/2' }); same(t('ui.research_pages_read_0', 2));
+    store.setModel(path, 'writer'); store.newAttempt(path, 'y', Date.now()); same('L:writer');
+    store.stage(path, 'y', 'writing', Date.now()); same(t('ui.research_stage_writing'));
+    store.end(path); assert.equal(line(), t('ui.ai_running'), 'between two calls: what the card says, never a model that does nothing');
+    store.begin(h.node('a').path, 'z', Date.now(), 'other'); assert.equal(line(), t('ui.ai_running'), 'another card is not this one');
+    h.ai.stop(); requests.hold.resolve(); await h.settled(); off();
+    assert.ok(!h.chat.stageWords, 'nothing of it is left for the next turn');
+  }
+});
+
 integrationTest('card AI menu: a card with an earlier chat of its own offers it in the chat window to read; opening it writes nothing and has nothing to send', async () => {
   const h = await cardAiHarness(); mockChat(h, answer([], 'The **body** sleeps.'));
   await h.host('a').submit('ask', 'what is here?'); await finished(h); await h.view.topicChatRequest.topicChatWriter().idle();

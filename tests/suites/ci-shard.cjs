@@ -15,7 +15,7 @@ test('ci shard: unset VAM_CI_SHARD leaves the parts untouched', async () => {
   const { shardParts, parseShard } = await mod('test-integration.mjs');
   const list = [{ name: 'a', args: ['tests/run.cjs'] }, { name: 'b', args: ['--test', ...FILES] }];
   assert.equal(parseShard(''), null);
-  assert.equal(shardParts(list, parseShard(''), { splitNodeTest: true, sizeOf }), list);
+  assert.equal(shardParts(list, parseShard(''), { splitNodeTest: true, weight: sizeOf }), list);
 });
 test('ci shard: bad VAM_CI_SHARD values throw', async () => {
   const { parseShard } = await mod('test-integration.mjs');
@@ -28,7 +28,7 @@ test('ci shard: for n = 1..5 the shards cover every file and every whole part ex
   for (let n = 1; n <= 5; n++) {
     const names = [], files = [];
     for (let i = 1; i <= n; i++) {
-      for (const part of shardParts(list, { index: i, count: n }, { splitNodeTest: true, sizeOf })) {
+      for (const part of shardParts(list, { index: i, count: n }, { splitNodeTest: true, weight: sizeOf })) {
         if (part.args[0] === '--test') files.push(...part.args.slice(1)); else names.push(part.name);
       }
     }
@@ -39,17 +39,48 @@ test('ci shard: for n = 1..5 the shards cover every file and every whole part ex
 test('ci shard: whole parts go round robin by position, also the single-file node --test part when not split', async () => {
   const { shardParts } = await mod('test-integration.mjs');
   const list = [1, 2, 3].map(j => ({ name: `run ${j}`, args: ['tests/run.cjs', `--shard=${j}/3`] })).concat({ name: 'vault', args: ['--test', 'tests/test-vault.mjs'] });
-  const names = i => shardParts(list, { index: i, count: 4 }, { sizeOf }).map(part => part.name);
+  const names = i => shardParts(list, { index: i, count: 4 }, { weight: sizeOf }).map(part => part.name);
   assert.deepEqual([1, 2, 3, 4].map(names), [['run 1'], ['run 2'], ['run 3'], ['vault']]);
-  const reversed = i => shardParts(list, { index: i, count: 4 }, { sizeOf, reverse: true }).map(part => part.name);
+  const reversed = i => shardParts(list, { index: i, count: 4 }, { weight: sizeOf, reverse: true }).map(part => part.name);
   assert.deepEqual([1, 2, 3, 4].map(reversed), [['vault'], ['run 3'], ['run 2'], ['run 1']]);
 });
 test('ci shard: file split is deterministic, balanced to within one file and orders ties by path', async () => {
   const { splitFiles } = await mod('test-integration.mjs');
   const a = splitFiles(FILES, 4, sizeOf), b = splitFiles(FILES.slice().reverse(), 4, sizeOf);
   assert.deepEqual(a, b);
-  const bytes = a.map(group => group.reduce((sum, file) => sum + sizeOf(file), 0));
-  assert.ok(Math.max(...bytes) - Math.min(...bytes) <= 110, `unbalanced: ${bytes}`);
+  const loads = a.map(group => group.reduce((sum, file) => sum + sizeOf(file), 0));
+  assert.ok(Math.max(...loads) - Math.min(...loads) <= 110, `unbalanced: ${loads}`);
+});
+
+test('ci shard: long files run beside the others in a process of their own, and what a runner does afterwards counts', async () => {
+  const { shardParts, splitFiles } = await mod('test-integration.mjs');
+  const weight = file => (file === 'tests/f22.cjs' ? 400 : file > 'tests/f19.cjs' ? 90 : 5);
+  const list = [{ name: 'node', args: ['--test', ...FILES] }];
+  const runners = [1, 2, 3, 4].map(index => shardParts(list, { index, count: 4 }, { splitNodeTest: true, weight }));
+  for (const parts of runners) for (const part of parts) {
+    const files = part.args.slice(1), long = files.filter(file => weight(file) >= 60);
+    assert.ok(long.length === 0 || long.length === files.length, `${part.name} mixes long and short files`);
+    assert.deepEqual(part.flags, [`--test-concurrency=${long.length ? 1 : 2}`]);
+  }
+  const longs = runners.flat().filter(part => part.name.endsWith('long')).map(part => part.args.slice(1));
+  assert.deepEqual(longs.map(files => files.length), [1, 1, 1], 'three long files, three runners');
+  assert.deepEqual(splitFiles(['a', 'b', 'c'], 2, () => 10, [25, 0]), [[], ['a', 'b', 'c']], 'the busy runner gets nothing until the other caught up');
+});
+// The gate counts a part of run.cjs as one unit and cannot see which suites are in it.
+test('ci shard: the parts of run.cjs hold every suite exactly once, in both layers', () => {
+  const { shardOf } = require('../support-shards.cjs');
+  const suites = fs.readdirSync(__dirname).filter(file => file.endsWith('.cjs')).sort();
+  for (const layer of ['unit', 'integration', undefined]) for (let n = 1; n <= 5; n++) {
+    const all = Array.from({ length: n }, (_, i) => shardOf(suites, layer, i + 1, n));
+    assert.deepEqual(all.flat().sort(), suites, `${layer}, n=${n}`);
+    assert.ok(all.every(list => list.length), `${layer}, n=${n}: an empty part`);
+  }
+});
+test('ci shard: the seconds name only suites that exist, and those of the files are read from the log of a run', async () => {
+  const listed = JSON.parse(fs.readFileSync(path.join(root, 'scripts/test-seconds.json'), 'utf8'));
+  for (const layer of ['unit', 'integration']) assert.deepEqual(Object.keys(listed[layer]).filter(suite => !fs.existsSync(path.join(root, 'tests/suites', suite))), []);
+  const { secondsIn } = await mod('test-seconds.mjs');
+  assert.deepEqual(secondsIn(['2026-12-29T00:00:00Z test seconds: {"tests/b.cjs":12.4,"tests/a.cjs":1.9}\nother', '2026-12-29T00:00:01Z test seconds: {"tests/a2.cjs":2}']), { 'tests/a2.cjs': 2, 'tests/b.cjs': 12 });
 });
 
 const unitsFor = layerUnits => layerUnits.slice();

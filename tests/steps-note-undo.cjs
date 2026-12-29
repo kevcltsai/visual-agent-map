@@ -132,3 +132,24 @@ test('a run that ends while a title is written: undoing the title leaves the sta
   await h.view.historyTravel.travel(false);
   assert.equal((await h.repo.readNote(path)).status, 'completed');
 });
+
+test('the preview edited after a new summary: undoing a summary typed on the map keeps that preview and puts the rest back; an AI step refuses', async () => {
+  const h = await fast({ ask: entry => answer(entry) });
+  const { path, id } = h.kids[0], node = h.view.map.nodes.find(item => item.id === id);
+  await h.repo.updateNote(path, { summary: 'Old sentence' });
+  const start = await h.repo.readNote(path);
+  await h.view.mapWrite.noteChange(node, { summary: 'Mine', summaryTextHash: 'manual' });
+  const typed = await h.repo.readNote(path);
+  assert.notEqual(typed.preview, start.preview, 'the preview follows the summary');
+  await h.view.historyTravel.travel(false);
+  const undone = await h.repo.readNote(path);
+  assert.deepEqual([undone.summary, undone.preview, undone.previewAutoHash], ['Old sentence', start.preview, start.previewAutoHash], 'left alone it goes back with it');
+  await h.view.historyTravel.travel(true);
+  await h.repo.updateNote(path, { preview: 'My own preview' });
+  const edited = await h.repo.readNote(path);
+  await assert.rejects(() => step(h.repo, path, start, typed).undo());
+  assert.equal((await h.repo.readNote(path)).summary, 'Mine', 'the AI step wrote nothing');
+  await h.view.historyTravel.travel(false);
+  const kept = await h.repo.readNote(path);
+  assert.deepEqual([kept.summary, kept.preview, kept.previewAutoHash], ['Old sentence', 'My own preview', edited.previewAutoHash]);
+});

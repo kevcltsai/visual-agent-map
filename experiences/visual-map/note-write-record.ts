@@ -1,4 +1,4 @@
-import { historyShelfOf } from "./session/history-shelf";
+import { clearHistoryElsewhere } from "./session/history-shelf";
 import { MERGE_DONE_NOTICE_MS } from "./merge-flow";
 import { backgroundResultNotice, lateUndoNotice, type BackgroundAction } from "../../ui/background-run";
 import { t } from "../../i18n";
@@ -46,11 +46,7 @@ export class NoteWriteRecord {
   readonly writer = new AiNoteWriter({
     repository: () => this.plugin.repo,
     mutate: () => work => this.plugin.mutate(work),
-    clearOtherHistory: (_origin, note) => {
-      for (const view of this.host.plugin().views())
-        if (view !== this.host.owner()) view.historyTravel.clearUndoHistory();
-      historyShelfOf(this.host.plugin()).forgetNote(note);
-    }
+    clearOtherHistory: (_origin, note) => clearHistoryElsewhere(this.plugin, this.host.owner(), note)
   });
   /** The changes of a note's own text (the texts of a tab), and the one backup of a card before a run replaces its text. */
   readonly texts = new NoteTextWriter({

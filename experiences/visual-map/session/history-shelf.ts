@@ -60,3 +60,16 @@ export function historyShelfOf(plugin: object): HistoryShelf {
   if (!shelf) shelves.set(plugin, (shelf = new HistoryShelf()));
   return shelf;
 }
+
+/**
+ * An AI run of `origin` wrote the note at `note`: the undo steps of every other open view, and of the maps not open that show it, no
+ * longer match what is on disk, so they go.
+ */
+export function clearHistoryElsewhere(
+  plugin: { views(): Iterable<{ historyTravel: { clearUndoHistory(): void } }> },
+  origin: unknown,
+  note: string
+): void {
+  for (const view of plugin.views()) if (view !== origin) view.historyTravel.clearUndoHistory();
+  historyShelfOf(plugin).forgetNote(note);
+}

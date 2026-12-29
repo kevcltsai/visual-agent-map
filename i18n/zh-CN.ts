@@ -1251,6 +1251,21 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.parent_conclusions_done_0": "已改写 {0} 张上层卡片的结论，按一次撤销就全部还原。",
   "ui.parent_conclusions_none": "没有需要改的。研究过、锁住、你自己写的，或看不出是谁写的卡片不会动。",
   "ui.parent_conclusions_bar": "正在写上层卡片的结论",
+  "ui.parent_links_on_intro_0_1":
+    "会改 {0} 张思维导图、{1} 篇笔记。这些笔记各多一行，链接到它的上层卡片。Map.md 的目录只留最上层卡片的链接，其他卡片照样点得开。你写的字不动。",
+  "ui.parent_links_on_done_0_1": "已经连起上下层，改了 {0} 张思维导图、{1} 篇笔记。",
+  "ui.parent_links_on_old_0_1_2":
+    "另外有 {0} 张旧的思维导图先不会变，Map.md 还在它们关系图的中心。要哪一张跟着变，就打开那张，在“{1}”里按“{2}”。",
+  "ui.parent_links_off_intro_0_1":
+    "会改 {0} 张思维导图、{1} 篇笔记。去掉链接到上层卡片的那一行，Map.md 的目录改回链接到每张卡片。你写的字不动。",
+  "ui.parent_links_off_done_0_1": "已经去掉上下层的链接，改了 {0} 张思维导图、{1} 篇笔记。",
+  "ui.parent_links_lost":
+    "这些思维导图现在的撤销步骤会清掉。别的电脑也用这个 Vault 的话，先等同步完，也更新那台的 VAM。之后随时可以切回来。",
+  "ui.parent_links_turn_on": "打开",
+  "ui.parent_links_turn_off": "关掉",
+  "ui.parent_links_progress_0_1": "正在改思维导图：{0}／{1}",
+  "ui.parent_links_left_0": "这些文件没有改成，下次打开 Obsidian 时 VAM 会再试一次：{0}",
+  "ui.parent_links_busy": "AI 还在写思维导图。等它写完，或先按停止，再试一次。",
   "ui.no_parent_root_topic": "无上层卡片（最上层卡片）",
   "ui.circular_links_are_not_allowed": "不能把卡片放到它自己的分支底下。请改选其他卡片。",
   "ui.outline_move_readonly": "现在不能移动这张图的卡片。等演示、读取或写书结束后再试。",
@@ -2114,8 +2129,12 @@ export const zhCN: Record<TranslationKey, string> = {
     "会改 {0} 篇笔记：拿掉只有 VAM 在用的属性和上下层链接，改存在这张图的 Map.md。你写的字、摘要和你自己的属性都不动。",
   "ui.record_out_start": "移出",
   "ui.record_out_done_0": "已把 VAM 的记录移出 {0} 篇笔记。",
-  "ui.record_out_lost":
-    "之后，关系图不再连起卡片的上下层，笔记里也没有回上一层的链接，用那些属性做的表会空掉。这张图现在的撤销步骤会清掉。别的电脑也打开这张图的话，先更新那台的 VAM。想换回来，在同一个菜单按“把 VAM 的记录放回笔记”。",
+  "ui.record_out_lost_0":
+    "之后，关系图不再连起卡片的上下层，笔记里也没有回上一层的链接，用那些属性做的表会空掉。想留着上下层的链接，先在设置打开“{0}”。这张图现在的撤销步骤会清掉。别的电脑也打开这张图的话，先更新那台的 VAM。想换回来，在同一个菜单按“把 VAM 的记录放回笔记”。",
+  "ui.record_out_linked":
+    "每篇笔记会留着链接到上层卡片的链接。用其他属性做的表会空掉。这张图现在的撤销步骤会清掉。别的电脑也打开这张图的话，先更新那台的 VAM。想换回来，在同一个菜单按“把 VAM 的记录放回笔记”。",
+  "ui.record_out_linked_intro_0":
+    "会改 {0} 篇笔记：去掉只有 VAM 在用的属性，改存在这张图的 Map.md。你写的字、摘要和你自己的属性都不动。",
   "ui.record_back": "把 VAM 的记录放回笔记",
   "ui.record_back_intro_0":
     "会把 VAM 的属性和上下层链接写回 {0} 篇笔记，和以前一样。你后来写的字都留着。这张图现在的撤销步骤会清掉。",
@@ -3405,6 +3424,9 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.settings_quick_points_desc":
     "每张新卡片会补上重点，几句看内容决定：在“阅读”点开一张卡，它下面每张卡的重点就在右边。不必研究就能看懂，大纲出现的速度不变。图文书也会补：整本写完后，AI 会读各章正文再写。",
   "ui.settings_quick_points_cost": "AI 每次新增卡片都会多用一些 token；图文书要读完整本，用得更多。关掉就不会自动补。",
+  "ui.settings_parent_links_name": "在笔记里链接到上层卡片",
+  "ui.settings_parent_links_desc_0":
+    "打开后，Obsidian 的关系图会照思维导图的上下层连起来，Map.md 不再是中心。有上层卡片的笔记，最下面会多一行链接到那张卡片。旧的思维导图要先按过“{0}”，才会跟着变。",
   "ui.topic_chat_label_0": "卡片对话：{0}",
   "ui.topic_chat_title": "卡片探索",
   "ui.topic_chat_scope_text": "目前卡片与其子树",

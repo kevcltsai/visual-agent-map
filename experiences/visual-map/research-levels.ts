@@ -523,19 +523,8 @@ export class ResearchLevels {
     map: MapDocument,
     changes: readonly SummaryChange[]
   ): void {
-    const step = joinCardUndo(items, label);
-    const { undo, redo } = step;
-    const back = changes.map(({ id, before, after }) => ({ id, before: after, after: before }));
-    step.undo = async scope => {
-      await undo(scope);
-      await this.host.treeAlignment().followSummaries(map, back, scope);
-    };
-    step.redo = async scope => {
-      await redo(scope);
-      await this.host.treeAlignment().followSummaries(map, changes, scope);
-    };
     this.session.history.pushSolo(
-      step,
+      this.host.treeAlignment().followInUndo(joinCardUndo(items, label), map, changes),
       changes.map(change => change.id)
     );
     this.host.updateHistoryButtons();

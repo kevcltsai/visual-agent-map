@@ -15,6 +15,7 @@ const MAP = 'experiences/visual-map/';
 /** `scene`: cards move or leave. `adds`: only new cards. `same`: no card comes, goes or gets another parent. `back`: gives an earlier map back. `door`: passes on the change of its caller. */
 const WAYS = {
   'core/own-data.ts': ['same: what the map keeps of its cards', 'same: a note', 'same: the page around the map', 'same: a note'],
+  'core/parent-links.ts': ['same: the page around the map'],
   'core/repository-folder-moves.ts': ['same: paths'],
   [`${MAP}book-note-jobs.ts`]: ['same: the state of the book'],
   [`${MAP}book-pipeline-run.ts`]: ['same: the state of the book', 'same: the state of the book', 'same: the state of the book', 'same: the state of the book', 'same: the state of the book'],

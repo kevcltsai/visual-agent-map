@@ -533,12 +533,20 @@ function page() {
 }
 
 /** main.ts plus the view bundle's own setUiLanguage (the bundle has its own copy of i18n), so a test can switch the language the view speaks. */
+// One fixed path per process, so tests/build.cjs bundles it once. A new path for every test made and kept a bundle of about 24 MB each: 3 GB by the end of the suite.
+let viewEntryDir;
 function viewEntry() {
-  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'vam-topic-chat-'));
-  const file = path.join(dir, 'entry.ts');
+  if (viewEntryDir) return path.join(viewEntryDir, 'entry.ts');
+  viewEntryDir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'vam-topic-chat-'));
+  process.on('exit', () => fs.rmSync(viewEntryDir, { recursive: true, force: true }));
+  const file = path.join(viewEntryDir, 'entry.ts');
   fs.writeFileSync(file, `export * from ${JSON.stringify(path.join(root, 'main'))};\nexport { setUiLanguage } from ${JSON.stringify(path.join(root, 'i18n'))};\n`);
   return file;
 }
+
+integrationTest('topic chat: every test of this suite opens the same bundle; one of its own for each filled the memory of the run', () => {
+  assert.equal(viewEntry(), viewEntry());
+});
 
 /** A trimmed copy of the map-chat harness: the real view and repository, a fake render() that repaints the overlay like render() does. */
 async function harness() {

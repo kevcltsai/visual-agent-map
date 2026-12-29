@@ -1,5 +1,5 @@
 import { openMapTab } from "./experiences/visual-map/map-tab";
-import { historyShelfOf } from "./experiences/visual-map/session/history-shelf";
+import { clearHistoryElsewhere } from "./experiences/visual-map/session/history-shelf";
 import { justDoneOf } from "./experiences/visual-map/just-done";
 import { stopAtAppExit } from "./experiences/app-exit";
 import {
@@ -345,10 +345,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     recordFailure: (context, error) => this.recordFailure(context, error),
     runStyle: input => runNoteStyle(this.noteStyles, this.settings, input),
     resolveModel: runOnce => resolveTaskModel({ runOnce, current: this.currentModelChoice() }),
-    clearOtherHistory: (origin, note) => {
-      for (const view of this.views()) if (view !== origin) view.historyTravel.clearUndoHistory();
-      historyShelfOf(this).forgetNote(note);
-    },
+    clearOtherHistory: (origin, note) => clearHistoryElsewhere(this, origin, note),
     refreshViews: () => {
       for (const view of this.views()) view.reloadAfterAiRun();
     }

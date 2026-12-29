@@ -1,5 +1,5 @@
 import type { TFile } from "obsidian";
-import { mapCards, readCardData } from "./card-data";
+import { canSplit, mapCards, readCardData } from "./card-data";
 import type { CardStore } from "./card-store";
 import { isRecord } from "./is-record";
 import { mapPool, NOTE_READS, writePool } from "./map-pool";
@@ -96,7 +96,8 @@ export async function setLinks(ports: ParentLinkPorts, on: boolean): Promise<Lin
     const { nodes } = mapCards(await cards.readFile(ports.file(path)!));
     await writePool(nodes, NOTE_READS, async node => {
       // One that VAM could not take its lines from (its properties cannot be read) links to the card above already.
-      if (await write(node.path, raw => (tellsPlace(raw) ? raw : cards.placed(node.path, raw)))) count.notes++;
+      if (await write(node.path, raw => (tellsPlace(raw) && !canSplit(raw) ? raw : cards.placed(node.path, raw))))
+        count.notes++;
     });
     if (said || count.notes > before) count.maps++;
   }

@@ -115,6 +115,11 @@ test('a moved card changes by that one line: the comments and quotes of its prop
   assert.equal(s.contents.get(s.notes[2]).replace(/戊\]\]/, '乙]]'), was);
 });
 
+test('notes an older VAM gave all their lines again lose them with the switch, both ways', async () => {
+  const s = await setup({ old: true }), was = s.contents.get(s.notes[1]), { move, ports } = session(s); await moveData(move, s.path, false);
+  for (const on of [true, false]) { s.contents.set(s.notes[1], was); await setLinks(ports, on); assert.deepEqual(above(s, 1), on ? ['甲'] : []); assert.doesNotMatch(s.contents.get(s.notes[1]), /^- (?:所屬|子議題)/m); }
+});
+
 test('the title of the block is the one a rebuild gives it', async () => {
   const s = await setup(); await setLinks(s.ports, true); assert.match(s.contents.get(s.notes[1]), /start -->\n## 關聯連結\n/); const on = all(s);
   await s.repo.rebuildDerivedData({ roots: [], mapIds: [s.doc.id] }); assert.deepEqual(all(s), on);

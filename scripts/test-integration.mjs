@@ -41,7 +41,7 @@ const run = part => new Promise(resolve => {
 const total = (output, key) => output.match(new RegExp(`^(?:# |ℹ )${key} (\\d+)`, "m"))?.[1] ?? "?";
 
 // CI only: VAM_CI_SHARD=i/n makes one runner run its share of the parts (scripts/ci-shard-gate.mjs checks the shares add up to the whole). Unset: nothing changes.
-// A whole part (tests/run.cjs shard, test-vault.mjs) goes to runner ((position - 1) mod n) + 1; with splitFiles, the files of the `node --test` part are
+// A whole part (tests/run.cjs shard, test-vault.mjs) goes to runner ((position - 1) mod n) + 1; with splitNodeTest, the files of the `node --test` part are
 // spread over the runners by the seconds they took in CI (scripts/test-seconds.json; refresh it with scripts/test-seconds.mjs).
 export function parseShard(value = process.env.VAM_CI_SHARD) {
   if (!value) return null;
@@ -76,7 +76,7 @@ function laterSeconds(count) {
   const suites = readdirSync(join(root, "tests/suites")).filter(file => file.endsWith(".cjs"));
   return suiteShards.shards(suites, "integration", count).map(load => load.seconds).reverse();
 }
-// `reverse` deals whole parts from the last shard down: integration does this so its heaviest part (run.cjs 1/3, map-chat) does not land on shard 1, which already has the slowest unit load.
+// `reverse` deals whole parts from the last shard down: integration does this so its heaviest part (run.cjs 1/n, the longest suite) does not land on shard 1, which gets the longest test file.
 export function shardParts(list, shard, { splitNodeTest = false, reverse = false, weight = secondsOf } = {}) {
   if (!shard) return list;
   const { index, count } = shard;

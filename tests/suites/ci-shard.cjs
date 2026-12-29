@@ -48,8 +48,8 @@ test('ci shard: file split is deterministic, balanced to within one file and ord
   const { splitFiles } = await mod('test-integration.mjs');
   const a = splitFiles(FILES, 4, sizeOf), b = splitFiles(FILES.slice().reverse(), 4, sizeOf);
   assert.deepEqual(a, b);
-  const bytes = a.map(group => group.reduce((sum, file) => sum + sizeOf(file), 0));
-  assert.ok(Math.max(...bytes) - Math.min(...bytes) <= 110, `unbalanced: ${bytes}`);
+  const loads = a.map(group => group.reduce((sum, file) => sum + sizeOf(file), 0));
+  assert.ok(Math.max(...loads) - Math.min(...loads) <= 110, `unbalanced: ${loads}`);
 });
 
 test('ci shard: long files run beside the others in a process of their own, and what a runner does afterwards counts', async () => {
@@ -66,7 +66,17 @@ test('ci shard: long files run beside the others in a process of their own, and 
   assert.deepEqual(longs.map(files => files.length), [1, 1, 1], 'three long files, three runners');
   assert.deepEqual(splitFiles(['a', 'b', 'c'], 2, () => 10, [25, 0]), [[], ['a', 'b', 'c']], 'the busy runner gets nothing until the other caught up');
 });
-test('ci shard: the list of seconds names only tests that exist, and is read from the log of a run', async () => {
+// The gate counts a part of run.cjs as one unit and cannot see which suites are in it.
+test('ci shard: the parts of run.cjs hold every suite exactly once, in both layers', () => {
+  const { shardOf } = require('../support-shards.cjs');
+  const suites = fs.readdirSync(__dirname).filter(file => file.endsWith('.cjs')).sort();
+  for (const layer of ['unit', 'integration', undefined]) for (let n = 1; n <= 5; n++) {
+    const all = Array.from({ length: n }, (_, i) => shardOf(suites, layer, i + 1, n));
+    assert.deepEqual(all.flat().sort(), suites, `${layer}, n=${n}`);
+    assert.ok(all.every(list => list.length), `${layer}, n=${n}: an empty part`);
+  }
+});
+test('ci shard: the seconds name only suites that exist, and those of the files are read from the log of a run', async () => {
   const listed = JSON.parse(fs.readFileSync(path.join(root, 'scripts/test-seconds.json'), 'utf8'));
   for (const layer of ['unit', 'integration']) assert.deepEqual(Object.keys(listed[layer]).filter(suite => !fs.existsSync(path.join(root, 'tests/suites', suite))), []);
   const { secondsIn } = await mod('test-seconds.mjs');

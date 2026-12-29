@@ -3959,6 +3959,10 @@ export const en = {
   "ui.note_check_many_fine_other_0": "Nothing to look at: {0} more",
   "ui.note_check_many_before": "Not checked yet, shows the last result",
   "ui.note_check_written_0": "Compares {0} cards with web pages; only marks, rewrites nothing",
+  "ui.note_title_changed_0_1":
+    "The note's name had just been changed to “{0}”; it is now “{1}”, the one you typed. Undo brings the other back.",
+  "ui.note_summary_kept_both":
+    "The note's summary was changed while you were typing. Both are kept; edit the summary to keep one.",
   "ui.synced_0_topic_filenames_failed_1":
     "Synced {0} card filenames; {1} failed. Make sure the folder holding them is writable (not read-only or locked by another program), then run this again.",
   "ui.repair_workspace_blocked_0":

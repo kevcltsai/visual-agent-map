@@ -526,11 +526,16 @@ export class MapWrite {
     /** Chat writes: the AI-card refusal (true, content) or only the AI lock ("lock", a rename) is checked on the bytes at the write, not on this view's cached note. */
     rejectAiCard: boolean | "lock" = false,
     /** Told what an AI's text kept of the user's sentences. */
-    kept?: (kept: KeptOfUser) => void
+    kept?: (kept: KeptOfUser) => void,
+    /** What the typed field showed when it opened: words written into the note meanwhile are not covered. */
+    seen?: SeenText,
+    /** A write behind the screen: the note its patch was made from. Words typed there since are never covered. */
+    read?: Note
   ): Promise<"written" | "discarded"> {
     this.session.assertWritable(node.path);
     const current = await this.plugin.repo.readNote(node.path, this.map ?? undefined),
       before: NotePatch = {};
+    if (seen) patch = keepNoteWords(current, patch, seen);
     for (const key of Object.keys(patch) as (keyof Note)[]) (before as Record<string, unknown>)[key] = current[key];
     before.tagNames = current.tagNames;
     // A summary can rewrite the preview, so its undo restores the preview text and its bookkeeping too.
@@ -544,13 +549,13 @@ export class MapWrite {
     if (Object.keys(patch).every(key => current[key as keyof Note] === (patch as Partial<Note>)[key as keyof Note]))
       return "written";
     // A write the guarded commit discarded changed nothing: no undo step, no task stop, no cache update.
-    if (
-      (await this.plugin.repo.updateNoteGuarded(node.path, patch, {
+    const write = (expectedContent?: string): Promise<"written" | "discarded"> =>
+      this.plugin.repo.updateNoteGuarded(node.path, patch, {
         ...(rejectAiCard === "lock" ? { rejectAiLock: true } : { rejectAiCard }),
-        ...(kept ? { kept } : {})
-      })) === "discarded"
-    )
-      return "discarded";
+        ...(kept ? { kept } : {}),
+        ...(expectedContent === undefined ? {} : { expectedContent })
+      });
+    if ((read ? await this.writeOver(node.path, read, write) : await write()) === "discarded") return "discarded";
     const after = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
     const marks = followingMarks(patch, current, after);
     // An AI's text says who wrote the Detail, and an old conclusion of the user's may have gone into it.
@@ -599,6 +604,19 @@ export class MapWrite {
     this.render();
     return "written";
   }
+  /** Writes only over the file just compared with `read`; a file changed at that very moment is looked at again. */
+  private async writeOver(
+    path: string,
+    read: Note,
+    write: (expectedContent: string) => Promise<"written" | "discarded">
+  ): Promise<"written" | "discarded"> {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { note, content } = await this.plugin.repo.readNoteSnapshot(path, this.map ?? undefined);
+      if ((["title", "summary", "detail", "preview"] as const).some(key => note[key] !== read[key])) break;
+      if ((await write(content)) === "written") return "written";
+    }
+    return "discarded";
+  }
   /** The file of a renamed card gets the new name too; when it cannot, the card has its name all the same and only the log says so. */
   private async followName(node: MapNode, was: string, title: string): Promise<Action | undefined> {
     const { plugin, path: mapPath } = this;
@@ -626,4 +644,22 @@ export class MapWrite {
   }
   /** Set by resolveMapConflict when a held view took the stored map and dropped its history (not an outside edit). */
   adoptedHeldMap = false;
+}
+
+/** The title and summary a field showed when the user began typing in it (blank for a placeholder). */
+export type SeenText = Partial<Pick<Note, "title" | "summary">>;
+
+/**
+ * A summary written into the note since the field opened stays beside the typed one; a title can hold one name only, so
+ * the one it takes the place of is said (undo brings it back).
+ */
+export function keepNoteWords(current: Note, patch: NotePatch, seen: SeenText): NotePatch {
+  const stored = isPlaceholder(current.summary) ? "" : current.summary.trim();
+  const { summary, title } = patch;
+  if (title !== undefined && seen.title !== undefined && current.title !== seen.title && current.title !== title)
+    new Notice(t("ui.note_title_changed_0_1", current.title, title));
+  if (summary === undefined || seen.summary === undefined) return patch;
+  if (!stored || stored === seen.summary.trim() || summary.includes(stored)) return patch;
+  new Notice(t("ui.note_summary_kept_both"));
+  return { ...patch, summary: summary ? `${stored}\n${summary}` : stored };
 }

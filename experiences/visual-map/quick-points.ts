@@ -315,7 +315,7 @@ export class QuickPoints {
             const notes = await this.host.freshNotesOf([node.id]);
             const patch = this.patchOf(target, said, node, notes, byId);
             if (!patch) continue;
-            const outcome = await this.host.noteChange(node, patch, entry => entries.push(entry));
+            const outcome = await this.host.noteChange(node, patch, entry => entries.push(entry), notes.get(node.id));
             if (outcome === "written" && said.length) saved++;
             else if (outcome === "written") own.cleared++;
           }

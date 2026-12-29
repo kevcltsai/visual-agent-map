@@ -838,3 +838,25 @@ test('Tab in the summary field saves and goes back to its card, as in the name f
   await until(() => h.view.notes.get(h.ids.leaf).summary === 'by Tab'); await tick(); await tick();
   assert.equal(nothingOpen(h, 'leaf'), true);
 });
+
+test('words written into the note while its summary is typed on the card stay beside the typed ones', async () => {
+  const h = await harness(); await withSummary(h, 'leaf', 'first words'); place(h, 'leaf');
+  const node = h.view.map.nodes.find(n => n.id === h.ids.leaf);
+  h.view.cardTextEdit.startCardSummaryEdit(node);
+  const area = summaryField(h, 'leaf');
+  area.value = 'typed on the map';
+  await h.repo.updateNote(node.path, { summary: 'written in the note' });
+  keys(area, 'Enter'); await h.view.mapQueue.drain?.(); await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal((await h.repo.readNote(node.path, h.view.map)).summary, 'written in the note\ntyped on the map');
+  assert.equal(h.notices.filter(text => String(text).includes('Both are kept')).length, 1);
+});
+
+test('a title changed in the note while it is typed on the card is named when the typed one takes its place', async () => {
+  const h = await harness(); place(h, 'leaf');
+  const node = h.view.map.nodes.find(n => n.id === h.ids.leaf);
+  editTitle(h, 'leaf'); const field = titleField(h, 'leaf'); field.value = 'Typed';
+  await h.repo.updateNote(node.path, { title: 'Outside' });
+  keys(field, 'Enter'); await h.view.mapQueue.drain?.(); await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal((await h.repo.readNote(node.path, h.view.map)).title, 'Typed');
+  assert.equal(h.notices.filter(text => String(text).includes('Outside')).length, 1);
+});

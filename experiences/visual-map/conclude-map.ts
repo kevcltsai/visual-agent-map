@@ -74,7 +74,8 @@ export class ConcludeMap {
       chatBusy: () => host.chatBusy(),
       mutate: work => host.plugin().mutate(work),
       freshNotesOf: ids => runs().freshNotesOf(ids),
-      noteChange: (node, patch, sink) => host.mapWrite().noteChange(node, patch, sink, true),
+      noteChange: (node, patch, sink, read) =>
+        host.mapWrite().noteChange(node, patch, sink, true, undefined, undefined, read),
       held: node =>
         host.cardRuns().holds(node, "write") || runs().isMerging(node.id) || runs().treeRunActive() || host.onTab(node),
       locked: (id, fresh) => !!runs().aiLockReason("write", [id], fresh),

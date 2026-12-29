@@ -831,3 +831,29 @@ test('B01 the copies are laid out as tall as the cards they come from, so a tall
     assert.ok(text.y >= q.y + 640 || text.y + 28 <= q.y, JSON.stringify([target, text.y, q.y]));
   }
 });
+
+test('words typed on a pasted card stay on screen: the undo from the other map refuses and changes nothing', async () => {
+  const h = await harness();
+  const before = new Set((await h.repo.readMap(MAP_B)).nodes.map(node => node.id));
+  await cutAndPaste(h);
+  await h.idle();
+  const copy = (await h.repo.readMap(MAP_B)).nodes.find(node => !before.has(node.id));
+  await h.repo.updateNote(copy.path, { summary: 'typed on the other map' });
+  const kept = everything(h);
+  assert.match((await rejection(h.viewB.historyTravel.travel(false))).message, /touched two maps/);
+  assertSameFiles(everything(h), kept, 'nothing moved');
+});
+
+test('words typed on a card an undo put back stay on screen: redo refuses and changes nothing', async () => {
+  const h = await harness();
+  const before = (await h.repo.readMap(MAP_A)).nodes;
+  await cutAndPaste(h);
+  await h.idle();
+  const left = new Set((await h.repo.readMap(MAP_A)).nodes.map(node => node.id));
+  const original = before.find(node => !left.has(node.id));
+  await h.viewB.historyTravel.travel(false); await h.idle();
+  await h.repo.updateNote(original.path, { summary: 'typed after the undo' });
+  const kept = everything(h);
+  assert.match((await rejection(h.viewB.historyTravel.travel(true))).message, /touched two maps/);
+  assertSameFiles(everything(h), kept, 'nothing moved');
+});

@@ -297,6 +297,8 @@ export class CrossMapPaste {
             paths: [...copies.map(copy => copy.path), ...(target ? [target.path] : [])]
           });
       for (const copy of copies) tx.create(copy.path, parkFolder, before.id);
+      // A cut's undo takes these off this map from the other one: words typed on them since stay, and it refuses.
+      if (cross) for (const copy of copies) tx.holds(copy.path);
       cross?.join(tx, placed.left);
       entry = await tx
         .editMap(this.path, map => {
@@ -749,7 +751,7 @@ export class CrossMapPaste {
       join: (tx, left) => {
         const parkFolder = repo.topicFolder(from, "Unassigned");
         for (const node of branch) {
-          tx.park(node.path, parkFolder, record.sourceMapId, "unassigned");
+          tx.park(node.path, parkFolder, record.sourceMapId, "unassigned").holds(node.path);
         }
         tx.editMap(from, map => {
           // The transaction hands over Map.md as it reads it at commit: a change made since the checks stops here.

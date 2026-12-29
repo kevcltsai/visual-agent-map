@@ -152,6 +152,7 @@ test('concept cards: the ones the card names, in that order, by name; not those 
   const lines = M.conceptCards(nodes, 'a').split('\n');
   assert.deepEqual([...lines], ['- 外部觀點（先看同類）: 丙的摘要', '- 貝氏更新：看到證據再調: 乙的摘要', '- AI: 戊的摘要']);
   assert.equal(M.conceptCards(nodes, 'missing'), '');
+  assert.equal(M.conceptCards([node('a', null, 'Uses 外部觀點'), node('b', 'a', '外部觀點', '尚未形成結論')], 'a'), '', 'a card without a conclusion says nothing');
   assert.equal(M.conceptCards([node('r', null, 'Root', 'x'), node('a', 'r', 'Maintain it', 'y'), node('b', 'r', 'AI', 'z')], 'a'), '', 'a Latin name inside a word');
   const many = [node('a', null, '甲乙丙丁戊己庚', Array.from({ length: 9 }, (_, i) => `概念${i}號`).join('、')), ...Array.from({ length: 9 }, (_, i) => node(`n${i}`, 'a', `概念${i}號`, '摘'.repeat(500)))];
   const capped = M.conceptCards(many, 'a').split('\n');

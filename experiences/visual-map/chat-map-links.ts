@@ -16,6 +16,7 @@ import { Notice } from "obsidian";
 import { t } from "../../i18n";
 import { justDoneOf } from "./just-done";
 import { errorMessage } from "../../core/error-message";
+import { isPlaceholder } from "../../core/note-placeholder";
 import { visibleKnowledgeRefs } from "./knowledge-refs";
 import { buildImpact } from "../../core/map-impact";
 import { normalizeVaultPath } from "../../core/map-chat-guard";
@@ -243,7 +244,11 @@ export class ChatMapLinks {
   }): Pick<MapChatHost, "topicTitle"> & Required<Pick<MapChatHost, "topicSummary" | "newestCard" | "researchCard">> {
     return {
       topicTitle: id => this.chatTopicTitle(id),
-      topicSummary: id => (this.plugin.settings.followSummary === true ? (this.notes.get(id)?.summary ?? "") : null),
+      topicSummary: id => {
+        if (this.plugin.settings.followSummary !== true) return null;
+        const summary = this.notes.get(id)?.summary ?? "";
+        return isPlaceholder(summary) ? "" : summary;
+      },
       newestCard: title => this.map?.nodes.filter(node => this.chatTopicTitle(node.id) === title).at(-1)?.id ?? null,
       researchCard: async (id, words) => {
         if (this.chatTopicTitle(id) !== null) return levels.card(id, words);

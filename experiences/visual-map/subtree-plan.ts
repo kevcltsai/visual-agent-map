@@ -3,6 +3,7 @@
  * how many AI calls each depth choice costs, the order a bottom-up integration runs in, and the budgeted outline of the topics
  * below the direct subtopics that the root's integration prompt carries. No view, no I/O.
  */
+import { isPlaceholder } from "../../core/note-placeholder";
 import { summaryLead } from "../../core/deep-summary";
 import { researchBatchCalls, type ResearchCallBasis } from "../../core/research-calls";
 
@@ -328,7 +329,7 @@ export function conceptCards(nodes: readonly PlanNode[], cardId: string): string
   };
   const named = nodes.flatMap(node => {
     const name = conceptName(node.title).toLocaleLowerCase();
-    if (above.has(node.id) || name.length < 2 || !node.summary.trim()) return [];
+    if (above.has(node.id) || name.length < 2 || !node.summary.trim() || isPlaceholder(node.summary)) return [];
     const from = at(name);
     return from < 0 ? [] : [{ node, name, from }];
   });

@@ -8,7 +8,7 @@ import type { ModelChoice } from "../../ai/model-resolution";
 import type { OutlineGenerateRequest } from "../../core/outline-generation-service";
 import { MapSession } from "./session/map-session";
 import { type MapNode } from "../../map-model";
-import { type Note } from "../../repository";
+import { isPlaceholder, type Note } from "../../repository";
 import { resolvePreset } from "../../ai/prompt-presets";
 import { applyOutlineSummaries, type OutlineSummaryBank, outlineSummaryBank, type OutlineNode } from "./outline-import";
 import {
@@ -214,7 +214,8 @@ export class OutlineAiDraft {
   }
   /** What the card says now, for an expansion that starts from it (`Settings.followSummary`). */
   private summaryOf(note: Pick<Note, "summary">): { noteSummary?: string } {
-    return this.host.plugin.settings.followSummary === true && note.summary.trim() ? { noteSummary: note.summary } : {};
+    const says = note.summary.trim() !== "" && !isPlaceholder(note.summary);
+    return this.host.plugin.settings.followSummary === true && says ? { noteSummary: note.summary } : {};
   }
   /** Quick outline for an expand from a chat: the same generator; its result is written under the topic with no review window (its only caller is `chatExpand`). */
   quickOutline(node: MapNode): QuickOutline {

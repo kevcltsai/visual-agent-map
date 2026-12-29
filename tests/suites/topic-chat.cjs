@@ -841,7 +841,7 @@ integrationTest('topic chat research (requirement change D-2026-12-02): always r
   const host = h.host('a');
   await host.submit('research', 'dig deeper');
   await waitFor(() => calls.length === 1);
-  assert.equal(calls[0].request.researchMode, 'research'); assert.equal(calls[0].request.addCharts, true); assert.match(calls[0].request.task, /dig deeper$/);
+  assert.equal(calls[0].request.researchMode, 'research'); assert.equal(calls[0].request.addCharts, true); assert.match(calls[0].request.task, /dig deeper\n\nMake the card "Body" understood\./);
   assert.equal(calls[0].request.searchOptional, true, 'the web is available, never required');
   host.close();
   calls[0].done({ summary: 'S', detail: 'D' }); calls[0].gate.resolve(); await finished(h);
@@ -1367,7 +1367,7 @@ integrationTest('topic chat ask: a run action in the subtree goes to the topic c
   mockChat(h, answer([ACT.runMap('research_standard', [h.ids.a], { direction: 'focus' }), ACT.runMap('research_standard', [h.ids.b])], 'Researching.'));
   await h.host('a').submit('ask', 'research it');
   await waitFor(() => calls.length === 1);
-  assert.equal(calls[0].node.id, h.ids.a); assert.match(calls[0].request.task, /focus$/);
+  assert.equal(calls[0].node.id, h.ids.a); assert.match(calls[0].request.task, /focus\n\nMake the card "Body" understood\./);
   calls[0].done({ summary: 'S', detail: 'D' }); calls[0].gate.resolve();
   await finished(h);
   assert.equal(calls.length, 1, 'the sibling was not researched');
@@ -2715,7 +2715,7 @@ integrationTest('card AI menu: the rows say what AI can do and why one is off; å
   assert.ok(hasClass(h.strip().parent, 'has-card-task'), 'the references step aside: only one card is named');
   assert.ok(findAll(h.strip(), i => i.text === t('ui.card_task_scope')).length === 1, 'the strip says what the work may change');
   assert.equal(find(h.strip(), i => hasClass(i, 'vam-map-chat-task-title')).text, t('ui.card_task_title_0_1', t('ui.research_all_notes'), 'Body'));
-  assert.equal(h.chat.draft, t('ui.topic_chat_suggest_research'));
+  assert.equal(h.chat.draft, t('ui.card_task_research_0', 'Body'), 'a card without a conclusion: its title, never the placeholder "No conclusion yet"');
   const sentence = h.chat.draft;
   assert.equal(findAll(h.strip(), i => hasClass(i, 'vam-map-chat-task-key')).length, 0, 'no list of ways (owner 2026-12-23): the user types how');
   h.chat.clearDraft(); byLabel(h.strip(), t('ui.card_task_cancel')).click();

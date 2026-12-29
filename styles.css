@@ -3014,10 +3014,15 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-research-pick .vam-trust-pick { max-height: none; overflow: visible; }
 .vam-research-pick-which { margin-bottom: 10px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); overflow: hidden; }
 .vam-research-pick-which-row { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 12px; cursor: pointer; }
+.vam-research-pick-which-row[hidden] { display: none; }
 .vam-research-pick-which-row + .vam-research-pick-which-row { border-top: 1px solid var(--background-modifier-border); }
 .vam-research-pick-which-row:hover, .vam-research-pick-which-row.is-chosen { background: var(--background-modifier-hover); }
 .vam-research-pick-which-row.is-disabled { opacity: 0.55; cursor: default; }
 .vam-research-pick-which-row input { flex: none; margin: 0; }
+.vam-research-pick-head { padding: 10px 12px 2px; color: var(--text-muted); font-size: var(--font-ui-smaller); }
+.vam-research-pick-which-row + .vam-research-pick-head { border-top: 1px solid var(--background-modifier-border); }
+.vam-research-pick-which-row.is-under { padding-inline-start: 28px; }
+.vam-research-pick-ask { margin: 14px 0 6px; font-size: var(--font-ui-small); font-weight: 600; }
 .vam-research-pick-count { flex: none; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .vam-research-pick-branch { gap: 4px; padding-block: 0; }
 .vam-research-pick-branch > button { flex: none; min-width: 28px; min-height: 28px; margin-inline-start: -8px; }

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- "Research all" and "Re-research all" are one window now. It opens on the cards nobody researched yet; "All" is the row below. Before you start, it says how many cards already have content and are rewritten, how many keep their text, and where the old version is.
+- The "AI" menu of a card says what a quick or full research does with the text the card already has.
+
 ### Your notes and Obsidian's graph
 
 - New setting "Link each note to its parent card" (Settings, Advanced, Mind map; off by default). Obsidian's graph then joins your cards the way the mind map does, instead of putting the map file in the middle.

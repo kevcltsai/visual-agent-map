@@ -1693,7 +1693,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_chat_do_move_before_0_1": "把“{0}”移到“{1}”前面",
   "ui.map_chat_do_reorder_0_1": "重新排列“{0}”底下的 {1} 张卡片顺序",
   "ui.map_chat_skip_not_sibling": "要排在它后面的卡片不在那个上层卡片底下",
-  "ui.map_chat_do_delete_0": "把“{0}”移到未归类",
+  "ui.map_chat_do_delete_0": "从图中移除“{0}”，笔记移到未归类",
   "ui.map_chat_do_edit_book_plan_0": "修改 {0} 张卡的企划",
   "ui.map_chat_do_edit_book_structure_0": "调整书的结构：{0} 项",
   "ui.map_chat_do_edit_book_thread": "修改书的主线",

@@ -339,9 +339,9 @@ test('bug bash #31: the root-topic action label exists in all three languages an
 
 test('bug bash #30: the delete-to-Unassigned label says 未歸類 / 未归类, never 未分配', () => {
   const { translate } = load('i18n.ts');
-  assert.equal(translate('zh-TW', 'ui.map_chat_do_delete_0', 'X'), '把「X」移到未歸類');
-  assert.equal(translate('zh-CN', 'ui.map_chat_do_delete_0', 'X'), '把“X”移到未归类');
-  assert.equal(translate('en', 'ui.map_chat_do_delete_0', 'X'), 'Move “X” to Unassigned');
+  assert.equal(translate('zh-TW', 'ui.map_chat_do_delete_0', 'X'), '從圖中移除「X」，筆記移到未歸類');
+  assert.equal(translate('zh-CN', 'ui.map_chat_do_delete_0', 'X'), '从图中移除“X”，笔记移到未归类');
+  assert.equal(translate('en', 'ui.map_chat_do_delete_0', 'X'), 'Remove “X” from the map; its note goes to Unassigned');
 });
 test('bug bash #32: the Codex turn labels are translated and keep the status', () => {
   const { translate } = load('i18n.ts');

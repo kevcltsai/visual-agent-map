@@ -156,20 +156,24 @@ for (const dir of DIRS) {
   });
 
   for (const tidy of [false, true])
-  test(`folding in the AI chat leaves every card where the card's own button does (${dir}, tidy after fold ${tidy ? 'on' : 'off'})`, async () => {
+  test(`folding in the AI chat leaves every card, and what is in view, where the card's own button does (${dir}, tidy after fold ${tidy ? 'on' : 'off'})`, async () => {
     const places = [];
     for (const way of ['button', 'chat']) {
       const h = await fixtureHarness(dir);
       h.view.plugin.settings.autoTidyOnFold = tidy;
       // A card the user moved by hand: a new layout of the whole map would take it back.
       Object.assign(h.named('perf-b4'), { x: h.named('perf-b4').x + 37, y: h.named('perf-b4').y + 900 });
+      const seen = [], name = node => h.view.notes.get(node.id ?? node).title;
+      h.view.mapCamera.showBeside = id => seen.push(['beside', name(id)]);
+      h.view.mapCamera.focusNode = node => seen.push(['on', name(node)]);
       const fold = async kind => {
         if (way === 'chat') assert.equal((await chatApply(h, [{ kind, nodeId: h.id('perf-b2') }]))[0].status, 'done');
         else h.view.layoutControls.toggleCollapsed(h.named('perf-b2'));
         await h.settled(); await h.settled();
         return h.view.map.nodes.map(n => [h.view.notes.get(n.id).title, n.x, n.y, !!n.collapsed]);
       };
-      places.push([await fold('collapse_topic'), await fold('expand_topic')]);
+      places.push([await fold('collapse_topic'), await fold('expand_topic'), seen]);
+      assert.ok(seen.length, 'the camera shows it');
     }
     assert.equal(JSON.stringify(places[1]), JSON.stringify(places[0]));
   });

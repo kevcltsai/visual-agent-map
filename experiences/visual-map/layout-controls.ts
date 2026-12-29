@@ -95,9 +95,6 @@ export class LayoutControls {
   private flushChatRender(): void {
     this.host.flushChatRender();
   }
-  private focusNode(node: MapNode, persist?: boolean, measured?: boolean): void {
-    this.host.camera().focusNode(node, persist, measured);
-  }
   private fit(): void {
     this.host.camera().fitArranged();
   }
@@ -306,7 +303,7 @@ export class LayoutControls {
   }
   /**
    * Folds or unfolds a card (inside a map write): every way to fold one (its tool, the menu, the key, the AI chat) goes through
-   * here, so the other cards stay or move the same. The Layout menu's "tidy after fold" switch re-arranges the whole map.
+   * here, so the other cards stay or move the same and what was unfolded comes into view. The Layout menu's "tidy after fold" switch re-arranges the whole map.
    */
   async setFolded(id: string, folded: (node: MapNode) => boolean): Promise<void> {
     const tidy = this.plugin.settings.autoTidyOnFold;
@@ -315,11 +312,21 @@ export class LayoutControls {
       const n = map.nodes.find(item => item.id === id);
       if (n) this.foldIn(map, n, folded(n), tidy);
     });
-    if (!this.map || !tidy) return;
+    if (!this.map) return;
+    if (!tidy) {
+      if (this.map.nodes.some(item => item.id === id && !item.collapsed)) {
+        this.flushChatRender();
+        this.host.camera().showBeside(id);
+      }
+      return;
+    }
     // Cards just unfolded were laid out with guessed heights; drawn now, the map is laid out again with the real ones.
     this.flushChatRender();
     const arrange = (map: MapDocument): void => this.host.plain().asOriginal(() => this.mapLayout.arrangeAll(map));
     if (computeTidy(this.map, arrange).positions.size) await this.mapWrite.mapChange(arrange, false);
+    const placed = this.map?.nodes.find(item => item.id === id);
+    // 逐層看 has its own places and would open the card instead of centring it: the user stays where they are.
+    if (placed && !this.host.camera().inLevels(placed.id)) this.host.camera().focusNode(placed, true, true);
   }
   private foldIn(map: MapDocument, n: MapNode, collapsed: boolean, tidy: boolean): void {
     const { heights } = this.mapLayout;
@@ -352,24 +359,11 @@ export class LayoutControls {
   /** Folds or unfolds a card's branch: the card's fold tool and its menu entry. */
   toggleCollapsed(node: MapNode): void {
     if (this.host.plain().toggleFold(node.id)) return;
-    // With "tidy after fold" on the camera centres on this card too.
-    const tidy = this.plugin.settings.autoTidyOnFold;
     this.mapQueue.enqueue(async () => {
       const mark = this.history.mark();
       await this.setFolded(node.id, n => !n.collapsed);
-      if (!this.map) return;
-      if (!tidy) {
-        if (this.map.nodes.some(item => item.id === node.id && !item.collapsed)) {
-          this.flushChatRender();
-          this.host.camera().showBeside(node.id);
-        }
-        return;
-      }
-      // The second layout with the real heights belongs to the fold's undo step.
-      this.history.collapseSince(mark);
-      const placed = this.map?.nodes.find(item => item.id === node.id);
-      // 逐層看 has its own places and would open the card instead of centring it: the user stays where they are.
-      if (placed && !this.host.camera().inLevels(placed.id)) this.focusNode(placed, true, true);
+      // With "tidy after fold" on, the second layout with the real heights belongs to the fold's undo step.
+      if (this.map && this.plugin.settings.autoTidyOnFold) this.history.collapseSince(mark);
     });
   }
   /** The directions this branch may take of its own: those the parse keeps (never the one opposite its parent's). */

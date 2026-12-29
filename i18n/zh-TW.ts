@@ -1694,7 +1694,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_chat_do_move_before_0_1": "把「{0}」移到「{1}」前面",
   "ui.map_chat_do_reorder_0_1": "重新排列「{0}」底下的 {1} 張卡片順序",
   "ui.map_chat_skip_not_sibling": "要排在它後面的卡片不在那個上層卡片底下",
-  "ui.map_chat_do_delete_0": "把「{0}」移到未歸類",
+  "ui.map_chat_do_delete_0": "從圖中移除「{0}」，筆記移到未歸類",
   "ui.map_chat_do_edit_book_plan_0": "修改 {0} 張卡的企劃",
   "ui.map_chat_do_edit_book_structure_0": "調整書的結構：{0} 項",
   "ui.map_chat_do_edit_book_thread": "修改書的主線",

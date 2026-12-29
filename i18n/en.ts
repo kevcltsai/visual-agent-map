@@ -1813,7 +1813,7 @@ export const en = {
   "ui.map_chat_do_move_before_0_1": "Move “{0}” in front of “{1}”",
   "ui.map_chat_do_reorder_0_1": "Put {1} cards under “{0}” in a new order",
   "ui.map_chat_skip_not_sibling": "the card to go in front of is not under that parent",
-  "ui.map_chat_do_delete_0": "Move “{0}” to Unassigned",
+  "ui.map_chat_do_delete_0": "Remove “{0}” from the map; its note goes to Unassigned",
   "ui.map_chat_do_edit_book_plan_0": "Change the plan of {0} cards",
   "ui.map_chat_do_edit_book_structure_0": "Change the structure of the book plan: {0} changes",
   "ui.map_chat_do_edit_book_thread": "Change the thread of the book plan",

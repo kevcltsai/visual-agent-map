@@ -1320,7 +1320,6 @@ export class VisualAgentMapView extends ItemView {
       edgeLayer: () => this.edgeLayer,
       canvasHold: () => this.canvasHold,
       cardCoverLayer: () => this.cardCoverLayer,
-      touched: id => this.stepPaint.touched(id),
       researchRun: () => this.researchAll.meter(),
       owner: () => this
     }));

@@ -17,6 +17,7 @@ import { type NoteWriteRecord, TASK_PROGRESS_PREFIX } from "./note-write-record"
 import { type HoverCard } from "./hover-card";
 import { t } from "../../i18n";
 import { type ResearchProgress } from "./research-progress";
+import type { StepPaint } from "./step-paint";
 import type { UiParts } from "./ui-parts";
 import type VisualAgentMapPlugin from "../../main";
 import { setIcon } from "obsidian";
@@ -56,8 +57,6 @@ export interface ResearchPaintHost {
   edgeLayer(): EdgeLayer;
   canvasHold(): CanvasHold;
   cardCoverLayer(): CardCoverLayer;
-  /** This card is changed where it stands (step-paint.ts). */
-  touched(id: string): void;
   /** How far the research that runs on the open map is, and what stops it; null when none runs. */
   researchRun(): ResearchMeter | null;
   /** The view: `revealPath` opens folded branches, selects the card and centres it. */
@@ -65,6 +64,8 @@ export interface ResearchPaintHost {
     revealPath(path: string): Promise<boolean>;
     readonly uiParts: Pick<UiParts, "newMenu" | "openMapModal" | "iconButton">;
     readonly researchStatus: ResearchStatus;
+    /** A card changed where it stands is told to it. */
+    readonly stepPaint: Pick<StepPaint, "touched">;
     readonly bookBar: Pick<BookBar, "showsBookBar">;
     readonly noteCheck: Pick<NoteCheckHere, "render" | "unchecked" | "startMany">;
     readonly historyTravel: Pick<HistoryTravel, "undoStep" | "offeredByReply">;
@@ -165,7 +166,7 @@ export class ResearchPaint {
     this.hoverPreview.paintHoverResearch();
     const card = this.mapCanvas.cardEls?.get(shown.id);
     const height = card?.offsetHeight;
-    this.host.touched(shown.id);
+    this.host.owner().stepPaint.touched(shown.id);
     this.paintCardPreview(path);
     this.paintCardSources(path);
     // A source list or a preview that made the card taller gets its room now, not at the next redraw.

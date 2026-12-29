@@ -5254,6 +5254,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.quick_points_missing_0": "只补还没有重点的卡片（{0} 张）",
   "ui.quick_points_every_0": "整张图（{0} 张）",
   "ui.quick_points_offer_0_1_2": "其中 {0} 张会换掉原本那几句。问 AI {1} 次，约 {2} 万 token（估算值，不是上限）。",
+  "ui.quick_points_hint": "旧的也能重写",
   "ui.saved_card_0": "已另存为新卡：{0}",
   "ui.saved_card_failed_0": "新卡没有存成：{0}",
   "ui.saved_chat_0": "对话已存成笔记：{0}",

@@ -5255,6 +5255,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.quick_points_missing_0": "只補還沒有重點的卡片（{0} 張）",
   "ui.quick_points_every_0": "整張圖（{0} 張）",
   "ui.quick_points_offer_0_1_2": "其中 {0} 張會換掉原本那幾句。問 AI {1} 次，約 {2} 萬 token（估計值，不是上限）。",
+  "ui.quick_points_hint": "舊的也能重寫",
   "ui.saved_card_0": "已另存成新卡：{0}",
   "ui.saved_card_failed_0": "新卡沒有存成：{0}",
   "ui.saved_chat_0": "對話已存成筆記：{0}",

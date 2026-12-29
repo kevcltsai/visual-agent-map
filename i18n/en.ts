@@ -5665,6 +5665,7 @@ export const en = {
   "ui.quick_points_every_0": "The whole map ({0} cards)",
   "ui.quick_points_offer_0_1_2":
     "{0} of them get new points in place of old ones. {1} calls, about {2}M tokens (an estimate, not a limit).",
+  "ui.quick_points_hint": "rewrites old ones too",
   "ui.saved_card_0": "Saved as a new card: {0}",
   "ui.saved_card_failed_0": "New card not saved: {0}",
   "ui.saved_chat_0": "Chat saved as a note: {0}",

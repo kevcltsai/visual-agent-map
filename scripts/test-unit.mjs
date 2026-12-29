@@ -1,4 +1,4 @@
-// Runs the unit layer: tests/run.cjs --layer=unit as parallel shards, plus one `node --test` process for the standalone test files, all at the same time.
+// Runs the unit layer: tests/run.cjs --layer=unit as parallel shards, plus one `node --test` process for the standalone test files (in CI two on each runner: the long files and the others), all at the same time.
 // A passing part prints one summary line, a failing part its whole output (VAM_TEST_VERBOSE=1: every part whole), so logs do not interleave; the failed parts are listed at the end. VAM_TEST_SHARDS sets the shard count (default 4).
 // scripts/check-test-wiring.mjs reads `nodeTestFiles` and `parts`, so a test file under tests/ must be listed here (or be run by run.cjs, or by test-integration.mjs).
 import { readdirSync } from "node:fs";
@@ -7,7 +7,7 @@ import { recordDevEvent } from "./dev-metrics.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const shards = Math.max(1, Number(process.env.VAM_TEST_SHARDS) || 4);
-// Files run by one `node --test` process; `*` in the file name is a glob (expanded below, since no shell runs it).
+// Files run by `node --test`; `*` in the file name is a glob (expanded below, since no shell runs it).
 export const nodeTestFiles = [
   "tests/compliance-gates.mjs",
   "tests/css-support.mjs",

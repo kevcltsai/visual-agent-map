@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load, obsidian } = require('./support.cjs');
 const { MapSession } = load('experiences/visual-map/session/map-session.ts', { obsidian });
-const { HistoryShelf, historyShelfOf } = load('experiences/visual-map/session/history-shelf.ts', { obsidian });
+const { HistoryShelf, historyShelfOf, clearHistoryElsewhere } = load('experiences/visual-map/session/history-shelf.ts', { obsidian });
 
 const tab = shelf => new MapSession(() => shelf);
 const doc = (id, titles) => ({ id, viewport: { x: 0, y: 0, zoom: 1 }, nodes: titles.map(title => ({ id: title, title })) });
@@ -109,4 +109,17 @@ test('the five maps left last keep their steps', () => {
 test('one shelf for each plugin instance', () => {
   const plugin = {};
   assert.equal(historyShelfOf(plugin), historyShelfOf(plugin)); assert.notEqual(historyShelfOf(plugin), historyShelfOf({}));
+});
+
+test('an AI run wrote a note: every open view but its own forgets its steps, and so does a closed map that shows the note, not another', () => {
+  const cleared = [], view = name => ({ historyTravel: { clearUndoHistory: () => cleared.push(name) } });
+  const own = view('own'), plugin = { views: () => [own, view('second'), view('third')] };
+  const d = disk({ A: doc('a', ['1']), B: doc('b', ['x']), Z: doc('z', ['z']) }), s = tab(historyShelfOf(plugin));
+  d.files.A.nodes[0].path = 'A/Card "1".md'; d.files.B.nodes[0].path = 'B/Other.md';
+  for (const path of ['A', 'B']) { show(s, d, path); add(s, d, '2'); }
+  show(s, d, 'Z');
+  clearHistoryElsewhere(plugin, own, 'A/Card "1".md');
+  assert.deepEqual(cleared, ['second', 'third']);
+  assert.equal(show(s, d, 'A'), false, 'its steps no longer fit the note');
+  assert.equal(show(s, d, 'B'), true, 'a map without that note keeps its steps');
 });

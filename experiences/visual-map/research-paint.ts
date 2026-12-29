@@ -467,7 +467,7 @@ export class ResearchPaint {
     if (unchecked.length)
       parent
         .createEl("button", {
-          cls: "vam-just-done-undo",
+          cls: "vam-just-done-check",
           text: t("ui.note_check"),
           attr: { type: "button", title: t("ui.note_check_written_0", unchecked.length) }
         })

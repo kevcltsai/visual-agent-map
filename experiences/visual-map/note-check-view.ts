@@ -389,12 +389,15 @@ export class NoteCheckHere {
     const check = this.checks.of(id);
     if (!check) return undefined;
     const card = squeezed(Object.values(check.texts).join("\n"));
+    const note = this.host.session().notes.get(id);
+    // Researched or rewritten since: what the check came to is about words that are gone.
+    const rewritten = !check.running && !check.part && !!note && !this.checks.knows(id, note);
     return {
       text: checkWords(check),
       running: check.running,
-      whole: !hasRest(check) && !check.gone,
+      whole: !hasRest(check) && !check.gone && !rewritten,
       // A long answer ends in "…".
-      otherText: !check.running && !card.includes(squeezed(now ?? text).replace(/…$/, "")),
+      otherText: rewritten || (!check.running && !card.includes(squeezed(now ?? text).replace(/…$/, ""))),
       ...(check.items.length && !check.running ? { open: () => this.open(id) } : {})
     };
   }
@@ -481,14 +484,18 @@ export class NoteCheckHere {
     return ids.filter(id => {
       const node = this.node(id);
       const note = notes.get(id);
+      const check = this.checks.of(id);
       return (
         !!node &&
         !!note &&
         cardDepth(note) === 2 &&
         !noWebSource(note) &&
         !shownCompared(note) &&
-        !this.checks.of(id) &&
-        this.off(node) === null
+        !check?.running &&
+        // One that stopped half-way has its own line with the way on, until the user puts that away.
+        !(this.checks.knows(id, note) && !(check?.seen && hasRest(check))) &&
+        !this.webOff() &&
+        !this.host.runAvailability().bookLock([id]).ai
       );
     });
   }

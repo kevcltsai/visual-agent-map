@@ -3291,8 +3291,8 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-done-glow.is-shape { inset: 0; z-index: -1; box-shadow: none; filter: drop-shadow(0 0 calc(3 * var(--vam-trust-px)) var(--color-blue)); }
 .vam-toolbar button.vam-just-done { display: inline-flex; align-items: center; gap: 5px; height: auto; padding: 3px 10px; border: 0; border-radius: 14px; box-shadow: none; background: color-mix(in srgb, var(--color-blue) 12%, var(--background-primary)); color: var(--text-normal); font-size: inherit; cursor: pointer; }
 .vam-toolbar button.vam-just-done:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
-.vam-toolbar button.vam-just-done-undo { display: inline-flex; align-items: center; gap: 5px; height: auto; padding: 3px 10px; border: 1px solid var(--background-modifier-border); border-radius: 14px; box-shadow: none; background: var(--background-primary); color: var(--text-normal); font-size: inherit; cursor: pointer; }
-.vam-toolbar button.vam-just-done-undo:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
+.vam-toolbar button:is(.vam-just-done-undo, .vam-just-done-check) { display: inline-flex; align-items: center; gap: 5px; height: auto; padding: 3px 10px; border: 1px solid var(--background-modifier-border); border-radius: 14px; box-shadow: none; background: var(--background-primary); color: var(--text-normal); font-size: inherit; cursor: pointer; }
+.vam-toolbar button:is(.vam-just-done-undo, .vam-just-done-check):focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
 .vam-just-done-undo span { display: inline-flex; }
 .vam-just-done-undo .svg-icon { width: 14px; height: 14px; }
 .vam-just-done-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--color-blue); }
@@ -3682,7 +3682,7 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-canvas.has-legend-open :is(.vam-level-read, .vam-level-menu, .vam-level-main) { --vam-legend-room: inherit; }
 .vam-canvas.is-level-reading.is-calm.has-legend-open :is(.vam-level-menu, .is-thin > .vam-level-main) { bottom: calc(24px + var(--vam-legend-room, 0px) + var(--vam-status-clearance, 0px)); }
 /* While a card is read the row above the map steps back; everything stays in its place. */
-.vam-view.is-reading-card .vam-toolbar button:not(:hover, :focus-visible, [aria-expanded="true"], .vam-just-done-undo) { border-color: transparent; background: transparent; box-shadow: none; color: var(--text-muted); }
+.vam-view.is-reading-card .vam-toolbar button:not(:hover, :focus-visible, [aria-expanded="true"], .vam-just-done-undo, .vam-just-done-check) { border-color: transparent; background: transparent; box-shadow: none; color: var(--text-muted); }
 /* What is inside a card: the cards below it, or the parts of its text. */
 .vam-read-inside { align-self: stretch; min-width: 0; padding: 4px 0 0 16px; border-inline-start: 1px solid var(--background-modifier-border); color: var(--text-muted); font-size: 14px; line-height: 1.55; }
 /* Cards the AI proposes: names in the list, and the way to them in the line of the parts. */

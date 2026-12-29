@@ -1,7 +1,7 @@
 import { Modal, type App } from "obsidian";
 import { t } from "../../i18n";
 import { actionStatus, modalActions } from "../../ui/modals/action-bar";
-import { bookTokensNumber } from "./book-tokens-text";
+import { bookTokensAtLeastOne, bookTokensNumber } from "./book-tokens-text";
 import type { CheckedCard } from "./note-check-run";
 
 /**
@@ -34,7 +34,7 @@ export class CheckManyModal extends Modal {
     const actions = modalActions(this);
     if (count)
       actionStatus(actions).setText(
-        `${t("ui.research_pick_tokens_0_1", bookTokensNumber(count * CHECK_TOKENS.low), bookTokensNumber(count * CHECK_TOKENS.high))} · ${t("ui.research_pick_minutes_0", minutes(count))}`
+        `${t("ui.research_pick_tokens_0_1", bookTokensAtLeastOne(count * CHECK_TOKENS.low), bookTokensNumber(count * CHECK_TOKENS.high))} · ${t("ui.research_pick_minutes_0", minutes(count))}`
       );
     actions
       .createEl("button", { text: t("ui.cancel"), attr: { type: "button" } })

@@ -87,9 +87,24 @@ const mediaWords = (zh: string, en: string, more = ""): RegExp =>
   );
 const PICTURES = mediaWords("圖片|图片|照片", "pictures?|images?|photos?", "找圖|找图|配圖|配图|附圖|附图|");
 const VIDEOS = mediaWords("影片|视频", "videos?");
-/** Words that ask for what is written to be compared with its pages: a full research does that only when asked (the owner, 2026-12-28). */
-const CHECKED =
-  /(?<!不要|不用|不必|不需要|別|别|無需|无需|先不)(?:核對|核对|查證|查证|核實|核实|審核|审核|驗證|验证)|(?:檢查|检查|確認|确认)[^，,。.！!？?\n]{0,12}(?:對不對|对不对|正確|正确|來源|来源|數字|数字|事實|事实|真假)|\b(?:verify|audit|fact[- ]?check|double[- ]check|check (?:the |its )?sources)\b/i;
+/**
+ * Words that ask for what is written to be compared with its pages: a full research does that only when asked (the owner, 2026-12-29).
+ * The word may also be the subject (「AI 怎麼查證假新聞」, 「驗證碼」), so what comes after it has to be the text, its facts or nothing.
+ */
+const CHECKED = new RegExp(
+  [
+    "(?:核對|核对|查證|查证|核實|核实|查核)(?=[过過]?\\s*(?:$|一[下次遍]|[這这每所那]|[數数][字據据]|[來来]源|[內内]容|事[實实]|[資资]料|正[確确]|真假|[對对]不[對对]|[網网][頁页]))",
+    "(?:審核|审核|檢查|检查|驗證|验证|確認|确认)[^，,。.！!？?\\n]{0,12}(?:對不對|对不对|正確|正确|來源|来源|數字|数字|事實|事实|真假)",
+    "[和跟與与]\\s*(?:原)?[網网][頁页]\\s*(?:一句一句)?(?:比對|比对|核對|核对|對|对)",
+    "\\b(?:verify|audit|fact[- ]?check|double[- ]check)\\b(?=\\s*(?:$|and\\b|it\\b|this\\b|these\\b|them\\b|that\\b|the\\b|its\\b|my\\b|every|all\\b|each\\b|numbers?\\b|figures?\\b|facts?\\b|sources?\\b|claims?\\b|against\\b|with\\b))",
+    "\\bcheck\\b[^,.!?\\n]{0,20}\\b(?:against|sources|facts|numbers|figures)\\b",
+    "\\bcompare\\b[^,.!?\\n]{0,20}\\bwith (?:the |its )?(?:web ?)?pages\\b"
+  ].join("|"),
+  "i"
+);
+/** Before the word, in the same part: it is turned down, or asked about. */
+const NOT_CHECKED =
+  /不(?:要|用|必|需|想)|無需|无需|無須|无须|[沒没]必要|[別别]|免|如何|怎|為什麼|为什么|什麼是|什么是|\b(?:no|not|never|\w+n['’]?t|without|skip|how|why|what)\b/i;
 /** The kind of research the user's own words ask for; null when they only say to research. The name 快速研究 with a doubt beside it asks for a full one. */
 export function askedResearchKind(userWords: string): ResearchKind | null {
   if (asksQuickResearch(userWords)) return "quick";
@@ -129,7 +144,13 @@ export function chatResearchKind(
 const meant = (messages: readonly string[]): string => messages.find(message => !FOLLOWS.test(message.trim())) ?? "";
 
 /** Whether the user's words ask for what is written to be compared with its pages. */
-export const asksForCheck = (userWords: string): boolean => CHECKED.test(plainWords(userWords));
+export function asksForCheck(userWords: string): boolean {
+  const parts = plainWords(userWords).split(/[，,。.;；：:！!？?\n]/);
+  return parts.some((part, index) => {
+    const asked = CHECKED.exec(part.trimEnd());
+    return !!asked && !NOT_CHECKED.test(part.slice(0, asked.index)) && !REFUSED.test(parts[index + 1] ?? "");
+  });
+}
 
 /** What the user asked for in words besides the text, for the research this answer starts: pictures, videos, a comparison with the pages. */
 export function askedMedia(messages: readonly string[]): { images?: true; videos?: true; check?: true } {

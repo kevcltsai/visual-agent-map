@@ -56,7 +56,7 @@ To start from a goal, run **Build issue tree**. The AI proposes a tree from this
 
 A map can hold two kinds of tree. In an **issue tree** the cards below are the evidence for the answer above, so **Research all** works from the bottom up. In a **knowledge tree**, the default, every card covers its own part and all cards are written at the same time. When you change a card, the cards that rest on it turn yellow. **Proofread all**, in the menu beside **Research all**, then reads the whole tree, fixes what no longer agrees, shows each change before and after, and can be undone as one step. It never adds or deletes cards.
 
-Research and expansion may use the web: the AI decides whether a search is needed. In **Settings → Visual Agent Map → Advanced** you turn web research on or off and set the AI task time limit and the maximum number of AI calls for automatic runs; images, videos and charts follow the research depth, and a quick research searches for images or videos only when you turn that on in the ⚙ below the chat. A full research outlines, writes, then has a separate AI call check the note against the sources it cites and fix only the problem sentences (a quick research does this only with **Check automatically after writing** on, in the ⚙ below the chat; to compare a card you already have, select it and press **AI** → **Check against the web**, which changes nothing by itself); the completion message tells how many could not be verified, and if the check fails, times out or is stopped the note is kept and the message says it was not checked. When a researched note ends without a picture and finding images is on, one extra image search runs using only the parent's and the card's titles. A map chat request such as "no images this time" applies to that run only. Estimates and confirmations say "at most N AI calls" and include these steps. The AI may propose merging, splitting, moving or adding cards while researching; nothing changes until you press **Apply** in the list that appears. When a research finishes, its message says whether images and videos were looked for.
+Research and expansion may use the web: the AI decides whether a search is needed. In **Settings → Visual Agent Map → Advanced** you turn web research on or off and set the AI task time limit and the maximum number of AI calls for automatic runs; images, videos and charts follow the research depth, and a quick research searches for images or videos only when you turn that on in the ⚙ below the chat. A full research outlines, and writes; it does not compare the text with the pages. To do that, select a card and press **AI** → **Check against the web**, which changes nothing by itself, or say in the chat that the research should be checked. A quick research can check itself with **Check automatically after writing**, in the ⚙ below the chat. When a research that was asked to check itself is done, its message tells how many could not be verified; if the check fails, times out or is stopped the note is kept and the message says it was not checked. When a researched note ends without a picture and finding images is on, one extra image search runs using only the parent's and the card's titles. A map chat request such as "no images this time" applies to that run only. Estimates and confirmations say "at most N AI calls" and include these steps. The AI may propose merging, splitting, moving or adding cards while researching; nothing changes until you press **Apply** in the list that appears. When a research finishes, its message says whether images and videos were looked for.
 
 ## Share a map
 
@@ -100,11 +100,11 @@ From 0.34.0 to 0.39.0, a merged card that kept the name already filled in stayed
 
 ### What the trust levels mean now
 
-- **Low:** not compared with web pages, or no record of it. This includes quick research, research from older versions, and text you wrote.
+- **Low:** not compared with web pages, or no record of it. This includes what a research wrote until you check it, research from older versions, and text you wrote.
 - **Medium:** compared, but part of it is not confirmed. Those sentences are marked in the note.
 - **High:** compared, and every number on the card was found on its pages. It does not mean everything is right.
 
-You need not redo all your cards. Run a full research again for the ones that matter to you.
+You need not redo all your cards. For the ones that matter to you, press **AI** → **Check against the web**.
 
 ### Your general note style
 
@@ -140,7 +140,7 @@ Desktop only. Windows and Linux remain unverified.
 
 Research can search the web and provide source links, but finding a source does not prove its claims are true. AI judgments, unavailable sources, and account limits can leave research incomplete. Check important claims against the original sources.
 
-A full research uses up to 11 AI calls per card (choosing the sections, up to 3 look-ups, writing, up to 2 for the check against sources, fix, a second look at what was fixed, charts, image search), and planning several cards together adds a few. Researching several topics at once uses more of your provider allowance, and a busy model can make some topics fail; retry them, for example with another model. A note structure that requires an item count can send one extra AI request to fix the count.
+A full research uses up to 7 AI calls per card (choosing the sections, up to 3 look-ups, writing, charts, image search), up to 4 more when you ask it to check itself, and planning several cards together adds a few. Researching several topics at once uses more of your provider allowance, and a busy model can make some topics fail; retry them, for example with another model. A note structure that requires an item count can send one extra AI request to fix the count.
 
 Images found by AI web search may not be free to reuse; check each source page. Map undo/redo is temporary: it is still there when you come back to one of the last five maps you left or closed, and clears when Obsidian closes or the map is changed somewhere else.
 
@@ -216,7 +216,7 @@ VAM 不會自行安裝或更新任一 CLI；至少需要一個服務，另一個
 
 一張圖可以有兩種樹。**問題樹**的下層是上層答案的依據，所以「全部研究」由下往上做。**知識樹**是預設，每張卡各講自己的部分，全部卡片同時寫。改了一張卡，依靠它的卡會變黃。這時用「全部研究」旁選單裡的「全部校對」：它讀完整棵樹，修正不再一致的地方，列出每處改前改後，可以一次復原，而且不會新增或刪除卡片。
 
-研究與展開可以上網：是否搜尋由 AI 判斷。在 **Settings → Visual Agent Map →「進階」** 可以開關上網研究，並設定 AI 任務時間上限，以及自動執行時的 AI 呼叫次數上限；圖片、影片、圖表跟著研究深度；淺研究要在對話框下面的 ⚙ 打開，才會另外搜圖片或影片。深度研究先擬大綱再寫，另一次 AI 呼叫對照筆記引用的來源核對，只修有問題的句子（淺研究要在對話框下面的 ⚙ 打開「寫完自動核對」才會做；已經有的卡片，選起來按「AI」→「核對」，它只比對，不會自己改字），完成訊息會說明有幾處沒有查證到；核對失敗、逾時或被停止時筆記照樣保留並說明未核對。研究完的筆記沒有圖而找圖開著時，會再用上層與本卡標題找一次圖。在心智圖對話說「這次不要找圖」只影響那一次。估算與確認視窗寫「最多 N 次 AI 呼叫」，已含這些步驟。研究時 AI 可能提議合併、拆開、移動或新增卡片，你在跳出的清單按「採用」前心智圖不會有任何改變。研究完成時的訊息會說明這次有沒有找圖與影片。
+研究與展開可以上網：是否搜尋由 AI 判斷。在 **Settings → Visual Agent Map →「進階」** 可以開關上網研究，並設定 AI 任務時間上限，以及自動執行時的 AI 呼叫次數上限；圖片、影片、圖表跟著研究深度；淺研究要在對話框下面的 ⚙ 打開，才會另外搜圖片或影片。深度研究先擬大綱再寫，不會自己和網頁核對。要核對，選卡片按「AI」→「核對」，它只比對，不會自己改字；也可以在對話裡說這次研究要核對。淺研究可以在對話框下面的 ⚙ 打開「寫完自動核對」。要求核對的研究做完時，訊息會說明有幾處沒有查證到；核對失敗、逾時或被停止時筆記照樣保留並說明未核對。研究完的筆記沒有圖而找圖開著時，會再用上層與本卡標題找一次圖。在心智圖對話說「這次不要找圖」只影響那一次。估算與確認視窗寫「最多 N 次 AI 呼叫」，已含這些步驟。研究時 AI 可能提議合併、拆開、移動或新增卡片，你在跳出的清單按「採用」前心智圖不會有任何改變。研究完成時的訊息會說明這次有沒有找圖與影片。
 
 ## 分享心智圖
 
@@ -260,11 +260,11 @@ AI 對話也會送出你選取的標註圖（圖片本身）。研究、展開�
 
 ### 可信度現在代表什麼
 
-- **低：** 沒跟網頁比對過，或沒有紀錄。淺研究、舊版做的研究、你自己寫的都算。
+- **低：** 沒跟網頁比對過，或沒有紀錄。研究寫好還沒按過「核對」的、舊版做的研究、你自己寫的都算。
 - **中：** 比對過，但有一部分沒確認。那些句子在筆記裡有標示。
 - **高：** 比對過，而且卡上每個數字都在網頁上找到了。這不代表內容全對。
 
-不用全部重做。重要的卡再跑一次深度研究就好。
+不用全部重做。重要的卡按「AI」→「核對」就好。
 
 ### 你選過的通用筆記格式
 
@@ -300,7 +300,7 @@ VAM 另外在 `map-spares/` 替每張心智圖的檔案留最近兩份完整內�
 
 研究可以搜尋網路並提供來源連結，但找到來源不代表內容已證實。AI 判斷、無法存取的來源與帳號額度，都可能讓研究未能完成。重要主張請回到原始來源核對。
 
-深度研究每張卡最多用到 11 次 AI 呼叫（決定段落、查資料最多 3 次、寫作、核對最多 2 次、修正、再核對改過的句子、圖表、找圖）；一次研究多張卡會另外加上幾次規劃。同時研究多張卡片會用掉較多額度，模型忙碌時部分卡片可能失敗，可以重試，例如換一個模型。筆記結構設定了項目數時，可能多送一次 AI 請求來修正數量。
+深度研究每張卡最多用到 7 次 AI 呼叫（決定段落、查資料最多 3 次、寫作、圖表、找圖），要它寫完核對時最多再加 4 次；一次研究多張卡會另外加上幾次規劃。同時研究多張卡片會用掉較多額度，模型忙碌時部分卡片可能失敗，可以重試，例如換一個模型。筆記結構設定了項目數時，可能多送一次 AI 請求來修正數量。
 
 AI 從網路找到的圖片不一定能自由使用，請查看各自的來源頁。心智圖的復原／重做是暫存紀錄：切到別張圖或關掉 Obsidian 分頁再回來還在（留最近離開的五張），關閉 Obsidian 或那張圖在別處被改過就會清除。
 

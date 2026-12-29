@@ -64,11 +64,12 @@ test('a full research compares its text with the pages only when the words of th
   const { chatResearchRequest } = load('core/map-chat-plan.ts');
   const research = { kind: 'run_map_action', action: 'research_standard', nodeIds: ['a'], title: '', direction: '', mode: '' };
   const of = (words, quick = false) => withResearchKind([research], quick, askedMedia([words]))[0];
-  for (const words of ['深度研究這張卡，再核對數字', '查證這三張', '检查来源对不对', '確認一下數字正確', 'do a full research and verify it', 'fact-check these cards']) {
+  for (const words of ['深度研究這張卡，再核對數字', '查證這三張', '检查来源对不对', '確認一下數字正確', 'do a full research and verify it', 'fact-check these cards', 'full research and check against the web', '深度研究，寫完和網頁比對', '研究這張並核對', '查清楚行情，再核對數字', '幫我做事實查核']) {
     assert.equal(of(words).check, true, words);
     assert.equal(chatResearchRequest(of(words), () => ({})).check, true, words);
   }
-  for (const words of ['深度研究這張卡', '深度研究，不用核對', '仔細查清楚', '研究健康檢查要做哪些項目', 'dig deeper into this', '深度研究：請研究這些卡片：「核對清單」']) {
+  for (const words of ['深度研究這張卡', '深度研究，不用核對', '仔細查清楚', '研究健康檢查要做哪些項目', 'dig deeper into this', '深度研究：請研究這些卡片：「核對清單」', '深度研究，不用再核對', '不要幫我核對', '深度研究，核對，不用', "don't verify it", 'no need to fact-check', 'full research without checking the sources',
+    '深度研究 AI 如何查證假新聞', '深度研究驗證碼怎麼運作', '深度研究怎麼驗證 AI 的答案', '醫院怎麼做審核', 'full research on how a financial audit works', 'full research on how journalists verify facts', '深度研究事實查核機構']) {
     assert.equal('check' in of(words), false, words);
     assert.equal(asksForCheck(words), false, words);
   }

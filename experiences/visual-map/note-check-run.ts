@@ -603,6 +603,12 @@ export class NoteChecks {
     return check;
   }
 
+  /** Whether the check of this card was made of exactly this prose, its own changes included; not one of a few picked sentences. */
+  knows(id: string, note: Pick<Note, "summary" | "detail">): boolean {
+    const check = this.checks.get(id);
+    return !!check && !!this.known.get(check)?.has(proseOf(note));
+  }
+
   /** The checks of this note, running or not. */
   allOf(path: string): NoteCheck[] {
     return [...this.checks.values()].filter(check => check.card.path === path);

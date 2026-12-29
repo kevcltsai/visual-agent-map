@@ -336,8 +336,8 @@ export const PLAN_DIFF_SHORT = 120;
 /** Maps (or anything else) the user has to pick from; picking runs `pick` once. */
 export interface MapChatChoices {
   prompt: string;
-  /** `note`: a second, quieter line that says what the option does. */
-  options: { label: string; note?: string; pick(): void }[];
+  /** `note`: a second, quieter line that says what the option does. `pick` answers false when nothing started: the buttons stay. */
+  options: { label: string; note?: string; pick(): unknown }[];
   picked: boolean;
   /** Ways to go on with what the reply built: they do not show while that tree is undone. */
   upgrade?: true;

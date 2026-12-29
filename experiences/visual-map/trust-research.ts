@@ -11,7 +11,7 @@ import type { Note } from "../../repository";
 import { actionStatus, modalActions } from "../../ui/modals/action-bar";
 import { errorNotice } from "./note-style-picker";
 import { withNoteFile } from "./map-copy/map-copies";
-import { bookTokensNumber } from "./book-tokens-text";
+import { bookTokensAtLeastOne, bookTokensNumber } from "./book-tokens-text";
 import { CHECK_TOKENS } from "./note-check-many-modal";
 import type { NoteCheckHere } from "./note-check-view";
 import { TrustInfoModal, trustSample } from "./card-trust";
@@ -217,7 +217,7 @@ export class TrustResearchModal extends Modal {
           : count
             ? t(
                 "ui.trust_pick_tokens_0_1",
-                bookTokensNumber(count * job.tokens.low),
+                bookTokensAtLeastOne(count * job.tokens.low),
                 bookTokensNumber(count * job.tokens.high)
               )
             : ""
@@ -465,7 +465,7 @@ export class TrustResearch {
       // No sources: the research runs on the cards alone.
     }
     const result = await this.host.multiResearch().startMultiResearch({
-      // The text is written anew (the old one is backed up first), so no unchecked sentence stays beside the checked ones.
+      // The text is written anew (the old one is backed up first), so nothing without a source stays beside what is looked up.
       request: { requirements: "", rewrite: true, ...(referenceGroups.length ? { referenceGroups } : {}) },
       ids,
       sourcesRead

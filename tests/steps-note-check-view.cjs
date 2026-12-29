@@ -69,6 +69,13 @@ test('of the cards just done, those a full research wrote and nobody compared ca
   notes.get('done').researchChecked = [unsourcedHash(notes.get('done'))];
   w.checks.checks.set('running', w.check);
   assert.deepEqual(plain(w.here.unchecked(['a', 'quick', 'memory', 'done', 'running', 'web', 'gone'])), ['a']);
+  // Checked once, then written anew by another research: the result is about words that are gone. The diagrams still being drawn do not hide it.
+  w.checks.checks.set('a', { ...w.check, running: false, card: { ...w.check.card } });
+  w.checks.known.set(w.checks.checks.get('a'), new Set([unsourcedHash(notes.get('a'))]));
+  const ofAnswer = () => { const { whole, otherText } = w.here.ofAnswer({ id: 'a', text: '' }); return [whole, otherText]; };
+  assert.deepEqual([plain(w.here.unchecked(['a'])), ofAnswer()], [[], [true, false]], 'compared: its own result speaks');
+  notes.set('a', written({ detail: 'Written anew, 12.' }));
+  assert.deepEqual([plain(w.here.unchecked(['a'])), ofAnswer()], [['a'], [false, true]]);
   w.plugin.settings.webResearch = false;
   assert.deepEqual(plain(w.here.unchecked(['a'])), [], 'nothing to press without the web');
 });

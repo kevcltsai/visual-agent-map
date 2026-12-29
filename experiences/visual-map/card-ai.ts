@@ -290,8 +290,9 @@ export class CardAi {
     const stats = subtreeStats(nodes, node.id);
     const deep = stats.levels > 1;
     if (!deep && !stats.directUnresearchedLeaves) return false;
-    const basis = this.host.runAvailability().researchCallBasis(oneTimeMediaFrom(text));
-    basis.check = asksForCheck(text);
+    const basis = this.host
+      .runAvailability()
+      .researchCallBasis({ ...oneTimeMediaFrom(text), check: asksForCheck(text) });
     const children = nodes.filter(item => item.parentId === node.id).length;
     const leaves = stats.directUnresearchedLeaves;
     const calls = (depth: IntegrationDepth): number => integrationCalls(stats, depth, basis);
@@ -417,10 +418,11 @@ export class CardAi {
     if (!unfinished) {
       // The card is open beside this reply, so the count of cards just done does not offer it.
       if (work.kind === "research" && this.host.noteCheck().unchecked([entry.nodeId]).length)
+        // A press that cannot start yet (its diagrams are being drawn) says why and leaves the button.
         chat.showChoices({
           prompt: "",
           picked: false,
-          options: [{ label: t("ui.note_check"), pick: () => void this.host.noteCheck().start(entry.nodeId) }]
+          options: [{ label: t("ui.note_check"), pick: () => this.host.noteCheck().start(entry.nodeId) }]
         });
       return;
     }

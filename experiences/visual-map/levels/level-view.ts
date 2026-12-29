@@ -47,7 +47,7 @@ import {
   smallerZones,
   type Held
 } from "./tree-column";
-import { BESIDE, LEVEL_FOOT, LEVEL_TOP, lastShown, wholeLayout, type LevelBox } from "./whole-layout";
+import { BESIDE, LEVEL_FOOT, LEVEL_TOP, lastShown, placesIn, wholeLayout, type LevelBox } from "./whole-layout";
 
 /** On a canvas narrower than this the menu shows only the level you are in. */
 const THIN = 1000;
@@ -419,9 +419,11 @@ export class LevelView {
     const { viewportEl, stageEl } = this.host.mapCanvas();
     this.stop();
     this.pictures.take(this.layer, this.page);
-    this.layer?.remove();
+    // Taken out from in front of the switches, or put back there, it would make the browser style every card again.
+    if (!this.active) this.layer?.remove();
+    if (!this.layer?.isConnected) this.layer = null;
     this.page?.remove();
-    this.layer = this.page = null;
+    this.page = null;
     this.faces.clear();
     this.painting = false;
     if (viewportEl) this.mark(viewportEl);
@@ -584,7 +586,7 @@ export class LevelView {
       this.flows,
       viewportEl.clientWidth,
       viewportEl.clientHeight,
-      [...this.trees.values()].map(({ at, layout }) => [at, layout?.zoom, layout?.folded, layout?.height]),
+      [...this.trees.values()].map(({ at, layout }) => [at, layout, placesIn(layout)]),
       [...this.shownIds()].map(id => {
         const card = this.cards.of(id);
         const { own, picture, ...said } = card;
@@ -596,8 +598,8 @@ export class LevelView {
       this.at && this.host.relatedJumps().stamp(this.at),
       page?.stamp()
     ]);
-    // A name being typed: drawing anew would take its field away. The end of the typing paints the map.
-    const typing = !!this.page?.querySelector(".vam-card-title-input");
+    // A name being typed: drawing anew would take its field away. Once it is typed the field only waits for this drawing.
+    const typing = this.host.cardTextEdit().namingCard && this.page?.querySelector(".vam-card-title-input");
     if (drawn !== this.drawn && !typing) {
       this.drawn = drawn;
       if (this.away || this.drawnAt !== this.at || this.drawnText !== this.readsText) this.pagePlace.clear();
@@ -1402,8 +1404,6 @@ export class LevelView {
     if (this.flows) for (const id of this.way.drawnIn(tree, this.at)) ids.add(id);
     return ids.add(this.at);
   }
-
-  // ---- What changes while it stands there ----
 
   /** The light of cards just finished, and what runs on a card now. */
   private paintLive(): void {

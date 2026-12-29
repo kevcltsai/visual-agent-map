@@ -235,17 +235,13 @@ export class CardFit {
     // A knowledge tree that shows a 白話 tab: its longer texts are a picture, never a reason to move cards in Map.md.
     // Zoomed out its cards still need their normal height: the overview title hangs in it.
     if (this.mapCanvas.stageEl?.querySelector?.(".vam-plain-held")) {
-      if (!this.noteLoading.noteLoad && this.mapCanvas.zoomTier !== "normal") {
-        this.holdDetailHeights(false);
-        // The paint drew the lines before the cards got these heights: a line must end on its card, or its arrow is under it.
-        this.host.edgeLayer().drawEdges();
-      }
+      this.holdPainted();
       return;
     }
     // Notes are still being read: cards are not at their final size, so nothing is recorded or tidied. The final paint is this map's first look.
     if (this.noteLoading.noteLoad) return;
     // B12-x: cards painted while in the detail tier get the normal height they had (a no-op when none is new).
-    if (this.mapCanvas.zoomTier !== "normal") this.holdDetailHeights(false);
+    this.holdPainted();
     this.cardCoverLayer.loadNow(this.cardsOf(this.heights.uncover(this.picturedCards(opened), true)));
     // A picture of the map's first look is recorded and moves nothing, in a zoom tier like at normal zoom.
     if (this.mapCanvas.zoomTier !== "normal")
@@ -259,6 +255,14 @@ export class CardFit {
     if (!load) return;
     this.cardCoverLayer.recordOpeningCovers(this.mapCanvas.cardEls);
     this.cardCoverLayer.loadNow(this.cardsOf(load));
+  }
+  /**
+   * Cards painted in a zoom tier get their normal height: before what is drawn around them is measured, because a line must end on
+   * its card and a frame must hold it. `drawn`: the lines are there already.
+   */
+  holdPainted(drawn = true): void {
+    if (this.noteLoading.noteLoad || this.mapCanvas.hiddenTab() || this.mapCanvas.zoomTier === "normal") return;
+    if (this.holdDetailHeights(false) && drawn) this.host.edgeLayer().drawEdges();
   }
   private cardsOf(ids: readonly string[]): HTMLElement[] {
     return ids.flatMap(id => this.mapCanvas.cardEls.get(id) ?? []);
@@ -328,9 +332,10 @@ export class CardFit {
    * B12-x: the detail tier shows more of a card inside its own frame; the frame keeps its normal height (nothing is pushed,
    * export and share read the same box). The card is held at that height and cuts the rest by the existing .is-clipped layout (fade and ellipsis).
    * `live`: read the heights from the DOM (entering the tier); otherwise from the last normal-zoom heights (cards painted inside the tier).
+   * True when a card was held that was not.
    */
-  holdDetailHeights(live: boolean): void {
-    if (!this.mapCanvas.cardEls) return;
+  holdDetailHeights(live: boolean): boolean {
+    if (!this.mapCanvas.cardEls) return false;
     // Reads first, writes after: no layout is forced between two cards.
     const held: Array<[HTMLElement, number]> = [];
     const unknown: Array<[HTMLElement, number]> = [];
@@ -368,13 +373,14 @@ export class CardFit {
       card.dataset.detailHold = "1";
       this.ensureClipParts(card);
     }
-    if (live) return;
+    if (live) return held.length > 0;
     // The areas were drawn from the zoomed-out card heights; the cards now hold their normal ones.
     // Behind 逐層看 nobody sees whether a held card is cut, and leaving that view draws the map again.
     this.measureClippedBatch(
       held.map(([card]) => card).filter(card => !card.classList?.contains("is-in-levels")),
       () => held.length && this.host.edgeLayer().drawTreeZones()
     );
+    return held.length > 0;
   }
   /** Cards with a set height changed their content lines too: their clipped state is looked at again after the class is on. */
   remeasureDetailClips(): void {

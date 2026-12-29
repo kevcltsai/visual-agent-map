@@ -17,6 +17,7 @@ import { type NoteWriteRecord, TASK_PROGRESS_PREFIX } from "./note-write-record"
 import { type HoverCard } from "./hover-card";
 import { t } from "../../i18n";
 import { type ResearchProgress } from "./research-progress";
+import type { StepPaint } from "./step-paint";
 import type { UiParts } from "./ui-parts";
 import type VisualAgentMapPlugin from "../../main";
 import { setIcon } from "obsidian";
@@ -63,6 +64,8 @@ export interface ResearchPaintHost {
     revealPath(path: string): Promise<boolean>;
     readonly uiParts: Pick<UiParts, "newMenu" | "openMapModal" | "iconButton">;
     readonly researchStatus: ResearchStatus;
+    /** A card changed where it stands is told to it. */
+    readonly stepPaint: Pick<StepPaint, "touched">;
     readonly bookBar: Pick<BookBar, "showsBookBar">;
     readonly noteCheck: Pick<NoteCheckHere, "render" | "unchecked" | "startMany">;
     readonly historyTravel: Pick<HistoryTravel, "undoStep" | "offeredByReply">;
@@ -163,6 +166,7 @@ export class ResearchPaint {
     this.hoverPreview.paintHoverResearch();
     const card = this.mapCanvas.cardEls?.get(shown.id);
     const height = card?.offsetHeight;
+    this.host.owner().stepPaint.touched(shown.id);
     this.paintCardPreview(path);
     this.paintCardSources(path);
     // A source list or a preview that made the card taller gets its room now, not at the next redraw.
@@ -220,7 +224,7 @@ export class ResearchPaint {
       // Like AIM progress: never interrupt a drag or an open input; try again shortly instead.
       const typing = this.mapCanvas.typingInField();
       if (this.canvasHold.dragging || typing || this.mapCanvas.pointerHeld) this.scheduleResearchRender();
-      else if (this.mapCanvas.pace.wait()) this.mapCanvas.renderForRun();
+      else if (this.mapCanvas.pace.slow) this.mapCanvas.renderForRun();
       else this.mapCanvas.renderPreservingFocus();
     }, 150);
   }

@@ -98,11 +98,13 @@ test('that the AI is slow is said whole wherever a card says it, in a narrow win
         // Small cards with long names leave the least room to the cards beside them.
         await page.evaluate(`(async () => { const { view } = app.workspace.activeLeaf; for (const id of ['under', 'leaf']) await view.plugin.repo.updateNote(view.map.nodes.find(one => one.id === id).path, { title: '〔名字很長而且長到一行放不下的那一種卡片的標題〕' }); })()`);
         await page.quiet();
-        for (const at of ['whole', 'whole beside the chat', 'page']) for (const width of [820, 900, 980, 1100, 1280, 1440]) {
+        for (const at of ['whole', 'whole beside the chat', 'whole of a big map', 'page']) for (const width of [820, 900, 980, 1100, 1280, 1440]) {
           await page.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
           const found = await page.evaluate(`(async () => {
             const { view } = app.workspace.activeLeaf, store = view.plugin.researchProgress, wait = ms => new Promise(done => setTimeout(done, ms));
             view.chat.setOpen(${at.includes('chat')});
+            // A map that is slow to draw is not drawn anew for a step (step-paint.ts).
+            view.mapCanvas.pace.drew = function () { this.cost = ${at.includes('big') ? 1000 : 0}; this.rest = 0; }; view.render();
             await wait(200);
             if (view.chat.isOpen !== ${at.includes('chat')}) throw new Error('the chat did not open or close');
             if (${at === 'page'}) await view.revealPath(view.map.nodes.find(node => node.id === 'guess').path);

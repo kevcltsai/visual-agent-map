@@ -20,3 +20,13 @@ test('after a slow redraw the run gets four times its length before the next', (
   assert.equal(pace.wait(11000), 0);
   assert.equal(pace.wait(60000), 0, 'long ago: a step shows at once');
 });
+
+test('a step shown by changing only its cards gives the run four times that work, and the map stays one that is slow to draw', () => {
+  const pace = new PaintPace();
+  assert.equal(pace.slow, false, 'nothing was drawn yet');
+  pace.drew(1000, 3000);
+  pace.followed(50, 20000);
+  assert.equal(pace.slow, true);
+  assert.equal(pace.wait(20000), 200);
+  assert.equal(pace.wait(20200), 0);
+});

@@ -331,6 +331,7 @@ export class TextNodeLayer {
       handle.setPointerCapture?.(event.pointerId);
       const move = (e: PointerEvent): void => {
         width = clampTextWidth(from + (e.clientX - startX) / zoom) ?? from;
+        this.mapCanvas.byHand = true;
         el.style.width = `${width}px`;
         el.addClass("has-width");
         // The edge or center facing the topic stays; the commit asks the same helper with the same `from`.
@@ -509,6 +510,7 @@ export class TextNodeLayer {
       const move = (e: PointerEvent): void => {
         dx = (e.clientX - start.x) / zoom;
         dy = (e.clientY - start.y) / zoom;
+        this.mapCanvas.byHand = true;
         el.style.left = `${text.x + dx}px`;
         el.style.top = `${text.y + dy}px`;
       };

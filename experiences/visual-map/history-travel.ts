@@ -23,6 +23,8 @@ export interface HistoryTravelHost {
   plugin(): VisualAgentMapPlugin;
   mapWrite(): MapWrite;
   cardFit(): CardFit;
+  /** Runs `work` once the map shows the change that was just drawn. */
+  whenShown(work: () => void): void;
   render(): void;
   chat(): MapChatPanel | null;
   contentEl(): HTMLElement;
@@ -109,7 +111,7 @@ export class HistoryTravel {
           justDoneOf(this.plugin)[redo ? "redone" : "undone"](this.map.id, step);
       await this.mapWrite.hydrate();
       this.render();
-      this.host.cardFit().settleAgain(this.history.grownIn(action), heights);
+      this.host.whenShown(() => this.host.cardFit().settleAgain(this.history.grownIn(action), heights));
       // A run's step goes on without the cards that changed since: say which stay as they are.
       const kept = (action as { skipped?: string[] }).skipped;
       if (kept?.length) new Notice(t("ui.history_kept_cards_0", [...new Set(kept)].join(t("ui.proof_join"))));

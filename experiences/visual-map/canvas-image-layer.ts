@@ -195,7 +195,7 @@ export class CanvasImageLayer {
     this.imageAnchors.focusAnchorRef = null;
   }
   /** The picture whose note is being written in its bar, and the text typed so far (kept across a repaint). */
-  private noteEdit: { id: string; draft: string } | null = null;
+  noteEdit: { id: string; draft: string } | null = null;
   /** Opens the note of picture `id` for writing in its bar (the menu's "Edit note…"); a plain picture gets its bar for it. */
   editImageNote(id: string): void {
     const item = (this.map?.canvasItems ?? []).find(entry => (entry as { id?: unknown }).id === id);
@@ -305,6 +305,7 @@ export class CanvasImageLayer {
       const anchorLines = resize && isAnnotatedImage(image) ? this.imageAnchors.resizeAnchorLines(image) : null;
       el.setPointerCapture?.(event.pointerId);
       const move = (e: PointerEvent): void => {
+        this.mapCanvas.byHand = true;
         dx = (e.clientX - start.x) / zoom;
         dy = (e.clientY - start.y) / zoom;
         if (resize) {
@@ -396,6 +397,7 @@ export class CanvasImageLayer {
     const edges = this.cardDragLines.groupDragEdges(group, follow.images);
     return {
       update: (dx, dy) => {
+        this.mapCanvas.byHand = true;
         for (const [id, el] of group) {
           const from = origins.get(id)!;
           el.style.left = `${from.x + dx}px`;

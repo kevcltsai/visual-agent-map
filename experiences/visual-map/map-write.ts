@@ -44,6 +44,10 @@ function movePlaces(map: MapDocument, from: MapDocument, to: MapDocument): void 
     );
 }
 
+/** An entry of a map's list without where it stands. */
+const still = (item: unknown): unknown =>
+  item && typeof item === "object" && "x" in item && "y" in item ? { ...item, x: 0, y: 0 } : item;
+
 /** A move made by {@link MapWrite.followGrowth}: where the cards stood, where it put them, and its part of an undo step. */
 export interface GrowthMove {
   before: MapDocument;
@@ -63,7 +67,8 @@ export interface MapWriteHost {
   keptViewport(): MapDocument["viewport"] | null;
   syncHold(): number;
   syncPending(): boolean;
-  render(): void;
+  /** `whole`: a change failed, and what was already shown of it is put back; else only what changed is drawn (step-paint.ts). */
+  render(whole?: boolean): void;
   updateHistoryButtons(): void;
   captureViewSession(): () => boolean;
 }
@@ -298,7 +303,7 @@ export class MapWrite {
     };
     if (!quiet) this.history.follow(step);
     this.updateHistoryButtons();
-    this.render();
+    this.host.render();
     return { before, after, step };
   }
   private moveBatchPlaces(from: MapDocument, to: MapDocument): void {
@@ -368,7 +373,7 @@ export class MapWrite {
           tidy: map => this.host.crossMapPaste().sayLeft(this.carryBrackets(map, map)),
           restore: snapshot => {
             this.adoptSavedMap(snapshot);
-            this.render();
+            this.host.render(true);
           },
           changed: () => this.render()
         }
@@ -407,7 +412,7 @@ export class MapWrite {
         this.map.viewport = clone(after.viewport);
     } catch (error) {
       for (const card of cards) this.notes.delete(card.node.id);
-      this.render();
+      this.host.render(true);
       throw error;
     }
     await this.readMadeNotes(cards);
@@ -423,7 +428,7 @@ export class MapWrite {
           paths: [...new Set(changedNotePaths(before, after).concat(created))]
         });
     } catch (error) {
-      this.render();
+      this.host.render(true);
       throw error;
     }
     this.render();
@@ -456,6 +461,16 @@ export class MapWrite {
     const viewport = this.map.viewport;
     const target = this.map as unknown as Record<string, unknown>;
     const held = { ...target };
+    /** A card or an item that says what it said stays the same object: what is drawn on the map holds on to it. */
+    const kept = (was: unknown[], now: unknown[]): unknown[] => {
+      const known = new Map(was.map(item => [JSON.stringify(still(item)), item]));
+      return now.map(item => {
+        const key = JSON.stringify(still(item));
+        const old = known.get(key);
+        known.delete(key);
+        return old && item && typeof item === "object" ? Object.assign(old, item) : item;
+      });
+    };
     // Every field is put back in the stored order: comparisons with the file are by JSON text, and a field that returns (an
     // undone removal) would otherwise land last, read as an outside edit and clear the undo steps.
     for (const key of Object.keys(target)) delete target[key];
@@ -463,7 +478,7 @@ export class MapWrite {
       const current = held[key];
       // Arrays keep their identity too (the node list is held by cards and tests).
       if (Array.isArray(current) && Array.isArray(value)) {
-        current.splice(0, current.length, ...(value as unknown[]));
+        current.splice(0, current.length, ...kept(current, value as unknown[]));
         target[key] = current;
       } else target[key] = value;
     }
@@ -475,7 +490,7 @@ export class MapWrite {
       await this.hydrate();
       this.render();
     } catch {
-      this.render();
+      this.host.render(true);
       new Notice(t("ui.change_saved_refresh_failed"));
     }
   }

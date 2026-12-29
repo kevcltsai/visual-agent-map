@@ -46,6 +46,11 @@ export interface WholeLayout {
   /** Made for this very screen: where its first card stands from the top; null for a map that is centred. */
   top: number | null;
 }
+/** Where its cards stand and how big they are, as a list: JSON leaves the contents of a Map out. */
+export const placesIn = (layout?: WholeLayout | null): Array<[string, LevelBox]> => [
+  ...(layout?.boxes ?? []),
+  ...(layout?.inside ?? [])
+];
 export interface WholeInput {
   tree: LevelTree;
   direction: LayoutKind;

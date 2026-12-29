@@ -128,6 +128,7 @@ async function turnWorld(start = STEAK) {
     researchAllRuns: () => untouched('researchAllRuns'), chatChain: () => turns.current.round
   });
   const history = new P.HistoryTravel({
+    whenShown: work => work(),
     session: () => session, plugin: () => plugin, mapWrite: () => write, cardFit: () => cardFit, render, chat: () => chat, contentEl: () => null,
     enqueue: work => { void plugin.mutate(work); }, followDone() {}, noteStyles: () => cards.noteStyles, cardContext: () => cards,
     chatTurns: () => turns.current, looseNotes: () => untouched('looseNotes')

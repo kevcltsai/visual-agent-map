@@ -19,6 +19,10 @@ import {
 import { rebaseMapNotePaths } from "../../repository";
 import type VisualAgentMapPlugin from "../../main";
 
+/** Two readings of a map that say the same but for the camera. */
+const sameMap = (a: MapDocument, b: MapDocument): boolean =>
+  JSON.stringify({ ...a, viewport: null }) === JSON.stringify({ ...b, viewport: null });
+
 export interface MapSyncHost {
   session(): MapSession;
   closed(): boolean;
@@ -31,6 +35,8 @@ export interface MapSyncHost {
   bookStructurePanel(): BookStructurePanel;
   deletedMap(): DeletedMap | null;
   render(): void;
+  /** The map's own data sources: they stand in Map.md and are read with the notes. */
+  mapSources(): readonly unknown[];
 }
 
 /** Follows what happens to the open map's files from outside: a change, a move or rename, a deletion. */
@@ -122,11 +128,15 @@ export class MapSync {
         this.unreadNotes = null;
         // Only card notes changed: the others are as this view has them, and equal notes need no new paint.
         let only = notes;
-        if (this.unreadMap === opening) {
+        const map = this.unreadMap === opening ? await this.plugin.repo.readMap(path) : null;
+        if (!isCurrent()) return;
+        this.unreadMap = null;
+        // VAM's own late write of the card data in Map.md arrives here too. The map says what this view shows: there is nothing to
+        // take over, and the user's undo steps stay.
+        const own = !!map && !!this.map && sameMap(map, this.map);
+        if (own) only = undefined;
+        if (map && !own) {
           only = undefined;
-          const map = await this.plugin.repo.readMap(path);
-          if (!isCurrent()) return;
-          this.unreadMap = null;
           const before = this.map;
           this.session.adopt(map);
           this.history.clear();
@@ -137,10 +147,13 @@ export class MapSync {
           });
         }
         if (!isCurrent()) return;
-        const shown = (): string => JSON.stringify(Array.from(this.session.notes));
-        const before = only && shown();
+        const shown = (): string =>
+          JSON.stringify([Array.from(this.session.notes), own ? this.host.mapSources() : null]);
+        const before = only || own ? shown() : null;
         await this.mapWrite.hydrate(isCurrent, undefined, undefined, only);
-        if (isCurrent() && (!only || before !== shown())) this.render();
+        if (!isCurrent() || before === shown()) return;
+        if (own) this.mapCanvas.renderForRun();
+        else this.render();
       });
     }, 400);
     this.refreshTimer = timer;

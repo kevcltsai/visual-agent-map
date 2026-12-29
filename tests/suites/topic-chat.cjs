@@ -8,6 +8,7 @@ const { element, find, findAll, byLabel, tick } = dom;
 
 const { TopicChatWindow } = load('experiences/visual-map/topic-chat.ts', { obsidian });
 const { t, translate } = load('i18n.ts');
+const { detailAiHash } = load('core/detail-ai-hash.ts', { obsidian });
 const hasClass = (item, name) => dom.hasCls(item, name);
 /** The task tabs sit above the input, always in sight. */
 // The result sentence of a topic research: the finished text, then the line saying whether images and videos were looked for (settings default: both on).
@@ -2743,6 +2744,22 @@ integrationTest('card AI menu: the rows say what AI can do and why one is off; �
     ]);
   }
   Object.assign(settings, { webResearch: kept.webResearch, quickFindImages: kept.quickFindImages });
+  // A card that has a text already: both rows say what becomes of it, before the press (owner 2026-12-30).
+  const kid = h.view.notes.get(h.node('a').id); const was = { ...kid };
+  const said = () => plain(h.ai.rows(h.node('a')).map(row => [t('ui.card_ai_keeps'), t('ui.card_ai_rewrites')].find(text => row.note.endsWith(` · ${text}`)) ?? ''));
+  Object.assign(kid, { detail: '', summary: '' });
+  assert.deepEqual(said(), ['', '', '', '', ''], 'nothing written yet: nothing is rewritten');
+  Object.assign(kid, { detail: 'Words of my own.' });
+  assert.deepEqual(said(), ['', t('ui.card_ai_keeps'), t('ui.card_ai_keeps'), '', '']);
+  Object.assign(kid, { detail: 'Words of the AI.', detailAiHash: detailAiHash('Words of the AI.') });
+  assert.deepEqual(said(), ['', t('ui.card_ai_rewrites'), t('ui.card_ai_rewrites'), '', '']);
+  // The card's own style decides too: 「新的放上面」 rewrites nothing.
+  const { topicStyle } = h.view.cardContext;
+  h.view.cardContext.topicStyle = () => ({ updateMode: 'top' });
+  assert.deepEqual(said().slice(1, 3), [t('ui.card_ai_keeps'), t('ui.card_ai_keeps')]);
+  h.view.cardContext.topicStyle = topicStyle;
+  for (const key of Object.keys(kid)) delete kid[key];
+  Object.assign(kid, was);
   assert.equal(h.chat.draft, '');
   await tick();
   assert.equal(requests.length, 0, 'no AI call'); assert.equal(h.control.usageAsks, 0);

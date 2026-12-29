@@ -98,6 +98,56 @@ export function joinCardUndo(
   };
   return entry;
 }
+/** What a history step is made of; {@link joinSteps} makes one of several. */
+interface Step {
+  undo: (scope?: Repository) => Promise<void>;
+  redo: (scope?: Repository) => Promise<void>;
+  readonly onBookSave?: OnBookSave;
+}
+/**
+ * Undoes the steps newest first (`redo`: oldest first): all of them, or none. When one fails, those that went are put back and its
+ * error is thrown. One that cannot be put back does not keep the others from it: `notPutBack` hears of it.
+ */
+export async function runTogether(
+  steps: readonly Step[],
+  redo: boolean,
+  scope?: Repository,
+  notPutBack?: (error: unknown) => void
+): Promise<void> {
+  const went: Step[] = [];
+  try {
+    for (const step of redo ? steps : [...steps].reverse()) {
+      await (redo ? step.redo(scope) : step.undo(scope));
+      went.push(step);
+    }
+  } catch (error) {
+    for (const step of went.reverse()) {
+      try {
+        await (redo ? step.undo(scope) : step.redo(scope));
+      } catch (failure) {
+        notPutBack?.(failure);
+      }
+    }
+    throw error;
+  }
+}
+/** A step made of others fits the map after a book saved only when each of them does. */
+export const joinedOnBookSave = (steps: readonly Step[]): OnBookSave | undefined =>
+  steps.every(step => step.onBookSave === "keep") ? "keep" : undefined;
+/**
+ * The writes of one run as one history step that goes back whole or not at all (see {@link runTogether}; {@link joinCardUndo} instead
+ * leaves out the cards that changed since). `steps` is read at each use: a later call of the run can still add to it.
+ */
+export function joinSteps(steps: readonly Step[], label?: string): Step & { label?: string } {
+  return {
+    undo: scope => runTogether(steps, false, scope),
+    redo: scope => runTogether(steps, true, scope),
+    ...(label ? { label } : {}),
+    get onBookSave() {
+      return joinedOnBookSave(steps);
+    }
+  };
+}
 /**
  * A move the plugin made because cards (`ids`) grew. It is no step of its own: it goes back and forth with the step whose text
  * made them grow. `waits`: that step is still being written, so it is not in the history yet (see {@link History.pushSolo}).
@@ -419,29 +469,7 @@ export class History<
     }
     // Solo steps keep their place below the folded one, so folding never takes a step that is not the caller's.
     this.past.push(...all.filter(entry => solo.has(entry)));
-    const run = async (list: T[], redo: boolean, scope?: Repository): Promise<void> => {
-      const done: T[] = [];
-      try {
-        for (const entry of list) {
-          await (redo ? entry.redo(scope) : entry.undo(scope));
-          done.push(entry);
-        }
-      } catch (error) {
-        // Put back what already ran so the map is not left half-way; the original error is what the caller sees.
-        try {
-          for (const entry of done.reverse()) await (redo ? entry.undo(scope) : entry.redo(scope));
-        } catch {
-          // best effort
-        }
-        throw error;
-      }
-    };
-    const combined = {
-      undo: scope => run([...entries].reverse(), false, scope),
-      redo: scope => run(entries, true, scope),
-      ...(label ? { label } : {}),
-      ...(entries.every(entry => entry.onBookSave === "keep") ? { onBookSave: "keep" } : {})
-    } as T;
+    const combined = joinSteps(entries, label) as T;
     // The folded entries still run their own moves (wrapped in their undo/redo); the combined one only reports the cards they grew.
     const grown = entries.flatMap(entry => following.get(entry) ?? []);
     if (grown.length) following.set(combined, grown);

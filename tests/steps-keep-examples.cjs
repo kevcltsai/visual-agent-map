@@ -138,8 +138,8 @@ test('giving up one example leaves another one alone that is much like it', () =
 const RUNS = {
   'quick research of one card': [h => h.view.treeProof.levels.card(h.kids[0].id), h => [h.kids[0]]],
   'quick research of all cards': [h => h.view.treeProof.levels.start('preview'), h => [h.root, ...h.kids]],
-  'full research of all cards': [h => h.view.researchAll.startResearchAll(undefined, false, true), h => [h.root, ...h.kids]],
-  'full research of a question tree, the parent integrated': [h => h.view.researchAll.startResearchAll(undefined, false, true), h => [h.root, ...h.kids], false],
+  'full research of all cards': [h => h.view.researchAll.startResearchAll(undefined, true), h => [h.root, ...h.kids]],
+  'full research of a question tree, the parent integrated': [h => h.view.researchAll.startResearchAll(undefined, true), h => [h.root, ...h.kids], false],
   'integration of one card': [h => h.view.topicIntegration.integrateSubtree(h.root, new AbortController().signal, []), h => [h.root]]
 };
 for (const [name, [run, cards, knowledge]] of Object.entries(RUNS))

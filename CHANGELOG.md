@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- "Research all" and "Re-research all" are one window now. It opens on the cards nobody researched yet; "All" is the row below. Before you start, it says how many cards already have content and are rewritten, how many keep their text, and where the old version is.
+- The "AI" menu of a card says what a quick or full research does with the text the card already has.
+
 ## [0.41.0] - 2026-12-30
 
 This version changes how AI writes for you: key points fit what each card needs, and research explains a card before comparing or judging.

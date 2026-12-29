@@ -4,6 +4,7 @@ import { type ChatReplyStep } from "./merge-drafts";
 import { withVerifiedNoteHistory, type TransactionEntry } from "./map-transaction";
 import { type ChatRun } from "./chat-action-writer";
 import { t } from "../../i18n";
+import { joinedOnBookSave, runTogether } from "../../map-history";
 import { errorMessage } from "../../core/error-message";
 import { type App, type Editor, Notice, TFile, parseYaml } from "obsidian";
 import { type MapChatOrigin } from "./map-chat";
@@ -194,7 +195,7 @@ export class ChatUndo {
     record: MapChatTurnRecord | null = null
   ): Promise<ChatReplyStep | undefined> {
     if (!entries.length) return undefined;
-    const keepsBooks = (): boolean => entries.every(entry => entry.onBookSave === "keep");
+    const keepsBooks = (): boolean => joinedOnBookSave(entries) === "keep";
     // Where the map is now: a reply that renamed the map moves it, and its undo or redo moves it back.
     let at = mapPath;
     const fingerprint = (snapshots?: Map<TFile, string>): Promise<string> =>
@@ -206,24 +207,12 @@ export class ChatUndo {
         record?.event("undo_refused");
         throw this.chatUndoRefusal();
       }
-      const list = redo ? entries : [...entries].reverse();
-      await withVerifiedNoteHistory(this.plugin.repo, snapshots, async scoped => {
-        const done: TransactionEntry[] = [];
-        try {
-          for (const entry of list) {
-            await (redo ? entry.redo(scoped) : entry.undo(scoped));
-            done.push(entry);
-          }
-        } catch (error) {
-          try {
-            for (const entry of done.reverse()) await (redo ? entry.undo(scoped) : entry.redo(scoped));
-          } catch (rollback) {
-            // best effort; the original error is what the user sees
-            this.plugin.logs.appendLog("error", `Map chat undo was not put back: ${errorMessage(rollback)}`);
-          }
-          throw error;
-        }
-      });
+      // The user sees the error that stopped it; what could not be put back is only in the log.
+      await withVerifiedNoteHistory(this.plugin.repo, snapshots, scoped =>
+        runTogether(entries, redo, scoped, error =>
+          this.plugin.logs.appendLog("error", `Map chat undo was not put back: ${errorMessage(error)}`)
+        )
+      );
       at = this.path;
       expected = await fingerprint();
       record?.event(redo ? "redo" : "undo");
@@ -234,7 +223,7 @@ export class ChatUndo {
       redo: () => run(true),
       label: t("ui.map_chat_undo_label"),
       get onBookSave() {
-        return keepsBooks() ? ("keep" as const) : undefined;
+        return joinedOnBookSave(entries);
       }
     };
     this.history.pushSolo(step);

@@ -328,7 +328,7 @@ export class ResearchLevels {
             trees.flatMap(tree => tree.leave.filter(reason => reason === "researched")).length
           ),
           t("ui.research_all_redo_summary_0", t("ui.research_all_outline")),
-          t("ui.research_all_redo_0", t("ui.research_all_again"))
+          t("ui.research_all_redo_0_1", t("ui.research_all"), t("ui.research_pick_again_short"))
         ].join(" ")
       );
     const key = this.host.runAvailability().researchAllKey();

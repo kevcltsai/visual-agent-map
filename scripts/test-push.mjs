@@ -122,6 +122,8 @@ export const files = [
   "tests/steps-chat-action-writer.cjs",
   "tests/steps-chat-image-finder.cjs",
   "tests/steps-chat-record-codec.cjs",
+  "tests/steps-chat-turn-apply.cjs",
+  "tests/steps-chat-turns.cjs",
   "tests/steps-clipboard-cross-copy.cjs",
   "tests/steps-clipboard-cross-cut.cjs",
   "tests/steps-clipboard-cut.cjs",

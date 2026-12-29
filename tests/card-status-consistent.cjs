@@ -26,8 +26,11 @@ test("a conclusion card never says To research; other types still do", () => {
 });
 
 test("the card view routes its status label (both card label sites) through showsToResearch", () => {
-  const view = read("experiences/visual-map/view.ts");
-  assert.equal((view.match(/showsToResearch\(/g) || []).length >= 2, true);
+  // One place names a card with its status: a card drawn whole and one whose status alone is drawn anew both ask it.
+  const face = read("experiences/visual-map/card-run-face.ts");
+  assert.match(face, /nameCard\(card: [^{]*\{\s*const named = showsToResearch\(/);
+  assert.match(face.slice(face.indexOf("  refreshStatus(")), /this\.nameCard\(card, node, note, said\)/);
+  assert.match(read("experiences/visual-map/view.ts"), /cardRunFace\.nameCard\(card, node, note, run\.said\)/);
 });
 
 test("research prompts remove outdated no-source statements and keep strength on the card only", () => {

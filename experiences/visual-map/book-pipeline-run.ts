@@ -17,19 +17,10 @@ import {
   priorOf,
   stillOf
 } from "../../core/book-pipeline/ai-proof";
-import { damageGuard, atlasPicturesBroken, figureTokens } from "../../core/book-pipeline/ai-fix";
 import { kindTextCeiling, bookKindProfile } from "../../core/book-pipeline/book-kind";
 import { isBudgetExhausted, type AdmissionContext } from "../../core/admission";
 import { createBudgetAdmission, createStoreBudgetPort } from "../../core/book-pipeline/budget";
-import {
-  bodyImageUrls,
-  convertSourceAnchors,
-  expansionUnsafeRule,
-  holdProofLines,
-  noPicture,
-  replaceBodyImages,
-  unsafeBody
-} from "../../core/book-pipeline/body-safety";
+import { bodyImageUrls, noPicture, unsafeBody } from "../../core/book-pipeline/body-safety";
 import { formatPipelineLog } from "../../core/book-pipeline/log";
 import { composeOpenIssuesNote } from "../../core/book-pipeline/open-issues";
 import {
@@ -79,7 +70,8 @@ import {
 import { closeAiRound, skippedPrior, type BookItemRef } from "../../core/book-pipeline/ai-round";
 import { clearDraft } from "../../core/book-pipeline/draft";
 import { draftResume } from "./book-draft-resume";
-import { putChapter, underCover, type ChapterPut, type ChapterPutAnswer } from "./chapter-put";
+import { AuthorWrite, authorStop } from "./author-write";
+import { putChapter, type ChapterPut, type ChapterPutAnswer } from "./chapter-put";
 import { atlasOrderAgain, carriedDetail } from "./book-authored-tidy";
 import {
   MAX_STEP_ATTEMPTS,
@@ -95,20 +87,7 @@ import {
   type PipelinePhase,
   type PipelineStep
 } from "../../core/book-pipeline/model";
-import { findNotes } from "../../core/book-pipeline/book-notes";
-import {
-  neutralizeDetail,
-  quoteAll,
-  extractProofRecords,
-  dropPlaceholderSections,
-  normalizeWorkRecords,
-  chapterBody,
-  detailBlockOf,
-  dropProcessNotes,
-  emptyExpandStats,
-  expandChapterDetail,
-  replaceDetailBlock
-} from "../../core/book-pipeline/note-sections";
+import { chapterBody, detailBlockOf } from "../../core/book-pipeline/note-sections";
 import {
   parseCardScope,
   parseBookPlanDecisions,
@@ -121,7 +100,6 @@ import {
   bookExpandRequirements,
   cardLengthSetting,
   type AuthorGroup,
-  fixInstructionText,
   effectiveSettings,
   lengthReason,
   chapterLength,
@@ -165,7 +143,7 @@ import { clearBookPlan } from "./book-plan-clear";
 import { bookParentOf, type StructureNode } from "../../core/book-pipeline/structure-edit";
 import type { StructureResult, StructureWork } from "./book-structure-port";
 
-import { bodyStateRaw, integrityFpRaw, isKept, mayRewriteRaw, stampRaw } from "../../core/book-pipeline/body-integrity";
+import { bodyStateRaw, integrityFpRaw, isKept, mayRewriteRaw } from "../../core/book-pipeline/body-integrity";
 import { type AtlasReservation, ChapterPictures, shortAtlasCard } from "./book-chapter-pictures";
 import { PROBE_PARALLEL, PROBE_PER_CHAPTER, bookStepBase } from "./book-picture-search";
 import { settleUnread } from "../../core/book-pipeline/source-marks";
@@ -402,7 +380,6 @@ import { ProofStep } from "./proof-step";
 
 const STEP_OF = { card_plan: "plan", card_write: "write", card_proof: "proof" } as const;
 const ACTION_OF = { plan: "card_plan", write: "card_write", proof: "card_proof" } as const;
-const isHttps = (url: string): boolean => /^https:\/\//i.test(url);
 
 export { LOOKS_PER_CHAPTER, PROBE_PARALLEL, PROBE_PER_CHAPTER };
 export { BookPipelineRunError };
@@ -2582,21 +2559,6 @@ export class BookPipelineRuns {
     if (!(await this.writes.ensureBackup(drive, nodeId, info.path, card.raw)))
       return { kind: "failed", reason: "backup_failed", forceReview: true };
     const authorize = this.authorize(drive, token, nodeId);
-    let changedByHand = false;
-    // The reader's notes (==text==%%備註#n：…%%) in the text this step started from: a note added (or taken off) before the write is
-    // a change the author's text does not contain, so the write is refused like a hand edit (the note and the text stay).
-    const notesOf = (raw: string): string =>
-      findNotes(raw)
-        .map(found => `${found.n}|${found.selected}|${found.note}`)
-        .join("\n");
-    const baseNotes = notesOf(card.raw);
-    const authorizeWrite = (current?: string): boolean => {
-      if (!authorize()) return false;
-      if (current === undefined) return true;
-      if (mayOverwrite(current) && notesOf(current) === baseNotes) return true;
-      changedByHand = true;
-      return false;
-    };
     const structuralKind = structuralKindOf(drive, nodeId);
     const slots = this.plannedSlots(card.prompt, structuralKind !== undefined);
     const ownerSettings = effectiveSettings(root.settings, parseBookPlanDecisions(root.raw));
@@ -2646,133 +2608,35 @@ export class BookPipelineRuns {
     const requirements = expanding
       ? bookExpandRequirements(settings, oldBody, now, drive.extra.get(nodeId), scope)
       : undefined;
-    const oldDetail = expanding ? detailBlockOf(card.raw) : undefined;
-    let noEdits = false;
-    let lostText = false;
-    // What the latest in-place merge did (its log line) and how many characters it added to the chapter text.
-    let stats = emptyExpandStats();
-    let net = 0;
-    const expand = (content: string): string | null => {
-      const next = detailBlockOf(content);
-      if (oldDetail === undefined || next === undefined) return content;
-      const merged = expandChapterDetail(
-        oldDetail,
-        next,
-        drive.config.language,
-        fixInstructionText(requirements ?? ""),
-        scope,
-        stats
-      );
-      if (!merged) {
-        noEdits = true;
-        return null;
-      }
-      if (merged.dropped)
+    const attempt = attemptsOf(drive.store.state, nodeId).write;
+    const text = new AuthorWrite(
+      card,
+      drive.config.language,
+      { current: authorize, overwrite: raw => mayOverwrite(raw) },
+      expanding
+        ? {
+            requirements: requirements ?? "",
+            scope,
+            unit: lengthRange(settings.length)?.unit ?? unitForLanguage(drive.config.language),
+            ...(now ? { ceiling: now.max } : {}),
+            leafKind
+          }
+        : undefined,
+      dropped =>
         this.ports.log(
           formatPipelineLog({
             event: "expand_capped",
             runId: token.runId,
             card: nodeId,
             step: "write",
-            attempt: attemptsOf(drive.store.state, nodeId).write,
+            attempt,
             result: "dropped",
             ms: 0,
-            counts: { dropped: merged.dropped }
+            counts: { dropped }
           })
-        );
-      // A process note the fix left in place (flagged, then copied through) goes now; one that carries a fact stays for the proofread.
-      const scrubbed = dropProcessNotes(merged.detail);
-      if (scrubbed.removed.length) merged.detail = scrubbed.detail;
-      // A fix never drops a picture the chapter had, nor cuts most of the text (the damage guard: at least 60% of what the chapter
-      // had; a shortening of an over chapter keeps 80% of the ceiling).
-      const body = chapterBody(merged.detail);
-      const pictures = new Set(bodyImageUrls(`\n${body}`));
-      const unit = lengthRange(settings.length)?.unit ?? unitForLanguage(drive.config.language);
-      const floor = damageGuard(lengthBody(oldBody, leafKind), unit, now ? { max: now.max } : undefined).min;
-      if (
-        bodyImageUrls(`\n${oldBody}`).some(url => !pictures.has(url)) ||
-        chapterLength(lengthBody(body, leafKind), unit) < floor ||
-        (leafKind === "figures" && figureTokens(body) !== figureTokens(oldBody)) ||
-        (leafKind === "atlas" && atlasPicturesBroken(oldBody, body))
-      ) {
-        lostText = true;
-        return null;
-      }
-      net = Array.from(body).length - Array.from(oldBody).length;
-      return replaceDetailBlock(content, merged.detail);
-    };
-    // The body is cleaned inside the author's own write (same `vault.process`): only standard https pictures are ever saved, and
-    // an unsafe body is refused whole, so the card keeps its text from before this step.
-    let knownLines: ReadonlySet<string> = new Set(card.raw.split("\n"));
-    const ownRecords = extractProofRecords(normalizeWorkRecords(card.detail)).map(quoteAll);
-    let unsafe = false;
-    // Which check refused the write (logged: live v5 showed only `unsafe_body`).
-    let unsafeRule = "";
-    let emptyBody = false;
-    const finalizeText = (original: string): string | null => {
-      // The card's own stored records come back from the card (carried below), never from what the author kept of them: an exact copy is cut out first.
-      const cut = ownRecords.reduce((text, record) => text.split(record).join(""), original);
-      const held = holdProofLines(cut, knownLines);
-      const restore = held.restore;
-      // R1-6: anchors become markdown links first; the picture scan and the cleaning then run on the final text. Placeholder sections go.
-      const anchored = dropPlaceholderSections(convertSourceAnchors(held.text));
-      const content = neutralizeDetail(anchored);
-      if (content === null) {
-        emptyBody = true;
-        return null;
-      }
-      const urls = bodyImageUrls(content);
-      const unsafeUrls = new Map(
-        urls.filter(url => !isHttps(url)).map(url => [url, noPicture(drive.config.language, "unsafe")])
-      );
-      // An expansion validates before it transforms: what the answer adds to the chapter is refused whole, never cleaned, when it
-      // carries a hidden callout or owner marker, a tag, or a picture that is not https.
-      const oldUrls = oldDetail === undefined ? [] : bodyImageUrls(`\n${oldDetail}`);
-      const allowed = new Set([...urls.filter(isHttps), ...oldUrls]);
-      const check = (text: string, base: string, answer: string): string | undefined =>
-        expansionUnsafeRule(text, base, new Set(answer.split("\n")), allowed, (body, ok) => this.exitCheck(body, ok));
-      if (oldDetail !== undefined) {
-        const answer = detailBlockOf(anchored) ?? "";
-        const rule = unsafeUrls.size ? "picture_not_https" : check(answer, oldDetail, answer);
-        if (rule) {
-          unsafe = true;
-          unsafeRule = `answer_${rule}`;
-          return null;
-        }
-      }
-      const cleaned = replaceBodyImages(content, unsafeUrls);
-      if (this.exitCheck(cleaned, new Set(urls.filter(isHttps)))) {
-        unsafe = true;
-        unsafeRule = "exit_check";
-        return null;
-      }
-      // An author result whose Detail holds no chapter text (only sources and notes) is refused: the card keeps its text.
-      const detail = detailBlockOf(cleaned);
-      if (detail !== undefined && !chapterBody(detail).trim()) {
-        // Chapter text written inside a sources section is not moved back (shape cannot prove ownership): no_body, needs-review.
-        emptyBody = true;
-        return null;
-      }
-      // The text and its new fingerprint are one write: from here on the chapter counts as "as the program left it".
-      // An expansion puts the cleaned change blocks into the chapter as it was, inside the same write; the merged text is checked
-      // again as it will be saved (the old chapter's records and pictures stay; everything new must come from the cleaned answer).
-      if (oldDetail === undefined) return stampRaw(restore(cleaned));
-      const merged = expand(restore(cleaned));
-      if (merged === null) return null;
-      const final = detailBlockOf(merged);
-      const rule =
-        final === undefined || neutralizeDetail(merged) === null ? "shape" : check(final, oldDetail, detail ?? "");
-      if (rule) {
-        unsafe = true;
-        unsafeRule = `merged_${rule}`;
-        return null;
-      }
-      return stampRaw(merged);
-    };
-    const finalize = (original: string): string | null => underCover(original, finalizeText);
-    // Why the author is called now (live v5: an intro's second writing call had no visible reason in the log).
-    const attempt = attemptsOf(drive.store.state, nodeId).write;
-    // One author call: the write, or the fix round.
+        )
+    );
+    // One author call: the write, or the fix round. The log says why (live v5: an intro's second writing call had no visible reason).
     const callAuthor = (): Promise<AuthorOutcome> => {
       this.ports.log(
         formatPipelineLog({
@@ -2817,16 +2681,18 @@ export class BookPipelineRuns {
           ...(expanding ? { inPlace: true } : {}),
           signal,
           admission: drive.admission,
-          authorize: authorizeWrite,
-          finalize,
-          refusal: () => unsafeRule || (noEdits ? "no_edits" : lostText ? "lost_text" : emptyBody ? "no_body" : "")
+          authorize: text.authorize,
+          finalize: text.finalize,
+          refusal: text.refusal
         })
       );
     };
     // One line per in-place merge: what was asked, what the answer's blocks became (dropped per rule) and the characters it added.
     const logMerge = (outcome: string): void => {
       if (!expanding) return;
-      const ok = !unsafe && !noEdits && !lostText && !emptyBody && outcome === "written";
+      const refused = text.refused?.kind === "hand_edited" ? undefined : text.refused?.kind;
+      const { stats, net } = text.merged;
+      const ok = !refused && outcome === "written";
       this.ports.log(
         formatPipelineLog({
           event: "expand_merge",
@@ -2834,44 +2700,34 @@ export class BookPipelineRuns {
           card: nodeId,
           step: "write",
           attempt,
-          result: unsafe ? "unsafe" : noEdits ? "no_edits" : lostText ? "lost_text" : emptyBody ? "no_body" : outcome,
+          result: refused ?? outcome,
           ms: 0,
           counts: {
             ...stats,
-            unsafe: unsafe ? 1 : 0,
+            unsafe: refused === "unsafe" ? 1 : 0,
             net: ok ? Math.max(net, 0) : 0,
             cut: ok ? Math.max(-net, 0) : 0
           }
         })
       );
     };
-    const logRefused = (): void =>
-      this.ports.log(
-        formatPipelineLog({
-          event: "write_refused",
-          runId: token.runId,
-          card: nodeId,
-          step: "write",
-          attempt: attemptsOf(drive.store.state, nodeId).write,
-          result: unsafeRule || "unknown",
-          ms: 0
-        })
-      );
     if (!resumed) {
       const done = await callAuthor();
       logMerge(done.outcome);
-      if (changedByHand) return { kind: "failed", reason: "hand_edited", forceReview: true };
-      if (unsafe) {
-        logRefused();
-        return { kind: "failed", reason: "unsafe_body", forceReview: true };
-      }
-      if (noEdits) return { kind: "failed", reason: "fix_no_edits", forceReview: true };
-      if (done.outcome === "budget-exhausted") return { kind: "budget" };
-      if (done.outcome === "cancelled") return { kind: "cancelled" };
-      if (lostText) return { kind: "failed", reason: "fix_lost_text", forceReview: true };
-      if (emptyBody) return { kind: "failed", reason: noBodyReason(drive, nodeId, card.raw, oldBody, expanding) };
-      if (done.outcome === "failed") return { kind: "failed", reason: done.reason };
-      if (done.outcome === "discarded") return { kind: "failed", reason: "discarded" };
+      if (text.refused?.kind === "unsafe")
+        this.ports.log(
+          formatPipelineLog({
+            event: "write_refused",
+            runId: token.runId,
+            card: nodeId,
+            step: "write",
+            attempt,
+            result: text.refused.rule,
+            ms: 0
+          })
+        );
+      const stop = authorStop(text.refused, done, () => noBodyReason(drive, nodeId, card.raw, oldBody, expanding));
+      if (stop) return stop;
     }
     drive.authorModels.set(nodeId, drive.config.authorModel);
     // What is saved holds only standard https pictures. The program (not the model) probes them; a failed one becomes a plain "no picture" line.
@@ -2908,13 +2764,9 @@ export class BookPipelineRuns {
         if (!probed.ok) replacements.set(url, noPicture(drive.config.language, probed.reason));
       }
       if (replacements.size) {
-        const raw = underCover(written.raw, bare => {
-          const held = holdProofLines(bare, knownLines);
-          return held.restore(replaceBodyImages(held.text, replacements));
-        });
         const outcome = await this.putChapter({
           read: written,
-          next: { raw },
+          next: { raw: text.withoutPictures(written.raw, replacements) },
           adds: { text: [...replacements.values()].join("\n"), pictures: [] },
           current: authorize
         });
@@ -3010,11 +2862,6 @@ export class BookPipelineRuns {
   private plannedSlots(prompt: string, always = false): ImageSlot[] | undefined {
     // An atlas always finds pictures: the kind beats the global switch for its book.
     return !always && this.ports.findImagesOn?.() === false ? undefined : parseImageSlots(prompt);
-  }
-
-  /** The independent exit check of an author result (a method so a test can force it to fail). */
-  private exitCheck(cleaned: string, allowed: ReadonlySet<string>): boolean {
-    return unsafeBody(cleaned, allowed);
   }
 
   /** The chapter's length reason against the effective `length` setting (read now, so a changed setting counts at once); a setting that cannot be read as one range is logged and not checked. */

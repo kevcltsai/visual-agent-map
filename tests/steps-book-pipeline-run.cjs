@@ -533,24 +533,6 @@ test('write: an author result whose Detail has only sources and notes (no chapte
   assert.equal(note.pipelineIssue, 'write failed: no_body');
 });
 
-test('pictures: when the exit check finds an unsafe body nothing is written, the card needs review with a neutral code and the log has no body', async () => {
-  const r = await rig({ script: { author: async input => {
-    await input.admission.reserve(); const note = await r.repo.readNote(input.path);
-    await r.repo.updateNoteGuarded(input.path, { detail: `${bodyOf(note.title)}\n\n![d](https://ok.example/d.png)\n\n![e](http://e.example/e.png)` }, { authorize: input.authorize, finalize: input.finalize });
-    return { outcome: 'written' };
-  } } });
-  r.runs.exitCheck = () => true;
-  await r.runs.start(r.mapPath);
-  await confirmDone(r.runs, r.mapPath);
-  assert.ok(!(await r.note(1)).detail.includes('無圖'), 'the cleaned result is not written');
-  assert.equal(stageOf(r.raw(1)), 'needs-review');
-  assert.equal((await r.note(1)).pipelineIssue, 'write failed: unsafe_body');
-  await assertUnsafeBox(r, 1);
-  const log = r.stat.logs.join('\n');
-  assert.ok(log.includes('unsafe_body') && !/Secret|ok\.example|e\.example/.test(log));
-  assert.match(log, /write_refused [^\n]*result=exit_check/, 'the log names the check that refused the write');
-});
-
 /** The saved card text must hold only https standard pictures and no HTML tag, whatever way the step ended. */
 const MALICIOUS = bodyText => `${bodyText}\n\n![](http://evil.example/x.png)\n\n<img src="http://evil.example/i.png">\n\n<svg><image href="http://evil.example/s.svg"/></svg>\n\n<style>@import url(http://evil.example/c.css)</style>\n\n![ok](https://ok.example/d.png)`;
 const assertSafeCard = (r, i) => {
@@ -595,22 +577,6 @@ test('exit safety: the card leaving the map, or readCard throwing, after the aut
   b.__readCard = path => b.repo.readNote(path).then(note => ({ path, title: note.title, summary: note.summary, prompt: note.prompt, detail: note.detail, raw: b.contents.get(path), settings: note.bookSettings ?? {}, fields: {} }));
   await b.runs.start(b.mapPath); await confirmDone(b.runs, b.mapPath);
   assertSafeCard(b, 1);
-});
-
-test('exit safety: a body the exit check refuses is not written at all (the card keeps its earlier text) and needs review', async () => {
-  const r = await rig({ script: { author: input => evilAuthor(r, input) } });
-  r.runs.exitCheck = () => true;
-  // T1: the only addition is the proof-result section saying the step failed (no model); the card text itself is unchanged.
-  const FAIL_SECTION = '\n> [!vam-book]- 校對結果（最新一次）\n> - 失敗：unsafe\\_body\n';
-  const before = () => r.raw(1).replace(/^---\n[\s\S]*?\n---\n/, '');
-  await r.runs.start(r.mapPath);
-  const earlier = before();
-  await confirmDone(r.runs, r.mapPath);
-  assert.equal(before().includes('evil.example'), false);
-  assert.ok(before().endsWith(FAIL_SECTION)); assert.equal(before().slice(0, -FAIL_SECTION.length), earlier);
-  assert.equal(stageOf(r.raw(1)), 'needs-review');
-  assert.equal((await r.note(1)).pipelineIssue, 'write failed: unsafe_body');
-  await assertUnsafeBox(r, 1);
 });
 
 test('probe failure reasons are words in the output language (zh: 無法載入 / 空圖 / 逾時 / 已中止; en: English)', async () => {

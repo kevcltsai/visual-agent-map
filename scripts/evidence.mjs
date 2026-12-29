@@ -12,9 +12,12 @@ const WORDS = /^i18n\/(en|zh-TW|zh-CN)\.ts$/;
 /** Files no user meets that fixed.mjs still counts as the product. */
 const SETTINGS = /^(\.gitignore|\.prettier(rc\.json|ignore)|\.worktreeinclude|LICENSE|LICENSES\/.*)$/;
 /** A PR begun before this gate existed cannot have a list older than itself. */
-const GATE_SINCE = "2026-12-30T12:00:00Z";
+const GATE_SINCE = "2026-12-29T23:00:00Z";
 /** A list has to hold these besides what the change is for: someone looked at the screens, and someone tried to break it. */
 const KINDS = ["look", "break"];
+/** Not under NOT_PRODUCT's eye, yet they make what is shipped. */
+const SHIPS = /^(esbuild\.config\.mjs|scripts\/(packed-text|build-product|build-bundle|build-viewer|viewer-css)\.mjs)$/;
+const inProduct = name => SHIPS.test(name) || (!NOT_PRODUCT.test(name) && !SETTINGS.test(name));
 /** What the checker may fill in; everything else of a test stays as it was agreed. */
 const RESULT = ["passes", "commit", "screenshot", "note", "withdrawn"];
 
@@ -55,8 +58,9 @@ export function listRefusal(path, io, passing = true, pictures = new Set()) {
   // Every version of the list, the oldest first: a test starts failing and untried, and is then never taken out or rewritten.
   const history = io.history(path), known = new Map();
   for (const [index, version] of history.entries()) {
+    // A version nobody can read (a slip of the pen) is passed over; the ones around it still have to agree.
     const then = parse(io.read(path, version.sha));
-    if (!then) return `a version of ${path} is not a list of tests`;
+    if (!then) continue;
     if (same(then.quote) !== same(list.quote)) return `the owner's words in ${path} were changed`;
     const there = new Map(then.tests.map(test => [test.id, test]));
     for (const [id, first] of known) {
@@ -97,7 +101,6 @@ export function listRefusal(path, io, passing = true, pictures = new Set()) {
 // files: the PR's changed files as GitHub lists them. io also: started: when the PR's first commit was made; changedSince(commit): the
 // files changed from it to the PR's head, or null when the head is not built on it. forMac: it changes what hands do, which counts on a Mac.
 export function evidenceRefusal(body, files, io, { release = false, forMac = false } = {}) {
-  const inProduct = name => !NOT_PRODUCT.test(name) && !SETTINGS.test(name);
   const product = files.filter(file => (inProduct(file.filename) || inProduct(file.previous_filename ?? file.filename)) && !(release && VERSION_ONLY.test(file.filename)));
   if (!product.length) return "";
   const named = bodyLines(body, "Acceptance");
@@ -115,7 +118,16 @@ export function evidenceRefusal(body, files, io, { release = false, forMac = fal
     const why = listRefusal(path, io, true, pictures);
     if (why) return `${why}. ${HOW}`;
     const list = parse(io.read(path));
-    if (Date.parse(io.started) >= Date.parse(GATE_SINCE) && !(Date.parse(io.history(path)[0].date) < Date.parse(io.started)))
+    // A list written anew, because the old one can no longer pass, is as old as the one it replaces and holds all its tests.
+    let since = io.history(path)[0].date;
+    if (list.replaces) {
+      const old = parse(io.read(list.replaces));
+      if (!old) return `${path} replaces ${list.replaces}, which is not there`;
+      const lost = old.tests.find(item => !list.tests.some(test => test.id === item.id && test.description === item.description));
+      if (lost) return `${path} replaces ${list.replaces} and leaves out its test ${lost.id}`;
+      since = io.history(list.replaces)[0].date;
+    }
+    if (Date.parse(io.started) >= Date.parse(GATE_SINCE) && !(Date.parse(since) < Date.parse(io.started)))
       return `${path} was first written after the work began. What passes is agreed first`;
     for (const kind of KINDS) if (!list.tests.some(test => test.category === kind)) return `${path} has no test of category "${kind}"`;
     for (const commit of new Set(list.tests.filter(test => !withdrawn(test)).map(test => test.commit))) {
@@ -171,22 +183,31 @@ export function releaseRefusal(body, section, io, onMain, merged = []) {
   const walk = parse(io.read(table.walk)), seenBy = list => `${list.checker}`.split(",")[1].trim();
   if (seenBy(walk) !== seenBy(parse(io.read(trap))) || !(Date.parse(io.history(trap)[0].date) <= Date.parse(io.history(table.walk)[0].date)))
     return `the fault has to be put before the walk and found by the same checker, with one file of what it was sent and said for ${trap} and ${table.walk}. ${how}`;
+  const firstVersion = (list, holds) => io.history(list).find(version => parse(io.read(list, version.sha))?.tests.some(holds))?.date;
+  if (!(Date.parse(firstVersion(trap, test => test.id === caughtBy && test.commit)) <= Date.parse(firstVersion(table.walk, test => test.passes === true))))
+    return `the checker has to find the fault put in before it passes the walk. ${how}`;
   for (const { commit } of walk.tests.filter(test => !withdrawn(test))) {
     const changed = io.changedSince(commit);
     if (!changed || changed.some(file => !NOT_PRODUCT.test(file) && !VERSION_ONLY.test(file))) return `the product changed after the walk through the main flows (${table.walk}). Walk through them on the last commit`;
   }
 
+  const notTried = [table.walk, ...merged];
+  for (const list of notTried) if (!parse(io.read(list))) return `${list}, named by a change of this version, cannot be read as a list, so what it did not try is not known`;
   const rows = new Map((table.notes ?? []).map(row => [same(row.sentence), row]));
-  const open = sentences(section).filter(sentence => !rows.has(sentence));
+  // The words that say what was not tried are behind themselves.
+  const gaps = new Set(notTried.flatMap(list => (parse(io.read(list)).untried ?? []).flatMap(item => sentences(item.notes ?? ""))));
+  const claims = sentences(section).filter(sentence => !gaps.has(sentence));
+  const open = claims.filter(sentence => !rows.has(sentence));
   if (open.length) return `${open.length} sentence(s) of the release notes have no test behind them, such as "${open[0]}". ${how}`;
-  for (const sentence of sentences(section)) {
+  for (const sentence of claims) {
     const { list, test } = rows.get(sentence);
+    if (!notTried.includes(list)) return `"${sentence}": ${list} is neither the walk nor the list of a change in this version`;
     why = listRefusal(list, io);
     if (why) return `"${sentence}": ${why}`;
     if (!parse(io.read(list)).tests.some(item => item.id === test && item.passes === true)) return `"${sentence}": ${list} has no passing test ${test}`;
   }
-  for (const list of new Set([table.walk, ...sentences(section).map(sentence => rows.get(sentence).list), ...merged])) {
-    const unsaid = (parse(io.read(list) ?? "")?.untried ?? []).find(item => !same(item.notes ?? "") || !same(section).includes(same(item.notes)));
+  for (const list of notTried) {
+    const unsaid = (parse(io.read(list)).untried ?? []).find(item => !same(item.notes ?? "") || !same(section).includes(same(item.notes)));
     if (unsaid) return `${list} says "${unsaid.what}" was not tried, so the release notes have to say it, in the words of its "notes"`;
   }
   return "";

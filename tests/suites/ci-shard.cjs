@@ -337,6 +337,12 @@ test('merge-pr: a product change needs an agreed list of tests that all passed, 
   assert.match(says(PR, { history: file => [{ sha: 0, date: file.endsWith('.png') ? '2026-01-01T00:00:00Z' : '2027-01-01T00:00:00Z' }] , read: (file, ref) => ref === undefined ? team[file] : versions[file][0] }), /older than the list/);
   assert.match(says(PR, { started: '2026-12-31T00:00:00Z' }), /after the work began/);
   assert.equal(says(PR, { started: '2026-12-29T00:00:00Z' }), '', 'begun before the gate');
+  put('r/anew.json', list(first), list(first.map(test => pass(test)), { replaces: 'r/ok.json' }));
+  team['r/seen.md'] += ' r/anew.json';
+  assert.equal(says('Acceptance: r/anew.json', { history: file => file.endsWith('.png') ? io.history(file) : [{ sha: 0, date: file === 'r/anew.json' ? '2027-01-01T11:00:00Z' : '2027-01-01T00:00:00Z' }, { sha: 1, date: '2027-01-01T11:00:00Z' }] }), '', 'as old as the list it replaces');
+  put('r/slip.json', 'not json', list(first), 'broken', list(first.map(test => pass(test))));
+  team['r/seen.md'] += ' r/slip.json';
+  assert.equal(says('Acceptance: r/slip.json'), '', 'a version nobody can read is passed over');
   assert.match(says(PR, { changedSince: () => ['core/a.ts'] }), /changed after/);
   assert.match(says(PR, { changedSince: () => ['core/put-back.ts'] }), /changed after/);
   assert.equal(says(PR, { changedSince: () => ['core/other.ts'] }), '');
@@ -390,7 +396,9 @@ test('merge-pr: a product change needs an agreed list of tests that all passed, 
   const walked = team['r/ok.json'];
   put('r/walk.json', list(first), list([tried[0], tried[1], pass(first[2], { passes: false, commit: '', withdrawn: `「這題不用了」 ${message}` })]));
   team['r/seen.md'] += ' r/walk.json';
-  assert.equal(release({ walk: 'r/walk.json' }), '', 'a test taken back does not stop the walk');
+  assert.equal(release({ walk: 'r/walk.json' }, section, at => at === commit, ['r/ok.json']), '', 'a test taken back does not stop the walk');
+  assert.match(release({ walk: 'r/walk.json' }), /neither the walk nor the list of a change/);
+  assert.match(release({}, section, at => at === commit, ['r/moved-away.json']), /cannot be read as a list/);
   assert.equal(team['r/ok.json'], walked);
   // What was not tried, in a list of a merged change that no sentence names.
   put('r/merged.json', list(first), list(tried, { untried: [{ what: 'Mac', notes: 'Not tried on a Mac.' }] }));
@@ -398,7 +406,7 @@ test('merge-pr: a product change needs an agreed list of tests that all passed, 
   put('r/ok.json', list(first), list(tried, { untried: [{ what: 'Windows', notes: 'Not tried on Windows.' }] }));
   assert.match(release(), /Windows.*was not tried/);
   const said = `${section} Not tried on Windows.`;
-  assert.equal(release({ notes: [...notes, { sentence: 'Not tried on Windows.', list: 'r/ok.json', test: 'T1' }] }, said), '');
+  assert.equal(release({}, said), '', 'the words of a gap need no test behind them');
 
   const view = 'experiences/visual-map/view.ts';
   assert.ok(forMac([{ filename: view, patch: '@@ -1 +1 @@\n+  root.addEventListener("wheel", move);' }]));

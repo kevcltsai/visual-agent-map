@@ -202,7 +202,11 @@ export function teamIo(gh, pr) {
   const size = name => file(name)?.size ?? null;
   const sha = name => file(name)?.sha ?? null;
   // Newest first from GitHub; a list's history is far shorter than a page.
-  const history = name => gh(`repos/kevcltsai/vam-ai-team/commits?path=${path(name)}&per_page=100`).reverse().map(item => ({ sha: item.sha, date: item.commit.committer.date }));
+  const past = new Map();
+  const history = name => {
+    if (!past.has(name)) past.set(name, gh(`repos/kevcltsai/vam-ai-team/commits?path=${path(name)}&per_page=100`).reverse().map(item => ({ sha: item.sha, date: item.commit.committer.date })));
+    return past.get(name);
+  };
   return { read, size, sha, history, ...pr };
 }
 
@@ -270,7 +274,9 @@ async function main(number, checkOnly) {
   // A new version, or other release notes for one that has no tag yet.
   const notes = text => { try { return changelogSection(text, version); } catch { return ""; } };
   const tagged = () => { try { gh(`${repo}/git/ref/tags/${version}`); return true; } catch (error) { if (/HTTP 404/.test(`${error.stderr}`)) return false; throw error; } };
-  const release = version !== before || (files.some(file => file.filename === "CHANGELOG.md") && notes(changelog) !== notes(at("main", "CHANGELOG.md")) && !tagged());
+  // Its own change of the version (an old branch is not a release), and not a step back to one that is out already.
+  const bumped = version !== before && files.some(file => file.filename === "manifest.json") && !tagged();
+  const release = bumped || (files.some(file => file.filename === "CHANGELOG.md") && notes(changelog) !== notes(at("main", "CHANGELOG.md")) && !tagged());
   const compare = (from, to) => {
     try {
       const { status, files: changed = [] } = gh(`${repo}/compare/${from}...${to}`);
@@ -278,27 +284,40 @@ async function main(number, checkOnly) {
       return { status, files: changed.length < 300 ? changed.flatMap(file => file.previous_filename ? [file.filename, file.previous_filename] : [file.filename]) : null };
     } catch (error) { if (/HTTP 404/.test(`${error.stderr}`)) return null; throw error; }
   };
+  // A branch from before the gate changed would be judged by the old program. A change to the gate itself runs its own.
+  const gate = ["scripts/merge-pr.mjs", "scripts/evidence.mjs", "scripts/fixed.mjs", "scripts/screens.mjs"];
+  git("fetch", "-q", "origin", "main");
+  if (!files.some(file => gate.includes(file.filename)) && git("diff", "--name-only", "origin/main", "--", ...gate))
+    return "this checkout's merge program differs from the one on main. Run it from a checkout that is up to date with main";
   const commits = [];
   for (let page = 1; commits.length === (page - 1) * 100; page++) commits.push(...gh(`${repo}/pulls/${number}/commits?per_page=100&page=${page}`));
+  const dates = new Map();
   const io = teamIo(gh, {
     // The author's date: a rebase or an amend keeps it.
     started: commits.map(item => item.commit.author.date).sort()[0],
-    date: commit => { try { return gh(`${repo}/commits/${commit}`).commit.committer.date; } catch (error) { if (/HTTP (404|422)/.test(`${error.stderr}`)) return null; throw error; } },
+    date: commit => {
+      if (!dates.has(commit)) try { dates.set(commit, gh(`${repo}/commits/${commit}`).commit.committer.date); } catch (error) { if (!/HTTP (404|422)/.test(`${error.stderr}`)) throw error; dates.set(commit, null); }
+      return dates.get(commit);
+    },
     changedSince: commit => { const found = compare(commit, pr.head.sha); return found && ["ahead", "identical"].includes(found.status) ? found.files : null; },
     changedAt: commit => compare("main", commit)?.files ?? null
   });
-  const unshown = evidenceRefusal(pr.body, files, io, { release: version !== before, forMac: forMac(files) });
+  // A list that is shaped wrong stops the merge with what broke, not with a crash.
+  const judged = check => { try { return check(); } catch (error) { if (error.stderr) throw error; return `a list or a table of evidence is not shaped as evidence.mjs says (${error.message})`; } };
+  const unshown = judged(() => evidenceRefusal(pr.body, files, io, { release: bumped, forMac: forMac(files) }));
   if (unshown) return unshown;
   if (release) {
     if (gh(`${repo}/compare/${pr.head.sha}...main`).ahead_by) return "a version or its release notes can only go in on top of the latest main: merge origin/main, walk through the main flows again, push";
     const onMain = commit => ["ahead", "identical"].includes(compare(commit, "main")?.status);
     // What the changes of this version did not try, from the lists their texts name.
     const last = gh(`${repo}/releases/latest`).tag_name, merged = [];
-    for (const { commit } of gh(`${repo}/compare/${last}...main`).commits) {
+    const since = [];
+    for (let page = 1; since.length === (page - 1) * 100; page++) since.push(...gh(`${repo}/compare/${last}...main?per_page=100&page=${page}`).commits);
+    for (const { commit } of since) {
       const [, change] = /\(#(\d+)\)$/.exec(commit.message.split("\n")[0]) ?? [];
       if (change) merged.push(...[...(gh(`${repo}/pulls/${change}`).body ?? "").replace(/\r/g, "").matchAll(/^Acceptance:[ \t]*(?!none)(\S+)/gm)].map(([, list]) => list));
     }
-    const unbacked = releaseRefusal(pr.body, changelogSection(changelog, version), io, onMain, merged);
+    const unbacked = judged(() => releaseRefusal(pr.body, changelogSection(changelog, version), io, onMain, merged));
     if (unbacked) return unbacked;
   } else if (files.some(file => !NOT_PRODUCT.test(file.filename)) && !tagged()) {
     return `${version} is on main and has no tag yet: what goes in now would be released without the walk through the main flows. Merge after the tag`;

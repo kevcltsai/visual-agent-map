@@ -293,11 +293,11 @@ test('a step that rewrites the note file itself (a chapter proofread, a drawing)
  */
 const NOTE_WRITES = {
   // The text of an AI, with `aiDetail`.
-  ai: { 'chat-action-writer': 4, 'merge-flow': 1, 'map-write': 4, 'parent-conclusions': 2, 'quick-points': 1, 'topic-run-ports': 2, 'outline-import': 1 },
+  ai: { 'chat-action-writer': 4, 'merge-flow': 1, 'map-write': 4, 'conclude-map': 1, 'topic-run-ports': 2, 'outline-import': 1 },
   // Steps of the picture book and other AI writers: always through a port that adds `rejectAiCard`, or with it.
   aiStep: { 'ai-note-write': 5, 'book-chapter-pictures': 1, 'book-cover-migration': 1, 'book-figure-compose': 1, 'book-pipeline-run': 13, 'book-plan-clear': 1, 'book-plan-chat': 4, 'chat-cover-writes': 2, 'neighbour-plans': 3, 'note-tag-repair': 1, 'plan-edit': 2, 'proof-step': 4, 'research-covers': 3, 'run-global': 2, 'run-plan': 2, 'run-proof': 3, 'run-writes': 3, 'structure-undo': 2, 'structure-write': 2, view: 2 },
   // What the user typed or chose, an undo, or a write with no text in it (a status, a title).
-  user: { 'book-fix-again-retry': 2, 'book-rewrite-undo': 1, 'book-structure-port': 1, 'card-cover-layer': 1, 'card-research': 1, 'card-text-edit': 2, 'chat-turns': 2, 'conclude-map': 1, 'note-removal': 1, 'note-undo': 2, 'run-failures': 1, 'text-menu': 1, 'title-suggest': 1, 'topic-run': 1 }
+  user: { 'book-fix-again-retry': 2, 'book-rewrite-undo': 1, 'book-structure-port': 1, 'card-cover-layer': 1, 'card-research': 1, 'card-text-edit': 2, 'chat-turns': 2, 'note-removal': 1, 'note-undo': 2, 'run-failures': 1, 'text-menu': 1, 'title-suggest': 1, 'topic-run': 1 }
 };
 /** An AI's text goes through `userWords.inEdit` (the reader's notes of a chapter, the chat's edit of a file); the others move, mark or undo, or put what the user pressed for (核對 in a note that is no card). */
 const FILE_WRITES = { 'book-note-jobs': 2, 'chat-action-writer': 2, controller: 3, 'image-translate-action': 1, 'card-cover-layer': 2, 'cross-map-paste': 1, 'image-drop': 1, 'copy-map': 1, 'map-rescue': 1, 'map-transaction': 2, 'math-repair': 1, 'merge-flow': 4 };

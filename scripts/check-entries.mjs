@@ -52,14 +52,15 @@ export function findEntryProblems({ list, files, before, exists = () => true }) 
       if (!item.entries.includes(entry)) problems.push(`${at}: "${entry}" differs but is none of its entries.`);
       if (!Object.hasOwn(KINDS, kind)) problems.push(`${at}: "${entry}" may differ only as ${Object.entries(KINDS).map(([name, text]) => `"${name}" (${text})`).join(", ")}. Anything else is made the same.`);
       if (why.trim().length < 12) problems.push(`${at}: say in a few words why "${entry}" differs.`);
-      if (kind === "owner" && said.trim().length < 12) problems.push(`${at}: "${entry}" needs his words, with where they stand, in "said".`);
+      if (kind === "owner" && !(/「.+」/.test(said) && /cmsg_\w{20}/.test(said))) problems.push(`${at}: "${entry}" needs his words 「…」 and the cmsg_… id of the message in "said".`);
     }
-    if (item.test && !exists(item.test)) problems.push(`${at}: ${item.test} is not there.`);
-    if (!item.start) continue;
-    const callers = [...files].filter(([, code]) => new RegExp(`\\.${item.start}\\(`).test(code.replace(/^\s*(?:\/\/|\*|\/\*).*$/gm, ""))).map(([file]) => path.basename(file));
-    if (!callers.length) problems.push(`${at}: nothing calls ${item.start}() any more; name what they all go through now.`);
-    for (const file of callers) if (!item.callers.includes(file)) problems.push(`${file} calls ${item.start}() itself. ${item.name} has its entries in ${LIST}: start it the way they do, or add the file to "callers" with its entry when it does exactly the same.`);
-    for (const file of item.callers) if (!callers.includes(file)) problems.push(`${at}: ${file} does not call ${item.start}(); take it off "callers".`);
+    for (const file of item.test ?? []) if (!exists(file)) problems.push(`${at}: ${file} is not there.`);
+    for (const [start, allowed] of Object.entries(item.start ?? {})) {
+      const callers = [...files].filter(([, code]) => new RegExp(`\\.${start}\\(`).test(code.replace(/^\s*(?:\/\/|\*|\/\*).*$/gm, ""))).map(([file]) => path.basename(file));
+      if (!callers.length) problems.push(`${at}: nothing calls ${start}() any more; name what they all go through now.`);
+      for (const file of callers) if (!allowed.includes(file)) problems.push(`${file} calls ${start}() itself. ${item.name} has its entries in ${LIST}: start it the way they do, or add the file there with its entry when it does exactly the same.`);
+      for (const file of allowed) if (!callers.includes(file)) problems.push(`${at}: ${file} does not call ${start}(); take it off.`);
+    }
   }
   for (const entry of list.alone) if (shared.has(entry)) problems.push(`${LIST}: "${entry}" is in "alone" and under a function.`);
   for (const entry of known) if (!listed.has(entry)) problems.push(`"${entry}" is new. Does another entry do this already? Then start that one's function and list it there in ${LIST}; if nothing else does it, put it in "alone".`);

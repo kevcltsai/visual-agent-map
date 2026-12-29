@@ -95,14 +95,41 @@ test('「研究」 of picked cards, 「再研究」 and 「retry failed」 open 
   h.view.researchBar.chooseAgain(ids);
   const batch = 'some-batch';
   h.host.expansionBatches.set(batch, { status: 'completed', failures: ['x', 'y'], failedPaths: h.kids.slice(0, 2).map(kid => kid.path), stoppedPaths: [], done: 2, total: 2 });
-  h.view.multiResearch.batchRequests.set(batch, { requirements: 'only 2025', noteStyle: 'builtin:textbook', settled: { researchDepth: 'fast' } });
+  h.view.multiResearch.batchRequests.set(batch, { requirements: 'only 2025', noteStyle: 'builtin:textbook', settled: { researchDepth: 'fast' }, imagesOff: true, videosRequired: true });
   h.view.researchStatus.retryFailed(batch);
   assert.deepEqual(new Set(seen.map(modal => modal.constructor.name)).size, 1, 'one window');
   assert.equal(seen.length, 3);
   assert.deepEqual(plain(seen[0].options.selected), ids);
   assert.deepEqual([seen[1], seen[2]].map(modal => plain(modal.options.only)), [ids, ids]);
   assert.equal(seen[2].options.depth, 'quick');
-  assert.deepEqual(plain(seen[2].options.own), { requirements: 'only 2025', noteStyle: 'builtin:textbook' });
+  assert.deepEqual(plain(seen[2].options.own), { requirements: 'only 2025', noteStyle: 'builtin:textbook', pictures: 'none', videos: true });
+});
+
+test('「retry with another provider」 does the same job with another model: the words of that one research go along, quick or full', async () => {
+  for (const depth of ['quick', 'full']) {
+    const h = await open();
+    const [kid] = h.kids;
+    const settled = { ...plain(h.view.runAvailability.modeOptions()), researchDepth: 'fast', visualMode: 'off' };
+    const asked = { requirements: 'only 2025', noteStyle: 'builtin:textbook', rewrite: true, imagesOff: true, videosRequired: true, ...(depth === 'quick' ? { settled } : { check: true }) };
+    h.host.expansionBatches.set('some-batch', { status: 'completed', failures: ['x'], failedPaths: [kid.path], stoppedPaths: [], done: 1, total: 1 });
+    h.view.multiResearch.batchRequests.set('some-batch', { ...asked, userWords: ['no pictures, please'] });
+    const batches = [];
+    h.view.multiResearch.startMultiResearch = async batch => { batches.push(batch); return { kind: 'not_started' }; };
+    await h.view.researchStatus.retryWithOtherProvider([kid], 'claude:sonnet', 'some-batch');
+    assert.equal(batches.length, 1, depth);
+    assert.deepEqual(plain(batches[0].request), { ...asked, model: 'claude:sonnet' }, depth);
+    assert.deepEqual(plain(batches[0].userWords), ['no pictures, please'], depth);
+    assert.equal(batches[0].retryOf, 'some-batch', depth);
+  }
+});
+
+test('a research keeps what was asked for once, so a retry can do the same job', async () => {
+  const h = await open();
+  const left = watchDone(h.view);
+  void h.view.researchAll.briefCard(h.kids[0], new AbortController().signal, '', { pictures: 'none', videos: true });
+  await until(() => left().done.length === 1, 'the research ends'); await settled();
+  const kept = [...h.view.multiResearch.batchRequests.values()].at(-1);
+  assert.deepEqual([kept.imagesOff, kept.videosRequired, kept.settled.visualMode], [true, true, 'off']);
 });
 
 test('what the window is told for one run reaches the cards, quick or full', async () => {

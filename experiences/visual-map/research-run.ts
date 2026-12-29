@@ -1,3 +1,4 @@
+import { briefKey } from "./multi-research-request";
 import { t, type ContentLanguage } from "../../i18n";
 import { claudeModelChoice } from "../../ai/providers/provider";
 import { groupsForCard, type ReferenceGroup } from "../../ai/reference-materials";
@@ -319,7 +320,7 @@ export class ResearchRun {
   ): Promise<void> {
     // A topic researched alone is its own batch: its path stays free for the research itself.
     const self = children.includes(parent);
-    const key = self ? `brief:${this.session.path}:${parent.id}` : parent.path;
+    const key = self ? briefKey(this.session.path, [parent.id]) : parent.path;
     const placed = new Map<string, { x: number; y: number }>();
     for (const child of children) {
       const node = this.session.map?.nodes.find(item => item.id === child.id);

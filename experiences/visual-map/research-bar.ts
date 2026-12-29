@@ -1,3 +1,4 @@
+import { briefKey } from "./multi-research-request";
 import { withoutBookTrees } from "../../core/book-tree";
 import { groupByRoot } from "../../core/research-plan";
 import { t } from "../../i18n";
@@ -346,7 +347,7 @@ export class ResearchBar {
     const beside = this.researchAllRunning();
     if (depth === "quick")
       void (beside
-        ? levels.cards(ids, { ...own, key: `brief:${this.host.session().path}:${ids.join(",")}` })
+        ? levels.cards(ids, { ...own, key: briefKey(this.host.session().path, ids) })
         : levels.start("preview", roots, undefined, new Set(ids), own));
     else
       void (beside

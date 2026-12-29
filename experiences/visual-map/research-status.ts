@@ -7,7 +7,8 @@ import { type ExpansionBatchState } from "./expansion-batch";
 import { type MultiResearch } from "./multi-research";
 import type { ResearchBar } from "./research-bar";
 import type { ResearchLevels } from "./research-levels";
-import type { ResearchRequestWithReferences } from "./chat-research-sources";
+import type { BriefOwn } from "./research-all-control";
+import { briefKey, onceRequest, onceWords } from "./multi-research-request";
 import { type NoteLoading } from "./note-loading";
 import { type RunAvailability } from "./run-availability";
 import { type MapSession } from "./session/map-session";
@@ -139,6 +140,7 @@ export class ResearchStatus {
         requirements: kept?.requirements ?? "",
         ...(kept?.noOwnRequest ? { noOwnRequest: true as const } : {}),
         ...(kept?.noteStyle ? { noteStyle: kept.noteStyle } : {}),
+        ...(kept ? onceRequest(onceWords(kept)) : {}),
         ...(batchKey && kept?.rewrite ? { rewrite: true } : {}),
         ...(batchKey && kept?.check ? { check: true as const } : {}),
         ...(referenceGroups?.length ? { referenceGroups } : {}),
@@ -161,16 +163,14 @@ export class ResearchStatus {
     ids: readonly string[],
     model: string,
     batchKey: string,
-    { requirements, noteStyle, referenceGroups }: ResearchRequestWithReferences
+    kept: NonNullable<BriefOwn["again"]>
   ): Promise<void> {
-    const one = ids.length === 1;
     await this.host.owner().treeProof.levels.cards(ids, {
-      key: `brief:${this.session.path}:${one ? ids[0] : ids.join(",")}`,
-      requirements,
-      model,
+      key: briefKey(this.session.path, ids),
+      requirements: kept.requirements,
+      again: { ...kept, model },
       retryOf: batchKey,
-      ...(noteStyle ? { noteStyle } : {}),
-      ...(referenceGroups?.length ? { referenceGroups } : {})
+      ...(kept.referenceGroups?.length ? { referenceGroups: kept.referenceGroups } : {})
     });
   }
   /** Opens the research window with the failed topics, as they were asked for, so the owner can change what is needed. */
@@ -184,7 +184,8 @@ export class ResearchStatus {
       own: {
         ...(kept?.requirements && !kept.noOwnRequest ? { requirements: kept.requirements } : {}),
         ...(kept?.noteStyle ? { noteStyle: kept.noteStyle } : {}),
-        ...(kept?.check ? { check: true } : {})
+        ...(kept?.check ? { check: true } : {}),
+        ...(kept ? onceWords(kept) : {})
       },
       retryOf: batchKey
     });

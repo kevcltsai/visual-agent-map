@@ -2,17 +2,25 @@
   "about": [
     "One function does the same whichever entry starts it (the owner, 2026-12-30: 「未來要寫成一個規則, 所有的功能, 不管入口是什麼 功能應該都要一樣」, cmsg_019FpzVaC7q4FXLaoAXCBhwVQrLCi2sXrP8mQiGQjzdS3d).",
     "Read by scripts/check-entries.mjs, part of `npm run lint`. entries: `card:` an id of CARD_ACTIONS, `chat:` an action of the AI chat, `command:` a command id; the others are named in words.",
-    "start: the one method they all go through, called only from `callers`. differs: kind `scope` (one card or many), `asks` (it asks before it starts, or not) or `owner` (his words, in `said`).",
+    "start: the methods they all go through, each with the only files that may call it. test: what presses the entries and compares them. differs: kind `scope` (one card or many), `asks` (it asks before it starts, or not) or `owner` (his words, quoted in `said` with their cmsg_ id).",
     "alone: the only entry of what it does. old: differences from before 2026-12-30 that nobody has explained; the list may only get shorter."
   ],
   "functions": [
     {
-      "name": "Quick research (快速研究)",
-      "start": "runBriefs",
-      "callers": [
-        "research-levels.ts",
-        "research-all-control.ts"
-      ],
+      "name": "Quick research (淺研究)",
+      "start": {
+        "startMultiResearch": [
+          "chat-research-run.ts",
+          "chat-turns.ts",
+          "research-all-control.ts",
+          "research-status.ts",
+          "view.ts"
+        ],
+        "runBriefs": [
+          "research-levels.ts",
+          "research-all-control.ts"
+        ]
+      },
       "entries": [
         "card:brief-research",
         "chat:research_standard",
@@ -35,14 +43,31 @@
           "why": "one card or many; the user's words in the message (pictures, sources) go with that run only"
         }
       ],
-      "test": "tests/steps-same-function.cjs"
+      "test": [
+        "tests/steps-same-function.cjs",
+        "tests/steps-provider-error-retry.cjs",
+        "tests/suites/map-chat.cjs"
+      ]
     },
     {
-      "name": "Full research (完整研究)",
-      "start": "startResearchAll",
-      "callers": [
-        "research-bar.ts"
-      ],
+      "name": "Full research (深度研究)",
+      "start": {
+        "startMultiResearch": [
+          "chat-research-run.ts",
+          "chat-turns.ts",
+          "research-all-control.ts",
+          "research-status.ts",
+          "view.ts"
+        ],
+        "startResearchAll": [
+          "research-bar.ts"
+        ],
+        "runTopicChatResearch": [
+          "topic-chat-request.ts",
+          "topic-chat-turn.ts",
+          "topic-chat-work.ts"
+        ]
+      },
       "entries": [
         "card:research",
         "card:multi-research",
@@ -51,14 +76,15 @@
         "research window",
         "再研究",
         "retry failed",
-        "card AI menu"
+        "card AI menu",
+        "retry with another provider"
       ],
       "differs": [
         {
           "entry": "card AI menu",
           "kind": "owner",
           "why": "a sentence waits in the AI chat until it is sent, instead of the window",
-          "said": "Kevin chose it 2026-12-23 (vam-ai-team research/2026-12-30-same-function-entries, item 9)"
+          "said": "「全部都要修」 to the ten, with this entry shown as it stays, cmsg_019FpzVaC7q4FXLaoAXCBhwVPuPze8mJNM1VB3Gsd22GR8. The program names him for it on 2026-12-23 (card-ai.ts); those words were not found again"
         },
         {
           "entry": "chat:research_standard",
@@ -66,15 +92,24 @@
           "why": "started by a sentence the user typed: nothing is left to choose, so no window opens"
         }
       ],
-      "test": "tests/steps-same-function.cjs"
+      "test": [
+        "tests/steps-same-function.cjs",
+        "tests/steps-entry-parity.cjs",
+        "tests/steps-provider-error-retry.cjs"
+      ]
     },
     {
       "name": "Rewrite a summary (重寫摘要)",
-      "start": "rewriteSummary",
-      "callers": [
-        "card-actions.ts",
-        "research-levels.ts"
-      ],
+      "start": {
+        "rewriteSummary": [
+          "card-actions.ts",
+          "research-levels.ts"
+        ],
+        "writeOutline": [
+          "outline-draft.ts",
+          "research-levels.ts"
+        ]
+      },
       "entries": [
         "card:rewrite-summary",
         "research level 詳細摘要"
@@ -86,7 +121,9 @@
           "why": "one card the user pointed at: its summary is replaced whoever wrote it, after a backup; the whole tree keeps the user's own"
         }
       ],
-      "test": "tests/steps-same-function.cjs"
+      "test": [
+        "tests/steps-same-function.cjs"
+      ]
     },
     {
       "name": "Synthesize into a card (整合進這張卡片)",
@@ -101,17 +138,20 @@
           "why": "it asks how deep when there is more than one level or a subcard is not researched; the chat says the same in its result line"
         }
       ],
-      "test": "tests/steps-same-function.cjs"
+      "test": [
+        "tests/steps-same-function.cjs"
+      ]
     },
     {
       "name": "Synthesize into a new card (整合成一張新卡片)",
-      "start": "startSelectionSynthesis",
-      "callers": [
-        "synthesis-dialog.ts",
-        "chat-combine.ts",
-        "topic-run.ts",
-        "selection-synthesis.ts"
-      ],
+      "start": {
+        "startSelectionSynthesis": [
+          "synthesis-dialog.ts",
+          "chat-combine.ts",
+          "topic-run.ts",
+          "selection-synthesis.ts"
+        ]
+      },
       "entries": [
         "card:synthesize",
         "card:synthesize-setup",
@@ -124,7 +164,9 @@
           "why": "the user picks the direction first; its name says so"
         }
       ],
-      "test": "tests/steps-same-function.cjs"
+      "test": [
+        "tests/steps-same-function.cjs"
+      ]
     },
     {
       "name": "New mind map (新增心智圖)",
@@ -140,48 +182,57 @@
           "said": "Kevin 2026-12-30 「全部都要修」 with the report's proposal for item 2 (cmsg_019FpzVaC7q4FXLaoAXCBhwVPuPze8mJNM1VB3Gsd22GR8)"
         }
       ],
-      "test": "tests/suites/map-chat.cjs"
+      "test": [
+        "tests/suites/map-chat.cjs"
+      ]
     },
     {
       "name": "Fold and unfold (收合／展開)",
-      "start": "setFolded",
-      "callers": [
-        "layout-controls.ts",
-        "chat-turns.ts",
-        "chat-action-writer.ts",
-        "view.ts"
-      ],
+      "start": {
+        "setFolded": [
+          "layout-controls.ts",
+          "chat-turns.ts",
+          "chat-action-writer.ts",
+          "view.ts"
+        ]
+      },
       "entries": [
         "card:toggle-collapse",
         "command:map-toggle-collapse-selected",
         "chat:collapse_topic",
         "chat:expand_topic"
       ],
-      "test": "tests/steps-layout-local.cjs"
+      "test": [
+        "tests/steps-layout-local.cjs"
+      ]
     },
     {
       "name": "Remove a card (移除卡片)",
-      "start": "removeToUnassignedEntry",
-      "callers": [
-        "topic-removal.ts",
-        "chat-turns.ts",
-        "chat-action-writer.ts",
-        "view.ts"
-      ],
+      "start": {
+        "removeToUnassignedEntry": [
+          "topic-removal.ts",
+          "chat-turns.ts",
+          "chat-action-writer.ts",
+          "view.ts"
+        ]
+      },
       "entries": [
         "card:remove",
         "card:remove-selected",
         "chat:delete_topic"
       ],
-      "test": "tests/steps-removed-branch.cjs"
+      "test": [
+        "tests/steps-removed-branch.cjs"
+      ]
     },
     {
       "name": "Copy cards (複製卡片)",
-      "start": "copyBranches",
-      "callers": [
-        "topic-move.ts",
-        "cross-map-paste.ts"
-      ],
+      "start": {
+        "copyBranches": [
+          "topic-move.ts",
+          "cross-map-paste.ts"
+        ]
+      },
       "entries": [
         "card:copy-to",
         "copy and paste"
@@ -193,7 +244,9 @@
           "why": "the copies stay on the same map, so their names get a copy suffix"
         }
       ],
-      "test": "tests/steps-clipboard-view.cjs"
+      "test": [
+        "tests/steps-clipboard-view.cjs"
+      ]
     },
     {
       "name": "Expand (展開)",
@@ -209,7 +262,9 @@
           "why": "the outline is shown for review before it goes on the map"
         }
       ],
-      "test": "tests/suites/outline-import.cjs"
+      "test": [
+        "tests/suites/outline-import.cjs"
+      ]
     },
     {
       "name": "Open a mind map (開啟心智圖)",
@@ -219,7 +274,9 @@
         "map menu",
         "file menu"
       ],
-      "test": "tests/steps-new-map-tab.cjs"
+      "test": [
+        "tests/steps-new-map-tab.cjs"
+      ]
     },
     {
       "name": "Merge cards (合併)",
@@ -270,7 +327,7 @@
           "entry": "chat:update_summary",
           "kind": "owner",
           "why": "the chat never writes over the user's own words",
-          "said": "rule of the owner, 2026-12-24: what the user wrote is not written over (vam-ai-team project-memory/product.md)"
+          "said": "「照理來說, 應該是要優先採用自己寫的」 (2026-12-27), cmsg_019FpzVaC7q4FXLaoAXCBhwV88uA8XcmCCwQYnqQZCMopk"
         }
       ]
     },
@@ -548,7 +605,7 @@
           "entry": "chat:rename_map",
           "kind": "owner",
           "why": "a name the user gave the map stays",
-          "said": "rule of the owner, 2026-12-24: what the user wrote is not written over (vam-ai-team project-memory/product.md)"
+          "said": "「照理來說, 應該是要優先採用自己寫的」 (2026-12-27), cmsg_019FpzVaC7q4FXLaoAXCBhwV88uA8XcmCCwQYnqQZCMopk"
         }
       ]
     },

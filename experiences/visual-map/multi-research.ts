@@ -1,3 +1,4 @@
+import { onceRequest, onceWords } from "./multi-research-request";
 import { providerReason } from "../../ai/plain-error";
 import { summaryOwner } from "../../core/detail-ai-hash";
 import { errorMessage } from "../../core/error-message";
@@ -276,6 +277,8 @@ export class MultiResearch {
           requirements: request.requirements,
           ...(request.noOwnRequest ? { noOwnRequest: true as const } : {}),
           ...(request.noteStyle ? { noteStyle: request.noteStyle } : {}),
+          // What the user asked for this once goes along, so a retry does the same job.
+          ...onceRequest(onceWords(request)),
           ...(rewrite ? { rewrite: true } : {}),
           ...(request.check || request.superseded ? { check: true as const } : {}),
           ...(request.referenceGroups?.length ? { referenceGroups: request.referenceGroups } : {}),

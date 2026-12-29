@@ -1,4 +1,5 @@
-import { type MultiResearch, type ResearchBatchResult } from "./multi-research";
+import { type MultiResearch, type ResearchBatch, type ResearchBatchResult } from "./multi-research";
+import { briefKey, onceRequest, type OnceWords } from "./multi-research-request";
 import { type ResearchStatus } from "./research-status";
 import { StructureReviewControl } from "./structure-review-control";
 import { quickOptions } from "./ai-mode";
@@ -63,9 +64,7 @@ export interface ResearchAllControlHost {
 }
 
 /** What one 快速研究 does its own way; what is absent follows the settings. `choice`: the model and level it was asked with. */
-export interface BriefOwn {
-  pictures?: "search" | "none";
-  videos?: boolean;
+export interface BriefOwn extends OnceWords {
   choice?: ReturnType<RunAvailability["runChoice"]>;
   /** The user said not to use their notes: the map's sources stay out. */
   noSources?: boolean;
@@ -73,15 +72,15 @@ export interface BriefOwn {
   referenceGroups?: ReferenceGroup[];
   /** The note style chosen for this run only. */
   noteStyle?: string;
-  /** Tried again with another provider: this model, for this run only. */
-  model?: string;
+  /** Tried again with another provider: what it was asked for before, all of it; only the model is another. */
+  again?: ResearchBatch["request"] & Pick<ResearchBatch, "userWords">;
   /** The batch it tries again, whose failures it replaces. */
   retryOf?: string;
   /** The caller's gate when it already told the user about an unreadable template block. */
   gate?: { shown: boolean };
 }
 /** What the user said for this run only, in 全部研究's window. */
-export interface ResearchOwnWords {
+export interface ResearchOwnWords extends OnceWords {
   requirements?: string;
   noteStyle?: string;
   /** The text is compared with its pages once it is written: the research tried again was asked to. */
@@ -214,13 +213,14 @@ export class ResearchAllControl {
     // So are its model and level: every batch, plan and integration of the run uses these.
     const choice = this.runAvailability.runChoice();
     const batchChoice = { batchModel: choice.model, batchReasoning: choice.reasoning };
-    // Every card is written whole: a researched one is only here because it was asked for again.
+    // Several picked cards are written whole: a researched one is only here because it was asked for again.
     const whole = !!picked && picked.size > 1;
     const requirements = own.requirements ?? "";
     const ownWords = {
       requirements,
       ...(own.noteStyle ? { noteStyle: own.noteStyle } : {}),
-      ...(own.check ? { check: true as const } : {})
+      ...(own.check ? { check: true as const } : {}),
+      ...onceRequest(own)
     };
     let nothingLeft = false;
     // Older notes the planned parents' integrations read as summaries only.
@@ -625,21 +625,22 @@ export class ResearchAllControl {
     key = this.runAvailability.researchAllKnowledgeKey(),
     /** The user's own words for the research, sent with every card. */
     requirements = "",
-    { pictures, videos, choice, noSources, referenceGroups, noteStyle, model, retryOf, gate }: BriefOwn = {}
+    { choice, noSources, referenceGroups, noteStyle, again, retryOf, gate, ...once }: BriefOwn = {}
   ): Promise<ResearchBatchResult> {
+    const { userWords, ...before } = again ?? {};
     return this.multiResearch.startMultiResearch({
       request: {
         requirements,
-        settled: quickOptions(this.plugin.settings, pictures === "none"),
-        ...(pictures === "search" ? { imagesRequired: true } : {}),
-        ...(videos === undefined ? {} : videos ? { videosRequired: true } : { videosOff: true }),
+        settled: quickOptions(this.plugin.settings, once.pictures === "none"),
         // A card that holds the user's own text keeps it.
         rewrite: false,
+        ...onceRequest(once),
         ...(referenceGroups ? { referenceGroups } : {}),
         ...(choice ? { batchModel: choice.model, batchReasoning: choice.reasoning } : {}),
         ...(noteStyle ? { noteStyle } : {}),
-        ...(model ? { model } : {})
+        ...before
       },
+      ...(userWords ? { userWords } : {}),
       signal,
       ids,
       key,
@@ -653,21 +654,21 @@ export class ResearchAllControl {
   /** 完整研究 of picked cards while 全部研究 runs: the map's batch for picked cards, written as that run would write them. */
   async researchBeside(
     ids: readonly string[],
-    { requirements = "", noteStyle, check }: ResearchOwnWords
+    { requirements = "", noteStyle, check, ...once }: ResearchOwnWords
   ): Promise<void> {
     await this.multiResearch.startMultiResearch({
       request: {
         requirements,
         ...(noteStyle ? { noteStyle } : {}),
         ...(check ? { check } : {}),
-        ...(ids.length > 1 ? { rewrite: true } : {})
+        ...onceRequest(once)
       },
       ids
     });
   }
   /** 快速研究 of one card with the user's words, in a batch of its own that ends when `signal` does. */
   async briefCard(node: MapNode, signal: AbortSignal, text: string, own?: BriefOwn): Promise<ResearchBatchResult> {
-    const key = `brief:${this.session.path}:${node.id}`;
+    const key = briefKey(this.session.path, [node.id]);
     const stop = (): void => this.plugin.expansionCoordinator.stop(key);
     signal.addEventListener("abort", stop, { once: true });
     try {

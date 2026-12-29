@@ -13,7 +13,7 @@ async function world() {
   return { list, files, find: more => findEntryProblems({ list, files, exists: file => fs.existsSync(path.join(root, file)), ...more }) };
 }
 const edit = (files, name, from, to) => { const code = files.get(name); assert.ok(code.includes(from), `${name}: ${from}`); files.set(name, code.replace(from, to)); };
-const quick = list => list.functions.find(item => item.start === 'runBriefs');
+const quick = list => list.functions.find(item => item.start?.runBriefs);
 
 test('the program as it is has nothing unlisted', async () => {
   assert.deepEqual((await world()).find(), []);
@@ -41,6 +41,7 @@ test('a difference needs one of the three kinds and a reason, the owner\'s also 
     [{ entry: '再研究', kind: 'easier', why: 'it was easier to build that way' }, /may differ only as/],
     [{ entry: '再研究', kind: 'scope', why: '' }, /why "再研究" differs/],
     [{ entry: '再研究', kind: 'owner', why: 'he wanted it to be like this' }, /needs his words/],
+    [{ entry: '再研究', kind: 'owner', why: 'he wanted it to be like this', said: 'Kevin chose it 2026-12-23' }, /needs his words/],
     [{ entry: 'nowhere', kind: 'scope', why: 'several cards at once here' }, /none of its entries/]
   ]) {
     const h = await world();

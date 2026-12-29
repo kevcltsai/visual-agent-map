@@ -377,6 +377,8 @@ export class ResearchPickModal extends Modal {
   /** The note style and the user's own words for this run, on both depths. */
   private ownWords(parent: HTMLElement): () => ResearchOwnWords {
     const { styles, own = {} } = this.options;
+    // What the window has no field for goes along as it was asked.
+    const { requirements: _asked, noteStyle: _style, ...once } = own;
     const style = styleChoiceField(parent, { styles, current: t("ui.note_style_each_topic") });
     void style.reload().then(() => style.set(own.noteStyle));
     const label = parent.createEl("label", { cls: "vam-field" });
@@ -390,7 +392,7 @@ export class ResearchPickModal extends Modal {
       return {
         ...(requirements ? { requirements } : {}),
         ...(noteStyle ? { noteStyle } : {}),
-        ...(own.check ? { check: own.check } : {})
+        ...once
       };
     };
   }

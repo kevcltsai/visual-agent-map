@@ -1,3 +1,4 @@
+import { briefKey } from "./multi-research-request";
 import type { ModelChoice } from "../../ai/model-resolution";
 import { Notice } from "obsidian";
 import { t } from "../../i18n";
@@ -382,8 +383,9 @@ export class ResearchLevels {
     this.progress.soon();
   }
   /**
-   * 快速研究 of these cards beside whatever else runs on the map, in a batch of its own (`key`) that is stopped on its cards. Every
-   * entry of the quick research that takes named cards goes through here; the window and the toolbar go through {@link start}.
+   * 快速研究 of these cards beside whatever else runs on the map, in a batch of its own (`key`) that is stopped on its cards. The
+   * window and the toolbar go through {@link start} when nothing else runs, the AI chat through its own batch; all of them end in
+   * `startMultiResearch`.
    */
   async cards(
     ids: readonly string[],
@@ -402,7 +404,7 @@ export class ResearchLevels {
   }
   /** 淺研究 of one card, beside whatever else runs on the map; it is stopped on the card like any research. */
   async card(id: string, requirements = ""): Promise<boolean> {
-    const outcome = await this.cards([id], { key: `brief:${this.session.path}:${id}`, requirements });
+    const outcome = await this.cards([id], { key: briefKey(this.session.path, [id]), requirements });
     return outcome.kind === "settled" && outcome.succeeded > 0;
   }
   /**
@@ -576,8 +578,7 @@ export class ResearchLevels {
     const blockedIds = ids.filter(id => this.blockedBy(id, map));
     const blocked = blockedIds.flatMap(id => this.blockedBy(id, map) ?? []);
     const outcome = await this.briefs(ids, run, {
-      requirements: own.requirements,
-      ...(own.noteStyle ? { noteStyle: own.noteStyle } : {})
+      ...own
     });
     // Closed on the way, the cards that never came out stay to be finished.
     if (live() && !signal.aborted) marks.dropRest(map.id);

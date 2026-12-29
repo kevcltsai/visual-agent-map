@@ -63,6 +63,11 @@ export default defineConfig([
           // The 0.29.0 scan flagged `iterator.next().value as T | undefined` (view.ts firstCardId) as unnecessary.
           selector: "TSAsExpression > MemberExpression[property.name='value'] > CallExpression[callee.property.name='next']",
           message: "Do not assert an iterator's next().value (the Obsidian scanner flags it as an unnecessary assertion). Use a for...of loop or check .done instead."
+        },
+        {
+          // The 0.41.0 preview scan flagged `(event as InputEvent).isComposing`: to the scanner an input event is one already.
+          selector: "TSAsExpression[typeAnnotation.typeName.name='InputEvent']",
+          message: "Do not assert an event to InputEvent (the Obsidian scanner flags it as an unnecessary assertion). Test \"isComposing\" in event instead."
         }
       ],
       "obsidianmd/detach-leaves": "error",

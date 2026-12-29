@@ -383,7 +383,7 @@ export class NoteExportModal extends Modal {
     });
     field.addEventListener("input", event => {
       // Half a word of an input method is no name yet.
-      if ((event as InputEvent).isComposing) return;
+      if ("isComposing" in event && event.isComposing) return;
       this.session.rename(id, field.value);
       this.paint();
     });

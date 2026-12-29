@@ -37,9 +37,10 @@ function parse(text) {
 }
 
 // io.read(path, ref?): the text of a file of the team repository (on main without ref), or null. io.size(path): its bytes, or null.
-// io.history(path): {sha, date} of each commit of that repository that touched it, the oldest first.
+// io.history(path): {sha, date} of each commit of that repository that touched it, the oldest first. io.date(commit): when that
+// commit of the product was made, or null when there is none. pictures: the screenshots already spent on another list of this check.
 // Returns why the list does not hold, or "". passing: whether every test has to have passed.
-export function listRefusal(path, io, passing = true) {
+export function listRefusal(path, io, passing = true, pictures = new Set()) {
   const text = io.read(path);
   if (text === null) return `there is no list ${path} on main of vam-ai-team`;
   const list = parse(text);
@@ -48,6 +49,8 @@ export function listRefusal(path, io, passing = true) {
   if (!same(list.quote ?? "") || !/^cmsg_\w{20,}$/.test(list.message ?? "")) return `${path} does not quote the owner, with the id of his message`;
   const [model, seen, more] = `${list.checker ?? ""}`.split(",").map(part => part.trim());
   if (!model || !seen || more !== undefined || seen === path || !io.read(seen)?.trim()) return `${path}: "checker" is "<model>, <path>", the path a file on main of vam-ai-team with all the checker was sent and said`;
+
+  if (!io.read(seen).includes(path)) return `${path}: ${seen}, what the checker was sent and said, does not mention this list`;
 
   // Every version of the list, the oldest first: a test starts failing and untried, and is then never taken out or rewritten.
   const history = io.history(path), known = new Map();
@@ -72,7 +75,6 @@ export function listRefusal(path, io, passing = true) {
   for (const id of known.keys()) if (!now.has(id)) return `${path}: test ${id} was taken out. A test is never removed`;
   for (const test of list.tests) if (!known.has(test.id) || agreed(test) !== agreed(known.get(test.id))) return `${path}: test ${test.id} is not as it was agreed`;
 
-  const pictures = new Set();
   for (const test of list.tests) {
     if (!same(test.description ?? "") || !test.steps?.length) return `${path}: test ${test.id} needs a description and steps`;
     if (!passing || withdrawn(test)) continue;
@@ -82,6 +84,9 @@ export function listRefusal(path, io, passing = true) {
     if (!PICTURE.test(shot) || !(io.size(shot) >= 1000)) return `${path}: test ${test.id} has no screenshot on main of vam-ai-team (${shot || "none named"})`;
     const taken = io.history(shot)[0]?.date;
     if (!(Date.parse(taken) >= Date.parse(history[0].date))) return `${path}: ${shot} is older than the list, so it is not of this try`;
+    const made = io.date(test.commit);
+    if (made === null) return `${path}: test ${test.id} names a commit, and there is no such commit`;
+    if (!(Date.parse(io.history(shot).at(-1).date) >= Date.parse(made))) return `${path}: ${shot} was taken before the commit test ${test.id} is said to have passed on`;
     const picture = io.sha(shot) ?? shot;
     if (pictures.has(picture)) return `${path}: ${shot} stands for two tests. Each needs its own`;
     pictures.add(picture);
@@ -104,9 +109,10 @@ export function evidenceRefusal(body, files, io, { release = false, forMac = fal
       return `"Acceptance: none - <why>" is only for a few words of i18n/*.ts put right. ${HOW}`;
     return "";
   }
+  const pictures = new Set();
   const touched = new Set(product.flatMap(file => [file.filename, file.previous_filename ?? file.filename])), tests = [], untried = [];
   for (const path of named) {
-    const why = listRefusal(path, io);
+    const why = listRefusal(path, io, true, pictures);
     if (why) return `${why}. ${HOW}`;
     const list = parse(io.read(path));
     if (Date.parse(io.started) >= Date.parse(GATE_SINCE) && !(Date.parse(io.history(path)[0].date) < Date.parse(io.started)))
@@ -138,7 +144,8 @@ export function sentences(section) {
 }
 
 // section: the release notes of the version the PR sets. onMain(commit): whether main holds it.
-export function releaseRefusal(body, section, io, onMain) {
+// merged: the lists named by the changes merged since the last release; what they did not try has to be said too.
+export function releaseRefusal(body, section, io, onMain, merged = []) {
   const how =
     'Put "Release acceptance: <path>" in the PR text. That JSON file, on main of vam-ai-team, is {"calibration": {"fault": "<put in on purpose>", "list": "<path>", "test": "<id that caught it>"}, ' +
     '"walk": "<list of the main flows on the last commit>", "notes": [{"sentence": "<of the release notes, word for word>", "list": "<path>", "test": "<id>"}]}';
@@ -156,11 +163,15 @@ export function releaseRefusal(body, section, io, onMain) {
   const caught = parse(io.read(trap)).tests.find(test => test.id === caughtBy);
   if (!(caught?.passes === false && /^[0-9a-f]{40}$/.test(caught.commit ?? "") && same(caught.note ?? "") && io.size(caught.screenshot ?? "") >= 1000) || io.history(trap).length < 2)
     return `${trap}: test ${caughtBy} was not turned down with a commit, a screenshot and a note, so the fault "${fault}" was not found. What that checker passed does not count`;
+  if (io.date(caught.commit) === null) return `${trap} names a commit, and there is no such commit`;
   if (onMain(caught.commit)) return `${trap} was tried on a commit of main. The fault put in must never be there`;
 
   why = table.walk ? listRefusal(table.walk, io) : `${path} has no walk through the main flows`;
   if (why) return `${why}. ${how}`;
-  for (const { commit } of parse(io.read(table.walk)).tests) {
+  const walk = parse(io.read(table.walk)), seenBy = list => `${list.checker}`.split(",")[1].trim();
+  if (seenBy(walk) !== seenBy(parse(io.read(trap))) || !(Date.parse(io.history(trap)[0].date) <= Date.parse(io.history(table.walk)[0].date)))
+    return `the fault has to be put before the walk and found by the same checker, with one file of what it was sent and said for ${trap} and ${table.walk}. ${how}`;
+  for (const { commit } of walk.tests.filter(test => !withdrawn(test))) {
     const changed = io.changedSince(commit);
     if (!changed || changed.some(file => !NOT_PRODUCT.test(file) && !VERSION_ONLY.test(file))) return `the product changed after the walk through the main flows (${table.walk}). Walk through them on the last commit`;
   }
@@ -174,8 +185,8 @@ export function releaseRefusal(body, section, io, onMain) {
     if (why) return `"${sentence}": ${why}`;
     if (!parse(io.read(list)).tests.some(item => item.id === test && item.passes === true)) return `"${sentence}": ${list} has no passing test ${test}`;
   }
-  for (const list of new Set([table.walk, ...sentences(section).map(sentence => rows.get(sentence).list)])) {
-    const unsaid = (parse(io.read(list)).untried ?? []).find(item => !same(item.notes ?? "") || !same(section).includes(same(item.notes)));
+  for (const list of new Set([table.walk, ...sentences(section).map(sentence => rows.get(sentence).list), ...merged])) {
+    const unsaid = (parse(io.read(list) ?? "")?.untried ?? []).find(item => !same(item.notes ?? "") || !same(section).includes(same(item.notes)));
     if (unsaid) return `${list} says "${unsaid.what}" was not tried, so the release notes have to say it, in the words of its "notes"`;
   }
   return "";

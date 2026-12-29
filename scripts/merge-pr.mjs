@@ -274,8 +274,8 @@ async function main(number, checkOnly) {
   const compare = (from, to) => {
     try {
       const { status, files: changed = [] } = gh(`${repo}/compare/${from}...${to}`);
-      // GitHub lists at most 300 files: past that, which ones changed is not known.
-      return changed.length < 300 ? { status, files: changed.map(file => file.filename) } : null;
+      // GitHub lists at most 300 files: past that, which ones changed is not known. A renamed file counts under both names.
+      return { status, files: changed.length < 300 ? changed.flatMap(file => file.previous_filename ? [file.filename, file.previous_filename] : [file.filename]) : null };
     } catch (error) { if (/HTTP 404/.test(`${error.stderr}`)) return null; throw error; }
   };
   const commits = [];
@@ -283,6 +283,7 @@ async function main(number, checkOnly) {
   const io = teamIo(gh, {
     // The author's date: a rebase or an amend keeps it.
     started: commits.map(item => item.commit.author.date).sort()[0],
+    date: commit => { try { return gh(`${repo}/commits/${commit}`).commit.committer.date; } catch (error) { if (/HTTP (404|422)/.test(`${error.stderr}`)) return null; throw error; } },
     changedSince: commit => { const found = compare(commit, pr.head.sha); return found && ["ahead", "identical"].includes(found.status) ? found.files : null; },
     changedAt: commit => compare("main", commit)?.files ?? null
   });
@@ -291,8 +292,16 @@ async function main(number, checkOnly) {
   if (release) {
     if (gh(`${repo}/compare/${pr.head.sha}...main`).ahead_by) return "a version or its release notes can only go in on top of the latest main: merge origin/main, walk through the main flows again, push";
     const onMain = commit => ["ahead", "identical"].includes(compare(commit, "main")?.status);
-    const unbacked = releaseRefusal(pr.body, changelogSection(changelog, version), io, onMain);
+    // What the changes of this version did not try, from the lists their texts name.
+    const last = gh(`${repo}/releases/latest`).tag_name, merged = [];
+    for (const { commit } of gh(`${repo}/compare/${last}...main`).commits) {
+      const [, change] = /\(#(\d+)\)$/.exec(commit.message.split("\n")[0]) ?? [];
+      if (change) merged.push(...[...(gh(`${repo}/pulls/${change}`).body ?? "").replace(/\r/g, "").matchAll(/^Acceptance:[ \t]*(?!none)(\S+)/gm)].map(([, list]) => list));
+    }
+    const unbacked = releaseRefusal(pr.body, changelogSection(changelog, version), io, onMain, merged);
     if (unbacked) return unbacked;
+  } else if (files.some(file => !NOT_PRODUCT.test(file.filename)) && !tagged()) {
+    return `${version} is on main and has no tag yet: what goes in now would be released without the walk through the main flows. Merge after the tag`;
   }
 
   const since = new Date(Date.now() - 14 * 86400000).toISOString().slice(0, 10);
@@ -318,7 +327,9 @@ async function main(number, checkOnly) {
     const base = git("rev-parse", "origin/main");
     const behind = Number(git("rev-list", "--count", `${pr.head.sha}..${base}`));
     if (checkOnly) return void process.stdout.write(`merge-pr: #${number} is ready${behind ? `; main has ${behind} newer commit(s), so the merge first checks the two together` : ""}. Not merged (--check).\n`);
-    if (!behind || tested === base) break;
+    if (!behind) break;
+    if (release) return "main moved during the check, and a version can only go in on top of the latest main: merge origin/main, walk through the main flows again, push";
+    if (tested === base) break;
     if (tries === 2) return "main moved twice during the check. Try again";
     process.stdout.write(`merge-pr: main has ${behind} newer commit(s); checking #${number} together with ${base.slice(0, 9)}. This can take 20 minutes; until "merged" stands here, nothing is merged\n`);
     const broken = checkMerged(root, pr.head.sha, base);

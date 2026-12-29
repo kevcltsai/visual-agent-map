@@ -314,13 +314,13 @@ test('merge-pr: a product change needs an agreed list of tests that all passed, 
   const first = [agreed('T1', 'old data'), agreed('L1', 'look'), agreed('B1', 'break')];
   const pass = (test, more = {}) => ({ ...test, passes: true, commit, screenshot: `r/${test.id}.png`, note: '看到了', ...more });
   const list = (tests, more = {}) => JSON.stringify({ quote: '看得到', message, checker: 'opus, r/seen.md', untried: [], tests, ...more });
-  const team = { 'r/seen.md': 'all' }, versions = {};
+  const team = { 'r/seen.md': 'tried r/ok.json and r/trap.json' }, versions = {};
   const put = (path, ...all) => { versions[path] = all; team[path] = all.at(-1); };
   const good = () => put('r/ok.json', list(first), list(first.map(test => pass(test))));
   good();
   const io = { read: (file, ref) => (ref === undefined ? team[file] : versions[file][ref]) ?? null, size: file => file.endsWith('.png') ? 5000 : null, sha: file => file,
     history: file => file.endsWith('.png') ? [{ sha: 0, date: '2027-01-02T00:00:00Z' }] : versions[file].map((_, sha) => ({ sha, date: '2027-01-01T00:00:00Z' })),
-    started: '2027-01-01T06:00:00Z', changedSince: () => [], changedAt: () => ['core/a.ts', 'core/put-back.ts'] };
+    started: '2027-01-01T06:00:00Z', date: at => at.startsWith('f') ? null : '2027-01-01T12:00:00Z', changedSince: () => [], changedAt: () => ['core/a.ts', 'core/put-back.ts'] };
   const files = [{ filename: 'core/a.ts', changes: 40 }, { filename: 'tests/x.cjs' }];
   const says = (body, more = {}, changed = files, how = {}) => evidenceRefusal(body, changed, { ...io, ...more }, how);
   const PR = 'Acceptance: r/ok.json';
@@ -359,13 +359,20 @@ test('merge-pr: a product change needs an agreed list of tests that all passed, 
   assert.equal(says(PR), '', 'the owner took it back');
   good();
 
+  // A picture taken before the commit it is said to show: only the commit was written anew.
+  assert.match(says(PR, { date: () => '2027-01-03T00:00:00Z' }), /taken before/);
+  team['r/seen.md'] = 'something else';
+  assert.match(says(PR), /does not mention/);
+  team['r/seen.md'] = 'tried r/ok.json and r/trap.json';
+  assert.match(evidenceRefusal('Acceptance: r/ok.json\nAcceptance: r/two.json', files, { ...io, read: (file, ref) => io.read(file.replace('two', 'ok'), ref), history: file => io.history(file.replace('two', 'ok')) }, {}), /does not mention|stands for two/);
+
   const down = pass(first[0], { passes: false, commit: trapped, note: '舊圖還是舊寫法' });
   put('r/trap.json', list(first), list([down, first[1], first[2]]));
   const section = '### Points\n\n- Points are new. Old maps too.';
   const notes = [{ sentence: 'Points are new.', list: 'r/ok.json', test: 'T1' }, { sentence: 'Old maps too.', list: 'r/ok.json', test: 'T1' }];
-  const release = (more = {}, text = section, onMain = at => at === commit) => {
+  const release = (more = {}, text = section, onMain = at => at === commit, merged = []) => {
     team['r/release.json'] = JSON.stringify({ calibration: { fault: '舊圖留舊寫法', list: 'r/trap.json', test: 'T1' }, walk: 'r/ok.json', notes, ...more });
-    return releaseRefusal('Release acceptance: r/release.json', text, io, onMain);
+    return releaseRefusal('Release acceptance: r/release.json', text, io, onMain, merged);
   };
   assert.equal(release(), '');
   assert.match(releaseRefusal('', section, io, () => true), /names nothing/);
@@ -373,6 +380,21 @@ test('merge-pr: a product change needs an agreed list of tests that all passed, 
   assert.match(release({ notes: [notes[0], { ...notes[1], test: 'T9' }] }), /no passing test T9/);
   assert.match(release({ calibration: { fault: 'x', list: 'r/ok.json', test: 'T1' } }), /was not found/);
   assert.match(release({}, section, () => true), /must never be there/);
+  put('r/trap.json', list(first), list([{ ...down, commit: 'f'.repeat(40) }, first[1], first[2]]));
+  assert.match(release(), /there is no such commit/);
+  put('r/trap.json', list(first), list([down, first[1], first[2]]));
+  team['r/other.md'] = 'r/trap.json';
+  put('r/trap.json', list(first, { checker: 'opus, r/other.md' }), list([down, first[1], first[2]], { checker: 'opus, r/other.md' }));
+  assert.match(release(), /the same checker/);
+  put('r/trap.json', list(first), list([down, first[1], first[2]]));
+  const walked = team['r/ok.json'];
+  put('r/walk.json', list(first), list([tried[0], tried[1], pass(first[2], { passes: false, commit: '', withdrawn: `「這題不用了」 ${message}` })]));
+  team['r/seen.md'] += ' r/walk.json';
+  assert.equal(release({ walk: 'r/walk.json' }), '', 'a test taken back does not stop the walk');
+  assert.equal(team['r/ok.json'], walked);
+  // What was not tried, in a list of a merged change that no sentence names.
+  put('r/merged.json', list(first), list(tried, { untried: [{ what: 'Mac', notes: 'Not tried on a Mac.' }] }));
+  assert.match(release({}, section, at => at === commit, ['r/merged.json']), /Mac.*was not tried/);
   put('r/ok.json', list(first), list(tried, { untried: [{ what: 'Windows', notes: 'Not tried on Windows.' }] }));
   assert.match(release(), /Windows.*was not tried/);
   const said = `${section} Not tried on Windows.`;

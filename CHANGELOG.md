@@ -6,7 +6,7 @@ This version lets you check cards against the web when you choose, keeps VAM's o
 
 ### Check against the web, when you want it
 
-- Select a card, several cards or a few sentences and press "Check against the web". It rewrites nothing by itself.
+- Select one or more cards and press "AI", then "Check against the web". For a few sentences, select them and press "Check these sentences". Nothing is rewritten by itself.
 - For each problem you see the page's own words and a link, and decide: change, mark, remove or leave it.
 - A full research no longer compares its text with web pages by itself. It is faster; press the button, or ask the chat to verify.
 
@@ -18,7 +18,7 @@ This version lets you check cards against the web when you choose, keeps VAM's o
 
 ### Easier to read and share
 
-- "Read" shows key points beside each card, led by what your map asks. New cards from the chat get them by themselves (a setting turns this off).
+- "Read" shows key points beside each card, the most important first. New cards from the chat get them by themselves (a setting turns this off).
 - "Read" can also explain a picture card by card.
 - Exported pages work well on a phone: scroll anywhere, swipe to turn pages.
 - Translated shares now translate diagrams and linked notes, in one press.
@@ -28,14 +28,14 @@ This version lets you check cards against the web when you choose, keeps VAM's o
 - While cards are researched you see pages read, model and time. A large map no longer stops at every step.
 - "Research all" lets you pick groups of cards in one press.
 - When a number changes, VAM lists the cards that still quote the old one and can update them.
-- "Apply all" takes all tree suggestions at once. One map can hold several picture books.
+- "Apply all" takes the tree suggestions at once; merges you still apply one by one. One map can hold several picture books.
 
 ### Changes you will notice
 
-- Update VAM on your other computers before opening a new map there. VAM 0.40.0 can open it, but writes its data back into the notes it changes.
+- If you open a new map on another computer too, update VAM there first. VAM 0.40.0 can open it, but writes its data back into the notes it changes.
 - Earlier versions of notes are kept only until you close Obsidian. VAM asks before deleting the ones you already have.
 - Asking the chat to research now runs the quick research. Ask for checked facts to get the full one.
-- New keys: Tab adds a subcard, Enter a card beside it, F2 changes the title. Maintenance is now one command, so set its hotkey again.
+- New keys: Tab adds a subcard, Enter a card beside it, F2 changes the title. Maintenance commands are now one, "Maintenance and diagnostics…", so set your hotkey again.
 
 ### Also new
 
@@ -60,7 +60,8 @@ This version lets you check cards against the web when you choose, keeps VAM's o
 
 ### Known limits
 
-- After moving VAM's data out, Obsidian's graph no longer links parent and child cards, and tables built on those properties are empty. Undo steps for that map are cleared.
+- On new maps, and old ones whose data you moved out, Obsidian's graph does not link parent and child cards, notes have no link back to their parent, and tables built on VAM's properties are empty.
+- Moving VAM's data out also clears that map's undo steps.
 - AI-written key points are not checked online, so some can be wrong.
 
 ## [0.40.0] - 2026-12-25

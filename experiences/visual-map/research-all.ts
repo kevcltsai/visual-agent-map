@@ -71,11 +71,6 @@ export function planPicked(
   return { leafIds, parentIds };
 }
 
-/** The same cards, none of them researched: what 全部重新研究 plans from. */
-export function asUnresearched(nodes: readonly PlanNode[]): PlanNode[] {
-  return nodes.map(node => ({ ...node, researched: false }));
-}
-
 export interface ResearchAllSplit {
   /** Cards of the knowledge trees to research, each tree's shallow cards first. */
   knowledgeIds: string[];
@@ -178,8 +173,6 @@ export interface ResearchAllPorts {
   nodes(): PlanNode[];
   /** Only these roots run (a choice of trees, or the question trees of a mixed map); absent: every root. */
   roots?: readonly string[];
-  /** 全部重新研究: cards already researched are planned as if they were not. */
-  again?: boolean;
   /** 全部研究筆記: researched cards are left alone, parents included. */
   onlyNew?: boolean;
   /** 全部研究 of picked cards: these and no others, researched or not. */
@@ -268,13 +261,7 @@ export async function runResearchAll(ports: ResearchAllPorts, signal: AbortSigna
   const isFinal = (id: string): boolean => ports.isFinalQuestion?.(id) ?? false;
   const plan = ports.picked
     ? planPicked(ports.nodes(), ports.relations?.() ?? [], isFinal, ports.roots, ports.picked)
-    : planResearchAll(
-        ports.again ? asUnresearched(ports.nodes()) : ports.nodes(),
-        ports.relations?.() ?? [],
-        isFinal,
-        ports.roots,
-        ports.onlyNew
-      );
+    : planResearchAll(ports.nodes(), ports.relations?.() ?? [], isFinal, ports.roots, ports.onlyNew);
   // Leaves that are AI-locked or busy are skipped and counted; the rest go through one batch.
   const readyLeaves: string[] = [];
   for (const id of plan.leafIds) {

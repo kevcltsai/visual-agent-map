@@ -6,17 +6,30 @@ export interface ResearchScope {
   label: string;
   /** Its cards, in the map's order; some of them a depth leaves as they are (`scopeCards`). */
   cards: readonly ResearchPickCard[];
+  /** The cards of the row above once more, with those that may be the user's, which 完整研究 leaves out there. */
+  ownToo?: boolean;
+  /** The heading over it, where the window has more than the whole map to offer. */
+  head?: string;
+  /** Rows of one group share this number: two groups can have the same name. */
+  pair?: number;
   /** It may be chosen before the user presses anything: never a group that does researched cards again without being asked to. */
   first: boolean;
   /** Its name says that it does researched cards again. */
   again: boolean;
-  /** 完整研究 may also replace a text of the user's: only in the window 全部重新研究 opens, which says how many. */
+  /** 完整研究 may also replace a text of the user's: only in a row the user presses for it; the sentence below says how many. */
   own: boolean;
 }
 
-/** The cards of a group this depth writes: quick never over a full text, full never over the user's own unless 全部重新研究 was asked for. */
-export function scopeCards(scope: ResearchScope, depth: ResearchDepth): ResearchPickCard[] {
+/** The cards of a group this depth can write, whether or not its row is offered. */
+export function possibleCards(scope: ResearchScope, depth: ResearchDepth): ResearchPickCard[] {
   return scope.cards.filter(card => (depth === "quick" ? !card.fullOnly : scope.own || !card.own));
+}
+
+/** The cards of a group this depth writes: quick never over a full text, full never over the user's own unless the row says so. */
+export function scopeCards(scope: ResearchScope, depth: ResearchDepth): ResearchPickCard[] {
+  const taken = possibleCards(scope, depth);
+  // 「全部，已研究過的會重寫」 that would write none of them again is the row above it: nothing to choose.
+  return scope.again && !taken.some(card => card.written) ? [] : taken;
 }
 
 /** The group that is chosen when the window opens, if this depth can do something for it. */
@@ -35,13 +48,13 @@ function under(cards: readonly ResearchPickCard[], ids: Iterable<string>): Resea
 
 /**
  * The groups, in a fixed order: the cards selected on the map, their branches, the whole map, the tree of the one selected card (with several
- * trees), its branch. Every group but the first takes the cards with no text yet; when it has none left, it does all of its cards again and says so.
+ * trees), its branch. Each but the first is a heading with up to two rows: the cards nobody researched, and all of them.
  * One group is chosen at first: the cards the user selected; the tree of the selected card, as the window has always done; else the whole
  * map. With nothing left there, none is.
  */
 export function researchScopes(
   trees: readonly ResearchPickTree[],
-  { selected, tree: asked, all }: { selected: readonly string[]; tree?: string; all: boolean }
+  { selected, tree: asked }: { selected: readonly string[]; tree?: string }
 ): ResearchScope[] {
   const cards = trees.flatMap(tree => tree.cards);
   const listed = new Map(cards.map(card => [card.id, card]));
@@ -50,34 +63,38 @@ export function researchScopes(
   const tree =
     trees.length > 1 ? trees.find(item => item.rootId === asked || (one && item.cards.includes(one))) : undefined;
   const found: ResearchScope[] = [];
-  const add = (label: string, group: readonly ResearchPickCard[], first: boolean, again = false): void => {
-    const same = (other: ResearchScope): boolean =>
-      other.cards.length === group.length && group.every((card, i) => other.cards[i] === card);
-    if (group.length && !found.some(same)) found.push({ label, cards: group, first, again, own: all });
+  const same = (a: readonly ResearchPickCard[], b: readonly ResearchPickCard[]): boolean =>
+    a.length === b.length && a.every((card, i) => b[i] === card);
+  const paired: Array<readonly ResearchPickCard[]> = [];
+  /** The cards of a group nobody researched, then all of them, which writes the researched ones again. A group stands there once. */
+  const pair = (head: string, group: readonly ResearchPickCard[], first: boolean, always = false): void => {
+    if (paired.some(other => same(other, group))) return;
+    paired.push(group);
+    const left = group.filter(card => !card.written);
+    const add = (label: string, cards: readonly ResearchPickCard[], extra: Partial<ResearchScope> = {}): void => {
+      // The cards selected on the map have their own rows already.
+      if (chosen.length > 1 && same(found[0].cards, cards)) return;
+      found.push({ head, pair: paired.length, label, cards, first: false, again: false, own: false, ...extra });
+    };
+    if (left.length || always) add(t("ui.research_pick_new"), left, { first: first && left.length > 0 });
+    if (left.length < group.length) add(t("ui.research_pick_again"), group, { again: true, own: true });
+    else if (left.some(card => card.own)) add(t("ui.research_pick_all_own"), group, { own: true, ownToo: true });
   };
-  const rest = (group: readonly ResearchPickCard[], fresh: string, again: string, first: boolean): void => {
-    const left = all ? [] : group.filter(card => !card.written);
-    add(left.length ? fresh : again, left.length ? left : group, first && (all || left.length > 0), !left.length);
-  };
-  const branch = (title: string, group: readonly ResearchPickCard[], first: boolean): void =>
-    rest(group, t("ui.research_pick_new_in_0", title), t("ui.research_pick_again_in_0", title), first);
   if (chosen.length > 1) {
     const ids = new Set(chosen);
-    add(
-      t("ui.research_pick_selected"),
-      cards.filter(card => ids.has(card.id)),
-      !all
+    const picked = { cards: cards.filter(card => ids.has(card.id)), again: false };
+    found.push(
+      { ...picked, label: t("ui.research_pick_selected"), first: true, own: false },
+      { ...picked, label: t("ui.research_pick_selected_own"), first: false, own: true, ownToo: true }
     );
     const below = under(cards, ids);
-    if (below.length > ids.size)
-      rest(below, t("ui.research_pick_new_in_selected"), t("ui.research_pick_again_in_selected"), false);
+    if (below.length > ids.size) pair(t("ui.research_pick_selected_below"), below, false);
   }
-  // A tree the window was opened for, or that holds the selected card, comes before the whole map as the first choice.
-  rest(cards, t("ui.research_pick_new"), t("ui.research_pick_again"), all ? !asked : chosen.length < 2 && !tree);
-  if (tree) branch(tree.title, tree.cards, !all || !!asked);
+  pair(t("ui.research_pick_whole"), cards, chosen.length < 2 && !tree, true);
+  if (tree) pair(t("ui.research_pick_branch_0", tree.title), tree.cards, true);
   if (one) {
     const below = under(cards, [one.id]);
-    if (below.length > 1) branch(one.title, below, false);
+    if (below.length > 1 && below.length < cards.length) pair(t("ui.research_pick_branch_0", one.title), below, false);
   }
   return found;
 }

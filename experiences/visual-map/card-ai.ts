@@ -96,6 +96,9 @@ export class CardAi {
     // The minutes were measured with the web on; without it nothing is known.
     const takes = (depth: ResearchDepth) =>
       settings.webResearch === false ? "" : ` · ${minutesText(depth, 1, settings)}`;
+    // What becomes of the text a card has already, said before the press: written again, or kept with the new one added.
+    const after = note && context.textAfterResearch(note);
+    const rewrites = after ? ` · ${t(after === "kept" ? "ui.card_ai_keeps" : "ui.card_ai_rewrites")}` : "";
     return [
       {
         kind: "expand",
@@ -108,7 +111,7 @@ export class CardAi {
         kind: "research",
         quick: true,
         title: t("ui.card_menu_brief_research"),
-        note: hints.quick + takes("quick"),
+        note: hints.quick + takes("quick") + rewrites,
         icon: "scan-text",
         // The rule of the right-click's 快速研究: a short note never replaces a full research.
         off: final ?? (keepsFullResearch(note) ? t("ui.card_action_off_deeper") : busy)
@@ -116,7 +119,7 @@ export class CardAi {
       {
         kind: "research",
         title: t("ui.research_all_notes"),
-        note: hints.full + takes("full"),
+        note: hints.full + takes("full") + rewrites,
         icon: "flask-conical",
         off: final ?? busy
       },

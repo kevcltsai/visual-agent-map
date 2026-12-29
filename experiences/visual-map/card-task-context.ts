@@ -1,7 +1,8 @@
 import { withoutEarlierText } from "../../core/earlier-text";
-import { hasFullResearch } from "../../core/card-depth";
+import { cardDepth, hasFullResearch } from "../../core/card-depth";
 import { handwritingRequest } from "../../ai/note-style-handwriting";
-import { isPureAiDetail } from "../../core/detail-ai-hash";
+import { isPureAiDetail, plannedUpdateMode } from "../../core/detail-ai-hash";
+import type { UpdateMode } from "../../ai/note-style-recipe";
 import {
   cardOutputLanguage,
   existingNoteLanguage,
@@ -304,6 +305,20 @@ export class CardTaskContext {
         handwritten
       )
     );
+  }
+  /**
+   * What a research that is no whole rewrite (one card, or 快速研究) does with the text a card has: "kept", new text is added,
+   * or "rewritten". The card's own style decides, and a text that is not all the AI's is never merged into. Undefined: there is no text.
+   */
+  textAfterResearch(note: Note): "kept" | "rewritten" | undefined {
+    if (!cardDepth(note)) return undefined;
+    let mode: UpdateMode | undefined;
+    try {
+      mode = this.topicStyle(note).updateMode;
+    } catch {
+      // A style file that does not parse stops the run itself and says so there.
+    }
+    return plannedUpdateMode(mode, true, note) === "top" ? "kept" : "rewritten";
   }
   async topicReferenceGroup(
     sources: Pick<MapNode, "path">[],

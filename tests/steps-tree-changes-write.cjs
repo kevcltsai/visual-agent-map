@@ -1,7 +1,7 @@
 // Tree kinds P6: writing `aligned-to` (repository) and the changed / affected marks (view).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { fixture, core } = require('./support.cjs');
+const { fixture, core, load, obsidian } = require('./support.cjs');
 
 const MAP = 'Agent Workspace/Topics/map-a/Map.md';
 const HASH = (c) => `${c}`.repeat(14);
@@ -272,7 +272,6 @@ test('aligned-to stays out of exports, sharing, prompts and the AI layer', () =>
 
 // ---- painting ----------------------------------------------------------------------------------------------------------------
 const dom = require('./support-dom.cjs');
-const { load } = require('./support.cjs');
 
 test('painting: a changed card has no tag, only its words on hover and in its name; an affected card also the yellow look and its tag; a redraw never doubles them', async () => {
   const h = await harness({ children: 1, plan: goodPlan });
@@ -493,4 +492,20 @@ test('a mark that asks something opens a menu: why, the actions the map already 
   } finally {
     obsidian.Menu = Before;
   }
+});
+
+test('the marks go back and forth with the undo step of new summaries, after its cards; a step that refuses leaves them', async () => {
+  const { TreeAlignment } = load('experiences/visual-map/tree-alignment.ts', { obsidian });
+  const log = [], map = { id: 'm', nodes: [] }, scope = {}, before = { summary: 'old' }, after = { summary: 'new' };
+  const alignment = new TreeAlignment({});
+  alignment.followSummaries = async (of, changes, repo) => { log.push(['marks', of === map, repo === scope, ...changes.map(c => `${c.id}: ${c.before.summary} > ${c.after.summary}`)].join(' ')); };
+  let refuses = false;
+  const go = name => async given => { log.push(`${name} ${given === scope}`); if (refuses) throw new Error('changed since'); };
+  const step = { label: 'run', skipped: [], undo: go('undo'), redo: go('redo') };
+  assert.equal(alignment.followInUndo(step, map, [{ id: 'a', before, after }], redo => log.push(`then ${redo}`)), step, 'the same step: what it skipped is still read from it');
+  await step.undo(scope); await step.redo(scope);
+  assert.deepEqual(log, ['undo true', 'marks true true a: new > old', 'then false', 'redo true', 'marks true true a: old > new', 'then true']);
+  log.length = 0; refuses = true;
+  await assert.rejects(step.undo(scope), /changed since/); await assert.rejects(step.redo(scope), /changed since/);
+  assert.deepEqual(log, ['undo true', 'redo true']);
 });

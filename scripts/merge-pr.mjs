@@ -3,7 +3,7 @@
 // file; the sum passed its line limit), and CI tests a branch as it is, not as it will be after the merge. A full CI run of every
 // combination would never end while main moves every few minutes; the full run on main after the merge covers the rest. It also refuses
 // while a test file that failed on this branch and on another one within 14 days is unknown to the push check (scripts/test-push.mjs),
-// so a repeated failure becomes a check before the work lands, while real AI was run without a complete sheet ("Real AI:" line), while a text is taken off the screen without the owner's own words ("Removed:" line), while a new text on the screen has no answer to the three questions ("Text:" line), while nobody says what they saw when they opened it and tried to break it ("Tested:" lines), and while a repair names no test that fails without it ("Fixed:" lines, fixed.mjs). Exit 1 with the next step when the PR is not ready.
+// so a repeated failure becomes a check before the work lands, while real AI was run without a complete sheet ("Real AI:" line), while a text is taken off the screen without the owner's own words ("Removed:" line), while a new text on the screen has no answer to the three questions ("Text:" line), while nobody says what they saw when they opened it and tried to break it ("Tested:" lines), while a repair names no test that fails without it ("Fixed:" lines, fixed.mjs), while a product change has no record with a screenshot for every question of an exam written before it ("Evidence:" line), and while a new version has a sentence of release notes without such a record ("Release evidence:" line, evidence.mjs). Exit 1 with the next step when the PR is not ready.
 // --check only says whether it would merge. Run it in the background: the check of the merged result took 4 to 6 minutes, and 18 with
 // 14 Fixed: lines to replay and break-tests (2026-12-27); one cut off after 10 merges nothing and says nothing.
 import { execFileSync, spawnSync } from "node:child_process";
@@ -12,6 +12,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { failuresOfRun } from "./ci-repeat-failures.mjs";
+import { changelogSection } from "./changelog-section.mjs";
+import { evidenceRefusal, releaseRefusal } from "./evidence.mjs";
 import { NOT_PRODUCT, fixedLines, unprovenBy } from "./fixed.mjs";
 import { INVENTORY, beforeRefusal, goneRefusal } from "./screens.mjs";
 import { listedMarks } from "./wander/old-marks.mjs";
@@ -237,6 +239,16 @@ export function checkSheet(id, read) {
   }
 }
 
+// What evidence.mjs reads from the team repository, and from the PR.
+function teamIo(gh, read, pr) {
+  const path = file => file.split("/").map(encodeURIComponent).join("/");
+  const size = file => {
+    try { return gh(`${TEAM}/${path(file)}`).size ?? null; } catch { return null; }
+  };
+  const history = file => gh(`repos/kevcltsai/vam-ai-team/commits?path=${path(file)}&per_page=5`).map(item => item.commit.committer.date);
+  return { read, size, history, ...pr };
+}
+
 // The files that test-push.mjs, as it is at the PR's head, names neither as a push check nor as CI only.
 export const unknownTo = (pushSource, files) => files.filter(file => !pushSource.includes(`"${file}"`));
 
@@ -300,6 +312,27 @@ async function main(number, checkOnly) {
   if (unasked) return unasked;
   const fixed = fixedLines(pr.body, files.some(file => !NOT_PRODUCT.test(file.filename)));
   if (fixed.why) return fixed.why;
+
+  const changelog = at(pr.head.sha, "CHANGELOG.md"), manifest = at(pr.head.sha, "manifest.json");
+  const version = files.some(file => file.filename === "manifest.json") && JSON.parse(manifest).version;
+  const release = Boolean(version) && version !== JSON.parse(at("main", "manifest.json")).version;
+  const io = teamIo(gh, read, {
+    started: gh(`${repo}/pulls/${number}/commits?per_page=1`)[0].commit.committer.date,
+    changedSince: commit => {
+      try {
+        const { status, files: changed = [] } = gh(`${repo}/compare/${commit}...${pr.head.sha}`);
+        // GitHub lists at most 300 files: past that, which ones changed is not known.
+        return ["ahead", "identical"].includes(status) && changed.length < 300 ? changed.map(file => file.filename) : null;
+      } catch { return null; }
+    }
+  });
+  const unshown = evidenceRefusal(pr.body, files, io, release);
+  if (unshown) return unshown;
+  if (release) {
+    const onMain = commit => ["ahead", "identical"].includes(gh(`${repo}/compare/${commit}...main`).status);
+    const unbacked = releaseRefusal(pr.body, changelogSection(changelog, version), io, onMain);
+    if (unbacked) return unbacked;
+  }
 
   const since = new Date(Date.now() - 14 * 86400000).toISOString().slice(0, 10);
   const failed = gh(`${repo}/actions/workflows/ci.yml/runs?status=failure&created=%3E%3D${since}&per_page=100`).workflow_runs;

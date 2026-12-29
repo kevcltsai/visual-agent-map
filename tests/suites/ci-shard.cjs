@@ -306,6 +306,50 @@ test('merge-pr: two branches that each pass but break the check together are not
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('merge-pr: a product change needs a record with a screenshot for every question of an exam written before it', async () => {
+  const { evidenceRefusal, releaseRefusal } = await mod('evidence.mjs');
+  const commit = 'a'.repeat(40), trapped = 'b'.repeat(40);
+  const record = ({ at = commit, verdict = '過', shot = 'r/1.png', untried = '沒有', extra = '' } = {}) =>
+    `commit：${at}\n原話：「看得到」\n入口：卡片右鍵\n資料：新圖、舊圖\n碰到的檔案：core/a.ts\n出題者：opus, r/exam.md\n檢查者：opus, r/seen.md\n沒驗：${untried}\n${extra}考題：\n- 舊圖看得到新寫法 → ${verdict}｜看到新的重點｜${shot}\n`;
+  const team = { 'r/exam.md': '- 舊圖看得到新寫法\n', 'r/seen.md': 'all', 'r/ok.md': record() };
+  const io = { read: file => team[file] ?? null, size: file => file.endsWith('.png') ? 5000 : null, history: () => ['2026-12-01T00:00:00Z'], started: '2026-12-02T00:00:00Z', changedSince: () => [] };
+  const files = [{ filename: 'core/a.ts', changes: 40 }, { filename: 'tests/x.cjs' }];
+  const says = (body, extra = {}, changed = files) => evidenceRefusal(body, changed, { ...io, ...extra });
+  assert.equal(says('Evidence: r/ok.md'), '');
+  assert.equal(says('', {}, [{ filename: 'scripts/x.mjs' }, { filename: 'README.md' }]), '');
+  // What PR 1013 came with: lines that say it was tried, and no record.
+  assert.match(says('Tested: opened | a map | points changed | Linux\nTested: looked | not needed: no layout changed'), /names no record/);
+  assert.match(says('Evidence: r/none.md'), /there is no record/);
+  assert.match(says('Evidence: none - only the prompt changed'), /only for a few words/);
+  assert.equal(says('Evidence: none - one misspelled word', {}, [{ filename: 'i18n/en.ts', changes: 2 }]), '');
+  assert.match(says('Evidence: r/ok.md', { size: () => null }), /no screenshot/);
+  assert.match(says('Evidence: r/ok.md', { history: () => ['2026-12-03T00:00:00Z'] }), /after the work began/);
+  assert.match(says('Evidence: r/ok.md', { history: () => ['2026-12-01T00:00:00Z', '2026-12-01T01:00:00Z'] }), /was changed after/);
+  assert.match(says('Evidence: r/ok.md', { changedSince: () => ['core/a.ts'] }), /changed after/);
+  assert.equal(says('Evidence: r/ok.md', { changedSince: () => ['core/other.ts'] }), '');
+  assert.match(says('Evidence: r/ok.md', { changedSince: () => null }), /not built on/);
+  assert.match(says('Evidence: r/ok.md', {}, [...files, { filename: 'core/b.ts' }]), /leaves out core\/b.ts/);
+  team['r/bad.md'] = record({ verdict: '不過' });
+  assert.match(says('Evidence: r/bad.md'), /did not pass/);
+  team['r/exam2.md'] = '- 舊圖看得到新寫法\n- 新圖也是\n';
+  team['r/short.md'] = record().replace('r/exam.md', 'r/exam2.md');
+  assert.match(says('Evidence: r/short.md'), /leaves out 1 question/);
+
+  team['r/trap.md'] = record({ at: trapped, verdict: '不過' });
+  const table = (trap = 'r/trap.md', rows = '- 「Points are new.」 → r/ok.md\n- 「Old maps too.」 → r/ok.md') => `commit：${commit}\n考官測試：舊圖留舊寫法 | 抓到 | ${trap}\n主流程走查：r/ok.md\n${rows}\n`;
+  const section = '### Points\n\n- Points are new. Old maps too.';
+  const release = (text, notes = section, onMain = at => at === commit) => { team['r/release.md'] = text; return releaseRefusal('Release evidence: r/release.md', notes, io, onMain); };
+  assert.equal(release(table()), '');
+  assert.match(releaseRefusal('', section, io, () => true), /names no table/);
+  assert.match(release(table('r/trap.md', '- 「Points are new.」 → r/ok.md')), /1 sentence\(s\).*Old maps too/);
+  assert.match(release(table('r/ok.md')), /was not caught/);
+  assert.match(release(table(), section, () => true), /must never be there/);
+  team['r/half.md'] = record({ untried: 'Windows', extra: '公開說法：Not tried on Windows.\n' });
+  const half = table('r/trap.md', '- 「Points are new.」 → r/half.md\n- 「Old maps too.」 → r/ok.md');
+  assert.match(release(half), /was not tried \(Windows\)/);
+  assert.equal(release(`${half}- 「Not tried on Windows.」 → r/ok.md\n`, `${section} Not tried on Windows.`), '');
+});
+
 test('a repeated failure: its file is read from the log, an unchecked push is named, and merge-pr wants the file in the push check', async () => {
   const { failedFiles, uncheckedPush } = await mod('ci-repeat-failures.mjs');
   const { withFile, files, ciOnly, MAX_SECONDS } = await mod('test-push.mjs');

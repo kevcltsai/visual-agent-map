@@ -2140,25 +2140,23 @@ export class VisualAgentMapView extends ItemView {
       pushHints: map => pushHintsFor(map, this.mapCanvas.cardEls, this.mapCanvas.summaryEls)
     }));
   }
-  private concludeState?: ConcludeMap;
   /** The sentences of the cards with cards under them, written after the map stands (conclude-map.ts). */
-  get conclude(): ConcludeMap {
-    return (this.concludeState ??= new ConcludeMap({
-      plugin: () => this.plugin,
-      session: () => this.session,
-      closed: () => this.closed,
-      captureSession: () => this.mapQueue.captureBackgroundSession(),
-      chat: () => this.chat,
-      chatBusy: () => this.chatTurns.busy || this.chatTurns.round !== null,
-      runAvailability: () => this.runAvailability,
-      cardContext: () => this.cardContext,
-      cardRuns: () => this.cardRuns,
-      mapWrite: () => this.mapWrite,
-      onTab: node => this.treeProof.plain.locks(node.id),
-      repaints: () => this,
-      updateHistoryButtons: () => this.historyTravel.updateHistoryButtons()
-    }));
-  }
+  readonly conclude = new ConcludeMap({
+    plugin: () => this.plugin,
+    session: () => this.session,
+    closed: () => this.closed,
+    captureSession: () => this.mapQueue.captureBackgroundSession(),
+    chat: () => this.chat,
+    chatBusy: () => this.chatTurns.busy || this.chatTurns.round !== null,
+    runAvailability: () => this.runAvailability,
+    cardContext: () => this.cardContext,
+    cardRuns: () => this.cardRuns,
+    mapWrite: () => this.mapWrite,
+    noteRecord: () => this.noteRecord,
+    onTab: node => this.treeProof.plain.locks(node.id),
+    repaints: () => this,
+    updateHistoryButtons: () => this.historyTravel.updateHistoryButtons()
+  });
   private chapterRewriteState?: BookChapterRewrite;
   /** Rewrite one chapter or the chapter pages, and pick a chapter's role: the card menu and the bar's questions (book-chapter-rewrite.ts). */
   private get chapterRewrite(): BookChapterRewrite {

@@ -5,11 +5,13 @@ import { errorMessage } from "../../core/error-message";
 import { logErrorNotice } from "../../ui/error-notice-log";
 import { renderBackgroundStatus } from "../../ui/background-run";
 import type { MapNode } from "../../map-model";
+import type { NotePatch } from "../../repository";
 import { plainNotice, providerReason, rawErrorText } from "../../ai/plain-error";
 import { readBookPipeline } from "../../core/book-pipeline/model";
 import { takeBooksOf } from "../../core/book-pipeline/books";
 import { t, type TranslationKey } from "../../i18n";
 import { ChoiceModal } from "../../ui/modals/choice-modal";
+import type { AiWriteAnswer } from "./ai-note-write";
 import { bookTokensAtLeastOne } from "./book-tokens-text";
 import type { CardRuns } from "./card-runs";
 import type { CardTaskContext } from "./card-task-context";
@@ -20,10 +22,12 @@ import type { MadeMap } from "./chat-turns";
 import { errorNotice } from "./note-style-picker";
 import type { MapSession } from "./session/map-session";
 import type { MapWrite } from "./map-write";
+import type { NoteWriteRecord } from "./note-write-record";
 import {
   BackgroundCardWrites,
   type BackgroundCardWritesHost,
-  type BackgroundRunResult
+  type BackgroundRunResult,
+  type GuardedCardWrite
 } from "./background-card-writes";
 import { CONCLUDE_MIN_NEW, ParentConclusions, type MadeCardsHost } from "./parent-conclusions";
 import { QuickPoints, type PointsPlan, type PointsScope } from "./quick-points";
@@ -53,6 +57,7 @@ export interface ConcludeMapHost {
   cardContext(): CardTaskContext;
   cardRuns(): CardRuns;
   mapWrite(): MapWrite;
+  noteRecord(): Pick<NoteWriteRecord, "writer">;
   onTab(node: MapNode): boolean;
   repaints(): HeldRepaints;
   updateHistoryButtons(): void;
@@ -96,7 +101,7 @@ export class ConcludeMap {
       chatBusy: () => host.chatBusy(),
       mutate: work => host.plugin().mutate(work),
       freshNotesOf,
-      write: (node, patch, sink) => host.mapWrite().noteChange(node, patch, sink, true),
+      write: change => this.write(change),
       updateHistoryButtons: () => host.updateHistoryButtons(),
       drawnOnce: work => drawnOnce(host.repaints(), work),
       runningChanged: () => host.repaints().render()
@@ -105,6 +110,28 @@ export class ConcludeMap {
     this.quickPoints = new QuickPoints(cards);
     this.sentences = new BackgroundCardWrites(writes, this.upperCards);
     this.points = new BackgroundCardWrites(writes, this.quickPoints);
+  }
+  /** One card, through the one way an AI result goes into a note, with the undo a change of a card on the map has. */
+  private async write({ node, read, patch, stopped, sink }: GuardedCardWrite): Promise<AiWriteAnswer> {
+    const session = this.host.session();
+    session.assertWritable(node.path);
+    let made: NotePatch | null = null;
+    return this.host.noteRecord().writer.write({
+      path: node.path,
+      map: session.map ?? undefined,
+      read,
+      // `patch` looks at the note as it is now and says itself whether it still is the card the AI was asked about.
+      version: () => "",
+      stopped,
+      inQueue: true,
+      // As every change of the map in this window: the other windows keep theirs, and an undo there refuses on the text.
+      keepsOtherHistories: true,
+      content: now => {
+        made = patch(now);
+        return made ? { patch: made } : undefined;
+      },
+      written: ({ before, after }) => this.host.mapWrite().noteChanged(node, made!, before, after, sink)
+    });
   }
   /** The chat made cards. They are on the screen already and nobody waits for what is written here; each group shows as it comes. */
   newMap(made: MadeMap): void {

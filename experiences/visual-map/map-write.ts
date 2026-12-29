@@ -529,8 +529,30 @@ export class MapWrite {
     kept?: (kept: KeptOfUser) => void
   ): Promise<"written" | "discarded"> {
     this.session.assertWritable(node.path);
-    const current = await this.plugin.repo.readNote(node.path, this.map ?? undefined),
-      before: NotePatch = {};
+    const current = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
+    if (Object.keys(patch).every(key => current[key as keyof Note] === (patch as Partial<Note>)[key as keyof Note]))
+      return "written";
+    // A write the guarded commit discarded changed nothing: no undo step, no task stop, no cache update.
+    if (
+      (await this.plugin.repo.updateNoteGuarded(node.path, patch, {
+        ...(rejectAiCard === "lock" ? { rejectAiLock: true } : { rejectAiCard }),
+        ...(kept ? { kept } : {})
+      })) === "discarded"
+    )
+      return "discarded";
+    const after = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
+    await this.noteChanged(node, patch, current, after, sink);
+    return "written";
+  }
+  /** What follows a write of `patch` to a card's note, whoever wrote it: its undo entry, the runs its new text ends, the card on the screen. */
+  async noteChanged(
+    node: MapNode,
+    patch: NotePatch,
+    current: Note,
+    after: Note,
+    sink: (entry: Action) => void
+  ): Promise<void> {
+    const before: NotePatch = {};
     for (const key of Object.keys(patch) as (keyof Note)[]) (before as Record<string, unknown>)[key] = current[key];
     before.tagNames = current.tagNames;
     // A summary can rewrite the preview, so its undo restores the preview text and its bookkeeping too. The text is the
@@ -546,17 +568,6 @@ export class MapWrite {
       before.previewInitialized = current.previewInitialized;
       before.previewAutoHash = current.previewAutoHash;
     }
-    if (Object.keys(patch).every(key => current[key as keyof Note] === (patch as Partial<Note>)[key as keyof Note]))
-      return "written";
-    // A write the guarded commit discarded changed nothing: no undo step, no task stop, no cache update.
-    if (
-      (await this.plugin.repo.updateNoteGuarded(node.path, patch, {
-        ...(rejectAiCard === "lock" ? { rejectAiLock: true } : { rejectAiCard }),
-        ...(kept ? { kept } : {})
-      })) === "discarded"
-    )
-      return "discarded";
-    const after = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
     const written = followsSummary ? after : null;
     const marks = followingMarks(patch, current, after);
     // An AI's text says who wrote the Detail, and an old conclusion of the user's may have gone into it.
@@ -608,7 +619,6 @@ export class MapWrite {
     });
     this.notes.set(node.id, after);
     this.render();
-    return "written";
   }
   /** The file of a renamed card gets the new name too; when it cannot, the card has its name all the same and only the log says so. */
   private async followName(node: MapNode, was: string, title: string): Promise<Action | undefined> {

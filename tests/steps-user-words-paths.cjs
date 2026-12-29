@@ -293,7 +293,7 @@ test('a step that rewrites the note file itself (a chapter proofread, a drawing)
  */
 const NOTE_WRITES = {
   // The text of an AI, with `aiDetail`.
-  ai: { 'chat-action-writer': 4, 'merge-flow': 1, 'map-write': 4, 'conclude-map': 1, 'topic-run-ports': 2, 'outline-import': 1 },
+  ai: { 'chat-action-writer': 4, 'merge-flow': 1, 'map-write': 4, 'topic-run-ports': 2, 'outline-import': 1 },
   // Steps of the picture book and other AI writers: always through a port that adds `rejectAiCard`, or with it.
   aiStep: { 'ai-note-write': 5, 'book-chapter-pictures': 1, 'book-cover-migration': 1, 'book-figure-compose': 1, 'book-pipeline-run': 13, 'book-plan-clear': 1, 'book-plan-chat': 4, 'chat-cover-writes': 2, 'neighbour-plans': 3, 'note-tag-repair': 1, 'plan-edit': 2, 'proof-step': 4, 'research-covers': 3, 'run-global': 2, 'run-plan': 2, 'run-proof': 3, 'run-writes': 3, 'structure-undo': 2, 'structure-write': 2, view: 2 },
   // What the user typed or chose, an undo, or a write with no text in it (a status, a title).

@@ -7,11 +7,26 @@ import type { ModelChoice } from "../../ai/model-resolution";
 import { joinSteps, type History } from "../../map-history";
 import type { MapDocument, MapNode } from "../../map-model";
 import type { Note, NotePatch } from "../../repository";
+import type { AiWriteAnswer } from "./ai-note-write";
 import type { ChatReplyStep } from "./merge-drafts";
 import type { Action } from "./session/map-session";
 
 /** How often a run looks whether the map is still open and the chat still busy. */
 const IDLE_CHECK_MS = 500;
+/** How often a card is looked at again whose file changed at the very write. */
+const WRITE_ATTEMPTS = 3;
+
+/** One card to write, already in the mutation queue. */
+export interface GuardedCardWrite {
+  node: MapNode;
+  /** Its note as the run just read it. */
+  read: Note;
+  /** What is written, given the note as it is at the write; null: nothing after all. */
+  patch: (now: Note) => NotePatch | null;
+  stopped: () => boolean;
+  /** Gets the undo entry of what was written. */
+  sink: (entry: Action) => void;
+}
 
 /** What a run needs of the open map. */
 export interface BackgroundCardWritesHost {
@@ -23,8 +38,8 @@ export interface BackgroundCardWritesHost {
   chatBusy(): boolean;
   mutate(work: () => Promise<void>): Promise<unknown>;
   freshNotesOf(ids: readonly string[]): Promise<Map<string, Note>>;
-  /** Writes one card, already in the mutation queue; its undo entry goes to `sink`. */
-  write(node: MapNode, patch: NotePatch, sink: (entry: Action) => void): Promise<"written" | "discarded">;
+  /** Writes one card, only over the file it was made for: "edited" when the user typed in it meanwhile. */
+  write(change: GuardedCardWrite): Promise<Pick<AiWriteAnswer, "answer"> & { error?: unknown }>;
   updateHistoryButtons(): void;
   /** The map is redrawn once after `work`, not at each card it writes: on a big map every redraw stops the window. */
   drawnOnce(work: () => Promise<void>): Promise<void>;
@@ -180,11 +195,7 @@ export class BackgroundCardWrites<Scope> {
             if (!run.alive()) break;
             const node = byId.get(write.id);
             if (!node) continue;
-            // Read right before its write: the file may have been typed in while the cards before it were written.
-            const notes = await this.host.freshNotesOf([write.id, ...(write.madeFrom ?? [])]);
-            const patch = write.patch(node, { map, byId, notes });
-            if (!patch) continue;
-            if ((await this.host.write(node, patch, entry => entries.push(entry))) !== "written") continue;
+            if (!(await this.writeCard(write, node, { map, byId }, run, entry => entries.push(entry)))) continue;
             if (write.clears) run.cleared++;
             else run.written++;
             write.written?.();
@@ -195,6 +206,32 @@ export class BackgroundCardWrites<Scope> {
       }
     });
     return !busy;
+  }
+
+  /** Whether the card was written. One that somebody typed in at the very write is looked at again: it may still be the card the AI read. */
+  private async writeCard(
+    write: CardWrite,
+    node: MapNode,
+    at: Pick<CardsNow, "map" | "byId">,
+    run: Run,
+    sink: (entry: Action) => void
+  ): Promise<boolean> {
+    for (let attempt = 0; attempt < WRITE_ATTEMPTS && run.alive(); attempt++) {
+      // Read right before its write: the file may have been typed in while the cards before it were written.
+      const notes = await this.host.freshNotesOf([write.id, ...(write.madeFrom ?? [])]);
+      const read = notes.get(write.id);
+      if (!read) return false;
+      const { answer, error } = await this.host.write({
+        node,
+        read,
+        patch: now => write.patch(node, { ...at, notes: new Map([...notes, [write.id, now]]) }),
+        stopped: () => !run.alive(),
+        sink
+      });
+      if (answer === "gone") throw error;
+      if (answer !== "edited") return answer === "written";
+    }
+    return false;
   }
 
   /** The undo of what was just written: with the reply that made the cards, with the calls of this run before it, or a step of its own. */

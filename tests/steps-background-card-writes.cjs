@@ -23,12 +23,17 @@ function made(calls, { atOnce = 1, ids = ['a', 'b', 'c', 'd'] } = {}) {
     map: () => map, history: () => history, captureSession: () => () => state.open, chatBusy: () => state.chat,
     mutate: work => (queue = queue.then(work, work)),
     freshNotesOf: async wanted => new Map(wanted.map(id => [id, { summary: text.get(id) }])),
-    write: async (node, patch, sink) => {
+    write: async ({ node, read, patch: ask, stopped, sink }) => {
+      const patch = ask({ summary: text.get(node.id) }); assert.equal(typeof read.summary, 'string');
+      if (!patch) return { answer: 'refused' };
+      const made = text.get(node.id);
       await state.before?.(node.id);
-      if (state.refuse === node.id) return 'discarded';
+      if (state.refuse?.[node.id]) return state.refuse[node.id];
+      if (stopped()) return { answer: 'stopped' };
+      if (text.get(node.id) !== made) return { answer: 'edited' };
       const was = text.get(node.id); text.set(node.id, patch.summary); log.push(node.id);
       sink({ undo: async () => void text.set(node.id, was), redo: async () => void text.set(node.id, patch.summary) });
-      return 'written';
+      return { answer: 'written' };
     },
     updateHistoryButtons() {}, drawnOnce: work => work(), runningChanged: () => state.busy.push(runner.busy)
   };
@@ -106,7 +111,7 @@ test('its calls are one undo step, and another step in between ends it', async (
 
 test('a card that changed, was deleted or was refused is passed over; the count is of cards written, those that only lost something apart', async () => {
   const h = made([async ({ write }) => [write('a'), write('gone'), write('b'), write('c', { clears: true }), write('d')]]);
-  h.state.refuse = 'b'; h.state.before = async id => { if (id === 'c') h.text.set('d', 'typed'); };
+  h.state.refuse = { b: { answer: 'locked' } }; h.state.before = async id => { if (id === 'c') h.text.set('d', 'typed'); };
   same(await h.run(), { written: 1, cleared: 1 });
   assert.equal(h.words(), 'a! b c! typed');
 });
@@ -125,6 +130,24 @@ test('a write that fails half-way: what was written before it still has its undo
   const { error, written } = await h.run();
   same([error.message.replace('Error: ', ''), written, h.words()], ['disk', 1, 'a! b c d']);
   await h.history.undoEntry.undo(); assert.equal(h.words(), 'a b c d');
+});
+
+test('typed in at the very write: the words stay; a card that still is the one the AI read is written after another look', async () => {
+  const h = made([async ({ write }) => [write('a'), write('b', { patch: (_node, { notes }) => ({ summary: `${notes.get('b').summary}!` }) }), write('c')]]);
+  const looks = [];
+  h.state.before = async id => { looks.push(id); if (looks.length < 3) h.text.set(id, `${id} typed`); };
+  same(await h.run(), { written: 2, cleared: 0 });
+  same([h.words(), looks], ['a typed b typed! c! d', ['a', 'b', 'b', 'c']]);
+  const always = made([one('a')]); let tries = 0;
+  always.state.refuse = { get a() { tries++; return { answer: 'edited' }; } };
+  same([await always.run(), always.words()], [{ written: 0, cleared: 0 }, 'a b c d']); assert.ok(tries <= 6, 'it is given up');
+});
+
+test('Stop at the very write: that card is left; a note that cannot be read is a failure', async () => {
+  const h = made([one('a')]); h.state.before = async () => h.runner.stop();
+  same([await h.run(), h.words()], [{ written: 0, cleared: 0, stopped: true }, 'a b c d']);
+  const gone = made([one('a')]); gone.state.refuse = { a: { answer: 'gone', error: new Error('no file') } };
+  assert.match(String((await gone.run()).error), /no file/);
 });
 
 test('a second run waits for the first', async () => {

@@ -340,8 +340,8 @@ test('the command pressed while the step after a new map still runs is done afte
 
 test('words typed into a note while the cards before it are written stay', async () => {
   const h = await built({ on: false, tree: BIG.map(a => (a.summary.length > 900 ? { ...a, summary: 'Short.' } : a)) }); await h.settled();
-  const write = h.view.mapWrite.noteChange.bind(h.view.mapWrite); let first = true, typed;
-  h.view.mapWrite.noteChange = async (node, ...rest) => {
+  const write = h.view.mapWrite.noteChanged.bind(h.view.mapWrite); let first = true, typed;
+  h.view.mapWrite.noteChanged = async (node, ...rest) => {
     const done = await write(node, ...rest);
     if (first) {
       first = false;

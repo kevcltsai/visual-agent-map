@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- "Research all" and "Re-research all" are one window now. It opens on the cards nobody researched yet; "All" is the row below. Before you start, it says how many cards already have content and are rewritten, how many keep their text, and where the old version is.
+- The "AI" menu of a card says what a quick or full research does with the text the card already has.
 - Researching or expanding a card starts from what its summary says. The text first explains that in plain words, with an example and what it is good for, and only then compares and judges; a summary that turns out wrong is corrected. The sentence in the message field names what a deep research will make clear, and you can still change it.
 - A detailed summary that a research updates no longer ends in half a sentence.
 - A quick research no longer leaves the names of web pages behind as loose words in the text.

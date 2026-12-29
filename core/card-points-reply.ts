@@ -46,8 +46,8 @@ export function withCardPoints(summary: string, points: readonly string[]): stri
 type Previewed = Pick<Note, "summary" | "preview" | "previewSection" | "previewAutoHash" | "previewInitialized">;
 type Card = Parameters<typeof summaryOwner>[0] & Previewed & Pick<Note, "detail" | "pointsFrom">;
 /** The preview when it says more than the sentence: a new note's preview repeats that. */
-export const previewOf = (note: Pick<Note, "summary" | "preview">): string =>
-  note.preview.trim() === note.summary.trim() || isPlaceholder(note.preview) ? "" : note.preview.trim();
+export const previewOf = ({ summary, preview = "" }: Pick<Note, "summary"> & Partial<Pick<Note, "preview">>): string =>
+  preview.trim() === summary.trim() || isPlaceholder(preview) ? "" : preview.trim();
 /** The user wrote or changed the preview, or nobody can tell who did. */
 export const previewIsTheirs = (note: Previewed): boolean =>
   !!previewOf(note) &&

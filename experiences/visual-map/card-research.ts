@@ -608,9 +608,13 @@ export class CardResearchRun {
     // Model text never makes a hidden callout (the stylesheet hides that type vault-wide); the pipeline writes its own after this.
     const preview = result.preview || (own ? summaryLead(result.summary) : "");
     const summaryOver = (latest: Note): Partial<NotePatch> => {
-      if (options.pipeline?.keepSummary) return own ? { summaryTextHash: SUMMARY_MANUAL } : {};
-      const reply = { summary: neutralizeText(result.summary), cardPoints: result.cardPoints === true };
-      return summaryOfReply(latest, reply, own);
+      const summary = neutralizeText(result.summary);
+      if (context.researchDepth === "fast" && !options.pipeline)
+        return summaryOfReply(latest, { summary, cardPoints: result.cardPoints === true }, own);
+      return {
+        ...(options.pipeline?.keepSummary ? {} : { summary: own ? latest.summary : summary }),
+        ...(own ? { summaryTextHash: SUMMARY_MANUAL } : {})
+      };
     };
     const patchOver = (latest: Note, detail: string): NotePatch => ({
       ...summaryOver(latest),
@@ -970,15 +974,17 @@ export class CardResearchRun {
     const anchorText = options.anchorContext?.(outputLanguage) || undefined;
     const mapTree = options.pipeline ? null : options.mapTree?.(instructionLanguageOf(outputLanguage));
     const ownWords = userWordsOf(note);
+    // Only 淺研究. 深度研究 stays as it was in 0.41.0 for now (the owner, 2026-12-30: 「深度研究先不要修」).
+    const writesPoints = !options.pipeline && overrides.researchDepth === "fast";
     const context: TaskContext = withThinkingOrigin(
       {
         title: note.title,
-        ...(options.pipeline
-          ? {
+        ...(writesPoints
+          ? askForPoints(note, summaryForPrompt(note.summary, outputLanguage))
+          : {
               summary: summaryForPrompt(note.summary, outputLanguage),
               ...(hasUncheckedPoints(note) ? { uncheckedPoints: true as const } : {})
-            }
-          : askForPoints(note, summaryForPrompt(note.summary, outputLanguage))),
+            }),
         rules: "",
         detail: withoutEarlierText(note.detail),
         task: note.prompt,

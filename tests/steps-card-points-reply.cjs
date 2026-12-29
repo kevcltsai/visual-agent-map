@@ -45,7 +45,7 @@ test('a 詳細摘要 keeps its whole paragraph above the points, and a point may
 });
 
 async function built(notes, over = {}) {
-  const h = await fast({ make: raHarness, knowledge: over.knowledge ?? true, children: 2, language: 'zh-TW', ask: entry => createTaskStep('task.run', {}).parse(JSON.stringify({ ...reply(over.reply), detail: `${DETAIL}\n\nNEW-${entry.title}` }), { context: entry.context, language: 'zh-TW', providerLabel: 'x' }) });
+  const h = await fast({ make: raHarness, knowledge: over.knowledge ?? true, children: 2, language: 'zh-TW', ask: entry => (over.asked?.push(entry), createTaskStep('task.run', {}).parse(JSON.stringify({ ...reply(over.reply), detail: `${DETAIL}\n\nNEW-${entry.title}` }), { context: entry.context, language: 'zh-TW', providerLabel: 'x' })) });
   Object.assign(h.host.settings, { cliModel: 'claude:opus', planThenSearch: false });
   h.host.currentModelChoice = () => ({ model: 'claude:opus', reasoning: 'low' });
   h.host.logs = { appendLog: () => {} };
@@ -64,8 +64,6 @@ const CARDS = {
 const RUNS = {
   '淺研究 of one card': [h => h.view.treeProof.levels.card(h.kids[0].id), h => [h.kids[0]]],
   '淺研究 of all cards': [h => h.view.treeProof.levels.start('preview'), h => h.kids],
-  '深度研究 of all cards': [h => h.view.researchAll.startResearchAll(undefined, true), h => [h.root, ...h.kids]],
-  '深度研究 of a question tree, the parent integrated': [h => h.view.researchAll.startResearchAll(undefined, true), h => [h.root, ...h.kids], false],
   'integration of one card': [h => h.view.topicIntegration.integrateSubtree(h.root, new AbortController().signal, []), h => [h.root]]
 };
 const go = async (h, run) => { await run(h); await poll(() => !h.view.researchBar.researchAllRunning(), 'the run ends'); await settled(); };
@@ -84,6 +82,22 @@ for (const [had, notes] of Object.entries(CARDS)) for (const [name, [run, cards,
     }
   });
 }
+
+// The owner, 2026-12-30: 「深度研究先不要修」.
+for (const [had, notes] of Object.entries(CARDS)) test(`深度研究, ${had}: asked and written as before, without points; the command can still write them`, async () => {
+  const asked = [], h = await built(notes, { asked });
+  await go(h, x => x.view.researchAll.startResearchAll(undefined, true));
+  const kids = asked.filter(({ context: sent }) => sent.mode === 'task');
+  assert.ok(kids.length >= 2);
+  for (const { context: sent } of kids) assert.deepEqual([sent.cardPoints, sent.summary], [undefined, notes.summary]);
+  for (const node of h.kids) {
+    const note = await h.note(node);
+    // A reply without a list never took the place of one.
+    assert.deepEqual([note.summary, note.pointsFrom ?? ''], [notes.summary === list ? list : '太酸多半是味道沒帶出來。', '']);
+    assert.doesNotMatch(right(note).join(' '), /萃取\n/);
+    assert.equal(plain(load('experiences/visual-map/quick-points.ts', { obsidian }).standingOf(note)), 'old');
+  }
+});
 
 test('a sentence the user wrote stays and the points stand under it; points the user wrote stay as they are', async () => {
   for (const run of [RUNS['淺研究 of one card'], RUNS['integration of one card']]) {

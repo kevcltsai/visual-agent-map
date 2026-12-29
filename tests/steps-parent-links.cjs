@@ -110,6 +110,11 @@ test('what the user typed inside the block of links, or where they took its end 
   }
 });
 
+test('a line VAM takes from the properties of the note is written once, however often the note is written', async () => {
+  const s = await setup({ old: true }), { repo } = s, note = s.notes[1]; s.contents.set(note, s.contents.get(note).replace('agent-map-references:\n', 'agent-map-references:\n  - "參考：[[別的]]"\n'));
+  for (const detail of ['一', '二', '三']) { await repo.updateNote(note, { detail }); assert.equal(s.contents.get(note).split('- 參考：[[別的]]').length, 2, detail); }
+});
+
 test('a note that ends at the sign its block starts with takes the line and gives it back', () => {
   const cut = 'x\n\n<!-- visual-agent-map:references:start -->', on = withParentLink(cut, 'a/甲.md', 'zh-TW');
   assert.match(on, /^- 母議題：\[\[a\/甲\]\]$/m); assert.doesNotMatch(withParentLink(on, null, 'zh-TW'), /母議題/);

@@ -224,18 +224,20 @@ function closed(content: string): string {
 }
 /**
  * The note before it is written anew, which writes its block of references anew too: the block has an end, and what the user typed in it
- * stands below it, as they wrote it.
+ * stands below it, as they wrote it. `known`: the entries of its properties, which are written there whatever they say.
  */
-export function freedReferences(note: string): string {
+export function freedReferences(note: string, known?: unknown): string {
   const content = closed(note);
   const start = content.indexOf(REFERENCE_START);
   const end = start < 0 ? -1 : content.indexOf(REFERENCE_END, start);
   if (end < 0) return content;
   const lines = content.slice(start, end).split("\n");
-  const first = lines.findIndex((line, index) => index && !isProgram(line));
+  const entries = new Set(Array.isArray(known) ? known.map(entry => `- ${entry}`) : []);
+  const isEntry = (line: string): boolean => entries.has(line.trimEnd());
+  const first = lines.findIndex((line, index) => index && !isProgram(line) && !isEntry(line));
   if (first < 0) return content;
   const eol = content.includes("\r\n") ? "\r\n" : "\n";
-  const linked = (line: string): boolean => REFERENCE_LINE.test(line.replace(/^> /, ""));
+  const linked = (line: string): boolean => isEntry(line) || REFERENCE_LINE.test(line.replace(/^> /, ""));
   const typed = lines
     .slice(first)
     .filter(line => !linked(line))

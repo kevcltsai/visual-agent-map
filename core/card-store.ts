@@ -103,7 +103,10 @@ export class CardStore {
   private now: { path: string; text: string; raw: string } | null = null;
   /** Notes this program just put on a map, with their record still in them: the next write takes it out. */
   private readonly entered = new Set<string>();
-  /** Notes whose card above is another since a map file was written here: they are written for that line alone. */
+  /**
+   * Notes whose card above is another since a map file was written here: they are written for that line alone. Forgotten when
+   * Obsidian is closed in between; the line is then right with the next write of the note.
+   */
   private readonly moved = new Set<string>();
   /** Whether notes link to the card above on a map nothing says it of yet, and in which language. */
   parentLinks: () => boolean = () => false;

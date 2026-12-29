@@ -1,9 +1,16 @@
-import { translate, type NoteLanguage } from "../i18n";
+import { noteHeadingsOf, translate, type NoteLanguage } from "../i18n";
 import type { MapDocument, TopicRelationKind } from "../map-model";
 import { splitFrontmatter } from "./link-rewrite";
 import { frontmatter } from "./repository-frontmatter";
 import { aliasFallback, linkAlias } from "./repository-names";
-import { REFERENCE_START, REFERENCE_END, section, placeholder, withoutReference } from "./repository-note-body";
+import {
+  REFERENCE_START,
+  REFERENCE_END,
+  section,
+  placeholder,
+  withoutReference,
+  writtenHeadingSet
+} from "./repository-note-body";
 
 const REFERENCE_LABELS = ["所屬主題", "所屬心智圖", "母議題", "子議題", "來源議題", "狀態"];
 const ENGLISH_REFERENCE_LABELS = ["Topic", "Mind map", "Parent topic", "Child topics", "Source topic", "Status"];
@@ -183,11 +190,14 @@ export function derivedLabelLanguage(content: string, fm: Record<string, unknown
 /** Where a card stands on its map: the lines a note of a map that keeps its own data does without. */
 const PLACE_LINE = /^- (?:所屬主題|所屬心智圖|母議題|子議題|Topic|Mind map|Parent topic|Child topics)[：:]/;
 /** The one of them a note keeps when its map says so (`linksParents` in core/map-page.ts). */
+/** The lines of a block that say nothing: its own sign, its title and empty ones. */
+const isEmpty = (lines: readonly string[]): boolean =>
+  lines.every((line, index) => !index || !line.trim() || line.startsWith("## "));
+const PLACE_LINE_IN = new RegExp(PLACE_LINE.source, "m");
 const PARENT_LINE = /^- (?:母議題|Parent topic)[：:].*\[\[/;
-const BLOCK_HEAD = [REFERENCE_START, "## Reference Links", ""];
 /**
  * The note with one line of those: the link to the card above, first in the block; `parent` null: with none. Without a block it gets one at
- * its end. What is put in goes out again byte for byte. A note no link can lead to has no line.
+ * its end. What is put in goes out again byte for byte, and the block stays when the user typed in it. A note no link can lead to has no line.
  */
 export function withParentLink(content: string, parent: string | null, fallback: NoteLanguage): string {
   const start = content.indexOf(REFERENCE_START);
@@ -196,9 +206,25 @@ export function withParentLink(content: string, parent: string | null, fallback:
   const link = parent !== null && canLink(parent) ? `[[${noteLink(parent)}]]` : null;
   const lineIn = (language: NoteLanguage): string =>
     `- ${REFERENCE_TEXT[language].labels[2]}${REFERENCE_TEXT[language].colon}${link}`;
+  if (start >= 0 && end < 0) {
+    // The user took the end of the block away: it ends with the lines that are in it, so nothing typed below is ever part of it.
+    const lines =
+      /^[^\n]*\n(?:## [^\n]*\n)?(?:[ \t]*\r?\n)*(?:- [^\n]*(?:\n|$))*/.exec(content.slice(start))?.[0] ?? "";
+    if (link === null && !PLACE_LINE_IN.test(lines)) return content;
+    const at = start + lines.length;
+    const gap = lines.endsWith("\n") ? "" : eol;
+    return withParentLink(content.slice(0, at) + gap + REFERENCE_END + eol + content.slice(at), parent, fallback);
+  }
   if (end < 0) {
     if (link === null) return content;
-    const block = [...BLOCK_HEAD, lineIn(derivedLabelLanguage(content, {}) ?? fallback), REFERENCE_END].join(eol);
+    const heading = `## ${writtenHeadingSet(content, noteHeadingsOf(fallback))["Reference Links"]}`;
+    const block = [
+      REFERENCE_START,
+      heading,
+      "",
+      lineIn(derivedLabelLanguage(content, {}) ?? fallback),
+      REFERENCE_END
+    ].join(eol);
     return content.endsWith("\n") ? content + eol + block + eol : content + eol + eol + block;
   }
   const lines = content.slice(start, end).split(/\r?\n/);
@@ -213,7 +239,7 @@ export function withParentLink(content: string, parent: string | null, fallback:
     const first = left.findIndex(item => item.startsWith("- "));
     left.splice(first < 0 ? left.length - 1 : first, 0, line);
   } else if (!written.length) return content;
-  if (left.some(line => line.startsWith("- "))) return content.slice(0, start) + left.join(eol) + content.slice(end);
+  if (!isEmpty(left)) return content.slice(0, start) + left.join(eol) + content.slice(end);
   const rest = content.slice(end + REFERENCE_END.length);
   const before = content.slice(0, start);
   return rest ? before.replace(/\r?\n$/, "") + rest.replace(/^\r?\n/, "") : before.replace(/\r?\n\r?\n$/, "");
@@ -240,7 +266,7 @@ export function withoutPlaceLines(content: string): string {
   const lines = content.slice(start, end).split("\n");
   const left = lines.filter(line => !PLACE_LINE.test(line));
   if (left.length === lines.length) return content;
-  if (left.some(line => line.startsWith("- "))) return content.slice(0, start) + left.join("\n") + content.slice(end);
+  if (!isEmpty(left)) return content.slice(0, start) + left.join("\n") + content.slice(end);
   const rest = content.slice(end + REFERENCE_END.length).trim();
   return `${content.slice(0, start).trimEnd()}\n${rest ? `\n${rest}\n` : ""}`;
 }

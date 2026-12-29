@@ -2,7 +2,7 @@ import type { TFile } from "obsidian";
 import { mapCards, readCardData } from "./card-data";
 import type { CardStore } from "./card-store";
 import { isRecord } from "./is-record";
-import { NOTE_READS, writePool } from "./map-pool";
+import { mapPool, NOTE_READS, writePool } from "./map-pool";
 import { linksParents } from "./map-page";
 import { relinked } from "./repository-map-content";
 import { canLink, tellsPlace } from "./repository-note-references";
@@ -18,11 +18,13 @@ export interface LinkWork {
   /** Only the computer that began goes on: another one may not have all files yet. */
   device: string;
   on: boolean;
+  /** The map files that say it since. When one says otherwise at the next start, another computer decided after this one. */
+  said: string[];
 }
 const WORK = "parent-links";
 export const readLinkWork = (value: unknown): LinkWork | null =>
   isRecord(value) && value.id === WORK && typeof value.device === "string" && typeof value.on === "boolean"
-    ? { id: WORK, device: value.device, on: value.on }
+    ? { id: WORK, device: value.device, on: value.on, said: Array.isArray(value.said) ? value.said.map(String) : [] }
     : null;
 
 export interface ParentLinkPorts {
@@ -62,7 +64,8 @@ export async function countLinks(ports: ParentLinkPorts, on: boolean): Promise<L
 
 export async function setLinks(ports: ParentLinkPorts, on: boolean): Promise<LinkCount> {
   const { cards } = ports;
-  await ports.kept.keep({ id: WORK, device: ports.device, on });
+  const work: LinkWork = { id: WORK, device: ports.device, on, said: [] };
+  await ports.kept.keep(work);
   const count: LinkCount = { maps: 0, notes: 0, left: [] };
   const write = async (path: string, change: (text: string) => string): Promise<boolean> => {
     const file = ports.file(path);
@@ -87,6 +90,8 @@ export async function setLinks(ports: ParentLinkPorts, on: boolean): Promise<Lin
     });
     // A map file that could not be written: its notes stay as it says.
     if (count.left.includes(path)) continue;
+    work.said.push(path);
+    await ports.kept.keep(work);
     const before = count.notes;
     const { nodes } = mapCards(await cards.readFile(ports.file(path)!));
     await writePool(nodes, NOTE_READS, async node => {
@@ -101,5 +106,15 @@ export async function setLinks(ports: ParentLinkPorts, on: boolean): Promise<Lin
 
 /** Goes on with what a closed Obsidian, or a file that could not be written, left undone. */
 export async function finishLinks(ports: ParentLinkPorts): Promise<void> {
-  for (const work of await ports.kept.left()) if (work.device === ports.device) await setLinks(ports, work.on);
+  for (const work of await ports.kept.left()) {
+    if (work.device !== ports.device) continue;
+    const others = await mapPool(work.said, NOTE_READS, async path => {
+      const file = ports.file(path);
+      if (!file) return false;
+      const content = await ports.cards.readFile(file);
+      return readCardData(content).state === "whole" && linksParents(content) !== work.on;
+    });
+    if (others.includes(true)) await ports.kept.done(work.id);
+    else await setLinks(ports, work.on);
+  }
 }

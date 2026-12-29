@@ -98,6 +98,35 @@ test('Obsidian closed after any single write: the next start does the rest, both
   }
 });
 
+test('what the user typed inside the block of links, or where they took its end away, is there after the switch, a move and an AI write', async () => {
+  for (const cut of [false, true]) {
+    const s = await setup(), { repo, ports } = s, note = s.notes[1]; await setLinks(ports, true);
+    s.contents.set(note, s.contents.get(note).replace('<!-- visual-agent-map:references:end -->', cut ? '我的想法' : '我的想法\n<!-- visual-agent-map:references:end -->')); const typed = s.contents.get(note), kept = () => s.contents.get(note).split('我的想法').length === 2;
+    await setLinks(ports, false); assert.ok(kept()); assert.deepEqual(above(s, 1), []); await setLinks(ports, true); assert.ok(kept()); assert.deepEqual(above(s, 1), ['甲']); await setLinks(ports, false); assert.ok(kept());
+    await setLinks(ports, true); s.contents.set(note, typed); const map = await repo.readMap(s.path); map.nodes[1].parentId = map.nodes[4].id; await repo.saveMap(s.path, map); await repo.rebuildDerivedData({ roots: [], mapIds: [map.id] });
+    assert.ok(kept()); assert.deepEqual(above(s, 1), ['戊']); await repo.updateNote(note, { detail: '新的內文。' }); assert.ok(kept(), `${cut} AI`); assert.deepEqual(above(s, 1), ['戊']);
+  }
+});
+
+test('a moved card changes by that one line: the comments and quotes of its properties stay, and an AI card of an old version follows too', async () => {
+  const s = await setup(), { repo, ports } = s; s.contents.set(s.notes[2], s.contents.get(s.notes[2]).replace(/^---\n/, "---\n# 我的註解\nmine:   'a b'\n")); s.contents.set(s.notes[3], s.contents.get(s.notes[3]).replace(/^---\n/, '---\nai-card: true\n'));
+  await setLinks(ports, true); const was = s.contents.get(s.notes[2]);
+  for (const [to, name] of [[4, '戊'], [1, '乙'], [4, '戊']]) { const map = await repo.readMap(s.path); map.nodes[2].parentId = map.nodes[3].parentId = map.nodes[to].id; await repo.saveMap(s.path, map); await repo.rebuildDerivedData({ roots: [], mapIds: [map.id] }); assert.deepEqual([above(s, 2), above(s, 3)], [[name], [name]]); }
+  assert.equal(s.contents.get(s.notes[2]).replace(/戊\]\]/, '乙]]'), was);
+});
+
+test('the title of the block is the one a rebuild gives it', async () => {
+  const s = await setup(); await setLinks(s.ports, true); assert.match(s.contents.get(s.notes[1]), /start -->\n## 關聯連結\n/); const on = all(s);
+  await s.repo.rebuildDerivedData({ roots: [], mapIds: [s.doc.id] }); assert.deepEqual(all(s), on);
+});
+
+test('left halfway, and turned off on another computer since: the next start here does not turn it on again', async () => {
+  const s = await setup(), { process } = s.app.vault; let writes = 0; s.app.vault.process = async (...args) => { if (writes++ >= 2) throw new Error('closed'); return process(...args); };
+  await setLinks(s.ports, true); s.app.vault.process = process; assert.equal((await s.ports.kept.left()).length, 1);
+  const other = session(s); await setLinks({ ...other.ports, kept: new UnfinishedWork(memory(), 'links', readLinkWork), device: 'other' }, false); const off = all(s);
+  const here = session(s); await finishLinks(here.ports); assert.deepEqual(all(s), off); assert.equal((await here.ports.kept.left()).length, 0);
+});
+
 test('Sync brings the map or its notes first: this computer writes neither, and its new maps do as the maps here do', async () => {
   const s = await setup(); await setLinks(s.ports, true); const on = all(s); await setLinks(s.ports, false); const off = all(s);
   let here;
@@ -154,7 +183,7 @@ test('the switch: it says first how much changes, Cancel puts it back, and a con
   assert.deepEqual(all(s), before);
 });
 
-test('a card moved to a map of its own keeps saying what is above it there; one taken off its map says nothing of it', async () => {
+test('a card moved to a map of its own says what is above it there', async () => {
   const s = await setup(), { repo, ports } = s; await setLinks(ports, true);
   const map = await repo.readMap(s.path), other = await repo.createMap('另一張'); assert.match(s.contents.get(other), /parent-links: true/);
   const there = await repo.readMap(other), [branch, below] = [map.nodes[1], map.nodes[2]]; map.nodes = map.nodes.filter(node => node !== branch && node !== below); branch.parentId = null; there.nodes.push(branch, below);

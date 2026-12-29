@@ -162,7 +162,8 @@ class MoveDataModal extends Modal {
     const { back, contentEl, left } = this;
     this.titleEl.setText(t(back ? "ui.record_back" : "ui.record_out"));
     const say = (text: string): void => void contentEl.createEl("p", { text, cls: "vam-modal-intro" });
-    say(t(back ? "ui.record_back_intro_0" : "ui.record_out_intro_0", this.notes));
+    const out = this.links ? "ui.record_out_linked_intro_0" : "ui.record_out_intro_0";
+    say(t(back ? "ui.record_back_intro_0" : out, this.notes));
     if (!back)
       say(this.links ? t("ui.record_out_linked") : t("ui.record_out_lost_0", t("ui.settings_parent_links_name")));
     if (left.length) say(leftText(left));

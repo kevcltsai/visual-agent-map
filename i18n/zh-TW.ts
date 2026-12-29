@@ -1253,7 +1253,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.parent_conclusions_none": "沒有需要改的。研究過、鎖住、你自己寫的，或看不出是誰寫的卡片不會動。",
   "ui.parent_conclusions_bar": "正在寫上層卡片的結論",
   "ui.parent_links_on_intro_0_1":
-    "會改 {0} 張心智圖、{1} 篇筆記。每篇筆記多一行，連到它的上層卡片。Map.md 的目錄只留最上層卡片的連結，其他卡片照樣點得開。你寫的字不動。",
+    "會改 {0} 張心智圖、{1} 篇筆記。這些筆記各多一行，連到它的上層卡片。Map.md 的目錄只留最上層卡片的連結，其他卡片照樣點得開。你寫的字不動。",
   "ui.parent_links_on_done_0_1": "已經連起上下層，改了 {0} 張心智圖、{1} 篇筆記。",
   "ui.parent_links_off_intro_0_1":
     "會改 {0} 張心智圖、{1} 篇筆記。拿掉連到上層卡片的那一行，Map.md 的目錄改回連到每張卡片。你寫的字不動。",
@@ -2132,6 +2132,8 @@ export const zhTW: Record<TranslationKey, string> = {
     "之後，關係圖不再連起卡片的上下層，筆記裡也沒有回上一層的連結，用那些屬性做的表會空掉。想留著上下層的連結，先在設定打開「{0}」。這張圖現在的復原步驟會清掉。別台電腦也開這張圖的話，先更新那台的 VAM。想換回來，在同一個選單按「把 VAM 的紀錄放回筆記」。",
   "ui.record_out_linked":
     "每篇筆記會留著連到上層卡片的連結。用其他屬性做的表會空掉。這張圖現在的復原步驟會清掉。別台電腦也開這張圖的話，先更新那台的 VAM。想換回來，在同一個選單按「把 VAM 的紀錄放回筆記」。",
+  "ui.record_out_linked_intro_0":
+    "會改 {0} 篇筆記：拿掉只有 VAM 在用的屬性，改存在這張圖的 Map.md。你寫的字、摘要和你自己的屬性都不動。",
   "ui.record_back": "把 VAM 的紀錄放回筆記",
   "ui.record_back_intro_0":
     "會把 VAM 的屬性和上下層連結寫回 {0} 篇筆記，和以前一樣。你後來寫的字都留著。這張圖現在的復原步驟會清掉。",
@@ -3423,7 +3425,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.settings_quick_points_cost": "AI 每次新增卡片都會多用一些 token；圖文書要讀完整本，用得更多。關掉就不會自動補。",
   "ui.settings_parent_links_name": "在筆記裡連到上層卡片",
   "ui.settings_parent_links_desc_0":
-    "打開後，Obsidian 的關係圖會照心智圖的上下層連起來。每篇筆記多一行，連到它的上層卡片。還沒按過「{0}」的舊心智圖本來就有這些連結，不會變。",
+    "打開後，Obsidian 的關係圖會照心智圖的上下層連起來。有上層卡片的筆記會多一行，連到那張卡片。還沒按過「{0}」的舊心智圖本來就有這些連結，不會變。",
   "ui.topic_chat_label_0": "卡片對話：{0}",
   "ui.topic_chat_title": "卡片探索",
   "ui.topic_chat_scope_text": "目前卡片與其子樹",

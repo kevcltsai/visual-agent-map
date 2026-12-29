@@ -27,9 +27,9 @@ export interface Settings {
   bookWriteModel: string;
   bookImageModel: string;
   bookProofModel: string;
-  /** Save every map AI conversation as a record file in the map folder (on by default since 2026-12-23). */
   /** Each card's note links to the card above it, so Obsidian's graph shows the tree; each map says for itself (core/map-page.ts). */
   parentLinks: boolean;
+  /** Save every map AI conversation as a record file in the map folder (on by default since 2026-12-23). */
   mapChatRecords: boolean;
   /** The user turned {@link mapChatRecords} on or off. Older versions saved their default, off, without this. */
   mapChatRecordsChosen?: boolean;

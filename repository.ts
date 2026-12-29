@@ -2424,6 +2424,9 @@ export class Repository {
     topics: Map<string, { map: MapDocument; mapPath: string }>
   ): string | null {
     let untouched = false;
+    const stays = this.cards.staysAsIs(file.path);
+    // Nothing but the link to the card above is due: that line alone changes, not how the user wrote the properties.
+    const kept = stays && this.cards.isMoved(file.path) ? this.cards.placed(file.path, content) : content;
     const result = withLegacyRegionHeld(content, held => {
       const { body, regions } = takePlanRegions(held);
       if (!regions.length) {
@@ -2442,11 +2445,9 @@ export class Repository {
       isLegacyAiCard(content, frontmatter(content)) &&
       splitFrontmatter(result).body === splitFrontmatter(content).body
     )
-      return null;
+      return kept === content ? null : kept;
     const text = this.cards.placed(file.path, this.cards.settled(file.path, result, content));
-    return this.cards.staysAsIs(file.path) && !this.cards.isMoved(file.path) && differOnlyInPlace(text, content)
-      ? content
-      : text;
+    return stays && differOnlyInPlace(text, content) ? kept : text;
   }
 
   private derivedBody(

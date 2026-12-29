@@ -1345,7 +1345,7 @@ export const en = {
     "Nothing to change. Cards that are researched, locked, written by you or of unknown origin stay as they are.",
   "ui.parent_conclusions_bar": "Writing the conclusions of the upper cards",
   "ui.parent_links_on_intro_0_1":
-    "This changes {0} mind maps and {1} notes. Each note gets one more line, a link to its parent card. The list in Map.md links the top cards; the others still open when you click them. Your own words stay as they are.",
+    "This changes {0} mind maps and {1} notes. Each of these notes gets one more line, a link to its parent card. The list in Map.md links the top cards; the others still open when you click them. Your own words stay as they are.",
   "ui.parent_links_on_done_0_1": "Parent links are on: {0} mind maps, {1} notes changed.",
   "ui.parent_links_off_intro_0_1":
     "This changes {0} mind maps and {1} notes. The line that links to the parent card goes, and the list in Map.md links every card again. Your own words stay as they are.",
@@ -2279,6 +2279,8 @@ export const en = {
     'Afterwards the graph view no longer joins parent and child cards, a note has no link back to its parent, and tables made from those properties are empty. To keep the parent links, turn on “{0}” in the settings first. The undo steps of this map end here. If you open this map on another computer too, update VAM there first. To go back, press "Put VAM\'s data back in the notes" in the same menu.',
   "ui.record_out_linked":
     'Each note keeps the link to its parent card. Tables made from the other properties are empty afterwards. The undo steps of this map end here. If you open this map on another computer too, update VAM there first. To go back, press "Put VAM\'s data back in the notes" in the same menu.',
+  "ui.record_out_linked_intro_0":
+    "This changes {0} notes: it takes out the properties only VAM uses and keeps them in this map's Map.md. Your own words, summaries and your own properties stay as they are.",
   "ui.record_back": "Put VAM's data back in the notes",
   "ui.record_back_intro_0":
     "This writes VAM's properties and the links to parent and child cards back into {0} notes, as they were before. What you wrote since stays. The undo steps of this map end here.",
@@ -3676,7 +3678,7 @@ export const en = {
     "Uses a few more tokens each time AI adds cards. A picture book uses more, because its whole text is read. When this is off, nothing is added automatically.",
   "ui.settings_parent_links_name": "Link each note to its parent card",
   "ui.settings_parent_links_desc_0":
-    "Obsidian's graph view then joins the cards the way the mind map does. Each note gets one more line, a link to its parent card. Mind maps you have not used “{0}” on already have these links and stay as they are.",
+    "Obsidian's graph view then joins the cards the way the mind map does. The note of a card that has a parent gets one more line, a link to that parent. Mind maps you have not used “{0}” on already have these links and stay as they are.",
   "ui.topic_chat_label_0": "Card chat: {0}",
   "ui.topic_chat_title": "Card exploration",
   "ui.topic_chat_scope_text": "This card and its subtree",

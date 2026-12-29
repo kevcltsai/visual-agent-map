@@ -1252,7 +1252,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.parent_conclusions_none": "没有需要改的。研究过、锁住、你自己写的，或看不出是谁写的卡片不会动。",
   "ui.parent_conclusions_bar": "正在写上层卡片的结论",
   "ui.parent_links_on_intro_0_1":
-    "会改 {0} 张思维导图、{1} 篇笔记。每篇笔记多一行，链接到它的上层卡片。Map.md 的目录只留最上层卡片的链接，其他卡片照样点得开。你写的字不动。",
+    "会改 {0} 张思维导图、{1} 篇笔记。这些笔记各多一行，链接到它的上层卡片。Map.md 的目录只留最上层卡片的链接，其他卡片照样点得开。你写的字不动。",
   "ui.parent_links_on_done_0_1": "已经连起上下层，改了 {0} 张思维导图、{1} 篇笔记。",
   "ui.parent_links_off_intro_0_1":
     "会改 {0} 张思维导图、{1} 篇笔记。去掉链接到上层卡片的那一行，Map.md 的目录改回链接到每张卡片。你写的字不动。",
@@ -2131,6 +2131,8 @@ export const zhCN: Record<TranslationKey, string> = {
     "之后，关系图不再连起卡片的上下层，笔记里也没有回上一层的链接，用那些属性做的表会空掉。想留着上下层的链接，先在设置打开“{0}”。这张图现在的撤销步骤会清掉。别的电脑也打开这张图的话，先更新那台的 VAM。想换回来，在同一个菜单按“把 VAM 的记录放回笔记”。",
   "ui.record_out_linked":
     "每篇笔记会留着链接到上层卡片的链接。用其他属性做的表会空掉。这张图现在的撤销步骤会清掉。别的电脑也打开这张图的话，先更新那台的 VAM。想换回来，在同一个菜单按“把 VAM 的记录放回笔记”。",
+  "ui.record_out_linked_intro_0":
+    "会改 {0} 篇笔记：去掉只有 VAM 在用的属性，改存在这张图的 Map.md。你写的字、摘要和你自己的属性都不动。",
   "ui.record_back": "把 VAM 的记录放回笔记",
   "ui.record_back_intro_0":
     "会把 VAM 的属性和上下层链接写回 {0} 篇笔记，和以前一样。你后来写的字都留着。这张图现在的撤销步骤会清掉。",
@@ -3423,7 +3425,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.settings_quick_points_cost": "AI 每次新增卡片都会多用一些 token；图文书要读完整本，用得更多。关掉就不会自动补。",
   "ui.settings_parent_links_name": "在笔记里链接到上层卡片",
   "ui.settings_parent_links_desc_0":
-    "打开后，Obsidian 的关系图会照思维导图的上下层连起来。每篇笔记多一行，链接到它的上层卡片。还没按过“{0}”的旧思维导图本来就有这些链接，不会变。",
+    "打开后，Obsidian 的关系图会照思维导图的上下层连起来。有上层卡片的笔记会多一行，链接到那张卡片。还没按过“{0}”的旧思维导图本来就有这些链接，不会变。",
   "ui.topic_chat_label_0": "卡片对话：{0}",
   "ui.topic_chat_title": "卡片探索",
   "ui.topic_chat_scope_text": "目前卡片与其子树",

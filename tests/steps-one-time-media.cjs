@@ -67,14 +67,14 @@ test('a full research compares its text with the pages only when the words of th
   for (const words of ['深度研究這張卡，再核對數字', '查證這三張', '检查来源对不对', '確認一下數字正確', 'do a full research and verify it', 'fact-check these cards', 'full research and check against the web', '深度研究，寫完和網頁比對', '研究這張並核對', '查清楚行情，再核對數字', '幫我做事實查核', '深度研究，請核對裡面的數字', '數字要核對清楚', '深度研究怎麼選咖啡機並核對數字', 'full research on what causes burnout and verify the numbers', '研究，不要找圖，核對數字',
     // Joined on, with or without what is checked, after a subject that has a "no" in it.
     '深度研究並核對', '研究並查證', '深度研究再核對', '深度研究 核對', '深度研究請核對', '深度研究，順便核對來源', '研究不同品牌的咖啡機並核對價格', '研究不動產行情並核對數字', '研究免疫系統並核對數字', '不要影片但要核對來源', "I don't need a table but verify the numbers",
-    '深度研究，並做交叉比對', '請交叉比對來源', '交叉比對這三張', '幫我核對吧', '幫我核對卡片', '幫我核對一下', '核對結果', '寫完後核對', '研究這張，和網頁核對', '來源也要查證', '能不能核對一下', '深度研究+核對', '做一次交叉比對', 'Do a deep research with fact-checking', '深度研究，要核對', '研究完核對數字',
+    '深度研究，並做交叉比對', '請交叉比對來源', '交叉比對這三張', '幫我核對吧', '幫我核對卡片', '幫我核對一下', '核對結果', '寫完後核對', '研究這張，和網頁核對', '來源也要查證', '能不能核對一下', '這次研究要核對', '深度研究要核對', '深度研究這張卡要核對', '深度研究和核對這張卡', '研究完成後核對一下', '核對數字對不對', 'this research should be checked', 'research this and check it', '深度研究+核對', '做一次交叉比對', 'Do a deep research with fact-checking', '深度研究，要核對', '研究完核對數字',
     'deep research and fact check please', 'please verify the numbers', 'verify your answer', 'research this and check the facts', 'research it, then double-check every number', 'cross-check the sources']) {
     assert.equal(of(words).check, true, words);
     assert.equal(chatResearchRequest(of(words), () => ({})).check, true, words);
   }
   for (const words of ['深度研究這張卡', '深度研究，不用核對', '仔細查清楚', '研究健康檢查要做哪些項目', 'dig deeper into this', '深度研究：請研究這些卡片：「核對清單」', '深度研究，不用再核對', '不要幫我核對', '深度研究，核對，不用', "don't verify it", 'no need to fact-check', 'full research without checking the sources',
     '深度研究 AI 如何查證假新聞', '深度研究驗證碼怎麼運作', '深度研究怎麼驗證 AI 的答案', '醫院怎麼做審核', 'full research on how a financial audit works', 'full research on how journalists verify facts', '深度研究事實查核機構', '深度研究，這次不核對來源', '先不核對數字', '跳過核對數字', '取消核對', '不要花太多時間核對數字', '深度研究事實查核', '深度研究驗證來源的方法', 'full research, skip checking the sources',
-    '核對就不用了', '先不要核對', '先別核對', '不用再核對了', '這次先不查證', '免核對', '略過核對', '不需要再交叉比對', '為什麼要核對來源', '這張卡已經核對過，幫我深度研究', '核對過了，再研究一次', '還沒核對過的卡', '研究查證的重要性', '研究如何採訪並查證新聞', '深度研究驗證機制', '研究合并報表審核制度', '查證假新聞的方法',
+    '核對就不用了', '深度研究，不要順便核對', '深度研究不要順便核對', '深度研究，不用加核對', '不用同時核對', '不用你再核對', '不需要你再核對一次', '深度研究，核對先跳過', '核對，先跳過', '核對就免了', '核對先別做', '核對沒必要', '核對可以省略', '核對晚點再說', '我不要你核對', "don't bother with fact-checking", 'fact-checking is not needed', 'checking can be skipped', 'this research should not be checked', 'what should be checked', '研究記者要查證什麼', '先不要核對', '先別核對', '不用再核對了', '這次先不查證', '免核對', '略過核對', '不需要再交叉比對', '為什麼要核對來源', '這張卡已經核對過，幫我深度研究', '核對過了，再研究一次', '還沒核對過的卡', '研究查證的重要性', '研究如何採訪並查證新聞', '深度研究驗證機制', '研究合并報表審核制度', '查證假新聞的方法',
     'no need to double-check', 'research it but do not verify it', 'do full research, no fact-checking', 'research fact-checking organisations', 'how journalists interview and verify stories', 'why audit the numbers']) {
     assert.equal('check' in of(words), false, words);
     assert.equal(asksForCheck(words), false, words);

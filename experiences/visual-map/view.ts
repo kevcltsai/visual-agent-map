@@ -2431,6 +2431,10 @@ export class VisualAgentMapView extends ItemView {
       analysisRole: id => analysisRoles(this.map?.nodes ?? []).get(id) ?? null,
       note: id => this.notes.get(id),
       finalQuestion: id => this.cardContext.isFinalQuestionId(id),
+      textAfterResearch: id => {
+        const note = this.notes.get(id);
+        return note && this.cardContext.textAfterResearch(note);
+      },
       isMerging: id => this.runAvailability.isMerging(id),
       aiWriting: id => this.topicRemoval.aiWriting(id),
       titles: ids => ids.map(id => this.notes.get(id)?.title ?? id).join(t("ui.list_separator")),

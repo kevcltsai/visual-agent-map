@@ -1406,10 +1406,10 @@ integrationTest('a research after an import that failed for a card says so like 
   h.notices.length = 0; h.contexts.length = 0;
   await h.view.outlineImport.importOutline({ nodes: nodes.slice(0, 2), source: null, shallowResearch: true, placement: { kind: 'tree' } });
   await until(() => h.contexts.length === 1 && !h.plugin.running.size);
-  assert.deepEqual(plain(ended()).length, 1, 'nothing failed: no new one');
+  assert.deepEqual(plain(ended()).length, 0, 'nothing failed: nothing is left');
   h.notices.length = 0; h.contexts.length = 0;
   await h.view.outlineImport.importOutline({ nodes: [{ title: 'Two', level: 1, parent: null, line: 1 }], source: null, shallowResearch: true, placement: { kind: 'tree' } });
-  await until(() => ended().length === 2);
+  await until(() => ended().length === 1);
 });
 integrationTest('a card changed while several are researched is no failed card: a draft waits, and it is not in 「retry failed cards」 until the draft is dropped', async () => {
   let h; h = await templateHarness({ language: 'en', reply: async context => { if (context.title === 'Two') { const node = h.view.map.nodes.find(item => h.view.notes.get(item.id)?.title === 'Two'); await h.repo.updateNote(node.path, { detail: 'My own words' }); } return { summary: 'S', detail: 'D', visualReferences: [], suggestions: [] }; } });
@@ -2123,9 +2123,10 @@ test('S5: the card preview is not a live region and the throttle keeps updates t
   assert.equal(walk(card).some(e => e.live || e.role), false, 'the preview adds no aria-live or role attributes');
 });
 
-integrationTest('L4 (D-2026-12-02): startShallowResearch is always the brief overview whatever depth it is handed: no chart job; the web is optional in every case', async () => {
-  for (const [depth, expected] of [['fast', false], ['normal', false], ['deep', false]]) {
+integrationTest('L4 (D-2026-12-02): startShallowResearch is always the quick research whatever depth it is handed, with its charts as on every entry; the web is optional in every case', async () => {
+  for (const [depth, expected] of [['fast', true], ['normal', true], ['deep', true]]) {
     const h = await templateHarness({ language: 'en', reply: () => ({ summary: 'Sum', detail: 'Body paragraph.', visualReferences: [], suggestions: [] }) });
+    h.plugin.confirmAiUsage = async (_model, run) => { await run(); return true; };
     const child = await h.repo.createNote('Child', 'model-a', h.doc, h.mapPath, 'workspace', h.topic.id);
     await h.repo.updateNote(child.path, { prompt: 'Research the child' });
     h.doc.nodes.push(child);

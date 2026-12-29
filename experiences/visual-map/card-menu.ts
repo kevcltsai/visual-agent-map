@@ -211,6 +211,11 @@ export class CardMenu {
           return;
         }
         item.onClick(event => run(!!event && (event.metaKey || event.ctrlKey)));
+        const said = action.noteFor?.(ctx);
+        if (said) {
+          (item as unknown as { dom?: HTMLElement }).dom?.addClass("vam-menu-has-reason");
+          this.uiParts.menuHint(item, t(said), "vam-menu-reason");
+        }
         const keys = shortcutKeysFor(action);
         if (action.id === "open-note")
           this.uiParts.menuHint(item, t("ui.card_menu_open_note_hint", shortcutLabel("Mod")));

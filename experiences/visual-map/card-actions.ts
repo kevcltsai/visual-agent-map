@@ -203,6 +203,8 @@ export interface CardActionContext {
   note(id: string): PromptNoteRef | undefined;
   /** The map's final question: it is worked out from the other cards, never researched itself. */
   finalQuestion?(id: string): boolean;
+  /** What a research of this one card does with the text it has (CardTaskContext.textAfterResearch); undefined when it has none. */
+  textAfterResearch?(id: string): "kept" | "rewritten" | undefined;
   isMerging(id: string): boolean;
   /** AI is writing the card's note now (research, its charts, a task): taking the card off the map would pull the note from under it. */
   aiWriting?(id: string): boolean;
@@ -262,9 +264,16 @@ export interface CardAction {
   /** Whether the action belongs to this card at all (it has subtopics, it is an AI card…); one that does not is not offered. */
   applies?(ctx: CardActionContext): boolean;
   available(ctx: CardActionContext): CardAvailability;
+  /** What the press does to what the card has already, on a second line of its menu row. */
+  noteFor?(ctx: CardActionContext): TranslationKey | undefined;
   run(ctx: CardActionContext, options?: CardActionRunOptions): void;
 }
 
+/** What becomes of the text a card has, said before the press: written again, or kept with the new one added. */
+export const TEXT_AFTER = {
+  kept: "ui.card_ai_keeps",
+  rewritten: "ui.card_ai_rewrites"
+} as const satisfies Record<string, TranslationKey>;
 const OK: CardAvailability = { ok: true };
 const off = (reasonKey: TranslationKey): CardAvailability => ({ ok: false, reasonKey });
 type Gate = "presentation" | "readOnly" | "multiSelect" | "bookAi" | "bookStructure";
@@ -485,6 +494,10 @@ const ACTIONS: readonly CardAction[] = [
         if (ctx.finalQuestion?.(card(ctx).id)) return off("ui.topic_chat_final_question_no_research");
         return keepsFullResearch(note) ? off(CARD_ACTION_REASONS.deeper) : OK;
       }),
+    noteFor: ctx => {
+      const after = ctx.textAfterResearch?.(card(ctx).id);
+      return after && TEXT_AFTER[after];
+    },
     run: ctx => ctx.host.briefResearch(card(ctx))
   },
   {

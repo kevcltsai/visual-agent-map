@@ -4,7 +4,7 @@ import { t } from "../../i18n";
 import type { MapNode } from "../../map-model";
 import { shortcutLabel } from "../../ui/modals/keyboard-shortcuts-modal";
 import { researchDepthHints } from "./ai-mode";
-import { CARD_ACTION_REASONS, type CardActionId } from "./card-actions";
+import { CARD_ACTION_REASONS, TEXT_AFTER, type CardActionId } from "./card-actions";
 import type { ChatTurns } from "./chat-turns";
 import type { MapChatPanel, MapChatSteer, MapChatTurnHandle } from "./map-chat";
 import { INTEGRATION_DEPTHS, integrationCalls, subtreeStats, type IntegrationDepth } from "./subtree-plan";
@@ -97,7 +97,7 @@ export class CardAi {
       settings.webResearch === false ? "" : ` · ${minutesText(depth, 1, settings)}`;
     // What becomes of the text a card has already, said before the press: written again, or kept with the new one added.
     const after = note && context.textAfterResearch(note);
-    const rewrites = after ? ` · ${t(after === "kept" ? "ui.card_ai_keeps" : "ui.card_ai_rewrites")}` : "";
+    const rewrites = after ? ` · ${t(TEXT_AFTER[after])}` : "";
     return [
       {
         kind: "expand",

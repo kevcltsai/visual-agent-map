@@ -431,7 +431,6 @@ export class CardStore {
           }
           if (result === now && !this.entered.has(file.path)) return raw;
           this.entered.delete(file.path);
-          this.moved.delete(file.path);
           // The user took the properties out, or a file without them arrived first: the map's line is all there is of them.
           if (!canSplit(raw) || !canSplit(result)) {
             const { note, props } = splitNote(result);
@@ -453,6 +452,7 @@ export class CardStore {
       if (card && undo && !stands) this.queue(card, undo);
       throw error;
     }
+    if (written !== undefined) this.moved.delete(file.path);
     // Also when this write changes none: an earlier one may have reached its note only.
     if (card && this.pending.get(card.mapPath)?.size) await this.flush(card.mapPath);
     return result;

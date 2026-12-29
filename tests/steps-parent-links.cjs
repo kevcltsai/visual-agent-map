@@ -69,6 +69,13 @@ test('the line follows the card: moved below another, taken to the top, its pare
   assert.deepEqual(above(s, 2), ['己']);
 });
 
+test('a card was moved and its note could not be written: the next rebuild writes the line', async () => {
+  const s = await setup(), { repo, ports, app } = s; await setLinks(ports, true); const map = await repo.readMap(s.path); map.nodes[2].parentId = map.nodes[4].id; await repo.saveMap(s.path, map);
+  const own = app.vault.process; app.vault.process = async (file, change) => { if (file.path !== s.notes[2]) return own(file, change); change(s.contents.get(file.path)); throw new Error('disk'); };
+  await assert.rejects(repo.rebuildDerivedData({ roots: [], mapIds: [map.id] }), /disk/); assert.deepEqual(above(s, 2), ['乙']);
+  app.vault.process = own; await repo.rebuildDerivedData({ roots: [], mapIds: [map.id] }); assert.deepEqual(above(s, 2), ['戊']);
+});
+
 test('AI writing a card, its sources and its relations leave the line where it is, and one that is missing comes back with the next write', async () => {
   const s = await setup(), { repo, ports } = s; await setLinks(ports, true);
   await repo.updateNote(s.notes[1], { detail: '新的內文。', status: 'completed', aiDetail: 'result', sourcePaths: [s.notes[4]] });

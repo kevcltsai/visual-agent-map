@@ -1,4 +1,4 @@
-import { askForPoints, withCardPoints } from "../../core/card-points-reply";
+import { askForPoints, pointsUnderTheirs, withCardPoints } from "../../core/card-points-reply";
 import type { ModelChoice } from "../../ai/model-resolution";
 import { Notice } from "obsidian";
 import { t } from "../../i18n";
@@ -18,7 +18,6 @@ import {
   RESEARCH_OUTLINE_CARDS,
   RESEARCH_OUTLINE_SEARCHES,
   RESEARCHED_OUTLINE_CARDS,
-  type ResearchOutlineReply,
   type ResearchOutlineText
 } from "../../core/steps/research-outline/step";
 import { namesNoSubject, withoutCardStatus } from "../../core/steps/research-outline/card-status";
@@ -793,24 +792,28 @@ export class ResearchLevels {
         }
       })());
     // What a call said about a card it was not asked to write; used when the call that was asked leaves the card out.
-    const spare: ResearchOutlineReply = new Map();
+    const spare = new Map<string, { text: ResearchOutlineText; looked: boolean }>();
     const missing: string[] = [];
     const fail = (id: string): void => {
       result.failed++;
       result.failedTitles.push(read.get(id)!.title);
     };
-    const writeOne = async (id: string, text: ResearchOutlineText): Promise<void> => {
+    const writeOne = async (id: string, text: ResearchOutlineText, looked: boolean): Promise<void> => {
       if (!text.summary) return void result.skipped.push("vague");
       const saved = read.get(id)!;
       const path = pathOf.get(id)!;
       const rule = summaryRule(saved);
+      // Without a text or the web behind them the points are only what the AI knows: they get no mark, and none go under the user's sentence.
+      const grounded = contents.has(id) || looked;
       const write = {
         path,
         saved,
         researched: contents.has(id),
         summary:
           rule === "keep"
-            ? undefined
+            ? grounded
+              ? pointsUnderTheirs(saved, text.points)
+              : undefined
             : withCardPoints(
                 withLostExamples(
                   // Of points the AI wrote nothing is put back: the reply has them anew.
@@ -820,7 +823,8 @@ export class ResearchLevels {
                 ),
                 text.points ?? []
               ),
-        points: !!text.points && rule !== "keep",
+        points: !!text.points && grounded,
+        own: rule === "keep",
         preview: text.preview,
         language,
         map,
@@ -885,11 +889,11 @@ export class ResearchLevels {
         // A researched card is only ever written from its own content, which no other call read.
         for (const [id, text] of reply)
           if (text.summary && !write.includes(id) && ids.includes(id) && (online || !spare.has(id)))
-            spare.set(id, text);
+            spare.set(id, { text, looked: !!findings });
         for (const id of write) {
           if (signal.aborted) break;
           const text = reply.get(id);
-          if (text) await writeOne(id, text);
+          if (text) await writeOne(id, text, !!findings);
           else missing.push(id);
           left.shift();
           state.writing.delete(id);
@@ -906,9 +910,9 @@ export class ResearchLevels {
     };
     result.finish = async () => {
       for (const id of missing) {
-        const text = signal.aborted ? undefined : spare.get(id);
+        const said = signal.aborted ? undefined : spare.get(id);
         try {
-          if (text) await writeOne(id, text);
+          if (said) await writeOne(id, said.text, said.looked);
           else fail(id);
         } catch (error) {
           result.error ??= error;

@@ -28,6 +28,8 @@ export interface TextPointsTarget {
   above: string[];
   /** The text as it was when the AI was asked. */
   hash: string;
+  /** The card came without a sentence: `now` is the AI's. */
+  bare?: true;
 }
 export interface TextPointsCall {
   cards: TextPointsCard[];
@@ -119,10 +121,14 @@ export const textPointsTokens = (calls: readonly { readonly cards: readonly unkn
 export function textPointsOfReply(reply: TextPointsReply, call: TextPointsCall): Map<TextPointsTarget, string[]> {
   const kept = new Map<TextPointsTarget, string[]>();
   call.targets.forEach((target, index) => {
-    const said = reply.get(call.cards[index].id);
-    if (!said) return;
-    const good = cardPoints(said, { title: target.title, lead: target.now, text: target.text });
-    if (good.length || !said.length) kept.set(target, good);
+    const { points: said, now: sentence = "" } = reply.get(call.cards[index].id) ?? {};
+    // A card that came without a sentence can hold no points until it has one; that one has to pass what a point has to.
+    const { title, text } = target;
+    const now =
+      target.now || (cardPoints([{ name: "", says: sentence }], { title, lead: "", text }).length ? sentence : "");
+    if (!said || !now) return;
+    const good = cardPoints(said, { title: target.title, lead: now, text: target.text });
+    if (good.length || !said.length) kept.set(target.now ? target : { ...target, now, bare: true }, good);
   });
   return kept;
 }

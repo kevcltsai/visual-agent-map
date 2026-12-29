@@ -5250,7 +5250,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.quick_points_cleared_0": "有 {0} 張卡的內文改過，AI 看完認為沒有重點，所以拿掉了舊的重點。按一次復原就回來。",
   "ui.quick_points_which":
     "AI 會先讀完每張卡的內文，再寫出讀的人最需要的幾句。卡片旁邊原本那幾句會換成新的；內文和預覽不會改，按一次復原就全部還原。",
-  "ui.quick_points_theirs_0": "有 {0} 張不會動：那幾句是你寫的，或看不出是誰寫的。",
+  "ui.quick_points_theirs_0": "有 {0} 張不會動：那幾句是你寫的、看不出是誰寫的，或摘要不只一段。",
   "ui.quick_points_picked_0": "只寫選起來的卡片（{0} 張）",
   "ui.quick_points_missing_0": "只補還沒有重點的卡片（{0} 張）",
   "ui.quick_points_every_0": "整張圖（{0} 張）",

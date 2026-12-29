@@ -5249,7 +5249,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.quick_points_cleared_0": "有 {0} 张卡的内文改过，AI 看完认为没有重点，所以拿掉了旧的重点。按一次撤销就回来。",
   "ui.quick_points_which":
     "AI 会先读完每张卡的正文，再写出读的人最需要的几句。卡片旁边原本那几句会换成新的；正文和预览不会改，按一次撤销就全部还原。",
-  "ui.quick_points_theirs_0": "有 {0} 张不会动：那几句是你写的，或看不出是谁写的。",
+  "ui.quick_points_theirs_0": "有 {0} 张不会动：那几句是你写的、看不出是谁写的，或摘要不只一段。",
   "ui.quick_points_picked_0": "只写选中的卡片（{0} 张）",
   "ui.quick_points_missing_0": "只补还没有重点的卡片（{0} 张）",
   "ui.quick_points_every_0": "整张图（{0} 张）",

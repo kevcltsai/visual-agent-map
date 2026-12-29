@@ -294,7 +294,8 @@ export class ConcludeMap {
           scope
         );
         if (!same()) return;
-        if (!error && !stopped) this.finished(label);
+        // Only some of the cards were asked for: the others may still have none.
+        if (!error && !stopped && !only) this.finished(label);
         if (cleared) new Notice(t("ui.quick_points_cleared_0", cleared));
         if (written || !(error || stopped || cleared))
           new Notice(written ? say.done(written) : (say.nothing ?? say.none));

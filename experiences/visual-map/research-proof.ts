@@ -1,6 +1,8 @@
 import { inUserWords } from "../../core/user-words-write";
 import { debugLog } from "../../log-manager";
+import { summaryAfterProof } from "../../core/card-points-reply";
 import { summaryLeftByProof } from "../../core/detail-ai-hash";
+import { pointsFromText } from "../../core/points-from";
 import type { AiCalls } from "../../core/ai-calls";
 import type { FetchPage } from "../../core/argument-map/source-proof";
 import {
@@ -175,7 +177,7 @@ export class ResearchProof {
     const { path, saved, signal } = input;
     const fixed = applyCrossIssue(saved, input.issue, { ...input.known, theirs: inUserWords(saved) });
     // The user's own summary is not the batch's text to correct.
-    if (fixed && summaryLeftByProof(saved)) fixed.summary = saved.summary;
+    if (fixed) fixed.summary = summaryAfterProof(saved, fixed.summary);
     if (!fixed || wakesMedia(fixed, saved) || (fixed.summary === saved.summary && fixed.detail === saved.detail))
       return null;
     const wrote = await this.host.writer().write(
@@ -519,7 +521,7 @@ export class ResearchProof {
         }
         applied = applyNoteProof({ summary: saved.summary, detail: saved.detail }, parts, proof, edits, theirs);
         // The user's own summary is not the run's text to correct.
-        if (summaryLeftByProof(saved)) applied.summary = saved.summary;
+        applied.summary = summaryAfterProof(saved, applied.summary);
         // top: the old text must still be there, piece by piece, after the fix.
         const sound = !record || chartPreserves(record, applied.detail);
         if (!sound || !applied.fixed) {
@@ -831,12 +833,16 @@ export class ResearchProof {
       // backslash of `\![x](url)`). The saved note is `old` and nothing is newly given, so what was live there stays.
       const guard = (text: string, old: string): string =>
         documents.length ? guardGivenMedia(text, new Set(), old) : text;
+      // What was taken out of the text may still stand in points under a sentence of the user's, which is not cut: they are read again.
+      const readAgain = removed.length && summaryLeftByProof(saved) && pointsFromText(saved);
+      const mark = readAgain ? { pointsFrom: saved.pointsFrom } : {};
       const wrote = await this.host.writer().write(
         followUpWrite({
           path,
           saved,
           patch: applied
             ? {
+                ...mark,
                 summary: neutralizeText(guard(summaryOut, saved.summary)),
                 detail: neutralizeText(guard(detail, saved.detail)),
                 // The AI's longer preview stays when no fact changed and the summary is as the run wrote it. The proofreader did not read
@@ -850,6 +856,7 @@ export class ResearchProof {
               }
             : // Only the quotes (and a statement taken out of the summary): its preview stays as it is.
               {
+                ...mark,
                 detail: neutralizeText(guard(detail, saved.detail)),
                 ...(summaryCut || previewCut ? { summary: neutralizeText(guard(summaryOut, saved.summary)) } : {}),
                 // The longer preview loses the same statements; one that made none goes along too, or the new summary would take its place.

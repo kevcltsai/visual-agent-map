@@ -1,8 +1,8 @@
 import { composeDeepSummary, deepSummaryOf, sentenceWithList, summaryLead } from "../../core/deep-summary";
-import { detailAiHash, summaryOwner, writtenBy } from "../../core/detail-ai-hash";
+import { detailAiHash, SUMMARY_MANUAL, summaryOwner, summaryTextHash, writtenBy } from "../../core/detail-ai-hash";
 import { mapPool } from "../../core/map-pool";
 import { isPlaceholder } from "../../core/note-placeholder";
-import { followedPreview } from "../../core/repository-note-body";
+import { previewIsTheirs, previewOf } from "../../core/card-points-reply";
 import {
   pointsCalls,
   pointsOfReply,
@@ -39,7 +39,8 @@ import { hasDetailSummary } from "./research-levels";
 import type { Action } from "./session/map-session";
 
 /**
- * What a run writes for: "new" the new cards that have only their sentence, "texts" the cards that have a text, "all" both, and "again"
+ * What a run writes for: "new" the new cards that have only their sentence, "texts" the chapters of a book just written, also
+ * those that show sentences the AI wrote before, "all" both without those, and "again"
  * the cards whose points were read from a text that says something else now. "rewrite": "all", and also the cards whose place on the right
  * shows sentences of the AI that were not written as points: of its preview, of the conclusion of its text, or a list from a research.
  */
@@ -50,7 +51,7 @@ export type PointsScope = "new" | "texts" | "again" | "all" | "rewrite";
  */
 type Standing = "lacks" | "old" | "theirs" | null;
 /** A card and the points it gets. `hash`: they were read from its text, which was this. */
-type Writing = Pick<PointsTarget, "id" | "title" | "now"> & Partial<Pick<TextPointsTarget, "hash">>;
+type Writing = Pick<PointsTarget, "id" | "title" | "now"> & Partial<Pick<TextPointsTarget, "hash" | "bare">>;
 /** One call: what it answers by card. */
 type Ask = (options: ConcludeOptions, signal: AbortSignal) => Promise<ReadonlyMap<Writing, readonly string[]>>;
 /** The cards of a run, and what the AI is told of the trees some of them stand in. */
@@ -231,7 +232,7 @@ export class QuickPoints {
                 return textPointsTarget({
                   id,
                   title,
-                  now: summaryLead(summary).trim(),
+                  now: isPlaceholder(summary) ? "" : summaryLead(summary).trim(),
                   detail,
                   instead: preview,
                   above
@@ -301,18 +302,23 @@ export class QuickPoints {
       return now.text === target.now && this.writable(node, notes, byId) ? { summary, aiDetail: "result" } : null;
     const note = notes.get(node.id)!;
     const { detail } = note;
-    if (summaryLead(now.text) !== target.now || detailAiHash(detail) !== target.hash) return null;
+    if (summaryLead(now.text) !== (target.bare ? "" : target.now) || detailAiHash(detail) !== target.hash) return null;
     const stands = this.standing(node, notes);
     // The text says something else now and has no points: the old ones would contradict it. Those the user changed are not "before".
     if (!said.length)
       return stands === "lacks" && pointsFromText(note) === "before"
         ? { summary: target.now, aiDetail: "follow-up", pointsFrom: "" }
         : null;
-    // A program step on the sentence: who wrote it, and what it was checked against, stays as it is.
     if (!mayWrite(stands, scope)) return null;
     // A preview that says more than the sentence keeps its words: a new Summary would take the first paragraph of an older one.
     const kept = previewOf(note) ? { previewSection: note.previewSection ?? note.preview } : {};
-    return { summary, ...kept, aiDetail: "follow-up", pointsFrom: pointsFromMark(summary, detail) };
+    // A program step on the sentence: who wrote it, and what it was checked against, stays as it is.
+    const owner = target.bare
+      ? { summaryTextHash: summaryTextHash(summary) }
+      : summaryOwner(note) === "user"
+        ? { summaryTextHash: SUMMARY_MANUAL }
+        : {};
+    return { summary, ...kept, ...owner, aiDetail: "follow-up", pointsFrom: pointsFromMark(summary, detail) };
   }
 
   /** Writes the points of the cards that still say what the AI read; how many, or null while the chat is at work. */
@@ -374,35 +380,26 @@ export class QuickPoints {
 }
 
 const mayWrite = (stands: Standing, scope: PointsScope): boolean =>
-  stands === "lacks" || (stands === "old" && scope === "rewrite");
-/** The preview when it says more than the sentence: a new note's preview repeats that. */
-const previewOf = (note: Note): string => (note.preview.trim() === note.summary.trim() ? "" : note.preview.trim());
-
+  stands === "lacks" || (stands === "old" && (scope === "rewrite" || scope === "texts"));
 export function standingOf(note: Note): Standing {
   const hasText = !!note.detail.trim();
   const preview = previewOf(note);
-  const owner = summaryOwner(note);
-  if ((!hasText && !preview) || owner === "none") return null;
-  const list = deepSummaryOf(note.summary);
-  if (owner === "user") return list ? "theirs" : null;
+  if (!hasText && !preview) return null;
   const from = pointsFromText(note);
   if (from) return from === "before" && hasText ? "lacks" : null;
-  if (list) {
+  const owner = summaryOwner(note);
+  const summary = owner === "none" ? "" : note.summary;
+  // Who wrote the sentence does not matter here: it stays. Only whose the words on the right are counts.
+  if (deepSummaryOf(summary)) {
+    if (owner === "user") return "theirs";
     // Without a text the list is the only place its words stand in.
     if (!hasText) return null;
     return owner === "ai" ? "old" : "theirs";
   }
-  if (/[\r\n]/.test(note.summary.trim())) return null;
-  if (!pointsOf(note.summary, preview, note.detail).length) return hasText ? "lacks" : null;
-  if (pointsOf(note.summary, preview, "").length) {
-    const auto = followedPreview(
-      note.previewSection ?? note.preview,
-      "",
-      note.previewAutoHash,
-      note.previewInitialized === true
-    );
-    return auto.preview === null ? "theirs" : "old";
-  }
+  // Text of another form has no sentence that points can stand under.
+  if (/[\r\n]/.test(summary.trim())) return "theirs";
+  if (!pointsOf(summary, preview, note.detail).length) return hasText ? "lacks" : null;
+  if (pointsOf(summary, preview, "").length) return previewIsTheirs(note) ? "theirs" : "old";
   return writtenBy(note.detailAiHash, detailAiHash(note.detail)) === "user" ? "theirs" : "old";
 }
 

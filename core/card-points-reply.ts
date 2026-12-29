@@ -1,9 +1,11 @@
 import { SUMMARY_LIMIT, summaryWidth } from "../ai/result-utils";
-import { composeDeepSummary, sentenceWithList, summaryLead } from "./deep-summary";
-import { summaryOwner } from "./detail-ai-hash";
+import { composeDeepSummary, sentenceWithList, summaryLead, withPointsOf } from "./deep-summary";
+import { SUMMARY_MANUAL, summaryLeftByProof, summaryOwner } from "./detail-ai-hash";
+import { isPlaceholder } from "./note-placeholder";
 import { pointsFromText } from "./points-from";
 import { saidPoints } from "./quick-points";
-import type { Note } from "./repository-note-types";
+import { followedPreview } from "./repository-note-body";
+import type { Note, NotePatch } from "./repository-note-types";
 import type { SaidPoint } from "./steps/quick-points/step";
 
 /**
@@ -41,22 +43,57 @@ export function withCardPoints(summary: string, points: readonly string[]): stri
   return points.length && lead && !/[\r\n]/.test(lead) ? composeDeepSummary(lead, points) : summary;
 }
 
-type Card = Parameters<typeof summaryOwner>[0] & Pick<Note, "summary" | "detail" | "pointsFrom">;
-/** The user wrote or changed the points of this card: no reply writes others. */
-export const pointsAreTheirs = (note: Card): boolean =>
-  !!sentenceWithList(note.summary) && summaryOwner(note) === "user" && !pointsFromText(note);
+type Previewed = Pick<Note, "summary" | "preview" | "previewSection" | "previewAutoHash" | "previewInitialized">;
+type Card = Parameters<typeof summaryOwner>[0] & Previewed & Pick<Note, "detail" | "pointsFrom">;
+/** The preview when it says more than the sentence: a new note's preview repeats that. */
+export const previewOf = (note: Pick<Note, "summary" | "preview">): string =>
+  note.preview.trim() === note.summary.trim() || isPlaceholder(note.preview) ? "" : note.preview.trim();
+/** The user wrote or changed the preview, or nobody can tell who did. */
+export const previewIsTheirs = (note: Previewed): boolean =>
+  !!previewOf(note) &&
+  followedPreview(note.previewSection ?? note.preview, "", note.previewAutoHash, note.previewInitialized === true)
+    .preview === null;
+/** The user wrote or changed what stands on the right of this card, a list or else the preview: no reply writes over it. */
+export const pointsAreTheirs = (note: Card): boolean => {
+  if (pointsFromText(note)) return false;
+  return sentenceWithList(note.summary) ? summaryOwner(note) === "user" : previewIsTheirs(note);
+};
 
 /** What a request says of the points of a card: they are asked for anew, so the old ones are not sent, or the user's stay. */
 export const askForPoints = (note: Card, summary: string): { summary: string; cardPoints?: true } =>
   pointsAreTheirs(note) ? { summary } : { summary: summaryLead(summary), cardPoints: true };
 
-/**
- * The Summary to write where the user wrote the sentence: it stays, and the points of the reply stand under it. Undefined: nothing of the
- * reply goes into it.
- */
-export function pointsUnderTheirs(note: Card, reply: string): string | undefined {
-  const points = sentenceWithList(reply)?.points;
-  if (!points || pointsAreTheirs(note)) return undefined;
+/** The user's sentence with these points under it; undefined when the points of the card stay as they are. */
+export function pointsUnderTheirs(note: Card, points: readonly string[] | undefined): string | undefined {
+  if (!points?.length || pointsAreTheirs(note)) return undefined;
   const summary = withCardPoints(note.summary, points);
-  return summary === note.summary ? undefined : summary;
+  return sentenceWithList(summary) ? summary : undefined;
+}
+
+/**
+ * What a reply writes into the Summary of a card, and whose it is then. `own`: the user wrote the sentence, so it stays and the points go
+ * under it. A reply without a point that can be used leaves those the AI read from the old text: 「補上每張卡的重點」 reads the text again.
+ */
+export function summaryOfReply(
+  latest: Card,
+  reply: { summary: string; cardPoints: boolean },
+  own: boolean
+): Pick<NotePatch, "summary" | "summaryTextHash" | "pointsRead"> {
+  const points = reply.cardPoints ? sentenceWithList(reply.summary)?.points : undefined;
+  if (own) {
+    const under = pointsUnderTheirs(latest, points);
+    return {
+      summary: under ?? latest.summary,
+      summaryTextHash: SUMMARY_MANUAL,
+      ...(under ? { pointsRead: true } : {})
+    };
+  }
+  if (points) return { summary: reply.summary, pointsRead: true };
+  return { summary: pointsFromText(latest) ? withPointsOf(latest.summary, reply.summary) : reply.summary };
+}
+/** What a proofread leaves of the Summary: a sentence that is the user's stays, points the AI wrote under it are put right. */
+export function summaryAfterProof(saved: Card, fixed: string): string {
+  if (!summaryLeftByProof(saved)) return fixed;
+  const points = pointsFromText(saved) && sentenceWithList(fixed)?.points;
+  return points ? composeDeepSummary(summaryLead(saved.summary), points) : saved.summary;
 }

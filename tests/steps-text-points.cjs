@@ -39,7 +39,7 @@ test('what the AI reads: the words without pictures, comments and addresses; of 
 
 test('what is used of a reply: numbers of the text only, never the sentence again, as many as the AI found worth it, one or six', () => {
   const [call] = core.textPointsCalls([target()]);
-  const used = points => [...core.textPointsOfReply(new Map([['c1', points]]), call).values()][0];
+  const used = points => [...core.textPointsOfReply(new Map([['c1', { points }]]), call).values()][0];
   same(used(SAID), LINES);
   same(used(SAID.slice(0, 1)), LINES.slice(0, 1));
   same(used([]), [], 'the AI says the text has none');
@@ -49,14 +49,14 @@ test('what is used of a reply: numbers of the text only, never the sentence agai
 
 test('beside a whole paragraph a point may use its words; beside one sentence it may not say it again', () => {
   const now = `${SAID.map(({ says: said }) => said).join('. ')}. ${'More about machines stands here. '.repeat(5)}`.trim();
-  const used = more => { const [call] = core.textPointsCalls([target(more)]); return [...core.textPointsOfReply(new Map([['c1', SAID]]), call).values()][0]; };
+  const used = more => { const [call] = core.textPointsCalls([target(more)]); return [...core.textPointsOfReply(new Map([['c1', { points: SAID }]]), call).values()][0]; };
   same(used({ now }), LINES);
   same(used({ now: `${SAID[0].says}.` }), LINES.slice(1));
 });
 
 test('a name that cannot stand on a card is left out and its sentence stays; two concepts with one name are one', () => {
   const [call] = core.textPointsCalls([target()]);
-  const used = points => [...core.textPointsOfReply(new Map([['c1', points]]), call).values()][0];
+  const used = points => [...core.textPointsOfReply(new Map([['c1', { points }]]), call).values()][0];
   const { says: said } = SAID[0];
   for (const name of ['', 'x'.repeat(60), 'Rule of 73', 'See [[Private]]', 'Two\nlines', '!!']) same(used([{ name, says: said }]), [said], JSON.stringify(name));
   same(used([{ name: '**Blind spot**:', says: said }]), [`**Blind spot**: ${said}`], 'its own marks are not doubled');
@@ -64,7 +64,7 @@ test('a name that cannot stand on a card is left out and its sentence stays; two
   const long = `A sentence of a concept may be as long as this one here, because ${'it must stand '.repeat(6)}alone`;
   same(used([{ name: 'Long', says: long }]), [`**Long**: ${long}`], 'as long as the prompt allows');
   const { parse } = load('core/steps/text-points/step.ts', { obsidian }).textPointsStep;
-  same([...parse(JSON.stringify({ cards: [{ id: 'c1', points: [SAID[0], 'only words', { name: 'No sentence' }] }] }), { cards: [{ id: 'c1' }] }).values()], [[SAID[0]]]);
+  same([...parse(JSON.stringify({ cards: [{ id: 'c1', points: [SAID[0], 'only words', { name: 'No sentence' }] }] }), { cards: [{ id: 'c1' }] }).values()], [{ points: [SAID[0]] }]);
 });
 
 test('the titles over a card go along, the nearest last, and a card without any sends none', async () => {
@@ -391,10 +391,43 @@ test('a preview of an older version without a record keeps every word; a card wi
   assert.ok(cardsOf(h.calls[0]).some(card => card.text.includes('Other studies could not repeat it')));
 });
 
-test('nobody pressed: the steps behind a new map and a book never take the place of what a card shows', async () => {
+test('nobody pressed: the steps behind a new map never take the place of what a card shows; a book just written does, for its chapters', async () => {
   const h = await built({ a: RESEARCHED });
-  for (const scope of ['new', 'texts', 'again', 'all']) await h.view.conclude.points.run({ only: new Set([h.ids.a]), label: 'x', model: h.view.runAvailability.runChoice() }, scope);
+  for (const scope of ['new', 'again', 'all']) await h.view.conclude.points.run({ only: new Set([h.ids.a]), label: 'x', model: h.view.runAvailability.runChoice() }, scope);
   same([h.calls.length, (await h.note('a')).summary], [0, 'Machines can seem to think.']);
+  await h.view.conclude.points.run({ only: new Set([h.ids.a]), label: 'x', model: h.view.runAvailability.runChoice() }, 'texts');
+  assert.match(shown(await h.note('a'))[0], /Answer without understanding/);
+});
+
+const rewrite = async h => { const { error } = await h.view.conclude.points.run({ label: 'x', model: h.view.runAvailability.runChoice() }, 'rewrite'); assert.equal(error, undefined); await h.settled(); };
+test('the user wrote only the sentence: it stays word for word and theirs, and the points of the AI under it are written and later read again', async () => {
+  const h = await built({ a: RESEARCHED });
+  await h.repo.updateNote(h.node('a').path, { summary: 'My own sentence.', summaryTextHash: 'manual' });
+  const was = await h.note('a');
+  same((({ old, theirs }) => [old, theirs])(await h.view.conclude.points.plan('rewrite')), [1, 0]);
+  await rewrite(h);
+  const now = await h.note('a');
+  same([now.summary.split('\n')[0], summaryOwner(now), from.pointsFromText(now), now.detail, now.preview], ['My own sentence.', 'user', 'now', was.detail, was.preview]);
+  assert.match(shown(now)[0], /Answer without understanding/);
+  same((await h.view.conclude.points.plan('rewrite')).theirs, 0, 'those points are not called the user\'s');
+  await h.repo.updateNote(h.node('a').path, { detail: `${REPORT} More.` });
+  same((await h.view.conclude.points.plan('all')).cards, 1);
+  await h.view.historyTravel.travel(false);
+});
+
+test('a card that came with a text and no sentence, as from an outline: it gets both, and one undo takes both back', async () => {
+  const sentence = 'A machine can answer well and understand nothing.';
+  const h = await built({ a: { detail: STORY } }, { reply: prompt => ({ cards: cardsOf(prompt).map(c => ({ id: c.id, now: c.now ? 'Not asked for.' : sentence, points: SAID })) }) });
+  const was = await h.note('a');
+  assert.equal(summaryOwner(was), 'none');
+  await rewrite(h);
+  const now = await h.note('a');
+  same([cardsOf(h.calls[0])[0].now, now.summary, summaryOwner(now), now.detail], ['', `${sentence}\n\n${LINES.map(p => `- ${p}`).join('\n')}`, 'ai', was.detail]);
+  await h.view.historyTravel.travel(false);
+  same([(await h.note('a')).summary, summaryOwner(await h.note('a'))], [was.summary, 'none']);
+  const bad = await built({ a: { detail: STORY } }, { reply: prompt => ({ cards: cardsOf(prompt).map(c => ({ id: c.id, now: 'It costs 12 dollars.', points: SAID })) }) });
+  await rewrite(bad);
+  assert.equal(summaryOwner(await bad.note('a')), 'none', 'a sentence with a number the text does not have is not used');
 });
 
 test('the chat writes the points of a researched card anew: they take the place of what its preview or its conclusion showed, the rest stays, and one undo brings it back', async () => {

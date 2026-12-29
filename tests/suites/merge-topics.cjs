@@ -148,7 +148,10 @@ test('merged status: completed with any text; merged summary: the own ones of th
   assert.equal(mergedStatus('x'), 'completed', 'a research of the blank cards never rewrites it');
   assert.equal(mergedStatus('  \n'), 'idea');
   const none = text => text === 'NONE';
-  assert.equal(mergedSummary([{ summary: 'A sum.' }, { summary: 'NONE' }, { summary: ' B sum. ' }, { summary: 'A sum.' }], none), 'A sum.\nB sum.');
+  assert.equal(mergedSummary([{ summary: 'A sum.' }, { summary: 'NONE' }, { summary: ' B sum. ' }, { summary: 'A sum.' }], none), 'A sum. B sum.');
+  const listed = (lead, ...points) => ({ summary: `${lead}\n\n${points.map(p => `- ${p}`).join('\n')}` });
+  assert.equal(mergedSummary([listed('水要熱', '先煮水'), listed('粉要細。', '再磨豆', '先煮水')], none), '水要熱。粉要細。\n\n- 先煮水\n- 再磨豆', 'the points of both stand under both sentences');
+  assert.equal(mergedSummary([{ summary: 'One\nTwo' }, { summary: 'B sum.' }], none), 'One\nTwo\nB sum.', 'text of another form stays as it was');
   assert.equal(mergedSummary([{ summary: '' }, { summary: 'NONE' }], none), '');
 });
 

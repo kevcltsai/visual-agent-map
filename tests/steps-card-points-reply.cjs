@@ -111,3 +111,46 @@ test('a step of the program on the text leaves them points of that text; an edit
   await h.repo.updateNote(path, { detail: `${was.detail}\n\n我加的。` });
   assert.equal(from.pointsFromText(await h.note(h.kids[0])), 'before');
 });
+
+const { summaryOfReply, summaryAfterProof, pointsAreTheirs } = load('core/card-points-reply.ts');
+const { mergedOwner } = load('experiences/visual-map/merge-topics.ts', { obsidian });
+const { outlinePatch } = load('experiences/visual-map/research-guard.ts', { obsidian });
+const under = (lead, ...points) => `${lead}\n\n${points.map(p => `- ${p}`).join('\n')}`;
+const card = (over = {}) => ({ title: 'T', summary: '我的一句。', summaryTextHash: 'manual', detail: DETAIL, preview: '', previewAutoHash: '', previewInitialized: true, status: 'completed', ...over });
+const marked = (summary, over = {}) => card({ summary, pointsFrom: from.pointsFromMark(summary, DETAIL), ...over });
+
+test('whose the points are is asked of what stands on the right: a preview the user wrote stays there too, a sentence of theirs does not stop points', () => {
+  const said = { summary: under('AI 的一句。', '新的一條'), cardPoints: true };
+  assert.deepEqual(plain(summaryOfReply(card(), said, true)), { summary: under('我的一句。', '新的一條'), summaryTextHash: 'manual', pointsRead: true });
+  const own = card({ preview: '我自己寫的話。還有第二句。', previewAutoHash: 'manual' });
+  assert.equal(pointsAreTheirs(own), true);
+  assert.deepEqual(plain(summaryOfReply(own, said, true)), { summary: '我的一句。', summaryTextHash: 'manual' });
+  assert.equal(pointsAreTheirs(marked(under('我的一句。', 'AI 的'))), false);
+  assert.deepEqual(plain(summaryOfReply(marked(under('我的一句。', '新的一條')), said, true)).pointsRead, true, 'the same points again are points of the new text');
+});
+
+test('no point of a reply can be used: points the AI read from the old text stay, for the next run to read again', () => {
+  const was = marked(under('舊的一句。', '舊的一條'), { summaryTextHash: undefined });
+  assert.deepEqual(plain(summaryOfReply(was, { summary: '新的一句。', cardPoints: false }, false)), { summary: under('新的一句。', '舊的一條') });
+});
+
+test('a proofread puts a wrong point of the AI right under a sentence of the user, and never the sentence', () => {
+  const was = marked(under('我的一句。', '水溫 92 度'));
+  assert.equal(summaryAfterProof(was, under('改過的一句。', '水溫 90 度')), under('我的一句。', '水溫 90 度'));
+  const theirs = card({ summary: under('我的一句。', '我的一條') });
+  assert.equal(summaryAfterProof(theirs, under('改過的一句。', '別的')), theirs.summary);
+});
+
+test('cards joined by hand: points read from both texts stay points of the text, and a word of the user makes the sentence theirs', () => {
+  const ai = text => ({ summary: text, summaryTextHash: summaryTextHash(text) });
+  const [a, b] = [marked(under('一。', '甲'), ai(under('一。', '甲'))), marked(under('二。', '乙'), ai(under('二。', '乙')))];
+  assert.deepEqual(plain(mergedOwner([a, b], 'x')), { summaryTextHash: summaryTextHash('x'), pointsRead: true });
+  assert.deepEqual(plain(mergedOwner([a, card()], 'x')), { summaryTextHash: 'manual', pointsRead: true });
+  assert.deepEqual(plain(mergedOwner([a, card({ summary: under('我的。', '我的一條') })], 'x')), { summaryTextHash: 'manual' });
+});
+
+test('詳細摘要 of a card without a text: points from the web are marked as read, points from what the AI knows are not', () => {
+  const write = points => plain(outlinePatch(card({ detail: '' }), false, { summary: under('一。', '甲'), preview: '', points }));
+  assert.equal(write(true).pointsRead, true);
+  assert.equal(write(false).pointsRead, undefined);
+});

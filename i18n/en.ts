@@ -5658,7 +5658,8 @@ export const en = {
     "{0} cards: their text was changed and AI finds no key points in it, so the old ones were taken away. One undo brings them back.",
   "ui.quick_points_which":
     "AI reads the text of each card and writes what a reader needs of it. The sentences beside those cards give way to the new points; the texts and previews are not changed, and one undo takes all of it back.",
-  "ui.quick_points_theirs_0": "{0} cards stay as they are: you wrote what stands there, or VAM cannot tell who did.",
+  "ui.quick_points_theirs_0":
+    "{0} cards stay as they are: you wrote what stands there, VAM cannot tell who did, or the summary has more than one paragraph.",
   "ui.quick_points_picked_0": "Only the selected cards ({0})",
   "ui.quick_points_missing_0": "Only cards without key points ({0})",
   "ui.quick_points_every_0": "The whole map ({0} cards)",

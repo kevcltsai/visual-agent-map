@@ -43,6 +43,7 @@ import {
   mergedDetail,
   bookMergeStampRaw,
   mergedStatus,
+  mergedOwner,
   mergedSummary,
   mergeEligibility,
   mergeTitleFromResult,
@@ -879,7 +880,7 @@ export class MergeFlow {
               }
             : {
                 patch: {
-                  ...(summary ? { summary } : {}),
+                  ...(summary ? { summary, ...mergedOwner(sourceNotes, summary) } : {}),
                   madeFrom: sourceNotes,
                   sourcePaths: sources.map(source => source.path),
                   status: mergedStatus(detail),

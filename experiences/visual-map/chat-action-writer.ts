@@ -605,8 +605,10 @@ export class ChatActionWriter {
                   summary: stored,
                   // The same words again are still whoever's they were.
                   ...(summary === now?.summary ? {} : { aiDetail: "result" as const, userSaid: said }),
-                  // Points of a text that the user had written another way are still points of that text: no page of a book says them again.
-                  ...(now && pointsFromText(now) && sentenceWithList(stored)
+                  // Points the chat writes for a card with a text are points of that text: nothing else has to write them, no page of a book says them again.
+                  ...(now &&
+                  (pointsFromText(now) || (now.detail.trim() && summary !== now.summary)) &&
+                  sentenceWithList(stored)
                     ? { pointsFrom: pointsFromMark(stored, now.detail) }
                     : {})
                 }

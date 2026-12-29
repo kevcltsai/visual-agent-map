@@ -55,7 +55,7 @@ const pointOf = (value: unknown): TextPoint | undefined => {
 /** The points beside a card that has a text: the concepts of that text a reader can use elsewhere (the owner, 2026-12-29: 「好 帶得走的概念很好」). */
 export const textPointsStep: StepDefinition<TextPointsRequest, TextPointsReply> = {
   id: "text-points",
-  version: 3,
+  version: 4,
   render: request =>
     renderTemplate(instructionLanguageOf(request.language) === "zh" ? promptZh : promptEn, {
       cards: JSON.stringify(

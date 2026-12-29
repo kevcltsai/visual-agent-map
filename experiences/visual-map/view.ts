@@ -2395,7 +2395,7 @@ export class VisualAgentMapView extends ItemView {
       openBatchSize: opener => this.selectionBar.openBatchSize(opener),
       merge: () => this.mergeFlow.openMerge(),
       mergePlain: () => this.mergeFlow.openMerge(undefined, undefined, true),
-      multiResearch: () => this.researchBar.researchSelection(),
+      multiResearch: () => this.researchStatus.openMultiResearch(),
       ...this.noteCheck.cardActions,
       chooseParent: copy => this.topicMove.chooseSelectedParent(copy),
       synthesize: () => this.selectionSynthesis.integrateSelected(),

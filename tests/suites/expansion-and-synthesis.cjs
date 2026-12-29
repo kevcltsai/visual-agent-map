@@ -1004,6 +1004,35 @@ integrationTest('multi research without a mode override (retry with another prov
   }
   h.finish.get('A')(); h.finish.get('B')();
 });
+integrationTest('multi research dialog (requirement change D-2026-12-02): opens without any mode, starts both topics without writing a mode on the map or clearing the selection, and starts nothing on cancel', async () => {
+  const h = await multiResearchHarness(['A', 'B']);
+  h.view.notes = new Map(h.nodes.map(n => [n.id, { title: n.id, researchMode: 'local' }]));
+  h.view.selection.replaceMulti(h.nodes.map(n => n.id));
+  h.view.researchStatus.openMultiResearch();
+  assert.equal(h.opened[0].initialMode, undefined, 'the dialog has no mode'); assert.equal(h.opened[0].modes, undefined);
+  h.view.map.aiMode = 'quick'; h.view.researchStatus.openMultiResearch();
+  assert.equal(h.opened[1].initialMode, undefined, 'an old stored map value changes nothing'); h.opened.pop();
+  delete h.view.map.aiMode;
+  // Cancel (nothing submitted): nothing starts.
+  assert.equal(h.runs.length, 0);
+  h.opened[0].submit({ requirements: '', researchMode: 'research', researchDepth: 'normal', imageSearch: true });
+  await until(() => h.runs.length === 2);
+  assert.equal(h.view.map.aiMode, undefined, 'starting writes no mode on the map'); assert.equal(h.runs.length, h.nodes.length);
+  h.finish.get('A')(); h.finish.get('B')();
+});
+integrationTest('multi research dialog: the batch the dialog listed runs even if the selection is cleared or changed while the map is written', async () => {
+  for (const change of [view => view.selection.replaceMulti([]), view => view.selection.replaceMulti([view.map.nodes[0].id])]) {
+    const h = await multiResearchHarness(['A', 'B']);
+    h.view.notes = new Map(h.nodes.map(n => [n.id, { title: n.id, researchMode: 'local' }]));
+    h.view.selection.replaceMulti(h.nodes.map(n => n.id));
+    h.view.researchStatus.openMultiResearch();
+    h.view.mapWrite.mapChange = async fn => { fn(h.view.map); change(h.view); };
+    h.opened[0].submit({ requirements: '', researchMode: 'local', researchDepth: 'normal', imageSearch: false });
+    await until(() => h.runs.length === 2);
+    assert.deepEqual(plain(h.runs.map(r => r.title).sort()), ['A', 'B']);
+    h.finish.get('A')(); h.finish.get('B')();
+  }
+});
 integrationTest('multi research without an explicit language answers each topic in its own title language', async () => {
   const h = await multiResearchHarness(['要如何在陽台養香草', 'Balcony herbs']);
   h.view.selection.replaceMulti(h.nodes.map(n => n.id));

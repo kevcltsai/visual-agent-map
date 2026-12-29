@@ -3,7 +3,7 @@
     "One function does the same whichever entry starts it (the owner, 2026-12-30: 「未來要寫成一個規則, 所有的功能, 不管入口是什麼 功能應該都要一樣」, cmsg_019FpzVaC7q4FXLaoAXCBhwVQrLCi2sXrP8mQiGQjzdS3d).",
     "Read by scripts/check-entries.mjs, part of `npm run lint`. entries: `card:` an id of CARD_ACTIONS, `chat:` an action of the AI chat, `command:` a command id; the others are named in words.",
     "start: the methods they all go through, each with the only files that may call it. test: what presses the entries and compares them. differs: kind `scope` (one card or many), `asks` (it asks before it starts, or not) or `owner` (his words, quoted in `said` with their cmsg_ id).",
-    "alone: the only entry of what it does. old: differences from before 2026-12-30 that nobody has explained; the list may only get shorter."
+    "alone: the only entry of what it does. old: differences from before 2026-12-30 that nobody has explained, or that the owner put off (`until`: the release that may not go out with it); the list may only get shorter."
   ],
   "functions": [
     {
@@ -14,6 +14,7 @@
           "chat-turns.ts",
           "research-all-control.ts",
           "research-status.ts",
+          "trust-research.ts",
           "view.ts"
         ],
         "runBriefs": [
@@ -57,6 +58,7 @@
           "chat-turns.ts",
           "research-all-control.ts",
           "research-status.ts",
+          "trust-research.ts",
           "view.ts"
         ],
         "startResearchAll": [
@@ -93,7 +95,6 @@
         }
       ],
       "test": [
-        "tests/steps-same-function.cjs",
         "tests/steps-entry-parity.cjs",
         "tests/steps-provider-error-retry.cjs"
       ]
@@ -664,6 +665,12 @@
     "command:open-note-styles-folder"
   ],
   "old": [
+    {
+      "function": "Full research (深度研究)",
+      "what": "The entries of 深度研究 open three different windows (the selection bar and 「重試失敗的卡片」, 全部研究, a tag's 「再研究一次」), only the first has fields for the user's words, and the same card is written anew from one and added to from another.",
+      "why": "The owner put it off: 「深度研究先不要修」, cmsg_019FpzVaC7q4FXLaoAXCBhwVW2HBH9fU8KLdJVjU9uCnAr. A version that makes them the same is commit c67f628.",
+      "until": "0.42.0"
+    },
     {
       "function": "Move cards (移動卡片)",
       "what": "The chat does not say which summary brackets stayed behind when it moves cards; dragging does.",

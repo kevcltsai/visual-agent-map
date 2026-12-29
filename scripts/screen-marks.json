@@ -220,6 +220,7 @@
         "experiences/visual-map/map-clipboard.ts",
         "experiences/visual-map/merge-drafts.ts",
         "experiences/visual-map/merge-flow.ts",
+        "experiences/visual-map/multi-research-modal.ts",
         "experiences/visual-map/multi-research.ts",
         "experiences/visual-map/note-write-helpers.ts",
         "experiences/visual-map/note-write-record.ts",

@@ -262,9 +262,6 @@ export class TopicIntegration {
       rewrite: boolean;
       /** The model and level the whole run started with. */
       runOnce: RunOnceModel;
-      /** What the user said for this run only; a planned card has the requirements in its plan. */
-      requirements?: string;
-      noteStyle?: string;
     },
     /** The model and level of the chat message a roll-up belongs to. */
     runOnce: RunOnceModel | undefined = planRun?.runOnce
@@ -302,9 +299,7 @@ export class TopicIntegration {
       charts: { owner: signal },
       ...(planRun?.rewrite ? { rewrite: true } : {}),
       ...(planRun ? { inFullResearch: true } : {}),
-      ...(runOnce ? { runOnce } : {}),
-      ...(planRun?.noteStyle ? { noteStyle: planRun.noteStyle } : {}),
-      ...(planRun?.requirements && !planned ? { requirements: planRun.requirements } : {})
+      ...(runOnce ? { runOnce } : {})
     };
     const done = await this.integrateSubtree(
       node,
@@ -348,8 +343,6 @@ export class TopicIntegration {
       /** A planned batch's parent: no rewrite means the user's own update mode, never the fresh that research all's integration picks. */
       keepUpdateMode?: boolean;
       noteStyle?: TaskOptions["noteStyle"];
-      /** The user's own words for this run. */
-      requirements?: string;
       runOnce?: TaskOptions["runOnce"];
       /** A planned parent: the language its cards are written in (the same as its division-of-labour text). */
       outputLanguage?: ContentLanguage;
@@ -401,7 +394,6 @@ export class TopicIntegration {
           ...(extra.inFullResearch ? { inFullResearch: true } : {}),
           ...(extra.keepUpdateMode ? { keepUpdateMode: true } : {}),
           ...(extra.noteStyle ? { noteStyle: extra.noteStyle } : {}),
-          ...(extra.requirements ? { requirements: extra.requirements } : {}),
           ...(extra.runOnce ? { runOnce: extra.runOnce } : {})
         },
         "",

@@ -25,7 +25,7 @@ test('快速研究 of one card asks for the same from every entry: right-click, 
   const entries = {
     'right-click': (h, node) => menuRow(h, 'brief-research', node).run(),
     'AI menu': (h, node) => aiMenuRow(h, 'Quick research', node).run(),
-    window: (h, node) => { let modal; h.view.uiParts.openMapModal = opened => { modal = opened; }; h.view.researchBar.chooseAgain([node.id]); modal.options.start('quick', [node.id], {}); },
+    window: (h, node) => { let modal; h.view.uiParts.openMapModal = opened => { modal = opened; }; h.view.researchBar.chooseAgain([node.id]); modal.options.start('quick', [node.id]); },
     import: (h, node) => void h.view.researchRun.startShallowResearch(node, [node], {}),
     again: (h, node) => { h.view.noteRecord.justDone.wasQuick = () => true; h.view.researchStatus.researchAgain(node.id); }
   };
@@ -85,42 +85,58 @@ test('the right-click says what becomes of the text a card has, as the AI menu d
   }
 });
 
-test('「研究」 of picked cards, 「再研究」 and 「retry failed」 open the one research window, with the cards named and what was asked before', async () => {
-  const h = await open();
-  const seen = [];
-  h.view.uiParts.openMapModal = modal => { seen.push(modal); };
-  const ids = h.kids.slice(0, 2).map(kid => kid.id);
-  h.view.selection.replaceMulti(ids);
-  h.view.researchBar.researchSelection();
-  h.view.researchBar.chooseAgain(ids);
-  const batch = 'some-batch';
-  h.host.expansionBatches.set(batch, { status: 'completed', failures: ['x', 'y'], failedPaths: h.kids.slice(0, 2).map(kid => kid.path), stoppedPaths: [], done: 2, total: 2 });
-  h.view.multiResearch.batchRequests.set(batch, { requirements: 'only 2025', noteStyle: 'builtin:textbook', settled: { researchDepth: 'fast' }, imagesOff: true, videosRequired: true });
-  h.view.researchStatus.retryFailed(batch);
-  assert.deepEqual(new Set(seen.map(modal => modal.constructor.name)).size, 1, 'one window');
-  assert.equal(seen.length, 3);
-  assert.deepEqual(plain(seen[0].options.selected), ids);
-  assert.deepEqual([seen[1], seen[2]].map(modal => plain(modal.options.only)), [ids, ids]);
-  assert.equal(seen[2].options.depth, 'quick');
-  assert.deepEqual(plain(seen[2].options.own), { requirements: 'only 2025', noteStyle: 'builtin:textbook', pictures: 'none', videos: true });
+test('a 快速研究 that failed is tried again as one, by every way to try it again, with all it was asked for', async () => {
+  const words = { requirements: 'only 2025', noteStyle: 'builtin:textbook', rewrite: true, imagesOff: true, videosRequired: true };
+  const ways = {
+    'retry failed': h => h.view.researchStatus.retryFailed('some-batch'),
+    'another provider': (h, kids) => h.view.researchStatus.retryWithOtherProvider(kids, 'claude:sonnet', 'some-batch'),
+    'another provider, on the card itself': (h, kids) => h.view.researchStatus.retryWithOtherProvider(kids, 'claude:sonnet')
+  };
+  for (const [name, press] of Object.entries(ways)) {
+    const h = await open();
+    const kids = h.kids.slice(0, 2);
+    const asked = { ...words, settled: { ...plain(h.view.runAvailability.modeOptions()), researchDepth: 'fast', visualMode: 'off' } };
+    h.host.expansionBatches.set('some-batch', { status: 'completed', failures: ['x', 'y'], failedPaths: kids.map(kid => kid.path), stoppedPaths: [], done: 2, total: 2 });
+    h.view.multiResearch.batchRequests.set('some-batch', { ...asked, userWords: ['no pictures, please'] });
+    const batches = [], windows = [];
+    h.view.uiParts.openMapModal = modal => { windows.push(modal); };
+    h.view.multiResearch.startMultiResearch = async batch => { batches.push(batch); return { kind: 'not_started' }; };
+    await press(h, kids); await settled();
+    assert.deepEqual([batches.length, windows.length], [1, 0], `${name}: it runs, as from every entry of a quick research`);
+    assert.deepEqual(plain(batches[0].request), { ...asked, ...(name === 'retry failed' ? {} : { model: 'claude:sonnet' }) }, name);
+    assert.deepEqual(plain(batches[0].ids), kids.map(kid => kid.id), name);
+    assert.deepEqual(plain(batches[0].userWords), ['no pictures, please'], name);
+    assert.equal(batches[0].retryOf, 'some-batch', name);
+  }
 });
 
-test('「retry with another provider」 does the same job with another model: the words of that one research go along, quick or full', async () => {
-  for (const depth of ['quick', 'full']) {
+test('a 快速研究 whose words are forgotten (the map was closed) is still tried again as one; a full research is not', async () => {
+  for (const quick of [true, false]) {
     const h = await open();
-    const [kid] = h.kids;
-    const settled = { ...plain(h.view.runAvailability.modeOptions()), researchDepth: 'fast', visualMode: 'off' };
-    const asked = { requirements: 'only 2025', noteStyle: 'builtin:textbook', rewrite: true, imagesOff: true, videosRequired: true, ...(depth === 'quick' ? { settled } : { check: true }) };
-    h.host.expansionBatches.set('some-batch', { status: 'completed', failures: ['x'], failedPaths: [kid.path], stoppedPaths: [], done: 1, total: 1 });
-    h.view.multiResearch.batchRequests.set('some-batch', { ...asked, userWords: ['no pictures, please'] });
-    const batches = [];
+    const kids = h.kids.slice(0, 2);
+    h.host.expansionBatches.set('some-batch', { status: 'completed', failures: ['x', 'y'], failedPaths: kids.map(kid => kid.path), stoppedPaths: [], done: 2, total: 2 });
+    h.view.noteRecord.justDone.begin(h.view.map.id, { depth: quick ? 'quick' : 'full', ids: kids.map(kid => kid.id) });
+    const batches = [], windows = [];
+    h.view.uiParts.openMapModal = modal => { windows.push(modal); };
     h.view.multiResearch.startMultiResearch = async batch => { batches.push(batch); return { kind: 'not_started' }; };
-    await h.view.researchStatus.retryWithOtherProvider([kid], 'claude:sonnet', 'some-batch');
-    assert.equal(batches.length, 1, depth);
-    assert.deepEqual(plain(batches[0].request), { ...asked, model: 'claude:sonnet' }, depth);
-    assert.deepEqual(plain(batches[0].userWords), ['no pictures, please'], depth);
-    assert.equal(batches[0].retryOf, 'some-batch', depth);
+    h.view.researchStatus.retryFailed('some-batch'); await settled();
+    h.view.researchStatus.researchAgain(...kids.map(kid => kid.id)); await settled();
+    assert.deepEqual([batches.length, windows.length], quick ? [2, 0] : [0, 2]);
+    for (const batch of batches) assert.equal(batch.request.settled.researchDepth, 'fast');
   }
+});
+
+test('快速研究 from the window runs beside 全部研究, as it does from a card\'s menu', async () => {
+  const h = await open();
+  const ids = h.kids.slice(0, 2).map(kid => kid.id);
+  let modal;
+  h.view.uiParts.openMapModal = opened => { modal = opened; };
+  h.view.researchBar.chooseAgain(ids);
+  h.view.researchBar.researchAllRunning = () => true;
+  const batches = [];
+  h.view.multiResearch.startMultiResearch = async batch => { batches.push(batch); return { kind: 'not_started' }; };
+  modal.options.start('quick', ids); await settled();
+  assert.deepEqual(batches.map(batch => plain(batch.ids)), [ids]);
 });
 
 test('a research keeps what was asked for once, so a retry can do the same job', async () => {
@@ -130,24 +146,6 @@ test('a research keeps what was asked for once, so a retry can do the same job',
   await until(() => left().done.length === 1, 'the research ends'); await settled();
   const kept = [...h.view.multiResearch.batchRequests.values()].at(-1);
   assert.deepEqual([kept.imagesOff, kept.videosRequired, kept.settled.visualMode], [true, true, 'off']);
-});
-
-test('what the window is told for one run reaches the cards, quick or full', async () => {
-  for (const depth of ['quick', 'full']) {
-    const h = await open();
-    const left = watchDone(h.view);
-    let modal;
-    h.view.uiParts.openMapModal = opened => { modal = opened; };
-    const ids = h.kids.slice(0, 2).map(kid => kid.id);
-    h.view.researchBar.chooseAgain(ids);
-    const requests = [];
-    const start = h.view.multiResearch.startMultiResearch.bind(h.view.multiResearch);
-    h.view.multiResearch.startMultiResearch = batch => { requests.push(batch.request); return start(batch); };
-    modal.options.start(depth, ids, { requirements: 'only 2025', noteStyle: 'builtin:textbook' });
-    await until(() => left().done.length === 2, depth); await settled();
-    assert.ok(requests.length, depth);
-    for (const request of requests) assert.deepEqual([request.requirements, request.noteStyle], ['only 2025', 'builtin:textbook'], depth);
-  }
 });
 
 test('用 AI 重寫摘要 can be stopped like every AI work on a card, and says that nothing changed', async () => {

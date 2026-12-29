@@ -214,7 +214,65 @@ test('preview renderer receives Markdown in original order with no extra Preview
   view.hoverPreview.showHoverCard({...element(),dataset:{nodeId:'a'},querySelector(){return null}},{title:'Topic',summary:'One sentence',preview:markdown});
   assert.equal(rendered.markdown,markdown);assert.equal(rendered.path,'a.md');assert.deepEqual(created,[['strong','Topic']]);
 });
-
+test('multi research modal: no per-topic depth radios (no web/no-web switch, requirement change D-2026-12-02); the list shows names only; the request carries no mode and no style key until one is chosen (was: detailTemplateId; D2); immediate close on start', () => {
+  const element = (tag, options = {}) => ({
+    tag, text: options.text ?? '', cls: options.cls ?? '', type: options.type, value: options.value ?? '', checked: false, disabled: false, children: [], listeners: {},
+    createDiv(value) { const c = element('div', typeof value === 'string' ? { cls: value } : value); this.children.push(c); return c; },
+    createEl(name, value = {}) { const c = element(name, value); this.children.push(c); return c; },
+    createSpan(value = {}) { const c = element('span', value); this.children.push(c); return c; },
+    setText(value) { this.text = value; }, replaceChildren() { this.children = []; }, setAttr(name, value) { this[name] = value; }, addEventListener(name, fn) { this.listeners[name] = fn; }, addClass(n) { this.cls = `${this.cls} ${n}`.trim(); }, removeClass() {}, toggleClass() {}, focus() {}
+  });
+  const find = (root, predicate) => predicate(root) ? root : root.children.map(c => find(c, predicate)).find(Boolean);
+  // As in Obsidian, the content sits inside modalEl; the action bar is modalEl's last child.
+  class Modal { constructor(app) { this.app = app; this.titleEl = element('title'); this.contentEl = element('content'); this.modalEl = element('modal'); this.modalEl.children.push(this.contentEl); this.closed = 0; } open() { this.onOpen(); } close() { this.closed++; } }
+  const mod = load('experiences/visual-map/multi-research-modal.ts', { obsidian: { ...obsidian, Modal } });
+  const requests = [];
+  const styles = { refresh: async () => {}, recipes: () => [alphaStyle], openRecipe: async () => {} };
+  let models = [], changed = null, unwatched = 0;
+  const modal = new mod.MultiResearchModal({}, ['Alpha', 'Beta'], 8, request => requests.push(request), { styles }); modal.open();
+  assert.ok(find(modal.contentEl, i => i.text === 'Alpha')); assert.ok(find(modal.contentEl, i => i.text === 'Beta'));
+  // D-2026-10-233 / D-2026-12-02: no web, image, depth or mode choice at all.
+  assert.equal(find(modal.contentEl, i => i.tag === 'input' && i.type === 'checkbox'), undefined);
+  assert.equal(find(modal.contentEl, i => i.text === 'Search for image references' || i.text === 'Allow web search'), undefined);
+  const radios = (root, pick) => { const out = []; const visit = n => { if (pick(n)) out.push(n); n.children.forEach(visit); }; visit(root); return out; };
+  assert.equal(radios(modal.contentEl, n => n.type === 'radio').length, 0, 'no radio inputs');
+  assert.equal(radios(modal.contentEl, n => n.role === 'radio').length, 0, 'no mode switch: no radio-role buttons');
+  assert.equal(find(modal.contentEl, i => /vam-ai-mode-set/.test(i.cls ?? '')), undefined, 'no mode switch component');
+  assert.equal(find(modal.contentEl, i => i.tag === 'button' && (i.text === 'No web' || i.text === 'Web')), undefined, 'no Web / No web buttons');
+  assert.equal(find(modal.contentEl, i => /vam-multi-research-mode-note/.test(i.cls ?? '')), undefined, 'no downgrade reminder');
+  const rows = dom.findAll(modal.contentEl, i => i.cls === 'vam-multi-research-topic').map(row => row.children.map(c => c.text));
+  assert.deepEqual(rows, [['Alpha'], ['Beta']], 'the list shows names only');
+  assert.equal(find(modal.contentEl, i => /vam-multi-research-mode\b(?!-note)/.test(i.cls ?? '') && !/-note/.test(i.cls)), undefined, 'no per-row mode label');
+  assert.equal(find(modal.contentEl, i => i.tag === 'select' && i['aria-label'] === 'Model'), undefined, 'the model is chosen in the chat box only');
+  // One line "Note style: Each card's own setting"; opened, its select lists Keep (X), then the user's style files (was: the Note style select with five presets and template blocks).
+  assert.equal(find(modal.contentEl, i => /vam-style-choice-text/.test(i.cls)).children.map(c => c.text).join(''), "Note style: Each card's own setting");
+  find(modal.contentEl, i => i.tag === 'button' && i.text === 'Use another style this time').listeners.click({ preventDefault() {} });
+  const templateSelect = find(modal.contentEl, i => i.tag === 'select' && i['aria-label'] === 'Note style for this run');
+  assert.deepEqual(plain(templateSelect.children.filter(c => c.tag === 'option').map(c => c.value)), ['']);
+  assert.deepEqual(plain(find(templateSelect, c => c.tag === 'optgroup').children.map(c => [c.value, c.text])), [['file:Alpha style', 'Alpha style']]);
+  templateSelect.value = ''; templateSelect.listeners.change();
+  const start = find(modal.modalEl, i => i.tag === 'button' && i.text === 'Start full research (2)');
+  start.listeners.click(); start.listeners.click();
+  assert.equal(modal.closed, 1); assert.equal(requests.length, 1);
+  assert.deepEqual(plain(requests[0]), { requirements: '' }, 'the request sets no mode, depth or images: every topic takes the quality settings (the web is always available)');
+  const second = []; const m2 = new mod.MultiResearchModal({}, ['A'], 8, r => second.push(r), { styles }); m2.open();
+  // A style file is picked in the one-line choice itself.
+  find(m2.contentEl, i => i.tag === 'button' && i.text === 'Use another style this time').listeners.click({ preventDefault() {} });
+  const style2 = find(m2.contentEl, i => i.tag === 'select' && i['aria-label'] === 'Note style for this run'); style2.value = 'file:Alpha style'; style2.listeners.change();
+  find(m2.contentEl, i => i.tag === 'textarea').value = '  only 2025  ';
+  find(m2.modalEl, i => i.tag === 'button' && i.text === 'Start full research (1)').listeners.click();
+  assert.deepEqual(plain(second[0]), { requirements: 'only 2025', noteStyle: 'file:Alpha style' }, 'no mode choice: the request carries only what the dialog asks');
+  // Two topics: the same single start entry, no mode of any kind (requirement change D-2026-12-02: the downgrade reminder is gone with the switch).
+  const third = []; const m3 = new mod.MultiResearchModal({}, ['A', 'B'], 8, r => third.push(r), { styles }); m3.open();
+  assert.equal(find(m3.contentEl, i => /vam-multi-research-mode/.test(i.cls ?? '')), undefined, 'no mode switch or reminder');
+  assert.equal(find(m3.modalEl, i => i.tag === 'button' && (i.text === 'Web' || i.text === 'No web')), undefined, 'no Web / No web buttons');
+  find(m3.modalEl, i => i.tag === 'button' && i.text === 'Start full research (2)').listeners.click();
+  for (const key of ['researchMode', 'researchDepth', 'imageSearch']) assert.equal(key in third[0], false, `no ${key}: the batch takes the quality settings`);
+  // Cancel: nothing submitted.
+  const m5 = []; const cancelled = new mod.MultiResearchModal({}, ['A'], 8, r => m5.push(r), { styles }); cancelled.open();
+  find(cancelled.modalEl, i => i.tag === 'button' && i.text === 'Cancel').listeners.click();
+  assert.equal(m5.length, 0); assert.equal(cancelled.closed, 1);
+});
 test('a card says Format not met in a quiet tag that can be pressed, with what is missing', () => {
   const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian });
   const element = tag => ({ tag, children: [], dataset: {}, style: {},

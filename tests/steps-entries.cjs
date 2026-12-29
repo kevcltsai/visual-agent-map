@@ -59,3 +59,10 @@ test('the list of old differences only gets shorter', async () => {
   assert.match(h.find({ before }).join(), /takes nothing new/);
   assert.deepEqual(h.find({ before: h.list }), []);
 });
+
+test('a difference put off to a release stops that release until it is made the same', async () => {
+  const h = await world();
+  h.list.old = [{ function: h.list.functions[0].name, what: 'Put off.', until: '0.42.0' }];
+  assert.deepEqual(h.find({ version: '0.41.10' }), []);
+  for (const version of ['0.42.0', '0.100.0', '1.0.0']) assert.match(h.find({ version }).join(), /was to be made the same by 0\.42\.0/, version);
+});

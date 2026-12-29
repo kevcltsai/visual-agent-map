@@ -39,8 +39,8 @@ export function programEntries(files) {
   return all;
 }
 
-/** `list`: entries.json; `files`: name -> text; `before`: entries.json where the branch left main, if it was there. */
-export function findEntryProblems({ list, files, before, exists = () => true }) {
+/** `list`: entries.json; `files`: name -> text; `before`: entries.json where the branch left main, if it was there; `version`: the plugin's. */
+export function findEntryProblems({ list, files, before, version = "0.0.0", exists = () => true }) {
   const problems = [], known = programEntries(files), listed = new Set(list.alone), names = new Set(), shared = new Set();
   for (const item of list.functions) {
     const at = `${LIST} "${item.name}"`;
@@ -65,8 +65,9 @@ export function findEntryProblems({ list, files, before, exists = () => true }) 
   for (const entry of list.alone) if (shared.has(entry)) problems.push(`${LIST}: "${entry}" is in "alone" and under a function.`);
   for (const entry of known) if (!listed.has(entry)) problems.push(`"${entry}" is new. Does another entry do this already? Then start that one's function and list it there in ${LIST}; if nothing else does it, put it in "alone".`);
   for (const entry of listed) if (/^(?:card|chat|command):/.test(entry) && !known.has(entry)) problems.push(`${LIST}: "${entry}" is not in the program any more.`);
-  for (const { function: name, what = "" } of list.old) {
+  for (const { function: name, what = "", until } of list.old) {
     if (!names.has(name)) problems.push(`${LIST} "old": no function is called "${name}".`);
+    if (until && !(version.localeCompare(until, "en", { numeric: true }) < 0)) problems.push(`${LIST} "old": "${what}" was to be made the same by ${until}, and this is ${version}. Do it now, or ask the owner.`);
     if (before && !before.old.some(item => item.what === what)) problems.push(`${LIST} "old" takes nothing new: make "${what}" the same instead.`);
   }
   return problems;
@@ -79,7 +80,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     before = JSON.parse(execFileSync("git", ["show", `origin/main:${LIST}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
   } catch { /* not on main yet, or a clone without it */ }
-  const problems = findEntryProblems({ list, files, before, exists: file => existsSync(path.join(root, file)) });
+  const { version } = JSON.parse(readFileSync(path.join(root, "manifest.json"), "utf8"));
+  const problems = findEntryProblems({ list, files, before, version, exists: file => existsSync(path.join(root, file)) });
   if (problems.length) {
     console.error(problems.map(problem => `entries: ${problem}`).join("\n"));
     process.exitCode = 1;

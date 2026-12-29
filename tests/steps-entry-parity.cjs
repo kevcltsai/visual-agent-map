@@ -131,17 +131,26 @@ test('web switch off: a one-time 「要找圖／要找影片」 does not look fo
   assert.equal(calls[0].videoMode, 'off');
 });
 
-test('request level: "retry with another provider" carries the map sources and the words of the batch it came from', async () => {
+test('request level: the multi-select dialog and "retry with another provider" carry the map sources and the batch they came from', async () => {
   const sent = [];
   const { view } = fixture();
-  Object.assign(view, { multiResearchKey: () => 'multi', modelChoices: () => [] });
+  Object.assign(view, {
+    multiResearchKey: () => 'multi',
+    modelChoices: () => []
+  });
+  Object.assign(view.uiParts, { fieldLinks: () => ({}), openMapModal: dialog => { view.dialog = dialog; } });
   view.multiResearch.startMultiResearch = async ({ request }) => { sent.push(request); };
   view.selection.replaceMulti(['a']);
-  view.multiResearch.batchRequests.set('multi', { requirements: 'x', referenceGroups: MAP_GROUPS });
+  view.researchStatus.openMultiResearch();
+  view.dialog.submit({ requirements: 'x' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(JSON.parse(JSON.stringify(sent[0].referenceGroups)), MAP_GROUPS, 'dialog: map sources');
+  // The batch the dialog started is what "retry with another provider" repeats: sources and requirements stay, the model changes.
+  view.multiResearch.batchRequests.set('multi', sent[0]);
   await view.researchStatus.retryWithOtherProvider([NODE], 'claude:sonnet', 'multi');
-  assert.deepEqual(JSON.parse(JSON.stringify(sent[0].referenceGroups)), MAP_GROUPS, 'map sources');
-  assert.equal(sent[0].requirements, 'x');
-  assert.equal(sent[0].model, 'claude:sonnet');
+  assert.deepEqual(JSON.parse(JSON.stringify(sent[1].referenceGroups)), MAP_GROUPS, 'retry: map sources');
+  assert.equal(sent[1].requirements, 'x');
+  assert.equal(sent[1].model, 'claude:sonnet');
 });
 
 test('output language: an existing note language wins the same way on every entry (L1, D-84)', () => {

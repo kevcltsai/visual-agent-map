@@ -114,12 +114,12 @@ test('「再研究」 of one card whose quick research did not come out makes a 
   h.write.open(); await alone; await settled();
   assert.deepEqual(h.left().left, ['changed:Kid1']);
   const quick = [], full = [];
-  h.view.treeProof.levels.card = async id => void quick.push(id);
-  h.view.uiParts.openMapModal = modal => void full.push(modal.options.only.join());
+  h.view.treeProof.levels.cards = async ids => void quick.push(...ids);
+  h.view.researchStatus.openMultiResearch = () => void full.push(1);
   h.view.researchStatus.researchAgain(h.kids[0].id);
   assert.deepEqual([quick, full], [[h.kids[0].id], []]);
   await h.repo.updateNote(h.kids[0].path, { detail: 'Long and checked.', aiDetail: 'result', status: 'error', researchDepthMark: 'full' });
   await h.view.mapWrite.hydrate();
   h.view.researchStatus.researchAgain(h.kids[0].id);
-  assert.deepEqual([quick.length, full], [1, [h.kids[0].id]], 'the research window, with that card');
+  assert.deepEqual([quick.length, full.length], [1, 1]);
 });

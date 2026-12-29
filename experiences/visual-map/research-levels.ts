@@ -25,9 +25,9 @@ import { namesNoSubject, withoutCardStatus } from "../../core/steps/research-out
 import { proofBody } from "../../core/steps/research-proof/step";
 import { coverFolderName } from "../../core/book-pipeline/cover";
 import { failedCards, failedNext, runCounts, skippedWhy, stoppedWhy, type SkipReason } from "./research-report";
-import type { BriefOwn, ResearchOwnWords } from "./research-all-control";
+import type { BriefOwn } from "./research-all-control";
 import type { ResearchBatchResult } from "./multi-research";
-import { justDoneOf, type ResearchRest } from "./just-done";
+import { justDoneOf } from "./just-done";
 import { errorNotice } from "./note-style-picker";
 import { noteUndoStep } from "./note-undo";
 import type { CardActionHost } from "./card-actions";
@@ -310,9 +310,7 @@ export class ResearchLevels {
     /** For "plain": the tabs to write. */
     plain?: PlainOrder,
     /** Only these cards (the ones ticked in 全部研究's window). */
-    picked?: ReadonlySet<string>,
-    /** What the user said for this run only, in that window. */
-    own: ResearchOwnWords = {}
+    picked?: ReadonlySet<string>
   ): Promise<void> {
     const map = this.session.map;
     const researchAll = this.host.researchAll();
@@ -357,7 +355,7 @@ export class ResearchLevels {
         ? this.plainRun.run(trees, { ...run, progress: state => this.markPlain(path, state, plain.tabs) }, plain)
         : level === "outline"
           ? this.outline(trees, run)
-          : this.preview(trees, run, own));
+          : this.preview(trees, run));
     } catch (error) {
       errorNotice(error);
     } finally {
@@ -556,19 +554,15 @@ export class ResearchLevels {
   }
 
   /** Each card researched briefly once, from the outline of its tree: no plan, proofread, charts or videos. */
-  private async preview(trees: readonly LevelTree[], run: LevelRun, own: ResearchOwnWords): Promise<void> {
+  private async preview(trees: readonly LevelTree[], run: LevelRun): Promise<void> {
     const { map, signal, live } = run;
     const ids = trees.flatMap(tree => tree.write);
     const marks = justDoneOf(this.plugin);
-    const all: ResearchRest = { depth: "quick", ids };
-    // Words given for this run only are not kept, so it is not one to go on with later.
-    marks.begin(map.id, own.requirements || own.noteStyle ? undefined : all, all);
+    marks.begin(map.id, { depth: "quick", ids });
     // The batch leaves these out before it starts.
     const blockedIds = ids.filter(id => this.blockedBy(id, map));
     const blocked = blockedIds.flatMap(id => this.blockedBy(id, map) ?? []);
-    const outcome = await this.briefs(ids, run, {
-      ...own
-    });
+    const outcome = await this.briefs(ids, run);
     // Closed on the way, the cards that never came out stay to be finished.
     if (live() && !signal.aborted) marks.dropRest(map.id);
     // Nothing started: the cards that were locked or busy say why.
@@ -580,7 +574,7 @@ export class ResearchLevels {
   private async briefs(
     ids: readonly string[],
     { map, path, signal, live }: LevelRun,
-    { key, requirements, ...own }: BriefOwn & { key?: string; requirements?: string }
+    { key, requirements, ...own }: BriefOwn & { key?: string; requirements?: string } = {}
   ): Promise<ResearchBatchResult> {
     // What the cards' research writes is one undo step, named after the level, as 詳細摘要's is. A card the batch leaves out
     // (one researched on its own meanwhile) keeps its own steps, and so does a card researched alone.

@@ -578,11 +578,11 @@ test('「再研究」 opens that window for the cards named and starts nothing',
   const h = await fast({ make: raHarness, knowledge: true, children: 2 });
   const seen = [];
   h.view.uiParts.openMapModal = modal => { seen.push(modal.options.only); };
-  h.view.researchBar.chooseAgain([h.kids[0].id]);
+  assert.equal(h.view.researchBar.chooseAgain([h.kids[0].id]), true);
   assert.deepEqual(seen, [[h.kids[0].id]]);
   h.view.map.nodes.push({ ...h.kids[0], id: 'alone', parentId: null });
-  h.view.researchBar.chooseAgain([h.kids[0].id, 'alone']);
-  assert.deepEqual(seen[1], [h.kids[0].id, 'alone'], 'a card without a tree is in that window too');
+  assert.equal(h.view.researchBar.chooseAgain([h.kids[0].id, 'alone']), false, 'a card without a tree is not in that window: the other one takes both');
+  assert.equal(seen.length, 1);
   assert.equal(h.asks.length + h.looks.length, 0);
 });
 

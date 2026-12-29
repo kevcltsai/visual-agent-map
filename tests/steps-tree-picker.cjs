@@ -117,7 +117,7 @@ test('wiring: the button and the narrow ⋯ open the window to choose cards in, 
   assert.match(press, /openTreePicker\(/);
   assert.match(press, /startResearchAll\(roots\)/);
   const control = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-all-control.ts'), 'utf8');
-  assert.match(control, /async startResearchAll\(\s*roots\?: readonly string\[\],\s*onlyNew = false,\s*picked\?: ReadonlySet<string>,\s*own/);
+  assert.match(control, /async startResearchAll\(\s*roots\?: readonly string\[\],\s*onlyNew = false,\s*picked\?: ReadonlySet<string>\s*\)/);
   assert.match(control, /splitResearchAll\(\s*picked \? asPicked\(nodesNow, picked\) : nodesNow,\s*this\.cardContext\.basisRelations\(\),\s*id => this\.isQuestionRootId\(id\),\s*roots\s*\)/);
   assert.equal((view.match(/this\.treeProofMenu\.treePicker\?\.pop\.close\(\)/g) ?? []).length >= 2, true, 'closing the view and switching maps close it');
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8'), /\.vam-tree-zone\.is-picked/);

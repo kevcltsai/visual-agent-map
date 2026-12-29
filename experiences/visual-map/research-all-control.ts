@@ -41,7 +41,7 @@ import { batchPlanModes, planBatchTrees, plannedCards, type ResearchPlanSession 
 import { pickableTrees } from "./tree-picker";
 import { MAX_BATCH_CONCURRENCY } from "./expansion-batch";
 import type VisualAgentMapPlugin from "../../main";
-import { justDoneOf, type ResearchRest } from "./just-done";
+import { justDoneOf } from "./just-done";
 import type { ResearchMeter } from "./research-paint";
 
 /** What 全部研究 needs from the map view. */
@@ -78,13 +78,6 @@ export interface BriefOwn extends OnceWords {
   retryOf?: string;
   /** The caller's gate when it already told the user about an unreadable template block. */
   gate?: { shown: boolean };
-}
-/** What the user said for this run only, in 全部研究's window. */
-export interface ResearchOwnWords extends OnceWords {
-  requirements?: string;
-  noteStyle?: string;
-  /** The text is compared with its pages once it is written: the research tried again was asked to. */
-  check?: true;
 }
 /** 全部研究 on this map: which trees it can run, the chain from the leaves up, and its stop. */
 export class ResearchAllControl {
@@ -163,15 +156,13 @@ export class ResearchAllControl {
   /**
    * 全部研究 (map level): unresearched leaves of every tree through multi-research, then each parent bottom-up, each root last.
    * `onlyNew` (全部研究筆記): researched cards are left alone, parents included.
-   * `picked` (the cards ticked in 全部研究's window): these and no others, researched or not. Two or more are written whole, as one
-   * work; one alone follows its note style, as on every entry that researches one card. `own`: what the user said for this run only.
+   * `picked` (the cards ticked in 全部研究's window): these and no others, researched or not, each note rewritten whole.
    * Resolves true when nothing was left to research on trees that get areas: the notice says how to do them again.
    */
   async startResearchAll(
     roots?: readonly string[],
     onlyNew = false,
-    picked?: ReadonlySet<string>,
-    own: ResearchOwnWords = {}
+    picked?: ReadonlySet<string>
   ): Promise<boolean | void> {
     if (!this.session.map || this.closed) return;
     if (this.blockedByProof()) return;
@@ -187,7 +178,7 @@ export class ResearchAllControl {
     try {
       // The toolbar key turns into 「■ 停止全部研究」 now, and back when the run ends.
       this.render();
-      return await this.runTrees(this.session.map, controller, roots, onlyNew, picked, own);
+      return await this.runTrees(this.session.map, controller, roots, onlyNew, picked);
     } catch (error) {
       errorNotice(error);
     } finally {
@@ -202,8 +193,7 @@ export class ResearchAllControl {
     controller: AbortController,
     roots: readonly string[] | undefined,
     onlyNew: boolean,
-    picked: ReadonlySet<string> | undefined,
-    own: ResearchOwnWords
+    picked?: ReadonlySet<string>
   ): Promise<boolean> {
     const mapPath = this.session.path;
     const languageSource = this.cardContext.batchLanguageSource();
@@ -213,15 +203,8 @@ export class ResearchAllControl {
     // So are its model and level: every batch, plan and integration of the run uses these.
     const choice = this.runAvailability.runChoice();
     const batchChoice = { batchModel: choice.model, batchReasoning: choice.reasoning };
-    // Several picked cards are written whole: a researched one is only here because it was asked for again.
-    const whole = !!picked && picked.size > 1;
-    const requirements = own.requirements ?? "";
-    const ownWords = {
-      requirements,
-      ...(own.noteStyle ? { noteStyle: own.noteStyle } : {}),
-      ...(own.check ? { check: true as const } : {}),
-      ...onceRequest(own)
-    };
+    // Every card is written whole: a researched one is only here because it was asked for again.
+    const whole = !!picked;
     let nothingLeft = false;
     // Older notes the planned parents' integrations read as summaries only.
     let summaryOnly = 0;
@@ -283,9 +266,7 @@ export class ResearchAllControl {
     const run = async (): Promise<void> => {
       const reportProposals = this.reviewControl.treeProposalsReporter();
       // The header says at once that it runs and how far it is; nothing else is said.
-      // Words given for this run only are not kept, so it is not one to go on with later.
-      const all: ResearchRest = { depth: "full", ids: [...wanted] };
-      done.begin(mapId, requirements || own.noteStyle ? undefined : all, all);
+      done.begin(mapId, { depth: "full", ids: [...wanted] });
       if (live()) this.render();
       let referenceGroups: ReferenceGroup[] = [];
       let sourcesRead = false;
@@ -313,7 +294,7 @@ export class ResearchAllControl {
         ? this.multiResearch
             .startMultiResearch({
               request: {
-                ...ownWords,
+                requirements: "",
                 settled,
                 ...batchChoice,
                 ...(whole || split.knowledgeIds.length >= 2 ? { rewrite: true } : {}),
@@ -383,7 +364,7 @@ export class ResearchAllControl {
                       ids,
                       new Set(tree.filter(item => item.researched).map(item => item.id))
                     ),
-                    requirements,
+                    requirements: "",
                     userWords: [],
                     pointByPoint: !!settled.switches?.plan,
                     base: this.cardContext.planRequestBase(
@@ -421,7 +402,7 @@ export class ResearchAllControl {
             const batch = async (ids: string[]): Promise<ResearchAllLeafOutcome> => {
               const outcome = await this.multiResearch.startMultiResearch({
                 request: {
-                  ...ownWords,
+                  requirements: "",
                   settled,
                   ...batchChoice,
                   ...(rewrite ? { rewrite: true } : {}),
@@ -514,8 +495,7 @@ export class ResearchAllControl {
                   summaryOnly += count;
                 },
                 rewrite,
-                runOnce: choice,
-                ...ownWords
+                runOnce: choice
               })
               .catch((error: unknown) => {
                 noteFailedIds([id]);
@@ -649,21 +629,6 @@ export class ResearchAllControl {
       ...(noSources || referenceGroups ? { sourcesRead: true } : {}),
       outline: this.cardContext.subtreePlanNodes(),
       chartOwner: signal
-    });
-  }
-  /** 完整研究 of picked cards while 全部研究 runs: the map's batch for picked cards, written as that run would write them. */
-  async researchBeside(
-    ids: readonly string[],
-    { requirements = "", noteStyle, check, ...once }: ResearchOwnWords
-  ): Promise<void> {
-    await this.multiResearch.startMultiResearch({
-      request: {
-        requirements,
-        ...(noteStyle ? { noteStyle } : {}),
-        ...(check ? { check } : {}),
-        ...onceRequest(once)
-      },
-      ids
     });
   }
   /** 快速研究 of one card with the user's words, in a batch of its own that ends when `signal` does. */

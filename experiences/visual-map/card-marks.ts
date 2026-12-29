@@ -89,10 +89,11 @@ export interface CardMarksHost {
     openDetails(node: MapNode): void;
     readonly treeAlignment: TreeAlignment;
     readonly edgeLayer: { shownChanges(): ShownChanges };
+    /** `openPicker` opens 完整研究 with these cards ticked; nothing runs before the user starts it there. */
+    readonly researchStatus: { readonly trust: { openPicker(ids: readonly string[]): unknown } };
     readonly topicChatWindows: { readonly cardAi: CardAi };
     readonly aiLockControl: AiLockControl;
     readonly cardRuns: CardRuns;
-    /** `chooseAgain` opens the research window with these cards ticked; nothing runs before the user starts it there. */
     readonly researchBar: ResearchBar;
   };
 }
@@ -375,14 +376,14 @@ export class CardMarks {
       return kind && t(this.changeLabel(id, kind)) === label ? [[id, kind]] : [];
     });
   }
-  /** 全部研究's window with this card ticked, and with all cards that have the same tag: the window says what it takes before anything runs. */
+  /** 完整研究 with this card ticked, and with all cards that have the same tag: its window says what it takes before anything runs. */
   private researchSteps(mark: "unsourced" | "format", id: string, title: string): TagStep[] {
-    const { researchBar } = this.host.view();
+    const { trust } = this.host.view().researchStatus;
     const all = this.sameTags(mark, "").map(([other]) => other);
     const step = (text: string, ids: readonly string[]): TagStep => ({
       title: text,
       icon: "search",
-      run: () => researchBar.chooseAgain(ids)
+      run: () => void trust.openPicker(ids)
     });
     return [step(title, [id]), ...(all.length > 1 ? [step(t("ui.tag_again_all_0", all.length), all)] : [])];
   }

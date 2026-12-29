@@ -140,7 +140,7 @@ async function turnWorld(start = STEAK) {
   turns.current = new P.ChatTurns({
     map: {
       session: () => session, closed: () => closed, notesLoading: () => false, app: () => app, store: () => plugin, write: () => write, cards: () => cards,
-      tree: () => ({ addNode: (...args) => create.addNode(...args), moveTopic: (...args) => move.moveTopic(...args), chatMoveBefore: (...args) => move.chatMoveBefore(...args), chatReorderChildren: (...args) => move.chatReorderChildren(...args), removeToUnassignedEntry: (...args) => removal.removeToUnassignedEntry(...args) }), locks: () => locks, history: () => history, planBlock: () => null, readFile,
+      tree: () => ({ addNode: (...args) => create.addNode(...args), moveTopic: (...args) => move.moveTopic(...args), chatMoveBefore: (...args) => move.chatMoveBefore(...args), chatReorderChildren: (...args) => move.chatReorderChildren(...args), removeToUnassignedEntry: (...args) => removal.removeToUnassignedEntry(...args), removalHeldBy: (...args) => removal.removalHeldBy(...args), setFolded: async (id, folded) => { await write.mapChange(map => { const n = map.nodes.find(item => item.id === id); if (n) n.collapsed = folded(n); }); } }), locks: () => locks, history: () => history, planBlock: () => null, readFile,
       onTab: () => false, insideMapFolder: key => key.startsWith(`${MAP.slice(0, -'/Map.md'.length).toLowerCase()}/`), refResolved: () => new Map(), onScreenSiblingOrder: map => layout.onScreenSiblingOrder(map), maps: untouched('maps'), canvas: untouched('canvas'),
       gate: { cardsOnTab: () => new Set(), writebackHooks: () => noteRecord.writebackHooks() }, book: { bookPlanChatDeps: () => untouched('bookPlanChatDeps'), bookGate1Confirm: () => null, bookProgressAnswer: () => null }
     },

@@ -1195,7 +1195,7 @@ const WRITERS = {
   // The map chat: chatTouchesTab asks before each action of a reply; letGo asks keptStands.
   chat: ['chat-action-writer:chatChangeAnchor', 'chat-action-writer:chatSetImageNote', 'chat-action-writer:chatChangeRelation', 'chat-action-writer:chatMoveAnchor', 'chat-action-writer:chatSetAppearance', 'chat-action-writer:chatSetTopicKind', 'chat-action-writer:write', 'chat-action-writer:letGo', 'chat-image-writes:writeCanvas', 'chat-reply-batch:flushChatMapBatch', 'chat-reply-layout:arrangeFolded', 'chat-reply-layout:clearOfPictures', 'chat-reply-layout:layOut', 'topic-move:chatMoveBefore', 'topic-move:chatReorderChildren', 'topic-move:moveTopic'],
   // It changes no tree: folds and places of the whole map, the tabs themselves, a new free item or a new tree of its own.
-  noTree: ['image-drop:insertCanvasImages', 'layout-controls:collapseTo', 'layout-controls:runTidy', 'layout-controls:setLayout', 'layout-controls:toggleCollapsed', 'outline-import:now', 'plain-tab-steps:write', 'plain-tab-steps:takeOut', 'text-node-layer:addFreeText', 'topic-move:claimToCurrent', 'topic-removal:parkFile'],
+  noTree: ['image-drop:insertCanvasImages', 'layout-controls:collapseTo', 'layout-controls:runTidy', 'layout-controls:setFolded', 'layout-controls:setLayout', 'layout-controls:toggleCollapsed', 'outline-import:now', 'plain-tab-steps:write', 'plain-tab-steps:takeOut', 'text-node-layer:addFreeText', 'topic-move:claimToCurrent', 'topic-removal:parkFile'],
   // It takes a picture book tree off the map: only knowledge and question trees have tabs (plain-tab-bar.ts leaves the book out).
   bookTree: ['book-tree-removal:removeBookTree'],
   // A run the user started on the original: it finishes, whatever is shown now.

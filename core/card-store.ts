@@ -21,6 +21,7 @@ import {
 import { isShared } from "./card-props";
 import { isMarkedMap } from "./map-file-in";
 import { mapPool, NOTE_READS } from "./map-pool";
+import { readOneOfMany } from "./read-ahead";
 import { frontmatter } from "./repository-frontmatter";
 import { withUsersSummary } from "./users-summary";
 
@@ -703,7 +704,7 @@ export class CardStore {
     const texts = await mapPool(paths, NOTE_READS, async path => {
       const file = this.app.vault.getAbstractFileByPath(path);
       if (!(file instanceof TFile) || !this.mayBeMap(file)) return null;
-      return this.app.vault.cachedRead(file).catch(() => null);
+      return readOneOfMany(this.app, file).catch(() => null);
     });
     for (const [index, path] of paths.entries()) {
       try {

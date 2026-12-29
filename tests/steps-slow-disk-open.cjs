@@ -1,15 +1,20 @@
 // The first map of a vault on a slow disk (a synced folder whose files are not on this computer yet): what VAM reads before it, the maps
-// and, while Obsidian has no index, every note, is read some at a time. 0.41.0 read the maps one by one, and 42 of them kept the tab empty for half a minute.
+// and, while Obsidian has no index, every note, and then the cards of that map. The disk here is as Obsidian's own is: however many
+// files are asked for at once, it reads one after the other. A test whose disk answered them all together (0.41.0 had only such) sees nothing.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { fixture, load, obsidian, DEFAULT_SETTINGS } = require('./support.cjs');
+/** Obsidian's adapter: the one public way past its line is `readLocalFile`. */
+class Disk { getFullPath(path) { return `/vault/${path}`; } static readLocalFile(path) { return Disk.now.fetch(path.slice('/vault/'.length)); } }
+obsidian.FileSystemAdapter = Disk;
 const { Repository } = load('repository.ts', { obsidian });
+const { createNoteReadContext } = load('core/note-read-context.ts', { obsidian });
 const { NoteLoading } = load('experiences/visual-map/note-loading.ts', { obsidian });
 const { element, texts } = require('./support-dom.cjs');
 const { withCardBlock, readCardData } = load('core/card-data.ts', { obsidian });
 
 const AT_ONCE = 8;
-/** `maps` maps of two cards each, on a disk that answers all reads asked for so far together: `waits` counts how often one had to wait for it. */
+/** `maps` maps of two cards each. The first read of a file waits for the disk, which answers all it was asked so far together: `waits` counts how often. */
 async function slowVault(maps, { indexed = true } = {}) {
   const { app, contents } = fixture('en');
   const made = new Repository(app, { ...DEFAULT_SETTINGS, language: 'en' }), paths = [], notes = [];
@@ -20,8 +25,12 @@ async function slowVault(maps, { indexed = true } = {}) {
     paths.push(path); notes.push(...map.nodes.map(node => node.path));
   }
   if (!indexed) app.metadataCache.getFileCache = () => null;
-  const disk = { waits: 0, most: 0, asked: [] };
-  for (const method of ['read', 'cachedRead']) app.vault[method] = file => new Promise(done => disk.asked.push(() => done(contents.get(file.path))));
+  const disk = { waits: 0, most: 0, asked: [], here: new Map() };
+  disk.fetch = path => { if (!disk.here.has(path)) disk.here.set(path, new Promise(done => disk.asked.push(done))); return disk.here.get(path); };
+  let line = Promise.resolve();
+  for (const method of ['read', 'cachedRead']) app.vault[method] = file => (line = line.then(() => disk.fetch(file.path)).then(() => contents.get(file.path)));
+  Disk.now = disk;
+  app.vault.adapter = Object.assign(new Disk(), app.vault.adapter);
   disk.run = async work => {
     let ended = false; const result = work().finally(() => { ended = true; });
     while (!ended) {
@@ -88,4 +97,13 @@ test('an empty tab says that the maps are being read, until the last open under 
   contentEl.createDiv({ text: 'a map' });
   await loading.whileOpening(() => later(450));
   assert.equal(contentEl.children.length, 1, 'a tab that shows something');
+});
+
+test('the cards of the map that opens are read some at a time', async () => {
+  const { repo, disk, paths, notes } = await slowVault(20);
+  const map = await disk.run(() => repo.readMap(paths[0]));
+  const before = disk.waits, ctx = createNoteReadContext(map);
+  const read = await disk.run(() => Promise.all(notes.slice(0, 8).map(path => repo.readNote(path, map, ctx))));
+  assert.equal(read[0].title, 'One of 0');
+  assert.ok(disk.waits - before <= 2, `${disk.waits - before} waits for 8 cards`);
 });

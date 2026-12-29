@@ -137,6 +137,7 @@ export type { NoteWriteGuard } from "./core/guarded-vault";
 import { LinkIndex } from "./core/link-index";
 import type { RebuildScope } from "./core/rebuild-scope";
 import { mapPool, NOTE_READS, writePool } from "./core/map-pool";
+import { readOneOfMany } from "./core/read-ahead";
 import { citedPaths, notesLinkedToMaps, readMaps, unreadableFrontmatterMaps } from "./core/repository-note-lookups";
 import { splitFrontmatter } from "./core/link-rewrite";
 import { rewriteCopiedLinks } from "./core/copy-links";
@@ -639,7 +640,7 @@ export class Repository {
     const held = this.pendingNotes.text(path);
     if (held !== undefined) return this.parseNote(path, held, map, ctx);
     const file = this.file(path),
-      raw = ctx ? await readOnce(ctx, path, () => this.app.vault.cachedRead(file)) : await this.app.vault.read(file);
+      raw = ctx ? await readOnce(ctx, path, () => readOneOfMany(this.app, file)) : await this.app.vault.read(file);
     return this.parseNote(path, raw, map, ctx);
   }
 
@@ -1731,7 +1732,7 @@ export class Repository {
     const marked = await mapPool(scanned, NOTE_READS, async file => {
       if (isNoteBackupPath(file.path)) return false;
       const cache = this.app.metadataCache.getFileCache(file);
-      return marker((cache ? cache.frontmatter : frontmatter(await this.app.vault.cachedRead(file)))?.[key]);
+      return marker((cache ? cache.frontmatter : frontmatter(await readOneOfMany(this.app, file)))?.[key]);
     });
     return scanned.filter((_, index) => marked[index]);
   }
@@ -1881,7 +1882,7 @@ export class Repository {
     const candidates: { path: string; id: string; mapId: string }[] = [];
     const unlisted = (await this.markedFiles("agent-map-node")).filter(file => !listed.has(file.path));
     await mapPool(unlisted, NOTE_READS, async file => {
-      const fm = frontmatter(await this.app.vault.cachedRead(file));
+      const fm = frontmatter(await readOneOfMany(this.app, file));
       const mapId = text(fm["agent-map-id"]);
       if (!mapId || text(fm["topic-state"], "active") !== "active") return;
       candidates.push({ path: file.path, id: text(fm["node-id"]), mapId });

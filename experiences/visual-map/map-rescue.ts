@@ -1,5 +1,6 @@
 import { FileSystemAdapter, normalizePath, Notice, TFile } from "obsidian";
 import { MapSpares, type MapSpare } from "../../core/map-spares";
+import { readAhead } from "../../core/read-ahead";
 import { holdsCards, isWholeMap, mapFileState } from "../../core/whole-map";
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
@@ -48,7 +49,8 @@ export class MapRescue {
       if (file instanceof TFile && (this.spares?.has(file.path) || isMap(file))) this.soon(file.path);
     };
     this.plugin.registerEvent(vault.on("modify", touched));
-    this.plugin.registerEvent(vault.on("create", touched));
+    // While Obsidian starts it says "create" for every file it finds. Those are for `catchUp`: reading them all here held up the first map.
+    this.plugin.registerEvent(vault.on("create", file => workspace.layoutReady && touched(file)));
     this.plugin.registerEvent(
       vault.on("rename", (file, from) => {
         this.offers.drop(from);
@@ -140,6 +142,7 @@ export class MapRescue {
     if (!spares || this.closed || !(file instanceof TFile)) return;
     try {
       const { mtime, size } = file.stat;
+      await readAhead(this.plugin.app, file);
       const content = await this.plugin.app.vault.read(file);
       const state = mapFileState(content);
       if (state !== "damaged") {

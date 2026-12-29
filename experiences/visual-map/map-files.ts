@@ -142,6 +142,13 @@ export class MapFiles {
   rememberLast(): void {
     if (this.map) this.app.saveLocalStorage?.(LAST_MAP_SLOT, { id: this.map.id, path: this.path });
   }
+  /** The map a tab without one shows by itself: null when the vault has none, undefined when `stale` says so meanwhile. */
+  async firstMap(stale: () => boolean): Promise<string | null | undefined> {
+    const { repo } = this.plugin;
+    const files = repo.workspaceExists() ? await repo.mapFiles() : [];
+    if (!files.length) return null;
+    return stale() ? undefined : ((await this.defaultMap(files, stale)) ?? undefined);
+  }
   /**
    * The map a view without one opens: the one looked at last (found by its id when it moved), else the first that is not an old
    * AIM map, else the first. Null when `stale` says so meanwhile.

@@ -705,20 +705,14 @@ export class VisualAgentMapView extends ItemView {
   }
   /** The map a new tab shows by itself, once VAM is ready. */
   private async openFirst(epoch: number): Promise<void> {
+    const gone = (): boolean => this.closed || this.mapQueue.viewEpoch !== epoch;
     await this.plugin.ready;
-    if (this.closed || this.mapQueue.viewEpoch !== epoch) return;
+    if (gone()) return;
     if (!this.path && !this.mapOpenPending()) {
-      if (!this.plugin.repo.workspaceExists()) this.render();
-      else {
-        const files = await this.plugin.repo.mapFiles();
-        if (this.closed || this.mapQueue.viewEpoch !== epoch) return;
-        if (files.length) {
-          const stale = (): boolean =>
-            this.closed || this.mapQueue.viewEpoch !== epoch || this.mapOpenPending() || !!this.path;
-          const defaultPath = await this.mapFiles.defaultMap(files, stale);
-          if (defaultPath) await this.openMap(defaultPath);
-        } else this.render();
-      }
+      const first = await this.mapFiles.firstMap(() => gone() || this.mapOpenPending() || !!this.path);
+      if (gone()) return;
+      if (first) await this.openMap(first);
+      else if (first === null) this.render();
     }
     void this.plugin.feedback?.mapOpened();
   }

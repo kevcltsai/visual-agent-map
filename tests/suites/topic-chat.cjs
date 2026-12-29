@@ -2687,7 +2687,7 @@ async function cardAiHarness() {
   chat.inputEl.select = () => {}; chat.inputEl.setSelectionRange = () => {};
   h.ai = h.view.topicChatWindows.cardAi;
   h.select = key => { h.view.selection.setSelected(key ? h.ids[key] : null); chat.refreshSelection(); };
-  h.pick = (key, kind, quick) => { h.select(key); h.ai.pick(h.node(key), kind, quick); };
+  h.pick = (key, kind) => { h.select(key); h.ai.pick(h.node(key), kind); };
   h.strip = () => find(chat.el, i => hasClass(i, 'vam-map-chat-task'));
   h.key = label => find(h.strip(), i => i.tag === 'button' && i.text === label);
   h.send = () => byLabel(chat.el, t('ui.map_chat_send')).click();
@@ -2703,7 +2703,7 @@ integrationTest('card AI menu: the rows say what AI can do and why one is off; �
   const rows = key => h.ai.rows(h.node(key)).map(row => [row.title, row.off]);
   const merge = [t('ui.card_ai_merge'), h.ai.rows(h.node('a'))[4].off];
   assert.match(merge[1], /⌘|Ctrl/, 'merging says which key picks a second card');
-  assert.deepEqual(plain(rows('a')), [[t('ui.topic_chat_expand'), null], [t('ui.card_menu_brief_research'), null], [t('ui.research_all_notes'), null], [t('ui.topic_chat_synthesize'), null], merge]);
+  assert.deepEqual(plain(rows('a')), [[t('ui.topic_chat_expand'), null], [t('ui.card_menu_brief_research'), null], [t('ui.research_all_notes'), null], [t('ui.card_ai_synthesize'), null], merge]);
   assert.equal(rows('b')[3][1], t('ui.card_ai_no_children'), 'a card with nothing under it cannot be integrated, and the row says what to do first');
   h.view.cardContext.isFinalQuestionId = () => true;
   for (const at of [1, 2]) assert.equal(rows('a')[at][1], t('ui.topic_chat_final_question_no_research'));
@@ -2766,18 +2766,18 @@ integrationTest('card AI menu: the rows say what AI can do and why one is off; �
   assert.deepEqual(changedPaths(before, await snapshot(h)), [], 'nothing written');
 });
 
-integrationTest('card AI menu: expand, 快速研究 and integrate start on the press, 完整研究 when it is sent; each changes only the card and the cards below it; the parent and the sibling stay byte for byte', async () => {
-  for (const [kind, quick] of [['expand'], ['research'], ['research', true], ['synthesize']]) {
+integrationTest('card AI menu: expand and integrate start on the press, 完整研究 when it is sent; each changes only the card and the cards below it; the parent and the sibling stay byte for byte', async () => {
+  for (const kind of ['expand', 'research', 'synthesize']) {
     const h = await cardAiHarness(); await researched(h);
-    const name = `${kind}${quick ? ' quick' : ''}`;
+    const name = kind;
     const requests = providerSpy(h);
     const outside = [h.node('root').path, h.node('b').path];
     const nodes = plain(await h.saved()); const before = await snapshot(h);
     if (kind === 'research') h.view.notes.get(h.ids.a).status = 'idea';
-    h.chat.inputEl.value = kind === 'research' && !quick ? '' : 'half a question'; h.chat.draftChanged();
+    h.chat.inputEl.value = kind === 'research' ? '' : 'half a question'; h.chat.draftChanged();
     const kept = h.chat.draft;
-    h.pick('a', kind, quick);
-    if (kind === 'research' && !quick) h.send();
+    h.pick('a', kind);
+    if (kind === 'research') h.send();
     await waitFor(() => requests.length > 0); await h.settled();
     assert.equal(h.free, 0, `${name}: not an ordinary message`);
     assert.equal(h.chat.draft, kept, `${name}: words waiting in the field stay there`); assert.equal(h.strip().hidden, true, `${name}: no strip above the field`);
@@ -2865,7 +2865,7 @@ integrationTest('card AI menu: Stop ends the work, an addition waits and comes b
 });
 
 integrationTest('card AI menu: while a card is researched the chat window says the stage and the model the card says, and moves with it; stopped, it says none', async () => {
-  for (const quick of [false, true]) {
+  {
     const h = await cardAiHarness(); const requests = providerSpy(h); requests.hold = deferred();
     const { ResearchProgressStore } = load('experiences/visual-map/research-progress.ts');
     const store = h.plugin.researchProgress ?? (h.plugin.researchProgress = new ResearchProgressStore());
@@ -2873,7 +2873,7 @@ integrationTest('card AI menu: while a card is researched the chat window says t
     const off = store.subscribe(() => h.chat.researchMoved());
     const path = h.node('b').path; const clock = h.view.researchStageClock;
     const line = () => find(h.chat.el, i => hasClass(i, 'vam-progress-disclosure-label')).text;
-    h.pick('b', 'research', quick); if (!quick) h.send();
+    h.pick('b', 'research'); h.send();
     await waitFor(() => requests.length > 0);
     store.begin(path, 'x', Date.now(), 'reader', undefined, { list: ['lookup', 'write'] });
     const same = said => { assert.equal(line(), clock.researchStageText(store.get(path), false)); assert.ok(line().includes(said), line()); };

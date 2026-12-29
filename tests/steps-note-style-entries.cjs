@@ -241,9 +241,9 @@ test('stylePickerFor: recipes() is the store\'s listRecipes() as it is; builtinR
   assert.equal(withList.list, undefined);
 });
 
-test('P4 research dialogs: the three that choose a style for one run all go through styleChoiceField', () => {
+test('P4 research dialogs: the ones that choose a style for one run all go through styleChoiceField', () => {
   const fs = require('node:fs'), path = require('node:path');
-  for (const file of ['multi-research-modal.ts', 'outline-import-modal.ts', 'modals.ts'])
+  for (const file of ['research-pick.ts', 'outline-import-modal.ts', 'modals.ts'])
     assert.match(fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map', file), 'utf8'), /styleChoiceField\(/, file);
 });
 

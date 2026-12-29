@@ -131,26 +131,17 @@ test('web switch off: a one-time 「要找圖／要找影片」 does not look fo
   assert.equal(calls[0].videoMode, 'off');
 });
 
-test('request level: the multi-select dialog and "retry with another provider" carry the map sources and the batch they came from', async () => {
+test('request level: "retry with another provider" carries the map sources and the words of the batch it came from', async () => {
   const sent = [];
   const { view } = fixture();
-  Object.assign(view, {
-    multiResearchKey: () => 'multi',
-    modelChoices: () => []
-  });
-  Object.assign(view.uiParts, { fieldLinks: () => ({}), openMapModal: dialog => { view.dialog = dialog; } });
+  Object.assign(view, { multiResearchKey: () => 'multi', modelChoices: () => [] });
   view.multiResearch.startMultiResearch = async ({ request }) => { sent.push(request); };
   view.selection.replaceMulti(['a']);
-  view.researchStatus.openMultiResearch();
-  view.dialog.submit({ requirements: 'x' });
-  await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(JSON.parse(JSON.stringify(sent[0].referenceGroups)), MAP_GROUPS, 'dialog: map sources');
-  // The batch the dialog started is what "retry with another provider" repeats: sources and requirements stay, the model changes.
-  view.multiResearch.batchRequests.set('multi', sent[0]);
+  view.multiResearch.batchRequests.set('multi', { requirements: 'x', referenceGroups: MAP_GROUPS });
   await view.researchStatus.retryWithOtherProvider([NODE], 'claude:sonnet', 'multi');
-  assert.deepEqual(JSON.parse(JSON.stringify(sent[1].referenceGroups)), MAP_GROUPS, 'retry: map sources');
-  assert.equal(sent[1].requirements, 'x');
-  assert.equal(sent[1].model, 'claude:sonnet');
+  assert.deepEqual(JSON.parse(JSON.stringify(sent[0].referenceGroups)), MAP_GROUPS, 'map sources');
+  assert.equal(sent[0].requirements, 'x');
+  assert.equal(sent[0].model, 'claude:sonnet');
 });
 
 test('output language: an existing note language wins the same way on every entry (L1, D-84)', () => {
@@ -253,7 +244,7 @@ test('every research entry in the view builds its mode settings through modeOpti
   for (const file of ['topic-chat-work.ts', 'multi-research.ts'])
     assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map', file), 'utf8'), /researchRun\.switchesFor\(/, `${file} takes its switches from the research module`);
   assert.match(src, /base: TaskOptions = this\.runAvailability\.modeOptions\(\)/);
-  for (const file of ['outline-import-run.ts', 'chat-research-run.ts', 'research-all-control.ts'])
+  for (const file of ['chat-research-run.ts', 'research-all-control.ts'])
     assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences/visual-map', file), 'utf8'), /runAvailability\.modeOptions\(/, `${file} takes its switches from modeOptions`);
   // The setting is read in one place only.
   assert.equal([...src.matchAll(/settings\.researchDepth|researchDepth \} = this\.plugin\.settings/g)].length, 0, 'no research depth setting is read');
@@ -265,23 +256,6 @@ test('every research entry in the view builds its mode settings through modeOpti
   const { researchContext } = S.load('experiences/visual-map/ai-mode.ts');
   for (const [depth, charts] of [['fast', false], ['normal', true]])
     assert.equal(researchContext(aiModeOptions(true, true, depth), true).addCharts, charts, depth);
-});
-
-test('brief research of new subtopics leaves charts to the depth rule, like every research entry', async () => {
-  const { view } = fixture();
-  const sent = [];
-  view.researchRun.researchCard = async (_child, research) => { sent.push(research); return { kind: 'written', result: {} }; };
-  view.runAvailability.runChoice = () => ({ model: 'm' });
-  view.plugin.quickExpandPending = new Set();
-  view.plugin.expansionCoordinator = { start: async (_key, children, run) => run(children[0], new AbortController().signal, () => {}, () => {}) };
-  view.cardContext.batchLanguageSource = () => undefined;
-  view.researchRun.batchSources = async groups => ({ groups, sharedCondense: undefined });
-  await view.researchRun.startShallowResearch(NODE, [NODE], { ...view.runAvailability.modeOptions(), referenceGroups: MAP_GROUPS });
-  assert.equal(sent.length, 1);
-  // Not passed: researchCard asks for charts unless the depth turns them off ("fast").
-  assert.notEqual(sent[0].charts, false);
-  assert.equal(sent[0].choices.researchDepth, 'fast');
-  assert.deepEqual(JSON.parse(JSON.stringify(sent[0].choices.referenceGroups)), MAP_GROUPS);
 });
 
 test('chat one-time words: imagesOff, videos and videosOff become imagesOff, videosRequired and videosOff on every request; nothing is saved', () => {

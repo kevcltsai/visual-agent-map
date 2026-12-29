@@ -714,7 +714,7 @@ integrationTest('importOutline under the selected topic with shallow research: r
   assert.equal(h.researched[0].parent, sub.id);
   const expected = saved.nodes.filter(item => item.parentId === sub.id).map(item => item.id);
   assert.deepEqual(plain(h.researched[0].children), plain(expected));
-  assert.equal(h.researched[0].options.researchDepth, 'normal', 'the depth follows the setting'); assert.equal(h.researched[0].options.researchMode, 'research'); assert.equal(h.researched[0].options.mapAiMode, 'standard');
+  assert.deepEqual(plain(h.researched[0].options), {}, 'nothing of its own: the one quick research decides');
   assert.deepEqual(h.confirms, [h.repo.settings.cliModel]);
 });
 

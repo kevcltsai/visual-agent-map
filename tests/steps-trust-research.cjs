@@ -1,4 +1,4 @@
-// From the 可信度 legend's ⓘ to a 核對, and from the tags to a 完整研究 (experiences/visual-map/trust-research.ts): which cards are offered,
+// From the 可信度 legend's ⓘ to a 核對, (experiences/visual-map/trust-research.ts): which cards are offered,
 // what the user is told before the run, and why a card did not reach 高 after a research that compared it. No AI call.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -37,9 +37,9 @@ const node = (id, extra = {}) => ({ id, path: `${id}.md`, parentId: null, ...ext
 const text = root => dom.texts(root).filter(Boolean).join(' ');
 const boxes = modal => dom.findAll(modal.contentEl, el => el.attrs.type === 'checkbox');
 const cards = [
-  { id: 'a', title: 'A', level: 1, own: false },
-  { id: 'b', title: 'B', level: 2, own: false },
-  { id: 'c', title: 'C', level: 1, own: true }
+  { id: 'a', title: 'A', level: 1 },
+  { id: 'b', title: 'B', level: 2 },
+  { id: 'c', title: 'C', level: 1 }
 ];
 const picker = (picked = [], web = true) => {
   const started = [];
@@ -56,7 +56,6 @@ test('offered: the cards below High; not a High one, a locked one, or the cards 
   ]);
   const found = M.trustCandidates({ nodes }, notes, id => id === 'locked');
   assert.equal(found.map(card => `${card.id}${card.level}`).join(), 'low1,mid2');
-  assert.ok(found.every(card => !card.own));
 });
 
 test('a card whose text is the user\'s is known as such', () => {
@@ -74,7 +73,6 @@ test('nothing is ticked by itself, so no large run starts by accident; the card 
   assert.equal(none.go().disabled, true);
   const one = picker(['b', 'gone']);
   assert.equal(boxes(one.modal).map(box => box.checked).join(), 'false,true,false');
-  assert.match(text(one.modal.modalEl), /0\.6M–1\.2M tokens/);
   // One card measured before and after the shared look-ups, less the comparison with its pages, and its two sisters scaled by it (the source is at the constant).
   const now = 879_045 - 92_000, before = 1_475_287;
   for (const run of [1_045_088, before, 2_157_343].map(was => was * now / before))
@@ -84,19 +82,8 @@ test('nothing is ticked by itself, so no large run starts by accident; the card 
   assert.deepEqual(one.started, [['b']]);
 });
 
-test('select all leaves the user\'s own cards; they can be ticked one by one', () => {
-  const h = picker();
-  btns(h.modal.contentEl)[0].click();
-  assert.equal(boxes(h.modal).map(box => box.checked).join(), 'true,true,false');
-  const own = boxes(h.modal)[2];
-  own.checked = true;
-  own.change();
-  h.go().click();
-  assert.deepEqual(h.started, [['a', 'b', 'c']]);
-});
-
 test('a card the last run found nothing to check in is marked, and select all leaves it', () => {
-  const list = [{ id: 'a', title: 'A', level: 2, own: false }, { id: 'n', title: 'N', level: 2, own: false, nothing: true }];
+  const list = [{ id: 'a', title: 'A', level: 2 }, { id: 'n', title: 'N', level: 2, nothing: true }];
   const modal = new M.TrustResearchModal({}, list, [], true, () => {}, () => {});
   modal.open();
   assert.match(text(modal.contentEl), /N Nothing to check/);
@@ -292,15 +279,4 @@ test('a research that compared its cards keeps why one stayed below High for the
   await full.trust.keepRun('Map.md', topics.map(({ proof: _, ...topic }) => topic), paths);
   full.trust.openInfo();
   assert.equal(btns(full.opened.at(-1).contentEl).length, 1, 'not compared: not told as fallen short');
-});
-
-test('the tags still open a full research, which writes the text anew', async () => {
-  const h = harness({ topics: [], saved: {} });
-  h.trust.openPicker(['b']);
-  const [pick] = h.opened;
-  assert.match(text(pick.modalEl), /written anew/);
-  btns(pick.modalEl).at(-1).click();
-  await dom.tick(); await dom.tick(); await dom.tick();
-  assert.equal(h.calls[0].request.rewrite, true, 'the text is written anew, with a backup');
-  assert.deepEqual([[...h.calls[0].ids], h.checks], [['b'], []]);
 });

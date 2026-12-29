@@ -55,7 +55,7 @@ test('researchBatchCalls: every planned tree adds its plan; the fast flow (2 to 
     assert.equal(M.estimateChatCalls([research(['a'])], tree(['a']), basis), M.researchCardCalls(basis) + (basis.web ? 1 : 0), 'one card is planned too');
     assert.equal(M.estimateChatCalls([research(['a'])], tree(['a']), { ...basis, plan: false }), M.researchCardCalls(basis), 'one card, the plan switch off');
   }
-  for (const [file, use] of [['experiences/visual-map/research-status.ts', /researchBatchCalls\(\s*\[\.\.\.groupByRoot\(this\.map\.nodes, listed\)/], ['core/map-chat-plan.ts', /researchBatchCalls\(trees, basis\)/], ['experiences/visual-map/subtree-plan.ts', /researchBatchCalls\(\[1\], /]]) assert.match(read(file), use, file);
+  for (const [file, use] of [['core/map-chat-plan.ts', /researchBatchCalls\(trees, basis\)/], ['experiences/visual-map/subtree-plan.ts', /researchBatchCalls\(\[1\], /]]) assert.match(read(file), use, file);
 });
 
 test('the chat counts the trees of the cards it researches, its own new cards under the card they go to; cards it does not know count as the costliest trees', () => {
@@ -94,8 +94,6 @@ test('parity: no consumer keeps a number of its own; each reads the shared funct
   assert.match(caseBody, /researchBatchCalls\(/);
   assert.doesNotMatch(caseBody, /perTask|mapChatCallsPerTask/, 'a researched card is not counted as writing + chart');
   assert.match(read('experiences/visual-map/subtree-plan.ts'), /researchBatchCalls\(/);
-  const view = read('experiences/visual-map/research-status.ts');
-  assert.match(view, /researchCallBasis\(\{ check \}, new Set\(listed\)\);[\s\S]*researchBatchCalls\([\s\S]*basis\s*\)/, 'the multi-select window gets the most it can make');
   assert.match(read('experiences/visual-map/topic-chat-window.ts'), /integrationCalls\(stats, "quick", basis\)/);
   // The ports that used to hand over only the diagrams setting now hand over the whole basis.
   for (const file of ['experiences/visual-map/map-chat-chain-run.ts', 'experiences/visual-map/topic-chat-run.ts']) assert.match(read(file), /researchBasis\(\)/, file);
@@ -117,11 +115,9 @@ test('confirmation texts say the most calls: Brief and Standard, pictures on and
       assert.equal(M.researchCardCalls(basis), perCard);
       const plan = M.planFor([research(ten)], tree(ten), basis);
       assert.equal(M.t('ui.map_chat_plan_calls_0', plan.estimatedCalls), plural(10 * perCard + extra(10, web)), `${lang} ${depth} images ${images}`);
-      assert.ok(M.t('ui.multi_research_intro', 4, 4 * M.researchCardCalls(basis)).includes(` ${4 * perCard} `), `${lang} intro ${depth} images ${images}`);
     }
   }
   M.setUiLanguage('zh-TW');
-  assert.equal(M.t('ui.multi_research_intro', 4, 20), '在背景研究 4 張卡片，通常不超過 20 次 AI 呼叫。');
   assert.equal(M.t('ui.topic_chat_choice_quick_hint_0_1', 2, 7), '2 個子卡片完整內容＋其餘卡片的標題與摘要，最多 7 次 AI（失敗後自動重送、很長的參考文件另計）');
   M.setUiLanguage('zh-CN');
   assert.equal(M.t('ui.map_chat_plan_calls_0', 7), '最多 7 次 AI 调用（失败后自动重发、整理很长的参考文档另计）');

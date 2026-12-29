@@ -504,16 +504,15 @@ test('the end of a brief research batch lays its cards out in the usual space, a
     view.mapLayout.cardHeightOf = tall;
     view.render = () => { view.mapCanvas.cardEls = new Map(view.map.nodes.map(n => [n.id, { isConnected: false, get offsetHeight() { return tall(n.id); } }])); view.cardFit.settleCardHeights(); };
     let finish;
-    h.view.plugin.expansionBatches = new Map();
     h.view.plugin.quickExpandPending = new Set();
-    h.view.plugin.expansionCoordinator = { start: (key, _children, _run, changed) => { h.view.plugin.expansionBatches.set(key, { status: 'running', failures: [] }); finish = () => { h.view.plugin.expansionBatches.get(key).status = 'completed'; changed(); }; } };
+    view.treeProof.levels.cards = () => new Promise(resolve => { finish = resolve; });
     const cards = ['a', 'b'].map(title => h.named(title));
-    await view.researchRun.startShallowResearch(h.named('r'), cards, {});
+    const ended = view.researchRun.startShallowResearch(h.named('r'), cards, {});
     view.render(); await h.still();
     assert.deepEqual(h.ys(), { a: 0, b: 208, c: 416 }, 'precondition: they were moved while they ran');
     if (dragged) { h.named('b').y = 150; await view.mapWrite.persist(); }
     running.clear(); await h.write('a', 'tall 140');
-    finish(); await h.still();
+    finish(); await ended; await h.still();
     const { a, b, c } = h.ys();
     assert.ok(b >= a + 140 && c >= b + 100, `no overlap: ${JSON.stringify(h.ys())}`);
     if (!dragged) assert.equal(b - a, 164, 'the usual space');

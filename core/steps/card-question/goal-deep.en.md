@@ -1,0 +1,1 @@
+say in their own words what this card is about, why it is so, and what it is good for (a method: when to use it; how something works: what difference it makes to people and where they meet it); and judge: what each side says, where they differ and on what grounds, when it does not hold, and what to choose in their own case.

@@ -130,6 +130,8 @@ import {
   claimsWanted,
   wantsNotePreview
 } from "./prompt-policy";
+import { explainsCard } from "../../../ai/task-policy";
+import { allowExplaining, LABEL_CONCEPTS } from "../card-question";
 import { renderTemplate } from "../../step-runner";
 import SynthesizeOutlineLabelZH from "./synthesize-outline-label.zh.md";
 import SynthesizeOutlineLabelEN from "./synthesize-outline-label.en.md";
@@ -524,7 +526,17 @@ export function assembleTaskPrompt(
   const format = formatTextOf(selection, language, options);
   // Each element is a list of pieces; elements are joined by a blank line, and an empty element still takes its place.
   const elements: Piece[][] = [];
-  const add = (...pieces: Piece[]) => elements.push(pieces);
+  // A card that is explained first: the program's own rules may not forbid the explanation. The user's texts and blocks stay as written.
+  const explains = explainsCard(context);
+  const add = (...pieces: Piece[]) =>
+    elements.push(
+      explains
+        ? pieces.map(([text, source]): Piece => [
+            source.kind === "fixed" ? allowExplaining(text, language) : text,
+            source
+          ])
+        : pieces
+    );
   // The AI decides the sections (decide) or keeps the note's own (follow): the six standard headings are not the rule.
   const sectionsOpen =
     (context.aiSections === "decide" && isGeneral) ||
@@ -702,6 +714,8 @@ export function assembleTaskPrompt(
       "ancestors"
     )
   );
+  if (explains && context.conceptCards)
+    add(input(`${inLanguage(LABEL_CONCEPTS, language)}:\n${context.conceptCards}`, "concept-cards"));
   if (mapTreeWanted(context)) add(input(`${inLanguage(LABEL_MAP_TREE, language)}:\n${context.mapTree}`, "map-tree"));
   if (nearCardsWanted(context))
     add(input(`${inLanguage(LABEL_NEAR_CARDS_WRITE, language)}:\n${context.nearCards}`, "near-cards"));

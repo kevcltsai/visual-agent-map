@@ -1313,6 +1313,8 @@ export const en = {
   "ui.card_task_nothing_changed": "Nothing was changed.",
   "ui.card_task_partly_changed": "Some notes were already written before it ended.",
   "ui.card_task_again": "Try again",
+  "ui.card_task_research_0":
+    "Make this card understood: “{0}”. Then say where the sides differ and when it does not hold.",
   "ui.card_history_open": "Earlier chats with this card",
   "ui.card_history_title_0": "Earlier chats with “{0}”",
   "ui.card_depth_message_0_1_2":
@@ -2848,8 +2850,6 @@ export const en = {
   "note.sentence_unsourced": "(no source found)",
   "note.sentence_compare": "(compare with the source)",
   "note.searched_pages": "Pages the search found",
-  "note.searched_pages_explained":
-    "Quick research did not check the text against these pages, so it cannot tell which sentence comes from which page. To check it sentence by sentence, select the card and press “AI” → “Check against the web”.",
   "note.book_closing_title": "Closing",
   "note.book_closing_summary": "Draws the book together and says what the reader takes away.",
   "note.year_not_given": " (the source gives no year)",
@@ -2862,6 +2862,7 @@ export const en = {
   "note.conclusion_unexplained_0": 'the conclusion said "{0}"; that is no longer there, and the AI gave no reason',
   "note.conclusion_cut_0": 'no room was left in the conclusion for "{0}"',
   "note.conclusion_kept_0_1": 'the AI wanted to change "{0}" in the conclusion ({1}), but it was left as it was',
+  "note.conclusion_own_kept_0_1_2": 'you wrote "{0}" in the conclusion, so it stays; this research found "{1}" ({2})',
   "note.log_joined_0_1": "{0}; {1}",
   "note.detail_example_removed_0_1": 'the text no longer says "{0}": {1}',
   "note.check_answer_0": "Result of the check you asked for: {0}",

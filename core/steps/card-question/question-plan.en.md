@@ -1,0 +1,1 @@
+- Where the scope, conditions and points of this note are given below, they decide; do not write into the other notes.

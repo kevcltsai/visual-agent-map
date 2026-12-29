@@ -1105,6 +1105,17 @@ test('busy: a synthesis waiting on a chat-expanded child wakes when the expand e
   assert.equal(outcome, 'woke', 'a whenIdle waiter is not left waiting after the expand ended');
 });
 
+test('expand: the sentence the button put in the field is not sent as a request of the user; words added to it are', async () => {
+  const sent = [];
+  for (const words of [t('ui.topic_chat_suggest_expand'), `${t('ui.topic_chat_suggest_expand')} By cost.`]) {
+    const h = await harness(['P']);
+    h.host.outlineGeneration = { generate: async request => { sent.push(JSON.stringify(request)); return { nodes: [], markdown: '' }; } };
+    await h.view.chatTurns.expander.chatExpand(h.nodes[0], words);
+  }
+  assert.deepEqual(sent.map(request => request.includes(t('ui.topic_chat_suggest_expand'))), [false, true]);
+  assert.match(sent[1], /By cost/);
+});
+
 test('busy: Stop on a chat expand reaches it through the topic runs and clears every busy mark', async () => {
   const h = await harness(['P']);
   const [p] = h.nodes;

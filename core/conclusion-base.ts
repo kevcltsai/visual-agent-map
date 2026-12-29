@@ -293,13 +293,12 @@ export function runLog(
   language: NoteLanguage,
   own = false
 ): string {
-  // The user's own conclusion stays whatever a check says of it; the note then says what it found wrong.
-  const changes =
-    own && result.checkAnswer
-      ? result.summaryChanges?.map(change =>
-          change.kind === "changed" || change.kind === "removed" ? { ...change, kind: "kept" as const } : change
-        )
-      : result.summaryChanges;
+  // The user's own conclusion stays whatever was found; the note then says which sentence differs, what was found instead, and why.
+  const changes = own
+    ? result.summaryChanges?.map(change =>
+        change.kind === "changed" || change.kind === "removed" ? { ...change, kind: "kept" as const } : change
+      )
+    : result.summaryChanges;
   return [
     result.checkAnswer ? translateNote(language, "note.check_answer_0", bare(result.checkAnswer)) : "",
     result.summaryAside && !own ? translateNote(language, "note.summary_aside_0", bare(result.summaryAside)) : "",
@@ -317,6 +316,9 @@ export function changeLog(changes: readonly SummaryChange[] | undefined, languag
     if (kind === "removed") return translateNote(language, "note.conclusion_removed_0_1", bare(was), bare(why));
     if (kind === "detail") return translateNote(language, "note.detail_example_removed_0_1", bare(was), bare(why));
     if (kind === "unfound") return translateNote(language, "note.conclusion_unfound_0", bare(was));
+    // The user's own sentence: what was found instead stands beside it, for them to take over.
+    if (kind === "kept" && own && now)
+      return translateNote(language, "note.conclusion_own_kept_0_1_2", bare(was), bare(now), bare(why));
     if (kind === "kept") return translateNote(language, "note.conclusion_kept_0_1", bare(was), bare(why));
     if (kind === "cut") return translateNote(language, "note.conclusion_cut_0", bare(was));
     return translateNote(language, "note.conclusion_unexplained_0", bare(was));

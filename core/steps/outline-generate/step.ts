@@ -25,6 +25,7 @@ import sourceBlock from "./source-block.md";
 import sourceChildren from "./source-children.md";
 import sourceMaterial from "./source-material.md";
 import sourceNote from "./source-note.md";
+import sourceSummary from "./source-summary.md";
 import sourcePlace from "./source-place.md";
 import summaryBasis from "./summary-basis.md";
 import summaryBasisNote from "./summary-basis-note.md";
@@ -52,6 +53,8 @@ export interface OutlineGenerateRequest {
   levels?: 1;
   /** Untrusted: the topic's current note body, quoted as data in the prompt (expansion only). Blank = none. */
   noteDetail?: string;
+  /** Untrusted: the topic's current summary, quoted as data (expansion only); the new subtopics start from it. Blank = none. */
+  noteSummary?: string;
   /** Untrusted: titles of the topic's current subtopics, quoted as data; the outline must not repeat them. */
   existingChildren?: string[];
   /** Untrusted: the titles above the topic, root first (expansion only). */
@@ -127,8 +130,9 @@ function placeSection(request: OutlineGenerateRequest): string {
   return `${renderTemplate(sourcePlace, { json: JSON.stringify(place) })}\n\n`;
 }
 /** The note and existing subtopics a request carries (blank note and blank titles dropped). */
-function noteInputs(request: OutlineGenerateRequest): { note: string; children: string[] } {
+function noteInputs(request: OutlineGenerateRequest): { note: string; summary: string; children: string[] } {
   return {
+    summary: request.noteSummary?.trim() ?? "",
     note: request.noteDetail?.trim() ? request.noteDetail : "",
     children: (request.existingChildren ?? []).map(item => item.trim()).filter(Boolean)
   };
@@ -140,10 +144,13 @@ function sourceSection(request: OutlineGenerateRequest): string {
 }
 /** The block placed before the preset: the note and subtopics as quoted, untrusted data. Empty when there are neither. */
 function noteSection(request: OutlineGenerateRequest): string {
-  const { note, children } = noteInputs(request);
-  if (!note && !children.length) return "";
+  const { note, summary, children } = noteInputs(request);
+  if (!note && !summary && !children.length) return "";
   return `${renderTemplate(sourceBlock, {
-    note: note ? `\n${renderTemplate(sourceNote, { json: JSON.stringify(note) })}` : "",
+    note: [
+      summary ? `\n${renderTemplate(sourceSummary, { json: JSON.stringify(summary) })}` : "",
+      note ? `\n${renderTemplate(sourceNote, { json: JSON.stringify(note) })}` : ""
+    ].join(""),
     children: children.length ? `\n${renderTemplate(sourceChildren, { json: JSON.stringify(children) })}` : ""
   })}\n\n`;
 }
@@ -268,8 +275,8 @@ export const outlineGenerateStep: StepDefinition<OutlineGenerateRequest, Outline
       throw new OutlineGenerateError("empty_topic", translate(locale, "error.outline_generate_empty_topic"));
     if (estimateTokens(prompt) > OUTLINE_GENERATE_TOKEN_BUDGET) {
       // A request with a note or subtopics is refused whole (never truncated, never retried with the title only), with its own wording.
-      const { note, children } = noteInputs(request);
-      if (note || children.length || request.sourceMaterial?.trim())
+      const { note, summary, children } = noteInputs(request);
+      if (note || summary || children.length || request.sourceMaterial?.trim())
         throw new OutlineGenerateError("note_too_long", translate(locale, "error.outline_generate_note_too_long"));
       throw new OutlineGenerateError("over_budget", translate(locale, "error.outline_generate_over_budget"));
     }

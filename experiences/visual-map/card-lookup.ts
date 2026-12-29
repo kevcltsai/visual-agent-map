@@ -1,7 +1,8 @@
-import { answersDepthQuestion, isLightResearch } from "../../ai/task-policy";
+import { answersDepthQuestion, explainsCard, isLightResearch } from "../../ai/task-policy";
 import type { TaskContext } from "../../ai/types";
 import {
   inLanguage,
+  LABEL_ANCESTORS,
   LABEL_ANCHOR_CONTEXT,
   LABEL_NEAR_CARDS,
   LABEL_SUMMARY,
@@ -32,7 +33,11 @@ const joined = (parts: Array<string | undefined>): string => parts.filter(Boolea
  */
 export function lookThenWrite(context: TaskContext, language: UiLanguage): StagedResearch {
   const scope = joined([
-    context.ancestorPath,
+    // The way to this card is part of the question: the summaries of the cards above say more than their titles. Not beside a plan:
+    // it says what is this card's and what is another's, and the writing gets titles only there too.
+    explainsCard(context) && context.ancestors && !context.planBrief
+      ? part(context, language, LABEL_ANCESTORS, context.ancestors)
+      : context.ancestorPath,
     context.planBrief,
     part(context, language, LABEL_SUMMARY, context.summary),
     part(context, language, LABEL_DETAIL, context.detail)
@@ -77,6 +82,7 @@ export function lookupRequest(
     researchDepth: context.researchDepth,
     ...(context.researchDepth === "fast" ? { searchOnly: true } : {}),
     ...(context.aiSections === "decide" ? { outline: true } : {}),
+    ...(explainsCard(context) ? { explains: true as const } : {}),
     pictures: context.visualMode === "on",
     videos: context.videoMode === "on"
   };

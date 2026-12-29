@@ -1926,6 +1926,36 @@
       "language": "zh-CN",
       "schema": true
     },
+    "service.task-explain-deep.en": {
+      "builder": "AiTaskService instructions: 深度研究 after a look-up with its outline, starting from the card's summary (Settings.followSummary)",
+      "language": "en",
+      "schema": true
+    },
+    "service.task-explain-deep.zh": {
+      "builder": "AiTaskService instructions: 深度研究 after a look-up with its outline, starting from the card's summary (Settings.followSummary)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.task-explain-deep.zh-CN": {
+      "builder": "AiTaskService instructions: 深度研究 after a look-up with its outline, starting from the card's summary (Settings.followSummary)",
+      "language": "zh-CN",
+      "schema": true
+    },
+    "service.task-explain-shallow.en": {
+      "builder": "AiTaskService instructions: 淺研究 after a look-up with its outline, starting from the card's summary (Settings.followSummary)",
+      "language": "en",
+      "schema": true
+    },
+    "service.task-explain-shallow.zh": {
+      "builder": "AiTaskService instructions: 淺研究 after a look-up with its outline, starting from the card's summary (Settings.followSummary)",
+      "language": "zh-TW",
+      "schema": true
+    },
+    "service.task-explain-shallow.zh-CN": {
+      "builder": "AiTaskService instructions: 淺研究 after a look-up with its outline, starting from the card's summary (Settings.followSummary)",
+      "language": "zh-CN",
+      "schema": true
+    },
     "service.task-fresh.en": {
       "builder": "AiTaskService instructions: mode task, web research, update mode fresh",
       "language": "en",

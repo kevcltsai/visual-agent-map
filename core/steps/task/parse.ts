@@ -145,6 +145,8 @@ function parseTreeProposals(value: unknown): TreeProposalDraft[] {
 const KEPT_SHARE = 0.5;
 /** How much longer than before an updated paragraph may get. */
 const PARAGRAPH_GROWTH = 1.2;
+/** Up to this it may still finish the sentence that begins within {@link PARAGRAPH_GROWTH}: the reader is not left with half of it. */
+const PARAGRAPH_FINISH = 1.5;
 /** Past this length an updated paragraph does not grow any more, however often it is researched (the longest 字數上限 of the settings). */
 const PARAGRAPH_MAX = DEEP_SUMMARY_MAX_RANGE.max;
 /**
@@ -164,9 +166,25 @@ function summaryText(reply: string, deep?: string, held = deep ?? "", unchecked 
   }
   const paragraph = reply.trim().replace(/\s*\n\s*(?:[-*]\s+)?/g, " ");
   const width = summaryWidth(deep);
-  return summaryWidth(paragraph) <= Math.max(SUMMARY_LIMIT, width * KEPT_SHARE)
-    ? deep
-    : withLostExamples(held, paragraph, Math.max(width, Math.min(width * PARAGRAPH_GROWTH, PARAGRAPH_MAX)));
+  if (summaryWidth(paragraph) <= Math.max(SUMMARY_LIMIT, width * KEPT_SHARE)) return deep;
+  const limit = Math.max(width, Math.min(width * PARAGRAPH_GROWTH, PARAGRAPH_MAX));
+  const whole = summaryWidth(finishedWithin(paragraph, limit));
+  // One unit more: `withLostExamples` keeps one free.
+  return withLostExamples(
+    held,
+    paragraph,
+    whole > limit && whole <= Math.min(width * PARAGRAPH_FINISH, PARAGRAPH_MAX) ? whole + 1 : limit
+  );
+}
+
+/** `text` up to the end of the sentence in which `limit` display units are reached. */
+function finishedWithin(text: string, limit: number): string {
+  let kept = "";
+  for (const sentence of text.split(/(?<=[。！？!?])|(?<=\.)(?=\s)/)) {
+    if (summaryWidth(kept) >= limit) break;
+    kept += sentence;
+  }
+  return kept;
 }
 
 /** How long a conclusion may get by corrections alone: as one the reply writes anew. */

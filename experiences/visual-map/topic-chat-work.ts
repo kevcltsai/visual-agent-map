@@ -19,6 +19,7 @@ import type { CardTaskContext } from "./card-task-context";
 import type { CardRuns } from "./card-runs";
 import type { RunAvailability } from "./run-availability";
 import type { TopicChatRequest } from "./topic-chat-request";
+import { withoutCardWords } from "./chat-card-task";
 import { errorMessage } from "../../core/error-message";
 import { summaryOwner } from "../../core/detail-ai-hash";
 
@@ -31,11 +32,14 @@ export type OnceOptions = Partial<Pick<TaskOptions, "visualMode" | "videoMode">>
   /** Read for this request already (it asks for the user's notes): these go along and nothing more is read. */
   referenceGroups?: ReferenceGroup[];
 };
-export const onceFrom = (text: string): OnceOptions => ({
-  ...oneTimeMediaFrom(text),
-  ...(asksForCheck(text) ? { check: true as const } : {}),
-  ...(asksForOwnNotes(text) === false ? { noSources: true as const } : {})
-});
+export const onceFrom = (text: string): OnceOptions => {
+  const said = withoutCardWords(text);
+  return {
+    ...oneTimeMediaFrom(said),
+    ...(asksForCheck(said) ? { check: true as const } : {}),
+    ...(asksForOwnNotes(said) === false ? { noSources: true as const } : {})
+  };
+};
 
 /** Whether a research looked for images and videos and why: the settings decided unless the chat's one-time words did. The research depth never changes it (it only turns charts off). */
 export function researchMediaLine(

@@ -614,7 +614,7 @@ test('the view gives the run module the card, its request and its undo; the outc
   assert.equal(seen.length, 1);
   const [p, kind, options] = seen[0];
   assert.equal(p, 'A.md'); assert.equal(kind, 'research'); assert.equal(options.origin, view); assert.equal(options.map, view.map);
-  assert.equal(options.request.task, 'go\n\nmore'); assert.equal(options.runOnce, runOnce); assert.deepEqual(stages, ['accepted']);
+  assert.ok(options.request.task.startsWith('go\n\nmore\n\nMake the card "A" understood.'), options.request.task); assert.equal(options.runOnce, runOnce); assert.deepEqual(stages, ['accepted']);
   assert.equal(plugin.running.size, 0); assert.equal(plugin.activeTasks.size, 0);
   const before = { summary: 'old', detail: 'old', visualReferences: '', newFindings: '', status: 'idea' }; const after = { ...before, summary: 'new', status: 'completed' };
   assert.equal(view.history.canUndo, false);

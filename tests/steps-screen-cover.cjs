@@ -96,13 +96,21 @@ test('while the summary of a research is being written, 「閱讀」 goes on say
         const { view } = app.workspace.activeLeaf, store = view.plugin.researchProgress, wait = ms => new Promise(done => setTimeout(done, ms));
         const { path } = view.map.nodes.find(node => node.id === 'guess'), said = {};
         await view.revealPath(path);
-        const see = async when => { await wait(700); said[when] = [...document.querySelectorAll('.vam-level-status.vam-research-chip, .vam-level-status.vam-status-preview')].filter(chip => chip.offsetWidth).map(chip => chip.textContent.replace(/\\d+:\\d+/, 'time')); };
+        const chips = () => [...document.querySelectorAll('.vam-level-status.vam-research-chip, .vam-level-status.vam-status-preview')].filter(chip => chip.offsetWidth).map(chip => chip.textContent.replace(/\\d+:\\d+/, 'time'));
+        // A busy machine draws late: until the map's card shows the new state, and then until this screen, which follows it, has rested.
+        const onMap = part => view.mapCanvas.cardEls.get('guess')?.querySelector(part);
+        const see = async (when, drawn) => {
+          for (let i = 0; i < 300 && !drawn(); i++) await wait(50);
+          let last = '', still = 0;
+          for (let i = 0; i < 300 && still < 14; i++) { await wait(50); const now = JSON.stringify(chips()); still = now === last ? still + 1 : 0; last = now; }
+          said[when] = chips();
+        };
         store.begin(path, 'x', Date.now() - 32000, 'claude:haiku', undefined, { list: ['lookup', 'write', 'image'] });
-        store.stage(path, 'x', 'writing', Date.now()); await see('writing');
-        store.preview(path, 'x', { summary: '正在寫的摘要' }); await see('streaming');
-        said.map = view.mapCanvas.cardEls.get('guess').querySelector('.vam-status-preview')?.textContent;
-        store.markSlow(path, 'x', true, () => {}); await see('slow');
-        store.end(path); await see('over');
+        store.stage(path, 'x', 'writing', Date.now()); await see('writing', () => onMap('.vam-research-chip') && chips().length);
+        store.preview(path, 'x', { summary: '正在寫的摘要' }); await see('streaming', () => onMap('.vam-status-preview'));
+        said.map = onMap('.vam-status-preview')?.textContent;
+        store.markSlow(path, 'x', true, () => {}); await see('slow', () => onMap('.vam-research-slow'));
+        store.end(path); await see('over', () => !onMap('.vam-research-chip') && !chips().length);
         return said;
       })()`);
       assert.ok(said.writing.length, 'the state of a research is on the screen');

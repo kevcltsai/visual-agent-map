@@ -1333,9 +1333,9 @@ test('ebook golden: the mind-map share of the fixture is byte-identical to the o
         .replace(/<style>[\s\S]*?<\/style>/g, '<style></style>').replace(/<script>[\s\S]*?<\/script>/g, '<script></script>');
       return crypto.createHash('sha256').update(text).digest('hex');
     };
-    // Re-taken when the style and the program left the hash, for the two names of the tone tabs for the four texts of a picture's points and for the words of the reading view in the interface text (the last ones: that nobody looked the points up; those of a picture read beside its cards, and of the bar that turns pages on a phone); what it holds is the page round them, the interface text and the payload.
-    assert.equal(hashOf([]), 'cba8cc9120270f57f62ad3e717d6a5c83ddd1b97682698bc6586c51ae3396494');
-    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), 'a6b927b33dc1ffd050e3ef2dc394a4fdfa15e50f43f27925fc52932c22a2516c');
+    // Re-taken when the style and the program left the hash, for the two names of the tone tabs for the four texts of a picture's points and for the words of the reading view in the interface text (the last ones: that nobody looked the points up; those of a picture read beside its cards, and of the bar that turns pages on a phone, and the word for low trust); what it holds is the page round them, the interface text and the payload.
+    assert.equal(hashOf([]), 'f31c29684d4d4438e1f4a468f3ad75ff0ef9edf69c24635fd19895e308a7445a');
+    assert.equal(hashOf(['--translate', 'ja', '--content-language', 'en']), 'daf633d81c91882bca02f0a93629e8fa15042f6273dbff51a3ea015dd616c5a4');
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 

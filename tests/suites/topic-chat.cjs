@@ -2810,7 +2810,7 @@ integrationTest('card AI menu: a full research that is done offers 「核對」 
   for (const [change, offered] of [[{}, true], [{ researchDepthMark: 'quick' }, false], [{ webBasis: 'memory' }, false]]) {
     const h = await cardAiHarness(); const started = []; const { noteCheck } = h.view; noteCheck.start = id => { started.push(id); return true; };
     h.view.topicChatWork.runTopicChatResearch = async node => { Object.assign(h.view.notes.get(node.id), { detail: 'It costs 12.', researchDepthMark: 'full', researchMode: 'research', researchRetrievedAt: '2026-12-29T00:00:00.000Z', researchSources: ['https://a.example'], sources: ['https://a.example'], ...change }); return { result: {}, media: '' }; };
-    h.pick('a', 'research'); h.send(); await h.settled(); await waitFor(() => !h.chat.isBusy && h.last().text.includes(t('ui.topic_chat_research_done')));
+    h.pick('a', 'research'); h.send(); await h.settled(); await waitFor(() => !h.chat.isBusy && h.last()?.text.includes(t('ui.topic_chat_research_done')));
     const button = h.choices().find(item => (item.children[0]?.text ?? item.text) === t('ui.note_check')); assert.equal(!!button, offered, JSON.stringify(change));
     button?.click(); assert.deepEqual(started, offered ? [h.ids.a] : []);
   }

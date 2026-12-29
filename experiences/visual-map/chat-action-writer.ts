@@ -62,7 +62,8 @@ import { aiLockBlock, type AiLockOp, type AiLockReason } from "../../core/ai-loc
 import { MAP_CHAT_ANCHOR_PREFIX, MAP_CHAT_NEW_PREFIX, type MapChatAction } from "../../core/steps/map-chat/step";
 import type VisualAgentMapPlugin from "../../main";
 import { notePictures } from "./research-write";
-import { withPointsOf } from "../../core/deep-summary";
+import { sentenceWithList, withPointsOf } from "../../core/deep-summary";
+import { pointsFromMark, pointsFromText } from "../../core/points-from";
 
 /** Sentences of the user that stayed in a card, and what the answer would write without them. */
 export interface ChatKept {
@@ -603,7 +604,11 @@ export class ChatActionWriter {
               ? {
                   summary: stored,
                   // The same words again are still whoever's they were.
-                  ...(summary === now?.summary ? {} : { aiDetail: "result" as const, userSaid: said })
+                  ...(summary === now?.summary ? {} : { aiDetail: "result" as const, userSaid: said }),
+                  // Points of a text that the user had written another way are still points of that text: no page of a book says them again.
+                  ...(now && pointsFromText(now) && sentenceWithList(stored)
+                    ? { pointsFrom: pointsFromMark(stored, now.detail) }
+                    : {})
                 }
               : { detail: stored, aiDetail: "rewrite", userSaid: said },
           found => (kept = found)

@@ -242,6 +242,21 @@ function bookOf(newBookPipeline, id, now) {
   return { ...plain(newBookPipeline({ runId: 'r', order: [id], now })), phase: 'done', status: 'running', phaseStartedAt: now };
 }
 
+test('the chat writes the points of a chapter another way: the sentence stays, they are still points of its text, and one undo brings the old ones back', async () => {
+  const h = await built({ a: CHAPTER });
+  await h.view.conclude.wholeMapPoints(); h.asked[0].go(); await h.settled();
+  const { summary } = await h.note('a');
+  const steps = 'Machines can seem to think.\n\n- First ask it to explain\n- Then ask what it never saw';
+  h.control.reply = async () => ({ reply: 'Done', actions: [{ kind: 'update_summary', nodeId: h.ids.a, summary: steps }], rejected: [], remaining: '' });
+  h.view.selection.selected = h.ids.a;
+  await h.send('Turn the points of this card into steps'); await h.settled();
+  const now = await h.note('a');
+  same([now.summary, from.pointsFromText(now), from.withoutTextPoints(now)], [steps, 'now', 'Machines can seem to think.']);
+  await h.view.historyTravel.travel(false);
+  const back = await h.note('a');
+  same([back.summary, from.pointsFromText(back)], [summary, 'now']);
+});
+
 test('a chapter whose points the user took out of the file gets none while its text is the same; written anew it is read again', async () => {
   const h = await built({ a: CHAPTER });
   await h.view.conclude.wholeMapPoints(); h.asked[0].go(); await h.settled();

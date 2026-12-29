@@ -9,15 +9,15 @@ function tools() {
   // The test map is small and drawn at once; the measured time is what makes a map slow, so every paint says it took a second.
   canvas.pace.drew = function () { this.cost = 1000; this.rest = 0; };
   const wait = ms => new Promise(done => setTimeout(done, ms));
-  /** Everything on the map by its place in it: name, attributes, own text. Ids that count up and passing seconds are left out. */
+  /** Everything on the map by its place in it: name, attributes, own text. Ids that count up, passing seconds and the legend's measured end (it follows a moment later) are left out. */
   const read = () => {
     const root = view.contentEl.cloneNode(true), all = {};
     root.querySelectorAll('.vam-step-slot, .vam-step-top').forEach(slot => slot.replaceWith(...slot.childNodes));
     const walk = (el, at) => { for (const one of el.children) {
       let key = `${at}/${one.dataset.nodeId ?? one.dataset.itemId ?? (one.getAttribute('class') ?? one.tagName).split(' ')[0]}`;
       while (key in all) key += '+';
-      const own = [...one.attributes].map(({ name, value }) => `${name}=${name === 'class' ? value.split(' ').sort().join(' ') : value}`).sort();
-      all[key] = [one.tagName, ...own, [...one.childNodes].filter(node => node.nodeType === 3).map(node => node.data).join('')].join(' ').replace(/(vam-[a-z-]*?-)\d+/g, '$1N').replace(/\d+:\d\d/g, 'TIME');
+      const own = [...one.attributes].filter(({ name, value }) => name !== 'style' || value).map(({ name, value }) => `${name}=${name === 'class' ? value.split(' ').sort().join(' ') : value}`).sort();
+      all[key] = [one.tagName, ...own, [...one.childNodes].filter(node => node.nodeType === 3).map(node => node.data).join('')].join(' ').replace(/(vam-[a-z-]*?-)\d+/g, '$1N').replace(/\d+:\d\d/g, 'TIME').replace(/ --vam-legend-end: [^;]*;/, '');
       walk(one, key);
     } };
     walk(root, ''); return all;
@@ -25,13 +25,15 @@ function tools() {
   /** Where everything stands on the screen. */
   window.places = () => { view.render(); return [...view.contentEl.querySelectorAll('.vam-toolbar, .vam-toolbar *, .vam-workspace, .vam-stage .vam-node, .vam-stage .vam-node *, .vam-stage .vam-text-node, .vam-stage .vam-boundary, .vam-stage .vam-summary, .vam-stage path')].map(el => { const { x, y, width, height } = el.getBoundingClientRect(); return [el.getAttribute('class'), x, y, width, height].join(' '); }); };
   const settled = async () => { for (let i = 0; i < 200 && view.stepPaint.sweep; i++) await wait(20); await wait(400); if (view.stepPaint.sweep) return settled(); };
+  /** Undo and redo take their turn behind what is being written, as their buttons do. */
+  const travel = redo => new Promise((done, failed) => view.mapQueue.enqueue(() => view.historyTravel.travel(redo).then(done, failed)));
   let paints = 0; const paint = view.paint.bind(view); view.paint = () => { paints++; paint(); };
   window.scene = async change => {
     view.render(); view.render(); await wait(250);
     paints = 0;
     const cards = new Map(canvas.cardEls);
     const was = read(), by = new Map(view.map.nodes.map(node => [node.id, node]));
-    await change({ view, plugin: view.plugin, node: id => by.get(id), wait });
+    await change({ view, plugin: view.plugin, node: id => by.get(id), wait, travel });
     canvas.renderForRun(); await settled();
     const replaced = [...cards].filter(([id, el]) => canvas.cardEls.get(id) !== el).map(([id]) => id), whole = paints, step = read();
     view.render(); await wait(300);
@@ -52,6 +54,22 @@ const SCENES = {
   'nothing changed': { replaced: [], change: '() => {}' },
   'a card grew and pushed others': { replaced: [], change: `({ node }) => { for (const id of ['failed', 'empty', 'guess']) node(id).y += 90; }` },
 };
+/** What the user does while a run goes on: the map is not drawn as a whole for it either. */
+const OWN = {
+  'a card is removed': `async ({ view, node, wait }) => { view.topicRemoval.removeByKey(node('leaf')); await wait(500); }`,
+  'undo': `({ travel }) => travel(false)`,
+  'redo': `({ travel }) => travel(true)`,
+  'undo again': `({ travel }) => travel(false)`,
+  'a branch is removed': `async ({ view, node, wait }) => { view.topicRemoval.removeByKey(node('under')); await wait(500); }`,
+  'another step after it: the bar that offers to take it back goes': `({ view }) => { if (!view.contentEl.querySelector('.vam-removed-branch')) throw new Error('no bar'); view.history.push({ label: '〔研究的步驟〕', undo: async () => {}, redo: async () => {} }); }`,
+  'the branch comes back': `async ({ travel }) => { await travel(false); await travel(false); }`,
+  'a card is added and named': `async ({ view, node, wait }) => { await view.topicCreate.addNode(node('open')); await wait(300);
+    const field = view.contentEl.querySelector('.vam-card-title-input'); if (document.activeElement !== field) throw new Error('the name field has no focus');
+    field.value = '〔新卡的名字〕'; field.dispatchEvent(new Event('input', { bubbles: true })); view.mapCanvas.renderForRun(); await wait(400);
+    if (view.contentEl.querySelector('.vam-card-title-input') !== field || document.activeElement !== field) throw new Error('a step took the field away');
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); await wait(600); }`,
+  'and taken back': `({ travel }) => travel(false)`,
+};
 for (const [name, settings, zoom] of [['the whole map', { mapView: 'all' }, 0.8], ['the whole map from afar', { mapView: 'all' }, 0.3], ['「閱讀」', { mapView: 'levels' }, 0.8]])
   test(`a step of a run replaces only its cards and shows what a full redraw shows: ${name}`, { timeout: 120000 }, async t => {
     const chrome = findChrome();
@@ -70,6 +88,12 @@ for (const [name, settings, zoom] of [['the whole map', { mapView: 'all' }, 0.8]
         assert.equal(await evaluate(slots), 0);
         assert.deepEqual(followed, await evaluate('quick'));
         await evaluate('places(), 0');
+        // First, because the scenes below move cards without writing it down, and VAM would ask which map to keep.
+        for (const [scene, change] of Object.entries(OWN)) {
+          const seen = await evaluate(`scene(${change})`);
+          assert.equal(seen.whole, 0, `${scene}: the whole map was drawn again`);
+          assert.deepEqual(seen.differs, [], `${scene}: a full redraw shows something else`);
+        }
         for (const [scene, { change, replaced }] of Object.entries(SCENES)) {
           const seen = await evaluate(`scene(${change})`);
           assert.equal(seen.whole, 0, `${scene}: the whole map was drawn again`);

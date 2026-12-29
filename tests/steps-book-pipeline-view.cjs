@@ -2616,7 +2616,7 @@ test('T5 pages and rerun menu rows: Enter closes the whole menu first, then the 
 test('T5 bar focus survives the repaint: paint drops the card focus target when a book bar just took the keyboard', async () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'experiences/visual-map/view.ts'), 'utf8');
   assert.match(src, /const bookBarHasFocus = this\.bookBar\.applyBookBarFocus\(\);/);
-  assert.match(src, /if \(bookBarHasFocus\) this\.mapCanvas\.focusNodeId = null;\s*\n\s*if \(this\.mapCanvas\.focusNodeId\) \{/, 'the card focus restore runs after, and skips when the bar has the keyboard');
+  assert.match(src, /if \(bookBarHasFocus\) this\.mapCanvas\.focusNodeId = null;\s*\n\s*this\.focusAsked\(\);/, 'the card focus restore runs after, and skips when the bar has the keyboard');
   const h = await harness({ book: true, phase: 'done', stages: {} });
   const go = { focused: 0, focus() { this.focused++; } };
   h.view.contentEl.querySelector = () => go;

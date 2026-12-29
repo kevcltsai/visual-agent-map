@@ -318,6 +318,11 @@ export class MapCanvas {
     }, left);
     return true;
   }
+  /** The card the keyboard is on. */
+  describeCard(): string | undefined {
+    const active = this.contentEl?.ownerDocument?.activeElement;
+    return active?.closest<HTMLElement>(".vam-node")?.dataset.nodeId;
+  }
   /** True while a key press or a composition would be disturbed by a redraw. Unlike the two holds it leaves no redraw waiting. */
   typingNow(): boolean {
     const doc = this.contentEl?.ownerDocument;

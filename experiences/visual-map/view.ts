@@ -218,6 +218,16 @@ export type MapCommandAction =
   | "search"
   | "shortcuts";
 
+/** What a step draws or compares anyway of a map (step-paint.ts); a change of anything else asks for a full redraw. */
+const FOLLOWED_PARTS: ReadonlySet<string> = new Set([
+  "nodes",
+  "canvasItems",
+  "viewport",
+  "topicRelations",
+  "removedBranches",
+  "bookPipeline",
+  "bookPipelines"
+]);
 export class VisualAgentMapView extends ItemView {
   private sessionState?: MapSession;
   /** The open map's file, document, notes and undo history (session/map-session.ts); the accessors keep the view's reads. */
@@ -444,7 +454,7 @@ export class VisualAgentMapView extends ItemView {
       keptViewport: () => this.branchFocusView.keptViewport,
       syncHold: () => this.mapDiskSync.syncHold,
       syncPending: () => this.mapDiskSync.syncPending,
-      render: () => this.render(),
+      render: () => this.renderChanged(),
       showMove: () => this.renderChanged(),
       updateHistoryButtons: () => this.historyTravel.updateHistoryButtons(),
       captureViewSession: () => this.mapQueue.captureViewSession()
@@ -973,7 +983,8 @@ export class VisualAgentMapView extends ItemView {
       plugin: () => this.plugin,
       mapWrite: () => this.mapWrite,
       cardFit: () => this.cardFit,
-      render: () => this.render(),
+      whenShown: work => this.stepPaint.whenShown(work),
+      render: () => this.renderChanged(),
       chat: () => this.chat,
       contentEl: () => this.contentEl,
       enqueue: work => this.mapQueue.enqueue(work),
@@ -1035,9 +1046,9 @@ export class VisualAgentMapView extends ItemView {
         !this.selection.state.multiSelectMode &&
         !this.presentationSession.presentation &&
         !this.mapFind.mapSearch &&
-        !this.cardTextEdit.inlineName &&
+        this.cardTextEdit.inlineName?.target !== "map" &&
+        !this.mapCanvas.focusResizeNodeId &&
         !this.cardTextEdit.inlineSummary &&
-        !this.cardTextEdit.namingCard &&
         !this.textNodes.editingTextId &&
         !this.textNodes.linkingTextId &&
         !this.summaries.drawing &&
@@ -1049,7 +1060,9 @@ export class VisualAgentMapView extends ItemView {
         !this.topicChatRequest.topicChatOpen,
       frame: () =>
         JSON.stringify([
-          { ...this.map, nodes: 0, canvasItems: 0, viewport: 0, bookPipeline: 0, bookPipelines: 0 },
+          Object.entries(this.map ?? {})
+            .filter(([key]) => !FOLLOWED_PARTS.has(key))
+            .sort(([a], [b]) => (a < b ? -1 : 1)),
           this.getDisplayText(),
           this.levels.showing,
           this.branchFocusView.focusMode,
@@ -1062,12 +1075,22 @@ export class VisualAgentMapView extends ItemView {
         this.mapCanvas.summaryEls.clear();
         this.canvasImageLayer.renderCanvasItems();
       },
-      moved: () => {
-        this.topicRemoval.paintRemovedBranch();
-        this.knowledgeRefLayer.paintKnowledgeRefs();
-        this.planPreview.paintGhosts();
-        this.edgeLayer.drawEdges();
+      moved: () => this.drawAround(),
+      members: nodes => {
+        this.topicLinks.closeTopicLinkMenu();
+        this.levels.settle();
+        this.selection.prune(new Set([...nodes.map(node => node.id), ...this.levels.ids()]));
+        this.selection.resetTabStop(nodes.map(node => ({ id: node.id, parentId: node.parentId ?? null })));
       },
+      membersDrawn: () => this.levels.paint(),
+      focusAsked: () => this.focusAsked(),
+      naming: () => {
+        const { inlineName, inlineNameInput: input } = this.cardTextEdit;
+        if (inlineName?.target !== "card") return null;
+        const card = this.mapCanvas.cardEls.get(inlineName.id);
+        return { id: inlineName.id, live: !!input && !!card?.contains(input) };
+      },
+      focusName: () => this.cardTextEdit.focusInlineName(),
       placed: () => {
         this.hoverPreview.close();
         this.levels.hideCards();
@@ -1492,7 +1515,7 @@ export class VisualAgentMapView extends ItemView {
         this.researchPaint.follow(drawn, this.contentEl, this.treeProof.levels.plainProgress());
         this.suggested.list.sync();
       },
-      render: () => this.render(),
+      render: () => this.renderChanged(),
       refreshEach: nodes =>
         this.cardPaintPass.fitTogether(() => nodes.forEach(node => this.refreshCard(node, false, false))),
       running: node => this.cardRuns.holds(node, "paintOrQueued"),
@@ -2563,12 +2586,37 @@ export class VisualAgentMapView extends ItemView {
     this.chat?.refreshPlan?.(); // A waiting suggestion's Adopt follows the cards (merged or deleted greys it at once).
     this.reviewControl.treeProposalsWindow?.refresh(); // So does the open proposals list (an undo brings its rows back).
   }
+  /** What hangs on the cards: the bar of a removed branch, the references, a plan's cards and the lines. */
+  private drawAround(): void {
+    this.topicRemoval.paintRemovedBranch();
+    this.knowledgeRefLayer.paintKnowledgeRefs();
+    this.planPreview.paintGhosts();
+    this.edgeLayer.drawEdges();
+  }
+  /** The keyboard goes to the card a change asked for. */
+  private focusAsked(): void {
+    const { focusNodeId, stageEl } = this.mapCanvas;
+    if (focusNodeId) {
+      this.mapCanvas.restoringFocus = true;
+      try {
+        stageEl
+          ?.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(focusNodeId)}"]`)
+          ?.focus({ preventScroll: true });
+      } finally {
+        this.mapCanvas.restoringFocus = false;
+      }
+      this.mapCanvas.focusNodeId = null;
+    }
+    this.canvasHold.keepCanvasOnFieldRestore = false;
+  }
   /** A step of a run changed only some cards: what a full paint draws after them follows. */
   private finishStep(): void {
     this.plugin.syncOutline(this.map, this.notes, this);
-    this.edgeLayer.drawEdges();
+    this.drawAround();
     this.mapCamera.painted();
     this.guide.refresh();
+    // The names of the cards the next message is about.
+    this.chat?.refreshSelection();
     this.afterPaint();
   }
   /** The header and the bars above the map, again where they stand. */
@@ -2580,7 +2628,7 @@ export class VisualAgentMapView extends ItemView {
     this.paintTop(top);
     this.backgroundBars.renderBackgroundBars(top);
     this.branchFocusView.renderBranchFocusBar(top);
-    this.bookBar.applyBookBarFocus();
+    if (this.bookBar.applyBookBarFocus()) this.mapCanvas.focusNodeId = null;
   }
   /** The header and the line of a synthesis under it. */
   private paintTop(top: HTMLElement): void {
@@ -2901,18 +2949,7 @@ export class VisualAgentMapView extends ItemView {
     this.planPreview.paintGhosts();
     // A book bar that just took the keyboard keeps it: the card that held it before this repaint must not take it back.
     if (bookBarHasFocus) this.mapCanvas.focusNodeId = null;
-    if (this.mapCanvas.focusNodeId) {
-      this.mapCanvas.restoringFocus = true;
-      try {
-        this.mapCanvas.stageEl
-          .querySelector<HTMLElement>(`[data-node-id="${CSS.escape(this.mapCanvas.focusNodeId)}"]`)
-          ?.focus({ preventScroll: true });
-      } finally {
-        this.mapCanvas.restoringFocus = false;
-      }
-      this.mapCanvas.focusNodeId = null;
-    }
-    this.canvasHold.keepCanvasOnFieldRestore = false;
+    this.focusAsked();
     if (this.mapCanvas.focusResizeNodeId) {
       this.mapCanvas.restoringFocus = true;
       try {
@@ -4650,7 +4687,7 @@ export class VisualAgentMapView extends ItemView {
       mapCanvas: () => this.mapCanvas,
       mapQueue: () => this.mapQueue,
       closed: () => this.closed,
-      render: () => this.render(),
+      render: () => this.renderChanged(),
       travel: forward => this.historyTravel.travel(forward),
       noteRecord: () => this.noteRecord,
       aiWriting: card => this.cardRuns.holds(card, "write")
@@ -4705,7 +4742,7 @@ export class VisualAgentMapView extends ItemView {
       mapWrite: () => this.mapWrite,
       noteLoading: () => this.noteLoading,
       presentation: () => this.presentationSession.presentation,
-      render: () => this.render(),
+      render: () => this.renderChanged(),
       selection: () => this.selection,
       travel: forward => this.historyTravel.travel(forward),
       treeProof: () => this.treeProof

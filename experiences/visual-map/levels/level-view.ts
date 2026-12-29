@@ -419,9 +419,13 @@ export class LevelView {
     const { viewportEl, stageEl } = this.host.mapCanvas();
     this.stop();
     this.pictures.take(this.layer, this.page);
-    this.layer?.remove();
+    // Taken out from in front of the switches, or put back there, it would make the browser style every card again.
+    if (!this.active || !this.layer?.isConnected) {
+      this.layer?.remove();
+      this.layer = null;
+    }
     this.page?.remove();
-    this.layer = this.page = null;
+    this.page = null;
     this.faces.clear();
     this.painting = false;
     if (viewportEl) this.mark(viewportEl);
@@ -596,8 +600,8 @@ export class LevelView {
       this.at && this.host.relatedJumps().stamp(this.at),
       page?.stamp()
     ]);
-    // A name being typed: drawing anew would take its field away. The end of the typing paints the map.
-    const typing = !!this.page?.querySelector(".vam-card-title-input");
+    // A name being typed: drawing anew would take its field away. Once it is typed the field only waits for this drawing.
+    const typing = !!this.host.cardTextEdit().namingCard && !!this.page?.querySelector(".vam-card-title-input");
     if (drawn !== this.drawn && !typing) {
       this.drawn = drawn;
       if (this.away || this.drawnAt !== this.at || this.drawnText !== this.readsText) this.pagePlace.clear();

@@ -132,6 +132,7 @@ export function pointsCalls(targets: readonly PointsTarget[]): PointsCall[] {
 
 /** A point is read at a glance: one Chinese character counts as two. */
 const MAX_WIDTH = 110;
+const NAME_WIDTH = 48;
 const widthOf = (text: string): number => [...text].reduce((sum, char) => sum + (char > "\u2e7f" ? 2 : 1), 0);
 /** A link, a picture, an address, HTML, a tag or code: a point is plain words. */
 const MARKUP = /\[\[|\]\(|!\[|https?:|<[a-z/!]|```|%%|(?:^|\s)#[^\s\d#]/i;
@@ -155,6 +156,17 @@ const repeated = (text: string, others: readonly string[]): number => {
  */
 const sameFrom = (text: string): number => (/\p{Script=Han}/u.test(text) ? 0.4 : 0.6);
 
+/** The name of a concept, or "" when it cannot stand on a card: too long for a name, more than words, or a number nobody gave. */
+export function goodName(name: string, given: readonly string[]): string {
+  const text = name
+    .replace(/\*\*|__/g, "")
+    .replace(/[：:。.\s]+$/, "")
+    .trim();
+  const known = new Set(given.flatMap(amountsIn));
+  const usable = bare(text) && !/[\r\n]/.test(text) && !MARKUP.test(text) && widthOf(text) <= NAME_WIDTH;
+  return usable && amountsIn(text).every(amount => known.has(amount)) ? text : "";
+}
+
 /**
  * The points that may stand on the card, in their order: how many is for the AI to say, by what a reader would get wrong without them
  * (the owner, 2026-12-29: 「我不要寫死三句重點」). Numbers: only those in `asked` and on the cards. `elsewhere`: the points of the cards
@@ -164,7 +176,8 @@ export function goodPoints(
   said: readonly string[],
   target: Pick<PointsTarget, "title" | "now" | "above" | "under">,
   asked: string,
-  elsewhere: readonly string[] = []
+  elsewhere: readonly string[] = [],
+  most = MAX_WIDTH
 ): string[] {
   const under = target.under.flatMap(card => [card.title, card.now]);
   // A number the AI knows by itself was looked up nowhere, and a card shows it like a fact.
@@ -174,7 +187,7 @@ export function goodPoints(
   for (const one of said) {
     const text = one.replace(/^(?:[-*•・]|\d+[.)、])\s*/, "").replace(/[。.]$/, "");
     const words = bare(text);
-    if (!words || used.has(words) || /[\r\n]/.test(text) || MARKUP.test(text) || widthOf(text) > MAX_WIDTH) continue;
+    if (!words || used.has(words) || /[\r\n]/.test(text) || MARKUP.test(text) || widthOf(text) > most) continue;
     if (!amountsIn(text).every(amount => known.has(amount))) continue;
     if (repeated(text, [target.now, ...under, ...elsewhere, ...good]) >= sameFrom(text)) continue;
     used.add(words);

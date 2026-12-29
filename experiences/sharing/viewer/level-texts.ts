@@ -1,6 +1,6 @@
 // What each card says in 「閱讀」 on the exported page. The map reads it from the Markdown of the notes (levels/level-cards.ts); the page has the
 // texts as the notes looked, and beside them what only the Markdown could tell (share-levels.ts).
-import { cardSummary, sentenceWithList } from "../../../core/deep-summary";
+import { cardSummary, nameOfPoint, sentenceWithList } from "../../../core/deep-summary";
 import type { CardDepth } from "../../../core/card-depth";
 import type { CardPart } from "../../visual-map/levels/card-words";
 import { marksOf, UNMARKED, UNRATED, type LevelCard } from "../../visual-map/levels/level-face";
@@ -14,6 +14,8 @@ import type { ShareNodePayload, SharePart, SharePayload, ShareReading } from "..
 import type { ShareViewerUi } from "../share-viewer-ui";
 import type { ViewerRef, ViewerText } from "./text-data";
 import type { Make } from "./legend";
+import { drawPoints, withoutPlace } from "../../visual-map/levels/point-list";
+import { AFTER_NAME } from "../../visual-map/levels/point-name";
 
 export interface LevelTextsHost {
   make: Make;
@@ -79,7 +81,8 @@ function textsWith(
 ): LevelTexts {
   /** What stands for a text until it is drawn: the texts of a card are HTML, which this view only passes on. */
   const PREVIEW = "\u0001preview",
-    NOTE = "\u0001note";
+    NOTE = "\u0001note",
+    POINTS = "\u0001points";
   const readingOf = (item: ShareNodePayload): ShareReading => {
     const reading = host.readingOf?.(item) ?? item.reading;
     return reading && typeof reading === "object" ? reading : {};
@@ -123,15 +126,29 @@ function textsWith(
     });
   };
 
+  const list = (points: unknown): readonly string[] =>
+    Array.isArray(points) ? (points as unknown[]).filter(each => typeof each === "string") : [];
+
   /** In another language only the summary is translated, with its own points: the names of the sections stand there for the others. */
   const bulletsIn = ({ bullets }: ShareReading, summary: string): readonly string[] =>
     host.translated()
-      ? (sentenceWithList(summary)?.points ?? []).map(point =>
-          point.replace(/\*\*|==|`/g, "").replace(/\s*\[([^\]]*)\]\([^)]*\)/g, " $1")
-        )
-      : !Array.isArray(bullets)
-        ? []
-        : (bullets as unknown[]).filter(each => typeof each === "string");
+      ? (sentenceWithList(summary)?.points ?? []).map(point => {
+          const named = nameOfPoint(point);
+          return (named ? named.name + AFTER_NAME + named.says : point)
+            .replace(/\*\*|==|`/g, "")
+            .replace(/[^\S\n]*\[([^\]]*)\]\([^)]*\)/g, " $1");
+        })
+      : list(bullets);
+
+  function overIn(id: string, says: ShareReading, bullets: readonly string[], top: boolean): readonly string[] {
+    if (!says.text) return [];
+    const left = withoutPlace(bullets, top);
+    if (!left.length) return left;
+    const text = host.make("div");
+    host.fillNote(text, id);
+    const said = letters(text.textContent ?? "");
+    return left.filter(point => !said.includes(letters(point)));
+  }
 
   const flat = (summary: string): string =>
     told.tabs ? cardSummary(summary) : cardSummary(summary).replace(/\n\s*\n/g, "\n");
@@ -182,6 +199,11 @@ function textsWith(
     // The preview is not translated: in another language the conclusion stands for it, as beside a card.
     const points = says.preview && !host.translated() && shown.previewHtml ? PREVIEW : "";
     const body = says.text ? NOTE : "";
+    const bullets = bulletsIn(says, summary);
+    // A card without a text has its points to read, in every language.
+    const alone = body ? "" : points || (says.preview && bullets.length ? POINTS : "");
+    // In another language they are told by the translated summary, as beside the card.
+    const over = host.translated() ? overIn(id, says, bullets, !tree.parent(id)) : list(says.over);
     // Every card of the map has a status, and the small cards keep room for its mark.
     const mark = marksOf(drawn, "complete", pressOf);
     const picture = pictureOf(item);
@@ -191,15 +213,16 @@ function textsWith(
       line: summary.trim() ? flat(summary) : "",
       points,
       body,
-      own: (says.points || !body ? points : "") + body,
+      own: body ? (says.points ? points : "") + body : alone,
+      before: says.before ? points : alone,
       opens: says.opens === true,
       why: "",
       ...mark,
       tag: mark.tag && { ...mark.tag, text: host.ui().unsourced },
       kind: drawn?.querySelector(".vam-node-header > .vam-hypothesis-tag:not(.vam-card-markers)")?.textContent ?? "",
       below,
-      bullets: bulletsIn(says, summary),
-      ...(says.over === true && !host.translated() ? { over: true } : {}),
+      bullets,
+      ...(over.length ? { over } : {}),
       parts: below.length ? [] : partsIn(id, says.beside),
       trust: ([1, 2, 3] as unknown[]).includes(item.trust) ? item.trust : undefined,
       depth: ([1, 2] as unknown[]).includes(item.depth) ? (item.depth as CardDepth) : 0,
@@ -235,6 +258,10 @@ function textsWith(
   }
   function draw(text: string, into: HTMLElement, id: string): void {
     const item = host.info.get(id);
+    if (item && text === POINTS) {
+      drawPoints(into, bulletsIn(readingOf(item), String(host.textOf(item).summary ?? "")));
+      return;
+    }
     if (!item || !(text.startsWith(PREVIEW) || text.startsWith(NOTE))) {
       for (const block of text.split(/\n\s*\n/)) into.append(host.make("p", undefined, block));
       return;
@@ -247,7 +274,11 @@ function textsWith(
       into.append(...Array.from(box.childNodes));
     };
     if (text.startsWith(PREVIEW))
-      part(!!says.previewRepeats, box => host.fillHtml(box, String(host.textOf(item).previewHtml ?? "")));
+      part(!!says.previewRepeats, box => {
+        host.fillHtml(box, String(host.textOf(item).previewHtml ?? ""));
+        // The points stand on the right of the card: a page with the text does not say them again over it.
+        if (says.text) box.querySelector(":scope > .vam-hover-summary")?.remove();
+      });
     if (text.endsWith(NOTE)) {
       // A heading of the sources is known by the name it has in this language.
       if (host.translated()) namesOf(id);

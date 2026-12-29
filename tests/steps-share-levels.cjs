@@ -54,8 +54,8 @@ test('points read from the text of a card stand on its right, and its page begin
   const summary = 'So it is.\n\n- One thing\n- Two things\n- Three things';
   const { nodes } = file({ shown: true, tabs: false, two: false }, { a: note({ summary, detail, pointsFrom: pointsFromMark(summary, detail) }), b: note({ summary, detail }) });
   const [a, b] = ['a', 'b'].map(id => nodes.find(item => item.id === id).reading);
-  assert.deepEqual([a.bullets, a.over, a.preview], [['One thing', 'Two things', 'Three things'], undefined, undefined]);
-  assert.deepEqual([b.bullets, b.over, b.preview], [a.bullets, true, true], 'points that came with a detailed summary stay over the text');
+  assert.deepEqual([a.bullets, a.preview], [['One thing', 'Two things', 'Three things'], undefined]);
+  assert.deepEqual([b.bullets, b.preview, b.points], [a.bullets, true, undefined], 'those of a detailed summary too');
 });
 
 test('a new card with an empty conclusion part keeps its sentence on the page; one that says it in the text does not say it twice', () => {
@@ -69,6 +69,36 @@ test('what a note hides and the folders of the notes it links to do not travel i
   const { nodes } = file({ shown: true, tabs: false, two: false }, { a: note({ detail }), b: note({ detail: '- **[[Private/M/c]]**: one\n- **Two**: two\n- **Three**: three' }) });
   assert.deepEqual(nodes.find(item => item.id === 'a').reading.parts, ['Why', 'See b', 'With  picture', 'Called by name']);
   assert.ok(!/Private|Hidden/.test(JSON.stringify(nodes.map(item => item.reading))));
+});
+
+const many = n => Array.from({ length: n }, (_, i) => `Point number ${'abcdefghi'[i]}`);
+const LISTED = n => `So it is.\n\n${many(n).map(name => `- ${name}`).join('\n')}`;
+test('points over the text of a page, in the file: what no card shows, in the older look too, and nothing twice for a card around a picture', () => {
+  const cards = { a: note({ summary: LISTED(9), detail: 'A text of its own.' }), b: note({ summary: LISTED(3), detail: 'A text of its own.' }) };
+  const over = (levels, more = {}) => {
+    const all = { ...map, ...more };
+    const { nodes } = plain(withLevels({ nodes: all.nodes.map(({ id }) => ({ id })) }, { map: all, notes: new Map(Object.entries(cards)), levels }, true));
+    return ['a', 'b'].map(id => nodes.find(item => item.id === id)?.reading?.over);
+  };
+  for (const tabs of [false, true]) assert.deepEqual(over({ shown: true, tabs, two: false }), [many(9).slice(6), undefined], `tabs: ${tabs}`);
+  const image = { id: 'i', kind: 'annotated-image', path: 'p.png', x: 0, y: 0, w: 400, h: 300, anchors: [{ id: 'one', at: { kind: 'image-2d', x: 0.1, y: 0.5 } }, { id: 'two', at: { kind: 'image-2d', x: 0.9, y: 0.5 } }], relations: [{ id: 'r1', from: 'one', to: 'a', label: '', direction: 'none', ring: true }, { id: 'r2', from: 'two', to: 'b', label: '', direction: 'none', ring: true }] };
+  assert.deepEqual(over({ shown: true, tabs: false, two: false }, { nodes: [node('a', null), node('b', null)], canvasItems: [image] }), [many(9).slice(6), undefined], 'they hang on the picture, which shows their points');
+  assert.deepEqual(over({ shown: true, tabs: false, two: false }, { nodes: [node('a', null), node('b', 'a')] }), [many(9), undefined], 'a card with nothing above it says them all');
+});
+
+test('in another language the page says the points no card has room for, once', () => {
+  const dom = require('./support-dom.cjs');
+  const { createLevelTexts } = load('experiences/sharing/viewer/level-texts.ts');
+  const over = (reading, parent, text = 'Ein eigener Text.', told = {}) => {
+    const item = { id: 'a', title: 'A', reading };
+    const host = { make: tag => dom.element(tag), ui: () => ({ levels: {} }), language: () => 'de', translated: () => true, info: new Map([['a', item]]), texts: new Map(), refs: [], cards: new Map(), assets: {}, markersOf: () => [], textOf: () => ({ title: 'A', summary: LISTED(9), previewHtml: '<p>x</p>' }), fillNote: into => { into.text = text; } };
+    return plain(createLevelTexts(host, told)(() => ({ kids: () => [], parent: () => parent })).of('a').over ?? []);
+  };
+  for (const told of [{}, { tabs: true }]) {
+    assert.deepEqual(over({ text: true }, 'up', undefined, told), many(9).slice(6));
+    assert.deepEqual(over({ text: true }, null, undefined, told), many(9));
+    assert.deepEqual(over({ text: true }, 'up', 'Ein Text: point number h.', told), ['Point number g', 'Point number i']);
+  }
 });
 
 const STATE = `(() => {
@@ -139,8 +169,41 @@ test('every card stands on the page with its key points beside it, and nothing s
     await after(() => click(`.vam-read-card[data-level-id="${below[0]}"]`));
     assert.deepEqual(await points('.vam-read-card li'), [...below, ...under].flatMap(() => bullets), 'a card that is unfolded shows the points of those below it too');
     await after(() => evaluate(press('Read text')));
-    assert.deepEqual(await points('.vam-read-points li'), bullets, 'over a text that does not say them itself');
-  }, { nodes: nodes.map(item => ({ ...item, reading: { text: true, over: true, bullets } })) });
+    assert.deepEqual([await points('.vam-read-points li'), await points('.vam-read-paper .vam-point-list li')], [[], []], 'the page of the text does not say them again');
+  }, { nodes: nodes.map(item => ({ ...item, reading: { text: true, bullets } })) });
+});
+
+test('the older look of the page: a card with a preview alone shows it, one with a text shows both, and points stand over neither (headless Chrome)', t => {
+  const listed = '<div class="vam-hover-summary"><ul><li>Point of the summary</li></ul></div><p>Words of the preview.</p>';
+  const reading = { heat: { text: true, preview: true, before: true, bullets: ['Point of the summary'] }, salt: { preview: true, points: true } };
+  const nodes = payload().nodes.map(item => (reading[item.id] ? { ...item, previewHtml: listed, reading: reading[item.id] } : item));
+  return visit(t, { shown: true, tabs: true }, async ({ after, evaluate }) => {
+    const paper = async id => {
+      await after(() => evaluate(`document.querySelector('${CARD(id)}').click()`));
+      await after(() => evaluate(`[...document.querySelectorAll('.vam-read-pick button')].find(el => el.textContent === 'Text')?.click()`));
+      const said = await evaluate(`document.querySelector('.vam-read-paper')?.textContent ?? ''`);
+      await after(() => evaluate(`document.querySelector('.vam-read-path button').click()`));
+      return said;
+    };
+    const heat = await paper('heat');
+    assert.match(heat, /Words of the preview\.[\s\S]*Heat changes proteins/);
+    assert.doesNotMatch(heat, /Point of the summary/);
+    assert.match(await paper('salt'), /Point of the summary[\s\S]*Words of the preview/, 'nothing else to read there');
+  }, { nodes });
+});
+
+test('in another language a card without a text still has its points to read, in both looks (headless Chrome)', async t => {
+  const said = 'Une phrase.\n\n- Premier point\n- Second point';
+  const nodes = payload().nodes.map(({ detailHtml: _, ...item }) => ({ ...item, previewHtml: '<ul><li>First</li></ul>', reading: { preview: true, points: true, bullets: ['First'] }, translations: { fr: { title: `FR ${item.id}`, summary: said } } }));
+  for (const tabs of [false, true])
+    await visit(t, { shown: true, ...(tabs ? { tabs } : {}) }, async ({ after, click, evaluate }) => {
+      const heat = await after(() => click(CARD('heat')));
+      assert.match(heat.title, /FR heat/);
+      const names = await evaluate(`[...document.querySelectorAll('button')].filter(el => el.getClientRects().length).map(el => el.textContent)`);
+      const text = await after(() => evaluate(`[...document.querySelectorAll('.vam-read-pick button, button')].filter(el => el.getClientRects().length && /^(Read text|Text|Texte|Lire le texte)$/.test(el.textContent.trim()))[0]?.click()`));
+      assert.match(text.text, /Premier point\s*Second point/, names.join('|'));
+      assert.doesNotMatch(text.text, /First/);
+    }, { nodes, contentLanguage: 'en', languages: ['en', 'fr'], defaultLanguage: 'fr', translations: { fr: { title: 'Carte' } } });
 });
 
 test('a branch that became a map of its own keeps its place: its name is there, a press opens nothing and reading passes it by (headless Chrome)', t => {

@@ -1,4 +1,5 @@
 // The points of a card as a list, wherever they stand: on a card of a group, beside a card of the whole map, over its text.
+import { AFTER_NAME } from "./point-name";
 import type { CardPart } from "./card-words";
 import { t } from "./level-words";
 
@@ -15,7 +16,15 @@ export const FEW_NAMES = 3;
 // Cut: says ui.level_points_more_0
 export const MOST_NAMES = 7;
 
-/** One left over is said itself: "1 more" takes the same line. `press`: what a point leads to; without it the card around the list answers. */
+/** One left over is said itself: "1 more" takes the same line. */
+const shownOf = (points: readonly string[], most: number): readonly string[] =>
+  points.length === most + 1 ? points : points.slice(0, most);
+/** The points that stand nowhere but over the text: those beyond what a card shows, and all of a card without a card above it. */
+export const withoutPlace = (points: readonly string[], top: boolean): readonly string[] =>
+  top ? points : points.slice(shownOf(points, MOST_POINTS).length);
+/** The older page draws a picture, a table and a list as they are, whole; a paragraph is read as points. */
+export const drawnWhole = (points: string): boolean => /^\s*(?:[-*+|]|\d+[.)]\s|!\[)/m.test(points);
+/** `press`: what a point leads to; without it the card around the list answers. */
 export function drawPoints(
   into: HTMLElement,
   points: readonly string[],
@@ -23,11 +32,15 @@ export function drawPoints(
   press?: (event: MouseEvent, point: string) => void
 ): HTMLElement {
   const list = into.createEl("ul", { cls: "vam-point-list" });
-  const shown = points.length === most + 1 ? points : points.slice(0, most);
+  const shown = shownOf(points, most);
   for (const point of shown) {
     const item = list.createEl("li", { attr: { dir: "auto" } });
-    if (press) button(item, point, event => press(event, point)).title = point;
-    else item.setText(point);
+    const [says, name = ""] = point.split(AFTER_NAME).reverse();
+    if (press) {
+      const el = button(item, "", event => press(event, point));
+      el.title = name ? `${name}: ${says}` : says;
+      say(el, name, says);
+    } else say(item, name, says);
   }
   const left = points.length - shown.length;
   if (left) {
@@ -37,6 +50,12 @@ export function drawPoints(
     else item.setText(said);
   }
   return list;
+}
+/** The name of a concept stands over its sentence; where a point has one line, before it. */
+function say(into: HTMLElement, name: string, says: string): void {
+  if (!name) return into.setText(says);
+  into.createEl("strong", { cls: "vam-point-name", text: name });
+  into.createSpan({ text: ` ${says}` });
 }
 /** A card without points: the names of the sections of its text, a line each. A press opens the text there. */
 export function drawPartList(

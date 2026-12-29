@@ -192,9 +192,11 @@ export class QuickPoints {
               .filter(
                 node => this.lacksOfText(node, notes) && (scope !== "again" || textIsAnother(notes.get(node.id)!))
               )
-              .map(({ id }) => {
+              .map(node => {
+                const { id } = node;
                 const { title, summary, detail } = notes.get(id)!;
-                return textPointsTarget({ id, title, now: summaryLead(summary).trim(), detail });
+                const above = titlesOver(node, byId, notes);
+                return textPointsTarget({ id, title, now: summaryLead(summary).trim(), detail, above });
               })
     };
   }
@@ -209,8 +211,7 @@ export class QuickPoints {
     if (owner === "user" || owner === "none" || note.aiLocked) return false;
     if (pointsFromText(note) !== "before") {
       const preview = note.preview.trim() === note.summary.trim() ? "" : note.preview;
-      if (/[\r\n]/.test(note.summary.trim()) || pointsOf(note.summary, preview, note.detail).points.length)
-        return false;
+      if (/[\r\n]/.test(note.summary.trim()) || pointsOf(note.summary, preview, note.detail).length) return false;
     }
     if (this.host.isFinalQuestion(node.id) || this.host.bookAtWork(node.id)) return false;
     return !this.host.locked(node.id, notes) && !this.host.held(node);
@@ -313,6 +314,18 @@ export class QuickPoints {
     });
     return busy ? null : saved;
   }
+}
+
+/** The nearest titles over a card tell what the book and the chapter ask. */
+const ABOVE = 3;
+function titlesOver(node: MapNode, byId: ReadonlyMap<string, MapNode>, notes: ReadonlyMap<string, Note>): string[] {
+  const titles: string[] = [];
+  const seen = new Set([node.id]);
+  for (let up = byId.get(node.parentId ?? ""); up && !seen.has(up.id); up = byId.get(up.parentId ?? "")) {
+    seen.add(up.id);
+    titles.unshift(notes.get(up.id)?.title.trim() ?? "");
+  }
+  return titles.filter(Boolean).slice(-ABOVE);
 }
 
 function cardOf(node: MapNode, note: Note | undefined): PointsCard {

@@ -29,7 +29,7 @@ test('laying a map out reads each card once, and a text is worked out again only
   const notes = { get: id => (reads++, id === 'a' ? note : undefined) };
   const plainTexts = { previewNote: (_, shown) => shown, lacksSummary: () => false };
   const host = { session: () => ({ map: { nodes: [{ id: 'a', path: 'x/A.md' }] }, notes }), plain: () => plainTexts, mapCanvas: () => ({ cardEls: new Map() }), suggested: () => ({ cards: { textWithout: (_, text) => text } }), refs: () => ({ linked: { cardOf: () => undefined, titleOf: () => undefined } }) };
-  const cards = new LevelCards(host, () => ({ kids: () => [] }), () => true);
+  const cards = new LevelCards(host, () => ({ kids: () => [], parent: () => null }), () => true);
   cards.still(() => {
     const first = cards.of('a'), once = reads;
     for (let i = 0; i < 20; i++) assert.equal(cards.of('a'), first);

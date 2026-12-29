@@ -64,7 +64,7 @@ test('entry: the narrow menu offers 全部校對 (with 0 changes too), and not o
   const items = h.view.headerLayout.narrowHeaderItems(header, undefined);
   const entry = items.find(item => item.icon === 'check-check');
   assert.equal(entry.title, 'Proofread all');
-  assert.equal(items.findIndex(item => item.icon === 'check-check'), items.findIndex(item => item.icon === 'refresh-cw') + 1, 'after 全部重新研究, as in the arrow menu');
+  assert.equal(items.findIndex(item => item.icon === 'check-check'), items.findLastIndex(item => item.icon === 'flask-conical') + 1, 'after 完整研究, as in the arrow menu');
   // The arrow is on every map (it holds 研究設定…); its menu offers 全部校對 only where the trees get areas.
   const bar = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/research-bar.ts'), 'utf8');
   const button = bar.slice(bar.indexOf('\n  renderResearchAllButton('), bar.indexOf('\n  pressResearchAll('));
@@ -84,7 +84,7 @@ test('entry: the narrow menu offers 全部校對 (with 0 changes too), and not o
     return icons;
   };
   // No switch in either menu: they end with 研究設定… (the settings page).
-  const rows = ['refresh-cw', 'check-check', 'settings'];
+  const rows = ['check-check', 'settings'];
   assert.deepEqual(menuIcons().filter(icon => [...rows, 'globe', 'image', 'video', 'chart-column', 'list'].includes(icon)), rows);
   const narrow = h.view.headerLayout.narrowHeaderItems(header, undefined).map(item => item.icon);
   assert.ok(narrow.includes('settings'));
@@ -360,7 +360,7 @@ test('全部研究 on trees that are all researched says that nothing was left a
   const start = notices.length;
   assert.equal(await h.view.researchAll.startResearchAll(), true);
   assert.equal(noticesFrom(start).length, 1);
-  assert.match(noticesFrom(start)[0], /7 cards already have content.*Re-research all/);
+  assert.match(noticesFrom(start)[0], /7 cards already have content.*press “Research all” and choose “All”/);
 });
 
 test('writeAligned skipped for a locked head: the family is not reported as a failure, the lock stays', async () => {

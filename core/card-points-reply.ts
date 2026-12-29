@@ -61,10 +61,13 @@ export const pointsAreTheirs = (note: Card): boolean => {
 
 /**
  * The card as a 深度研究 reads it, which works as in 0.41.0: a 詳細摘要 was a paragraph alone then. With the points of the AI under it the
- * request would ask for one short sentence and a list, and the paragraph would be gone.
+ * request would ask for one short sentence and a list, and the paragraph would be gone. Points read for a card without a text came with
+ * a 詳細摘要 too, also over a short one.
  */
 export const asBeforePoints = <T extends Card>(note: T): T =>
-  sentenceWithList(note.summary) && !pointsAreTheirs(note) && summaryWidth(summaryLead(note.summary)) > SUMMARY_LIMIT
+  sentenceWithList(note.summary) &&
+  !pointsAreTheirs(note) &&
+  (summaryWidth(summaryLead(note.summary)) > SUMMARY_LIMIT || (!note.detail?.trim() && !!pointsFromText(note)))
     ? { ...note, summary: summaryLead(note.summary), pointsFrom: undefined }
     : note;
 

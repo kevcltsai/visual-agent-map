@@ -157,6 +157,16 @@ test('whose the points are is asked of what stands on the right: a preview the u
   assert.deepEqual(plain(summaryOfReply(marked(under('我的一句。', '新的一條')), said, true)).pointsRead, true, 'the same points again are points of the new text');
 });
 
+test('what a 深度研究 is sent of a card: a 詳細摘要 without the points of the AI, long or short; a sentence with its list, and anything of the user, as it stands', () => {
+  const { asBeforePoints } = rules();
+  const long = '水太涼、粉太粗、時間太短，都會讓酸味留在杯子裡。'.repeat(4), short = '太酸就把水調熱一點。';
+  const sent = (summary, more = {}) => asBeforePoints(card({ summary, summaryTextHash: summaryTextHash(summary), ...more })).summary;
+  assert.equal(sent(under(long, '一條')), long);
+  assert.equal(sent(under(short, '一條'), { detail: '', pointsFrom: from.pointsFromMark(under(short, '一條'), '') }), short);
+  for (const [summary, more] of [[under(short, '一條'), {}], [under(short, '一條'), { detail: '' }], [under(long, '我的一條'), { summaryTextHash: 'manual' }], [long, {}]])
+    assert.equal(sent(summary, more), summary);
+});
+
 test('no point of a reply can be used: points the AI read from the old text stay, for the next run to read again', () => {
   const was = marked(under('舊的一句。', '舊的一條'), { summaryTextHash: undefined });
   assert.deepEqual(plain(summaryOfReply(was, { summary: '新的一句。', cardPoints: false }, false)), { summary: under('新的一句。', '舊的一條') });

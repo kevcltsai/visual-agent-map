@@ -195,7 +195,7 @@ export class CanvasImageLayer {
     this.imageAnchors.focusAnchorRef = null;
   }
   /** The picture whose note is being written in its bar, and the text typed so far (kept across a repaint). */
-  private noteEdit: { id: string; draft: string } | null = null;
+  noteEdit: { id: string; draft: string } | null = null;
   /** Opens the note of picture `id` for writing in its bar (the menu's "Edit note…"); a plain picture gets its bar for it. */
   editImageNote(id: string): void {
     const item = (this.map?.canvasItems ?? []).find(entry => (entry as { id?: unknown }).id === id);

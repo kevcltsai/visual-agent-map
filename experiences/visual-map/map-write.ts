@@ -44,6 +44,10 @@ function movePlaces(map: MapDocument, from: MapDocument, to: MapDocument): void 
     );
 }
 
+/** An entry of a map's list without where it stands. */
+const still = (item: unknown): unknown =>
+  item && typeof item === "object" && "x" in item && "y" in item ? { ...item, x: 0, y: 0 } : item;
+
 /** A move made by {@link MapWrite.followGrowth}: where the cards stood, where it put them, and its part of an undo step. */
 export interface GrowthMove {
   before: MapDocument;
@@ -64,6 +68,8 @@ export interface MapWriteHost {
   syncHold(): number;
   syncPending(): boolean;
   render(): void;
+  /** Cards moved because one grew: shown without redrawing the others where that takes long (step-paint.ts). */
+  showMove(): void;
   updateHistoryButtons(): void;
   captureViewSession(): () => boolean;
 }
@@ -298,7 +304,7 @@ export class MapWrite {
     };
     if (!quiet) this.history.follow(step);
     this.updateHistoryButtons();
-    this.render();
+    this.host.showMove();
     return { before, after, step };
   }
   private moveBatchPlaces(from: MapDocument, to: MapDocument): void {
@@ -456,6 +462,16 @@ export class MapWrite {
     const viewport = this.map.viewport;
     const target = this.map as unknown as Record<string, unknown>;
     const held = { ...target };
+    /** A card or an item that says what it said stays the same object: what is drawn on the map holds on to it. */
+    const kept = (was: unknown[], now: unknown[]): unknown[] => {
+      const known = new Map(was.map(item => [JSON.stringify(still(item)), item]));
+      return now.map(item => {
+        const key = JSON.stringify(still(item));
+        const old = known.get(key);
+        known.delete(key);
+        return old && item && typeof item === "object" ? Object.assign(old, item) : item;
+      });
+    };
     // Every field is put back in the stored order: comparisons with the file are by JSON text, and a field that returns (an
     // undone removal) would otherwise land last, read as an outside edit and clear the undo steps.
     for (const key of Object.keys(target)) delete target[key];
@@ -463,7 +479,7 @@ export class MapWrite {
       const current = held[key];
       // Arrays keep their identity too (the node list is held by cards and tests).
       if (Array.isArray(current) && Array.isArray(value)) {
-        current.splice(0, current.length, ...(value as unknown[]));
+        current.splice(0, current.length, ...kept(current, value as unknown[]));
         target[key] = current;
       } else target[key] = value;
     }

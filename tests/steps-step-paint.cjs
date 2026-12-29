@@ -1,0 +1,134 @@
+// A step of an AI run on a map that is slow to draw (step-paint.ts), on the real map in Chrome: only the cards it changed are replaced,
+// and what then stands on the map is what a redraw of the whole map would show.
+const os = require('node:os');
+const { fs, path, test, assert, findChrome } = require('./support-sharing-viewer.cjs');
+
+/** Runs in the page: the tools the scenes below use. */
+function tools() {
+  const view = app.workspace.activeLeaf.view, canvas = view.mapCanvas;
+  // The test map is small and drawn at once; the measured time is what makes a map slow, so every paint says it took a second.
+  canvas.pace.drew = function () { this.cost = 1000; this.rest = 0; };
+  const wait = ms => new Promise(done => setTimeout(done, ms));
+  /** Everything on the map by its place in it: name, attributes, own text. Ids that count up and passing seconds are left out. */
+  const read = () => {
+    const root = view.contentEl.cloneNode(true), all = {};
+    root.querySelectorAll('.vam-step-slot, .vam-step-top').forEach(slot => slot.replaceWith(...slot.childNodes));
+    const walk = (el, at) => { for (const one of el.children) {
+      let key = `${at}/${one.dataset.nodeId ?? one.dataset.itemId ?? (one.getAttribute('class') ?? one.tagName).split(' ')[0]}`;
+      while (key in all) key += '+';
+      const own = [...one.attributes].map(({ name, value }) => `${name}=${name === 'class' ? value.split(' ').sort().join(' ') : value}`).sort();
+      all[key] = [one.tagName, ...own, [...one.childNodes].filter(node => node.nodeType === 3).map(node => node.data).join('')].join(' ').replace(/(vam-[a-z-]*?-)\d+/g, '$1N').replace(/\d+:\d\d/g, 'TIME');
+      walk(one, key);
+    } };
+    walk(root, ''); return all;
+  };
+  /** Where everything stands on the screen. */
+  window.places = () => { view.render(); return [...view.contentEl.querySelectorAll('.vam-toolbar, .vam-toolbar *, .vam-workspace, .vam-stage .vam-node, .vam-stage .vam-node *, .vam-stage .vam-text-node, .vam-stage .vam-boundary, .vam-stage .vam-summary, .vam-stage path')].map(el => { const { x, y, width, height } = el.getBoundingClientRect(); return [el.getAttribute('class'), x, y, width, height].join(' '); }); };
+  const settled = async () => { for (let i = 0; i < 200 && view.stepPaint.sweep; i++) await wait(20); await wait(400); if (view.stepPaint.sweep) return settled(); };
+  let paints = 0; const paint = view.paint.bind(view); view.paint = () => { paints++; paint(); };
+  window.scene = async change => {
+    view.render(); view.render(); await wait(250);
+    paints = 0;
+    const cards = new Map(canvas.cardEls);
+    const was = read(), by = new Map(view.map.nodes.map(node => [node.id, node]));
+    await change({ view, plugin: view.plugin, node: id => by.get(id), wait });
+    canvas.renderForRun(); await settled();
+    const replaced = [...cards].filter(([id, el]) => canvas.cardEls.get(id) !== el).map(([id]) => id), whole = paints, step = read();
+    view.render(); await wait(300);
+    const full = read(), differs = [...new Set([...Object.keys(step), ...Object.keys(full)])].filter(key => step[key] !== full[key]).map(key => `${key}\n  step: ${step[key]}\n  full: ${full[key]}`);
+    return { replaced, whole, differs, why: replaced.map(id => Object.keys(step).filter(key => key.includes(`/${id}`) && step[key] !== was[key]).slice(0, 3).map(key => `${was[key]} => ${step[key]}`)) };
+  };
+}
+const MODEL = 'claude-sonnet';
+/** What a run does to the cards, as code of the page; `replaced`: the cards that must be new, no others. The cards above a card with a new text
+ * say that something below them changed, and a card without a text is marked beside a failed one: no list of what to redraw would name them. */
+const SCENES = {
+  'a research starts on one card': { replaced: ['leaf'], change: `({ plugin, node }) => plugin.researchProgress.begin(node('leaf').path, 'one', Date.now(), '${MODEL}')` },
+  'and searches, writes, and is over with a new text': { replaced: ['root', 'open', 'leaf'], change: `async ({ view, plugin, node, wait }) => {
+    const { path } = node('leaf'); plugin.researchProgress.end(path);
+    await plugin.mutate(() => plugin.repo.updateNote(path, { summary: '〔新的結論，比原來的長很多，所以卡片變高〕'.repeat(6), preview: '- 〔新的重點〕' })); }` },
+  'a card fails': { replaced: ['empty'], change: `({ plugin, node }) => plugin.mutate(() => plugin.repo.updateNote(node('empty').path, { status: 'error', lastError: '〔新的失敗〕' }))` },
+  'a card above others gets a text': { replaced: ['root', 'open'], change: `({ plugin, node }) => plugin.mutate(() => plugin.repo.updateNote(node('open').path, { summary: '〔議題的新結論〕' }))` },
+  'nothing changed': { replaced: [], change: '() => {}' },
+  'a card grew and pushed others': { replaced: [], change: `({ node }) => { for (const id of ['failed', 'empty', 'guess']) node(id).y += 90; }` },
+};
+for (const [name, settings, zoom] of [['the whole map', { mapView: 'all' }, 0.8], ['the whole map from afar', { mapView: 'all' }, 0.3], ['「閱讀」', { mapView: 'levels' }, 0.8]])
+  test(`a step of a run replaces only its cards and shows what a full redraw shows: ${name}`, { timeout: 120000 }, async t => {
+    const chrome = findChrome();
+    assert.ok(chrome || !process.env.CI, 'CI has no Chrome to look at the map with');
+    if (!chrome) return t.skip('no Chrome on this machine; CI has one');
+    const { onAppPage } = require('./support-app-page.cjs'), { inventoryVault } = require('./support-inventory-map.cjs');
+    const given = await inventoryVault(), directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-step-'));
+    try {
+      await onAppPage(chrome, directory, { ...given, settings: { ...given.settings, ...settings } }, async ({ evaluate, quiet }) => {
+        await evaluate(`(${tools})()`);
+        await evaluate(`(() => { const { view } = app.workspace.activeLeaf; view.mapCamera.zoomBy(${zoom} / view.map.viewport.zoom); })()`); await quiet();
+        // The elements each part gets for this take no room: everything stands where it stands on a map that is drawn at once.
+        const followed = await evaluate('places(), places()'), slots = "document.querySelectorAll('.vam-step-slot, .vam-step-top').length";
+        assert.ok(await evaluate(slots) > 9);
+        await evaluate('(() => { const { view } = app.workspace.activeLeaf, { pace } = view.mapCanvas, slow = pace.drew; pace.drew = function () { this.cost = 0; }; places(); window.quick = places(); pace.drew = slow; })()');
+        assert.equal(await evaluate(slots), 0);
+        assert.deepEqual(followed, await evaluate('quick'));
+        await evaluate('places(), 0');
+        for (const [scene, { change, replaced }] of Object.entries(SCENES)) {
+          const seen = await evaluate(`scene(${change})`);
+          assert.equal(seen.whole, 0, `${scene}: the whole map was drawn again`);
+          assert.deepEqual(seen.replaced, replaced, `${scene}: the cards that were replaced`);
+          assert.deepEqual(seen.differs, [], `${scene}: a full redraw shows something else`);
+        }
+        assert.deepEqual(await evaluate('window.wrong'), []);
+      });
+    } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+  });
+
+test('what VAM itself wrote late into Map.md takes no undo step away; a change from outside does', { timeout: 120000 }, async t => {
+  const chrome = findChrome();
+  assert.ok(chrome || !process.env.CI, 'CI has no Chrome to look at the map with');
+  if (!chrome) return t.skip('no Chrome on this machine; CI has one');
+  const { onAppPage } = require('./support-app-page.cjs'), { inventoryVault } = require('./support-inventory-map.cjs');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-late-'));
+  try {
+    await onAppPage(chrome, directory, await inventoryVault(), async ({ evaluate }) => {
+      const seen = await evaluate(`(async () => {
+        const { view } = app.workspace.activeLeaf, { repo } = view.plugin, wait = ms => new Promise(done => setTimeout(done, ms));
+        view.history.push({ label: 'a step of the user', undo: async () => {}, redo: async () => {} });
+        let paints = 0; const paint = view.paint.bind(view); view.paint = () => { paints++; paint(); };
+        const reread = async () => { view.mapSync.changed(repo.file(view.path)); await wait(900); return { undo: view.history.canUndo, paints }; };
+        await repo.saveMap(view.path, structuredClone(view.map));
+        const own = await reread();
+        const other = structuredClone(view.map); other.nodes[1].x += 300;
+        await repo.saveMap(view.path, other);
+        return { own, outside: await reread(), x: view.map.nodes[1].x === other.nodes[1].x };
+      })()`);
+      assert.deepEqual(seen.own, { undo: true, paints: 0 });
+      assert.equal(seen.outside.undo, false);
+      assert.ok(seen.outside.paints > 0 && seen.x, 'a card moved outside is shown where it stands now');
+    });
+  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('a step of a run leaves the keyboard where it is and waits while the user presses', { timeout: 120000 }, async t => {
+  const chrome = findChrome();
+  assert.ok(chrome || !process.env.CI, 'CI has no Chrome to look at the map with');
+  if (!chrome) return t.skip('no Chrome on this machine; CI has one');
+  const { onAppPage } = require('./support-app-page.cjs'), { inventoryVault } = require('./support-inventory-map.cjs');
+  const given = await inventoryVault(), directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-press-'));
+  try {
+    await onAppPage(chrome, directory, { ...given, settings: { ...given.settings, mapView: 'all' } }, async ({ evaluate }) => {
+      await evaluate(`(${tools})()`);
+      const seen = await evaluate(`(async () => {
+        const { view } = app.workspace.activeLeaf, canvas = view.mapCanvas, wait = ms => new Promise(done => setTimeout(done, ms));
+        view.render(); view.render(); await wait(250);
+        const card = () => canvas.cardEls.get('leaf'), write = summary => view.plugin.mutate(() => view.plugin.repo.updateNote(view.map.nodes.find(node => node.id === 'leaf').path, { summary }));
+        card().focus();
+        const first = card(); await write('〔第一次〕'); canvas.renderForRun(); await wait(700);
+        const focus = { replaced: card() !== first, kept: document.activeElement === card() };
+        const second = card(); view.cardTextEdit.pointerHeld = true;
+        await write('〔第二次〕'); canvas.renderForRun(); await wait(700);
+        const held = card() === second; view.cardTextEdit.pointerHeld = false; await wait(700);
+        return { focus, held, after: card() !== second && card().textContent.includes('〔第二次〕') };
+      })()`);
+      assert.deepEqual(seen, { focus: { replaced: true, kept: true }, held: true, after: true });
+    });
+  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+});

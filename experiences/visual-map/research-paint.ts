@@ -56,6 +56,8 @@ export interface ResearchPaintHost {
   edgeLayer(): EdgeLayer;
   canvasHold(): CanvasHold;
   cardCoverLayer(): CardCoverLayer;
+  /** This card is changed where it stands (step-paint.ts). */
+  touched(id: string): void;
   /** How far the research that runs on the open map is, and what stops it; null when none runs. */
   researchRun(): ResearchMeter | null;
   /** The view: `revealPath` opens folded branches, selects the card and centres it. */
@@ -163,6 +165,7 @@ export class ResearchPaint {
     this.hoverPreview.paintHoverResearch();
     const card = this.mapCanvas.cardEls?.get(shown.id);
     const height = card?.offsetHeight;
+    this.host.touched(shown.id);
     this.paintCardPreview(path);
     this.paintCardSources(path);
     // A source list or a preview that made the card taller gets its room now, not at the next redraw.
@@ -220,7 +223,7 @@ export class ResearchPaint {
       // Like AIM progress: never interrupt a drag or an open input; try again shortly instead.
       const typing = this.mapCanvas.typingInField();
       if (this.canvasHold.dragging || typing || this.mapCanvas.pointerHeld) this.scheduleResearchRender();
-      else if (this.mapCanvas.pace.wait()) this.mapCanvas.renderForRun();
+      else if (this.mapCanvas.pace.slow) this.mapCanvas.renderForRun();
       else this.mapCanvas.renderPreservingFocus();
     }, 150);
   }

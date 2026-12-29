@@ -147,6 +147,7 @@
 .vam-node.is-marquee-remove { outline: 2px dashed var(--text-error); outline-offset: 3px; opacity: 0.6; }
 .vam-node.is-cut { outline: 2px dashed var(--text-muted); outline-offset: 3px; opacity: 0.7; }
 .vam-stage { position: absolute; left: 0; top: 0; width: 1px; height: 1px; transform-origin: 0 0; }
+.vam-step-top { flex: none; display: flex; flex-direction: column; }
 /* Not inherited: else the browser styles every card of the map again whenever the legend opens or closes. What uses it asks for it. */
 @property --vam-legend-room { syntax: "<length>"; inherits: false; initial-value: 0px; }
 .vam-edges { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }

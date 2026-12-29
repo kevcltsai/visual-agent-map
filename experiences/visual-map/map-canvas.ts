@@ -34,6 +34,8 @@ export interface MapCanvasHost {
   /** A pointer button is down: a redraw now would replace the pressed control before its click. */
   pointerHeld(): boolean;
   render(): void;
+  /** Shows a step of a run by changing only its cards; false when the whole map has to be drawn (step-paint.ts). */
+  followStep(): boolean;
 }
 
 /** A redraw of a large map stops the window for longer than a key press may take: one that comes while the user types waits for this pause. */
@@ -261,11 +263,14 @@ export class MapCanvas {
   renderForRun(): void {
     if (this.closed || this.stepTimer !== null) return;
     const wait = this.pace.wait();
-    if (!wait) this.render();
-    else
+    if (!wait) {
+      if (this.host.followStep()) return;
+      if (this.pace.slow) this.renderPreservingFocus();
+      else this.render();
+    } else
       this.stepTimer = window.setTimeout(() => {
         this.stepTimer = null;
-        this.drawHeld();
+        if (this.closed || !this.host.followStep()) this.drawHeld();
       }, wait);
   }
   /** Runs a paint and keeps how long it took. A map drawn anew shows every step so far: none has to be drawn after it. */
@@ -312,6 +317,12 @@ export class MapCanvas {
       this.drawHeld();
     }, left);
     return true;
+  }
+  /** True while a key press or a composition would be disturbed by a redraw. Unlike the two holds it leaves no redraw waiting. */
+  typingNow(): boolean {
+    const doc = this.contentEl?.ownerDocument;
+    const at = (field: EventTarget | null | undefined): boolean => !!field && field === doc?.activeElement;
+    return at(this.composing) || (!!typed && at(typed.field) && Date.now() < typed.at + TYPING_PAUSE_MS);
   }
   /**
    * True while an input method composes in a field of the view: a redraw would replace or move the field, which breaks the

@@ -11,13 +11,24 @@ const REST = 4;
 export class PaintPace {
   private ended = -Infinity;
   private cost = 0;
+  private rest = 0;
   /** A redraw that began at `from` is over. */
   drew(from: number, now = Date.now()): void {
     this.cost = now - from;
+    this.rest = REST * this.cost;
     this.ended = now;
+  }
+  /** A step was shown without a redraw, with this much work: the run gets its share before the next one. */
+  followed(worked: number, now = Date.now()): void {
+    this.rest = REST * worked;
+    this.ended = now;
+  }
+  /** The map takes long enough to draw to be felt. */
+  get slow(): boolean {
+    return this.cost >= CHEAP_MS;
   }
   /** How long the next redraw a run asks for has to wait; 0 = draw now. */
   wait(now = Date.now()): number {
-    return this.cost < CHEAP_MS ? 0 : Math.max(0, this.ended + REST * this.cost - now);
+    return this.slow ? Math.max(0, this.ended + this.rest - now) : 0;
   }
 }

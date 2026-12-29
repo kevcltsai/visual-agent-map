@@ -1,0 +1,343 @@
+import { type MapDocument, type MapNode } from "../../map-model";
+import { type Note } from "../../repository";
+import { type CardCoverLayer } from "./card-cover-layer";
+import { type CardPaintPass } from "./card-paint-pass";
+import { type MapCanvas } from "./map-canvas";
+import { type MapSession } from "./session/map-session";
+
+/** What following a run's steps needs from the map view. */
+export interface StepPaintHost {
+  session(): MapSession;
+  closed(): boolean;
+  mapCanvas(): MapCanvas;
+  cardPaintPass(): CardPaintPass;
+  cardCoverLayer(): CardCoverLayer;
+  canvasNodes(): MapNode[];
+  renderNode(node: MapNode, cut: ReadonlySet<string>): void;
+  /** False while something is open or going on that only a full redraw puts back in place. */
+  calm(): boolean;
+  /** What the map shows besides its cards, its pictures and texts, and the header: another value asks for a full redraw. */
+  frame(): string;
+  /** The header and the bars above the map are drawn again. */
+  header(): void;
+  /** The pictures, texts, brackets and frames are drawn again (on the stage as it is now). */
+  items(): void;
+  /** Cards moved: what hangs on them outside the item layer follows. */
+  moved(): void;
+  /** Some new cards stand on the map; more may follow. */
+  placed(): void;
+  /** Every card is in place: the lines and what lists the cards follow. */
+  finish(): void;
+}
+
+/** A card as it was built: what it was built from, where it stood, and its HTML before it was measured. */
+interface Built {
+  node: MapNode;
+  note: Note | undefined;
+  html: string;
+  left: string;
+  top: string;
+}
+interface Sweep {
+  /** The cards still to compare. */
+  left: MapNode[];
+  /** Those that came out different, by id. */
+  changed: string[];
+  /** Some were replaced: a frame or a bracket measured from them follows. */
+  replaced: boolean;
+  worked: number;
+}
+/** One slice of comparing cards: short enough that a key press or a wheel turn does not wait for it. */
+const SLICE_MS = 8;
+/** Between two slices the window draws and answers. */
+const BREAK_MS = 16;
+/** So many new cards are put on the map at a time: what a step changes goes in at once, a start that marks every card in parts. */
+const PLACED_AT_ONCE = 40;
+/** While the user presses or types, the step looks again after this. */
+const LOOK_AGAIN_MS = 50;
+
+/**
+ * A card's HTML without what differs each time it is built (its label's running number, how far its cover picture has loaded) and
+ * without its place, which is compared on its own.
+ */
+export const builtHtml = (html: string): string =>
+  html
+    .replace(/^(<div [^>]*?style=")left: [^;"]*; top: [^;"]*;/, "$1")
+    .replace(/vam-card-(label|cut)-\d+/g, "vam-card-$1")
+    .replace(/<div class="vam-card-cover[^>]*>/g, "<div cover>")
+    .replace(/<img [^>]*?data-src="([^"]*)"[^>]*>/g, '<img src="$1">');
+
+const sameNote = (a: Note | undefined, b: Note | undefined): boolean =>
+  a === b || (!!a && !!b && JSON.stringify(a) === JSON.stringify(b));
+
+/**
+ * A step of an AI run changes one card or a few. Redrawing a map of several hundred cards for it stops the window for a second or
+ * more, at every step. So on a map that is slow to draw, a step builds each card anew beside the map, a few at a time, and puts
+ * only those in place that came out different: whatever a card shows, its HTML tells. The rest of the map is not touched, and
+ * what the user does still redraws as before.
+ */
+export class StepPaint {
+  private map: MapDocument | null = null;
+  private stage: HTMLElement | null = null;
+  private frame = "";
+  private itemsDrawn = "";
+  private built: Map<string, Built> | null = null;
+  private last: Built | null = null;
+  /** The header and the bars, and the item layer, when they stand in an element of their own (see slot). */
+  private topEl: HTMLElement | null = null;
+  private itemsEl: HTMLElement | null = null;
+  private timer: number | null = null;
+  /** Null while no step is being followed. */
+  private sweep: Sweep | null = null;
+  /** A step came while one was being followed. */
+  private again = false;
+
+  constructor(private readonly host: StepPaintHost) {}
+
+  /** The whole map is drawn now. `keep`: it is slow to draw, so how each card is built is kept for the steps to come. */
+  begins(keep: boolean): void {
+    this.stop();
+    this.built = keep ? new Map() : null;
+    this.topEl = this.itemsEl = null;
+  }
+  /**
+   * An element of its own, which takes no room, for each card, for the item layer and for the header. Obsidian's own stylesheet has a rule for "whatever follows"
+   * (`p:empty:first-child + *`). For it Chromium styles every element under a parent again when something is put in front of
+   * another child there: one new card would cost as much as all of them. With a parent of its own only that card is styled.
+   */
+  private slot(parent: HTMLElement, cls = "vam-step-slot"): HTMLElement {
+    return parent.createDiv({ cls, attr: { role: "none" } });
+  }
+  private onStage(el: HTMLElement, draw: () => void): void {
+    const canvas = this.host.mapCanvas();
+    const stage = canvas.stageEl;
+    canvas.stageEl = el;
+    try {
+      draw();
+    } finally {
+      canvas.stageEl = stage;
+    }
+  }
+  /** Draws one card of a full paint. */
+  drawCard(draw: () => void): void {
+    const { stageEl } = this.host.mapCanvas();
+    if (this.built && stageEl) this.onStage(this.slot(stageEl), draw);
+    else draw();
+  }
+  /** Draws the item layer of a full paint. */
+  drawItems(draw: () => void): void {
+    const { stageEl } = this.host.mapCanvas();
+    if (this.built && stageEl && this.host.calm()) this.onStage((this.itemsEl = this.slot(stageEl)), draw);
+    else draw();
+  }
+  /** Where the header and the bars above the map are drawn. */
+  mountTop(content: HTMLElement): HTMLElement {
+    this.topEl = this.built ? this.slot(content, "vam-step-top") : null;
+    return this.topEl ?? content;
+  }
+  /** The whole map was drawn. */
+  ended(): void {
+    const { stageEl } = this.host.mapCanvas();
+    // A paint that waits for a drag to end drew nothing.
+    if (!this.built || stageEl === this.stage) return;
+    this.map = this.host.session().map;
+    this.stage = stageEl;
+    this.frame = this.host.frame();
+    this.itemsDrawn = this.itemsNow();
+  }
+  /** A card was built (at the end of renderNode, before it is measured). */
+  cardBuilt(node: MapNode, note: Note | undefined, card: HTMLElement): void {
+    if (!this.built) return;
+    const { left, top } = card.style;
+    this.last = { node, note, html: builtHtml(card.outerHTML), left, top };
+    if (!this.sweep) this.built.set(node.id, this.last);
+  }
+  /** A card was changed where it stands: the next step puts a new one there. */
+  touched(id: string): void {
+    const built = this.built?.get(id);
+    if (built) built.html = "";
+  }
+  /** Follows a step of a run. False when only a redraw of the whole map can show it. */
+  follow(): boolean {
+    const shown = this.shown();
+    if (!shown) return false;
+    this.shift(shown);
+    if (this.sweep) {
+      const now = new Map(shown.map(node => [node.id, node]));
+      this.sweep.left = this.sweep.left.flatMap(node => now.get(node.id) ?? []);
+      return (this.again = true);
+    }
+    this.sweep = { left: shown, changed: [], replaced: false, worked: 0 };
+    this.header();
+    this.next(0);
+    return true;
+  }
+  /** The cards to compare; null when a redraw of the whole map is needed. */
+  private shown(): MapNode[] | null {
+    const { host } = this;
+    const map = host.session().map;
+    const canvas = host.mapCanvas();
+    if (!this.built || !map || map !== this.map || canvas.stageEl !== this.stage || !this.stage?.isConnected)
+      return null;
+    if (!this.topEl || !this.itemsEl || !host.calm() || host.frame() !== this.frame) return null;
+    const nodes = host.canvasNodes();
+    const known = (node: MapNode): boolean => canvas.cardEls.has(node.id) && !!this.built?.has(node.id);
+    return nodes.length === canvas.cardEls.size && nodes.every(known) ? nodes : null;
+  }
+  private stop(): void {
+    if (this.timer !== null) window.clearTimeout(this.timer);
+    this.timer = null;
+    this.sweep = null;
+    this.again = false;
+  }
+  private next(wait: number): void {
+    this.timer = window.setTimeout(() => {
+      this.timer = null;
+      if (this.host.closed()) this.stop();
+      else this.step();
+    }, wait);
+  }
+  private step(): void {
+    const { sweep, host } = this;
+    if (!sweep) return;
+    const canvas = host.mapCanvas();
+    // A press or a word being typed goes first: a card replaced under it would lose it.
+    if (canvas.pointerHeld || canvas.typingNow()) return this.next(LOOK_AGAIN_MS);
+    const from = performance.now();
+    if (sweep.left.length) this.compare(sweep, from + SLICE_MS);
+    if (sweep.changed.length >= PLACED_AT_ONCE || (!sweep.left.length && sweep.changed.length)) {
+      const shown = this.shown();
+      if (!shown) return this.redraw();
+      this.replace(shown, sweep.changed.splice(0, PLACED_AT_ONCE));
+      sweep.replaced = true;
+      host.placed();
+    }
+    sweep.worked += performance.now() - from;
+    if (sweep.left.length || sweep.changed.length) return this.next(BREAK_MS);
+    if (!this.shown()) return this.redraw();
+    const { again } = this;
+    const { worked, replaced } = sweep;
+    this.stop();
+    if (replaced && this.itemsDrawn !== "[]") this.redrawItems();
+    this.header();
+    host.finish();
+    canvas.pace.followed(worked + performance.now() - from);
+    if (again) canvas.renderForRun();
+  }
+  /** Something changed on the way that only a redraw of the whole map shows. */
+  private redraw(): void {
+    this.stop();
+    this.host.mapCanvas().renderPreservingFocus();
+  }
+  /** Builds cards beside the map until `until` and notes those that differ from what stands on it. */
+  private compare(sweep: Sweep, until: number): void {
+    const { host } = this;
+    const canvas = host.mapCanvas();
+    const pass = host.cardPaintPass();
+    pass.drawCards(cut =>
+      this.onStage(createDiv(), () => {
+        do {
+          const node = sweep.left.shift()!;
+          const old = canvas.cardEls.get(node.id);
+          if (!old) continue;
+          const fits = pass.pendingCardFits ?? [];
+          const { length } = fits;
+          this.last = null;
+          host.renderNode(node, cut);
+          const fresh = canvas.cardEls.get(node.id);
+          canvas.cardEls.set(node.id, old);
+          fits.length = length;
+          if (fresh && fresh !== old) {
+            host.cardCoverLayer().releaseCardCover(fresh);
+            fresh.remove();
+          }
+          if (!this.same(node.id, this.last)) sweep.changed.push(node.id);
+        } while (sweep.left.length && performance.now() < until);
+      })
+    );
+  }
+  private same(id: string, now: Built | null): boolean {
+    const before = this.built?.get(id);
+    if (!before || !now || before.node !== now.node || before.html !== now.html) return false;
+    if (before.left !== now.left || before.top !== now.top || !sameNote(before.note, now.note)) return false;
+    before.note = now.note;
+    return true;
+  }
+  /** Puts new cards in the place of the changed ones. */
+  private replace(shown: MapNode[], changed: string[]): void {
+    const { host } = this;
+    const canvas = host.mapCanvas();
+    const nodes = new Map(shown.map(node => [node.id, node]));
+    // From here on what is built is what stands on the map.
+    const { sweep } = this;
+    this.sweep = null;
+    this.keepingFocus(
+      changed.map(id => canvas.cardEls.get(id)),
+      () =>
+        host.cardPaintPass().drawCards(cut => {
+          for (const id of changed) {
+            const node = nodes.get(id);
+            const old = canvas.cardEls.get(id);
+            const slot = old?.parentElement;
+            if (!node || !slot) continue;
+            // Out of the page first: its decoded cover picture then moves into the new card instead of loading again.
+            old.remove();
+            this.onStage(slot, () => host.renderNode(node, cut));
+            host.cardCoverLayer().releaseCardCover(old);
+          }
+        })
+    );
+    this.sweep = sweep;
+  }
+  /** Cards that only stand elsewhere now (another one grew) are moved at once, before the rest is compared. */
+  private shift(shown: MapNode[]): void {
+    const { cardEls } = this.host.mapCanvas();
+    let moved = false;
+    for (const node of shown) {
+      const card = cardEls.get(node.id);
+      const built = this.built?.get(node.id);
+      // A picture's title bar stands where its picture says.
+      if (!card || !built || card.classList.contains("is-image-root")) continue;
+      if (built.left === `${node.x}px` && built.top === `${node.y}px`) continue;
+      card.style.left = `${node.x}px`;
+      card.style.top = `${node.y}px`;
+      // Read back: the browser rounds.
+      const { left, top } = card.style;
+      if (built.left === left && built.top === top) continue;
+      built.left = left;
+      built.top = top;
+      moved = true;
+    }
+    const items = this.itemsNow();
+    if (items !== this.itemsDrawn || (moved && items !== "[]")) this.redrawItems();
+    this.itemsDrawn = items;
+    if (moved) this.host.moved();
+  }
+  private itemsNow(): string {
+    return JSON.stringify(this.host.session().map?.canvasItems ?? []);
+  }
+  private redrawItems(): void {
+    const { itemsEl } = this;
+    if (!itemsEl) return;
+    this.keepingFocus([itemsEl], () => {
+      itemsEl.empty();
+      this.onStage(itemsEl, () => this.host.items());
+    });
+  }
+  private header(): void {
+    const { topEl } = this;
+    if (topEl) this.keepingFocus([topEl], () => this.host.header());
+  }
+  /** Draws parts again; the keyboard is on the same control afterwards. */
+  private keepingFocus(parts: ReadonlyArray<HTMLElement | undefined>, draw: () => void): void {
+    const canvas = this.host.mapCanvas();
+    const active = this.stage?.ownerDocument.activeElement ?? null;
+    const held = parts.some(part => part?.contains(active)) ? canvas.describeMapFocus(active) : null;
+    draw();
+    if (held) canvas.restoreMapFocus(held);
+  }
+  /** The element the header is drawn in. */
+  get top(): HTMLElement | null {
+    return this.topEl;
+  }
+}

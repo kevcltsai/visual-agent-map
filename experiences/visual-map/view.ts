@@ -32,6 +32,7 @@ import { paintSummary, ResearchPaint } from "./research-paint";
 import { SynthesisDialog } from "./synthesis-dialog";
 import { type NoteLoadState, NoteLoading } from "./note-loading";
 import { CardPaintPass } from "./card-paint-pass";
+import { StepPaint } from "./step-paint";
 import { BranchFocus } from "./branch-focus";
 import { MapLevels } from "./levels/map-levels";
 import { usesMapCards } from "./levels/map-tools";
@@ -444,6 +445,7 @@ export class VisualAgentMapView extends ItemView {
       syncHold: () => this.mapDiskSync.syncHold,
       syncPending: () => this.mapDiskSync.syncPending,
       render: () => this.render(),
+      showMove: () => this.renderChanged(),
       updateHistoryButtons: () => this.historyTravel.updateHistoryButtons(),
       captureViewSession: () => this.mapQueue.captureViewSession()
     }));
@@ -1013,6 +1015,67 @@ export class VisualAgentMapView extends ItemView {
       fitCards: cards => this.cardFit.fitCards(cards)
     }));
   }
+  private stepPaintState?: StepPaint;
+  /** Shows a step of an AI run by changing only the cards it changed (step-paint.ts). */
+  get stepPaint(): StepPaint {
+    return (this.stepPaintState ??= new StepPaint({
+      session: () => this.session,
+      closed: () => this.closed,
+      mapCanvas: () => this.mapCanvas,
+      cardPaintPass: () => this.cardPaintPass,
+      cardCoverLayer: () => this.cardCoverLayer,
+      canvasNodes: () => this.keyboardNav.canvasNodes(),
+      renderNode: (node, cut) => this.renderNode(node, cut),
+      calm: () =>
+        !this.renderHold &&
+        !this.renderWhenShown &&
+        !this.mapCanvas.hiddenTab() &&
+        !this.canvasHold.dragging &&
+        !this.noteLoading.noteLoad &&
+        !this.selection.state.multiSelectMode &&
+        !this.presentationSession.presentation &&
+        !this.mapFind.mapSearch &&
+        !this.cardTextEdit.inlineName &&
+        !this.cardTextEdit.inlineSummary &&
+        !this.cardTextEdit.namingCard &&
+        !this.textNodes.editingTextId &&
+        !this.textNodes.linkingTextId &&
+        !this.summaries.pendingSummary &&
+        !this.imageAnchors.placing &&
+        !this.imageAnchors.picking &&
+        !this.canvasImageLayer.noteEdit &&
+        !this.cardStyle.styleOpen &&
+        !this.treeProofMenu.treePicker &&
+        !this.topicChatRequest.topicChatOpen,
+      frame: () =>
+        JSON.stringify([
+          { ...this.map, nodes: 0, canvasItems: 0, viewport: 0, bookPipeline: 0, bookPipelines: 0 },
+          this.getDisplayText(),
+          this.levels.showing,
+          this.branchFocusView.focusMode,
+          this.mapFind.searchOpen?.signature,
+          this.plugin.settings.canvasHintSeen
+        ]),
+      header: () => this.redrawHeader(),
+      items: () => {
+        this.mapCanvas.textEls.clear();
+        this.mapCanvas.summaryEls.clear();
+        this.canvasImageLayer.renderCanvasItems();
+      },
+      moved: () => {
+        this.topicRemoval.paintRemovedBranch();
+        this.knowledgeRefLayer.paintKnowledgeRefs();
+        this.planPreview.paintGhosts();
+        this.edgeLayer.drawEdges();
+      },
+      placed: () => {
+        this.hoverPreview.close();
+        this.levels.hideCards();
+        this.cardFit.holdPainted(false);
+      },
+      finish: () => this.finishStep()
+    }));
+  }
   private levelsState?: MapLevels;
   /** 逐層看: the whole map with three levels and one card opened for reading (levels/level-view.ts). */
   get levels(): MapLevels {
@@ -1270,6 +1333,7 @@ export class VisualAgentMapView extends ItemView {
       edgeLayer: () => this.edgeLayer,
       canvasHold: () => this.canvasHold,
       cardCoverLayer: () => this.cardCoverLayer,
+      touched: id => this.stepPaint.touched(id),
       researchRun: () => this.researchAll.meter(),
       owner: () => this
     }));
@@ -2473,6 +2537,10 @@ export class VisualAgentMapView extends ItemView {
     camera?.();
   }
   private renderWhenShown = false;
+  /** A run begins or ends, or cards moved: shown now, on a map that is slow to draw without drawing all of it (step-paint.ts). */
+  private renderChanged(step = false): void {
+    if (step || !this.stepPaint.follow()) this.render(step);
+  }
   render(step = false): void {
     if (step) return this.mapCanvas.renderForRun();
     // A batch of chat writes repaints once, when it is done.
@@ -2482,6 +2550,11 @@ export class VisualAgentMapView extends ItemView {
     }
     if (this.mapCanvas.holdWhileComposing() || this.mapCanvas.holdWhileTyping()) return;
     this.mapCanvas.timed(() => this.paint()); // The rest is outside paint(): its tail is pinned by the wiring tests (34, 42).
+    this.stepPaint.ended();
+    this.afterPaint();
+  }
+  /** What follows the cards once they stand on the map. */
+  private afterPaint(): void {
     this.noteLoading.lockWhileLoading();
     this.cardFit.settleCardHeights();
     this.suggested.list.sync();
@@ -2489,77 +2562,27 @@ export class VisualAgentMapView extends ItemView {
     this.chat?.refreshPlan?.(); // A waiting suggestion's Adopt follows the cards (merged or deleted greys it at once).
     this.reviewControl.treeProposalsWindow?.refresh(); // So does the open proposals list (an undo brings its rows back).
   }
-  private paint(): void {
-    // A hidden tab paints like any other (outline, title, canvas), so its other consumers stay live; its measures are 0, so it paints again when shown.
-    if (!this.closed && this.mapCanvas.hiddenTab()) this.renderWhenShown = true;
-    // Repainting would replace the dragged card and drop its pointer capture, so wait for the drop (a closed view still ends the drag below).
-    if (this.canvasHold.dragging && !this.closed) {
-      if (!this.canvasHold.dragStale()) {
-        this.canvasHold.renderAfterDrag = true;
-        return;
-      }
-      // The map the drag started on is gone (another map opened, or it was deleted): end the drag and repaint now.
-      this.canvasHold.dragCleanup?.();
-      this.canvasHold.renderAfterDrag = false;
-    }
-    this.imageAnchors.anchorDragCancel?.(false);
-    this.paintCount++;
-    this.emptyMap.emptyMapEl = null;
-    // The dragged card is about to be replaced, so its pointer events would never arrive and the drag would stay "on".
-    this.canvasHold.dragCleanup?.();
-    this.canvasImageLayer.suspendEdits();
-    if (this.closed) return;
-    this.treeProof.plain.settle();
-    this.levels.settle();
-    // The outline lists the notes' titles and summaries: it waits for the final paint rather than show a half-read map.
-    if (!this.noteLoading.noteLoad) this.plugin.syncOutline(this.map, this.notes, this);
-    this.hoverPreview.close();
-    const title = this.getDisplayText();
-    if (title !== this.headerTitle) {
-      this.headerTitle = title;
-      window.setTimeout(() => {
-        if (this.closed) return;
-        this.titleRefresh = true;
-        void this.leaf.setViewState({ type: VIEW_TYPE, state: this.getState() });
-      }, 0);
-    }
-    const focusedCard = activeDocument.activeElement?.closest<HTMLElement>(".vam-node");
-    if (focusedCard && this.contentEl.contains(focusedCard)) {
-      const focused = activeDocument.activeElement;
-      if (focused?.classList.contains("vam-card-resize") || focused?.classList.contains("vam-card-resize-y")) {
-        if (!this.mapCanvas.focusResizeNodeId) {
-          this.mapCanvas.focusResizeNodeId = focusedCard.dataset.nodeId ?? null;
-          this.mapCanvas.focusResizeAxis = focused.classList.contains("vam-card-resize-y") ? "height" : "width";
-        }
-      } else this.mapCanvas.focusNodeId ??= focusedCard.dataset.nodeId ?? null;
-    }
-    const keepMapFocus = this.mapCanvas.holdMapFocus();
-    const restoreChatFocus = this.chatWindow.detachMapChat();
-    const topicChatHeld = this.topicChatWindows.detachTopicChat();
-    const styleHeld = this.cardStyle.detachStylePopover();
-    const pickerHeld = this.treeProofMenu.detachTreePicker();
-    const restoreSearch = this.mapFind.holdMapSearch();
+  /** A step of a run changed only some cards: what a full paint draws after them follows. */
+  private finishStep(): void {
+    this.plugin.syncOutline(this.map, this.notes, this);
+    this.edgeLayer.drawEdges();
+    this.guide.refresh();
+    this.afterPaint();
+  }
+  /** The header and the bars above the map, again where they stand. */
+  private redrawHeader(): void {
+    const { top } = this.stepPaint;
+    if (!top) return;
     this.mapSourcesControl?.detach();
-    // A name being typed survives the repaint as its draft; one whose card is gone is dropped.
-    this.cardTextEdit.suspendInlineName?.();
-    const naming = this.cardTextEdit.inlineName;
-    if (naming?.target === "card" && (naming.left?.() || !this.map?.nodes.some(node => node.id === naming.id)))
-      this.cardTextEdit.inlineName = null;
-    if (this.cardTextEdit.inlineName?.target === "map" && !this.map) this.cardTextEdit.inlineName = null;
-    this.cardTextEdit.inlineNameInput = null;
-    this.cardTextEdit.suspendInlineSummary?.();
-    if (
-      this.cardTextEdit.inlineSummary &&
-      !this.map?.nodes.some(node => node.id === this.cardTextEdit.inlineSummary?.id)
-    )
-      this.cardTextEdit.inlineSummary = null;
-    this.cardTextEdit.inlineSummaryInput = null;
-    // The link menu's document listener outlives its DOM unless it is explicitly closed.
-    this.topicLinks.closeTopicLinkMenu();
-    this.contentEl.empty();
-    this.contentEl.removeClass?.("is-notes-loading");
-    this.contentEl.toggleClass("is-focus-mode", this.branchFocusView.focusMode && !!this.map);
-    const toolbar = this.contentEl.createDiv("vam-toolbar");
+    top.empty();
+    this.paintTop(top);
+    this.backgroundBars.renderBackgroundBars(top);
+    this.branchFocusView.renderBranchFocusBar(top);
+    this.bookBar.applyBookBarFocus();
+  }
+  /** The header and the line of a synthesis under it. */
+  private paintTop(top: HTMLElement): void {
+    const toolbar = top.createDiv("vam-toolbar");
     // The title ▾ opens the map menu (switch, rename, duplicate, delete); a rename edits the title in place.
     const switcher = toolbar.createDiv({ cls: "vam-map-switcher" });
     const mapName = this.map?.title ?? "Visual Agent Map";
@@ -2629,7 +2652,7 @@ export class VisualAgentMapView extends ItemView {
     const selectionTask = this.plugin.topicRuns.synthesis.syntheses(this).selection;
     if (startingSelection && !(selectionTask?.mapPath === this.path && selectionTask.state === "running")) {
       // The dialog hid itself and the run has not produced its task yet: the bar still shows it and offers Stop.
-      const state = this.contentEl.createDiv("vam-integration-progress");
+      const state = top.createDiv("vam-integration-progress");
       state.setAttr("aria-live", "polite");
       state.createSpan({ text: t("ui.integration_running") });
       this.uiParts.button(state, t("ui.stop_research"), () =>
@@ -2642,7 +2665,7 @@ export class VisualAgentMapView extends ItemView {
       !(startingSelection && selectionTask.state !== "running")
     ) {
       const task = selectionTask,
-        state = this.contentEl.createDiv("vam-integration-progress");
+        state = top.createDiv("vam-integration-progress");
       state.setAttr("aria-live", "polite");
       state.createSpan({
         text:
@@ -2659,7 +2682,7 @@ export class VisualAgentMapView extends ItemView {
       if (task.state === "running")
         this.researchStageClock.renderTaskProgress(
           state,
-          this.contentEl,
+          top,
           this.noteRecord.taskProgressKey("integration", task.mapPath)
         );
       if (task.state === "running")
@@ -2675,6 +2698,80 @@ export class VisualAgentMapView extends ItemView {
         );
       }
     }
+  }
+  private paint(): void {
+    // A hidden tab paints like any other (outline, title, canvas), so its other consumers stay live; its measures are 0, so it paints again when shown.
+    if (!this.closed && this.mapCanvas.hiddenTab()) this.renderWhenShown = true;
+    // Repainting would replace the dragged card and drop its pointer capture, so wait for the drop (a closed view still ends the drag below).
+    if (this.canvasHold.dragging && !this.closed) {
+      if (!this.canvasHold.dragStale()) {
+        this.canvasHold.renderAfterDrag = true;
+        return;
+      }
+      // The map the drag started on is gone (another map opened, or it was deleted): end the drag and repaint now.
+      this.canvasHold.dragCleanup?.();
+      this.canvasHold.renderAfterDrag = false;
+    }
+    this.imageAnchors.anchorDragCancel?.(false);
+    this.paintCount++;
+    this.emptyMap.emptyMapEl = null;
+    // The dragged card is about to be replaced, so its pointer events would never arrive and the drag would stay "on".
+    this.canvasHold.dragCleanup?.();
+    this.canvasImageLayer.suspendEdits();
+    this.stepPaint.begins(!this.closed && this.mapCanvas.pace.slow);
+    if (this.closed) return;
+    this.treeProof.plain.settle();
+    this.levels.settle();
+    // The outline lists the notes' titles and summaries: it waits for the final paint rather than show a half-read map.
+    if (!this.noteLoading.noteLoad) this.plugin.syncOutline(this.map, this.notes, this);
+    this.hoverPreview.close();
+    const title = this.getDisplayText();
+    if (title !== this.headerTitle) {
+      this.headerTitle = title;
+      window.setTimeout(() => {
+        if (this.closed) return;
+        this.titleRefresh = true;
+        void this.leaf.setViewState({ type: VIEW_TYPE, state: this.getState() });
+      }, 0);
+    }
+    const focusedCard = activeDocument.activeElement?.closest<HTMLElement>(".vam-node");
+    if (focusedCard && this.contentEl.contains(focusedCard)) {
+      const focused = activeDocument.activeElement;
+      if (focused?.classList.contains("vam-card-resize") || focused?.classList.contains("vam-card-resize-y")) {
+        if (!this.mapCanvas.focusResizeNodeId) {
+          this.mapCanvas.focusResizeNodeId = focusedCard.dataset.nodeId ?? null;
+          this.mapCanvas.focusResizeAxis = focused.classList.contains("vam-card-resize-y") ? "height" : "width";
+        }
+      } else this.mapCanvas.focusNodeId ??= focusedCard.dataset.nodeId ?? null;
+    }
+    const keepMapFocus = this.mapCanvas.holdMapFocus();
+    const restoreChatFocus = this.chatWindow.detachMapChat();
+    const topicChatHeld = this.topicChatWindows.detachTopicChat();
+    const styleHeld = this.cardStyle.detachStylePopover();
+    const pickerHeld = this.treeProofMenu.detachTreePicker();
+    const restoreSearch = this.mapFind.holdMapSearch();
+    this.mapSourcesControl?.detach();
+    // A name being typed survives the repaint as its draft; one whose card is gone is dropped.
+    this.cardTextEdit.suspendInlineName?.();
+    const naming = this.cardTextEdit.inlineName;
+    if (naming?.target === "card" && (naming.left?.() || !this.map?.nodes.some(node => node.id === naming.id)))
+      this.cardTextEdit.inlineName = null;
+    if (this.cardTextEdit.inlineName?.target === "map" && !this.map) this.cardTextEdit.inlineName = null;
+    this.cardTextEdit.inlineNameInput = null;
+    this.cardTextEdit.suspendInlineSummary?.();
+    if (
+      this.cardTextEdit.inlineSummary &&
+      !this.map?.nodes.some(node => node.id === this.cardTextEdit.inlineSummary?.id)
+    )
+      this.cardTextEdit.inlineSummary = null;
+    this.cardTextEdit.inlineSummaryInput = null;
+    // The link menu's document listener outlives its DOM unless it is explicitly closed.
+    this.topicLinks.closeTopicLinkMenu();
+    this.contentEl.empty();
+    this.contentEl.removeClass?.("is-notes-loading");
+    this.contentEl.toggleClass("is-focus-mode", this.branchFocusView.focusMode && !!this.map);
+    const top = this.stepPaint.mountTop(this.contentEl);
+    this.paintTop(top);
     if (!this.map) {
       const empty = this.contentEl.createDiv("vam-empty-state");
       empty.createEl("h2", {
@@ -2705,10 +2802,10 @@ export class VisualAgentMapView extends ItemView {
         );
       return;
     }
-    this.backgroundBars.renderBackgroundBars(this.contentEl);
+    this.backgroundBars.renderBackgroundBars(top);
     // An empty map has nothing to select: leave topic selection (undo can empty a map while the bar is open).
     if (!this.map.nodes.length) this.selection.exitMultiSelect("emptyMap");
-    this.branchFocusView.renderBranchFocusBar(this.contentEl);
+    this.branchFocusView.renderBranchFocusBar(top);
     const tools = createDiv("vam-map-tools");
     if (this.map?.aim) this.headerBar.renderHiddenAimMapTools(tools);
     else this.headerBar.renderMapTools(tools);
@@ -2792,10 +2889,11 @@ export class VisualAgentMapView extends ItemView {
       this.selectionState.selectionBarEl = this.selectionBar.renderSelectionBar(canvas);
     this.selection.resetTabStop(shown.map(node => ({ id: node.id, parentId: node.parentId ?? null })));
     this.cardPaintPass.drawCards(cut => {
-      for (const node of shown) this.renderNode(node, cut);
+      for (const node of shown) this.stepPaint.drawCard(() => this.renderNode(node, cut));
       this.levels.hideCards();
     });
-    this.canvasImageLayer.renderCanvasItems();
+    this.cardFit.holdPainted(false);
+    this.stepPaint.drawItems(() => this.canvasImageLayer.renderCanvasItems());
     this.topicRemoval.paintRemovedBranch();
     this.knowledgeRefLayer.paintKnowledgeRefs();
     this.planPreview.paintGhosts();
@@ -3130,6 +3228,7 @@ export class VisualAgentMapView extends ItemView {
     // Bottom, left and right need the whole card (the summary, the text column), so the cover is placed once it is built.
     this.cardCoverLayer.arrangeCardCover(card);
     if (shownNode.height && !typingSummary && !rootBox) this.cardFit.ensureClipParts(card);
+    this.stepPaint.cardBuilt(node, note, card);
     // During a paint every card is built first and measured afterwards: measuring each card as it is added would make the
     // browser lay out the whole stage once per card.
     this.cardPaintPass.fitCard(card, this.cardContext.topicKindOf(node.id));
@@ -3165,6 +3264,7 @@ export class VisualAgentMapView extends ItemView {
   }
   private refreshCard(node: MapNode, redrawEdges = true, clearStatus = true): void {
     this.mapSourcesControl?.citedChanged();
+    this.stepPaint.touched(node.id);
     const card = this.mapCanvas.stageEl?.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(node.id)}"]`),
       note = this.notes.get(node.id);
     if (!card || !note) return;
@@ -3302,7 +3402,7 @@ export class VisualAgentMapView extends ItemView {
         opened: this.mapFind.searchOpen?.expanded ?? new Set(),
         selected: this.selection.state.selected
       }),
-      render: step => this.render(step),
+      render: step => this.renderChanged(step),
       closed: () => this.closed,
       updateHistoryButtons: () => this.historyTravel.updateHistoryButtons(),
       owner: () => this
@@ -3355,7 +3455,7 @@ export class VisualAgentMapView extends ItemView {
       topicIntegration: () => this.topicIntegration,
       treeAlignment: () => this.treeAlignment,
       researchAllRuns: () => this.researchAllRuns,
-      render: () => this.render(),
+      render: () => this.renderChanged(),
       closed: () => this.closed
     }));
   }
@@ -3375,7 +3475,7 @@ export class VisualAgentMapView extends ItemView {
       treeAlignment: () => this.treeAlignment,
       noteRecord: () => this.noteRecord,
       cardsResearched: (...args) => this.chatTurns.cardsResearched(...args),
-      render: step => this.render(step),
+      render: step => this.renderChanged(step),
       closed: () => this.closed
     }));
   }
@@ -3394,7 +3494,7 @@ export class VisualAgentMapView extends ItemView {
       anchorContextText: (...args) => this.anchorContextText(...args),
       planBlocks: () => this.planBlocks,
       topicIntegration: () => this.topicIntegration,
-      render: step => this.render(step),
+      render: step => this.renderChanged(step),
       closed: () => this.closed
     }));
   }
@@ -4710,7 +4810,8 @@ export class VisualAgentMapView extends ItemView {
       externalRefresh: () => this.externalRefresh,
       editingTextId: () => this.textNodes.editingTextId,
       pointerHeld: () => this.cardTextEdit.pointerHeld,
-      render: () => this.render()
+      render: () => this.render(),
+      followStep: () => this.stepPaint.follow()
     }));
   }
   private treeAlignmentState?: TreeAlignment;
@@ -4725,7 +4826,7 @@ export class VisualAgentMapView extends ItemView {
       closed: () => this.closed,
       mapChange: change => this.mapWrite.mapChange(change, false),
       writeHeld: node => this.cardRuns.holds(node, "write"),
-      render: () => this.render(),
+      render: () => this.renderChanged(),
       runText: path => this.noteRecord.runTexts.get(path),
       subtreePlanNodes: () => this.cardContext.subtreePlanNodes(),
       basisRelations: () => this.cardContext.basisRelations(),

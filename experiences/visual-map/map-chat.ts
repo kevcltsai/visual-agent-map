@@ -68,6 +68,8 @@ import { ChatResizer } from "./chat-resizer";
 import { ChatBookAsk } from "./chat-book-ask";
 import { ChatTaskDetail, letGoOf } from "./chat-task-detail";
 import { ChatChips } from "./chat-chips";
+import { ChatLiveStage, type StageWords } from "./chat-live-stage";
+import { ChatStageLine } from "./chat-stage-line";
 import { ChatTaskLine } from "./chat-task-line";
 import { ModelMenu } from "./model-menu";
 import { StartWays } from "./map-chat-example-tiles";
@@ -180,13 +182,6 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   /** The tasks of the log (a question and the rounds that continued it), by their answers; rebuilt on every layout. */
   private tasks = new Map<MapChatMessage, TaskContext>();
   private taskTotal = 0;
-  /** The label of the model the running turn was sent with (read once when the turn begins, so a switch mid-turn does not change it). */
-  private stageModel = "";
-  /** The stage line inside the AI bubble, with the two texts that change. */
-  private stageEls: { box: HTMLElement; label: HTMLElement; elapsed: HTMLElement; slow: HTMLElement | null } | null =
-    null;
-  /** The slow notice of the running turn (no model event for a long while) and what its button does. Null when not shown. */
-  private slow: { text: string; resend: () => void } | null = null;
   /** Whether the body was showing at the last applyOpen, to tell the moment it opens. */
   private wasShown = false;
 
@@ -391,7 +386,11 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private get taskDetail(): ChatTaskDetail {
     return (this.taskDetailPart ??= new ChatTaskDetail({
       stage: () => this.stage,
-      stageLabel: kind => this.stageLabel(kind),
+      stageLabel: kind => this.stageLine.label(kind),
+      setStageNow: el => {
+        this.stageLine.nowEl = el;
+      },
+      setBatchCard: (id, el) => this.liveStage.showCard(id, el),
       taskTotal: () => this.taskTotal,
       flow: () => this.runSettings.flow,
       autoApply: () => this.host.autoApply?.(),
@@ -467,9 +466,11 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       stage: () => this.stage,
       stageMessage: () => this.stageMessage(),
       setStageEls: els => {
-        this.stageEls = els;
+        this.stageLine.els = els;
       },
-      paintStage: () => this.paintStage(),
+      paintStage: () => this.stageLine.paint(),
+      showBatch: els => this.liveStage.show(els),
+      endBatch: batch => this.liveStage.ended(batch),
       rowOf: message => this.rows.get(message)?.row,
       renderLog: () => this.renderLog(),
       countsText: counts => this.countsText(counts),
@@ -845,8 +846,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     this.messages.push(user, assistant);
     this.busy = true;
     this.stage = { kind: stage, since: this.clockNow(), trail: [stage] };
-    this.stageModel = this.currentModelLabel();
-    this.slow = null;
+    this.stageLine.begin(this.currentModelLabel());
     if (this.built && !keepDraft) {
       this.inputEl.value = "";
       this.cardBar.task.clear();
@@ -883,7 +883,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     });
     if (this.built && this.stage)
       this.liveEl.setText(
-        `${autoRoundLabel({ round, maxRounds, calls: auto?.calls })}. ${this.stageLabel(this.stage.kind)}`
+        `${autoRoundLabel({ round, maxRounds, calls: auto?.calls })}. ${this.stageLine.label(this.stage.kind)}`
       );
     return handle;
   }
@@ -1043,14 +1043,14 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     )
       return;
     // A later stage is a model event (or the actions): the slow notice has nothing left to say.
-    this.slow = null;
+    this.stageLine.slow = null;
     // The seconds of waiting and writing run together from the question; applying counts its own, and so does the model's work
     // after the usage notice (the time the user took to answer it is not the model's).
     const fresh = kind === "applying" || current.kind === "consent";
     this.stage = { kind, since: fresh ? this.clockNow() : current.since, trail: [...current.trail, kind] };
     // An open line lists the stages passed so far: it is laid out again; a closed one only rewrites its words.
     if (this.stageMessage()?.linesOpen) this.renderLog();
-    else this.paintStage();
+    else this.stageLine.paint();
     this.speakStage();
     // Entering or leaving "consent" changes whether Stop is offered and what an empty canvas says.
     if (kind === "consent") this.renderBusy();
@@ -1081,16 +1081,36 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private currentModelLabel(): string {
     return this.host.models.label((this.host.runningModel?.() ?? this.host.models.current()).model);
   }
-  /** The stage name, with the model that does the work after it; applying a plan is local work and names none. */
-  private stageLabel(kind: MapChatStage): string {
-    const name = t(`ui.map_chat_stage_${kind}`);
-    return kind === "applying" || kind === "consent" || !this.stageModel
-      ? name
-      : t("ui.progress_stage_with_model_0_1", name, this.stageModel);
+  private stageLinePart?: ChatStageLine;
+  private get stageLine(): ChatStageLine {
+    return (this.stageLinePart ??= new ChatStageLine({
+      stage: () => this.stage,
+      replied: () => !!this.stageMessage()?.text,
+      now: () => this.clockNow(),
+      resent: () => {
+        // The focus would fall to the page: it goes to Stop, the one control of a waiting turn.
+        if (this.built && this.stage) this.stopEl.focus();
+      }
+    }));
   }
-  private elapsedText(): string {
-    const seconds = this.stage ? Math.max(0, Math.round((this.clockNow() - this.stage.since) / 1000)) : 0;
-    return t("ui.map_chat_stage_elapsed_0", `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`);
+  /** The running turn is the work of a card: `words` says what the card shows, or null for the turn's own stage. */
+  sayStage(words: () => StageWords | null): void {
+    this.stageLine.say(words);
+  }
+  /** A research somewhere on the map moved: the lines that say how far one is are written again, in place. */
+  researchMoved(): void {
+    if (!this.built) return;
+    this.stageLine.moved();
+    this.liveStage.paint();
+  }
+  private liveStagePart?: ChatLiveStage;
+  private get liveStage(): ChatLiveStage {
+    return (this.liveStagePart ??= new ChatLiveStage({
+      elapsed: since => this.stageLine.elapsed(since),
+      cardStage: id => this.host.cardStage?.(id) ?? null,
+      startTimer: tick => this.paintScope.interval("batch", this.paintWindow(), tick),
+      cancelTimer: () => this.paintScope.cancel("batch")
+    }));
   }
   /** The stage line lives in the last AI message while a turn runs, or while its plan is being applied. */
   private stageMessage(): MapChatMessage | null {
@@ -1098,63 +1118,25 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     const last = this.messages.at(-1);
     return last?.role === "assistant" ? last : null;
   }
-  /** Rewrites the texts of the stage line that is on screen (never the row), and shrinks it once the reply has text. */
-  private paintStage(): void {
-    const els = this.stageEls;
-    const stage = this.stage;
-    if (!els || !stage) return;
-    els.label.setText(this.stageLabel(stage.kind));
-    els.elapsed.setText(this.elapsedText());
-    els.box.toggleClass("is-compact", !!this.stageMessage()?.text);
-    this.paintSlow();
-  }
-  /** Shows or removes the slow notice inside the stage line (a rebuilt row calls this too, so the notice survives a repaint). */
-  private paintSlow(): void {
-    const els = this.stageEls;
-    if (!els) return;
-    const slow = this.stage ? this.slow : null;
-    if (!slow) {
-      els.slow?.remove();
-      els.slow = null;
-      return;
-    }
-    if (els.slow) {
-      // Already on screen for this notice.
-      return;
-    }
-    const notice = els.box.createDiv({ cls: "vam-map-chat-progress-slow" });
-    notice.createSpan({ cls: "vam-map-chat-progress-slow-text", text: slow.text });
-    const button = notice.createEl("button", {
-      cls: "vam-map-chat-progress-resend",
-      text: t("ui.map_chat_resend"),
-      attr: { type: "button" }
-    });
-    button.addEventListener("click", () => {
-      this.slow?.resend();
-      // The button leaves with the notice, and the focus would fall to the page: it goes to Stop, the one control of a waiting turn.
-      if (this.built && this.stage) this.stopEl.focus();
-    });
-    els.slow = notice;
-  }
   /** Whether the slow notice is showing. */
   get isSlow(): boolean {
-    return this.slow !== null;
+    return this.stageLine.slow !== null;
   }
   /**
    * No model event for a long while: the bubble says so (`text`) and offers `resend`. Only while the turn is still waiting for the
    * model; the notice is said once through the live region. Anything that is a model event removes it ({@link clearSlow}).
    */
   showSlow(text: string, resend: () => void): void {
-    if (this.stage?.kind !== "waiting" || this.slow) return;
-    this.slow = { text, resend };
-    this.paintSlow();
+    if (this.stage?.kind !== "waiting" || this.stageLine.slow) return;
+    this.stageLine.slow = { text, resend };
+    this.stageLine.paintSlow();
     if (this.built) this.liveEl.setText(text);
   }
   /** A model event arrived (or the notice is not valid any more): the slow notice goes away. */
   clearSlow(): void {
-    if (!this.slow) return;
-    this.slow = null;
-    this.paintSlow();
+    if (!this.stageLine.slow) return;
+    this.stageLine.slow = null;
+    this.stageLine.paintSlow();
   }
   /**
    * The user sent the same question again: the stage goes back to "waiting" with the seconds counted from now, the notice goes away
@@ -1163,29 +1145,28 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   restartWaiting(): void {
     const last = this.messages.at(-1);
     if (!this.stage || !last?.streaming) return;
-    this.slow = null;
+    this.stageLine.slow = null;
     this.stage = { kind: "waiting", since: this.clockNow(), trail: ["waiting"] };
     last.text = "";
     last.lines = [];
     this.cancelFrame();
     // The row is laid out again so the stage line is the big form of an empty bubble.
     this.renderLog();
-    this.paintStage();
+    this.stageLine.paint();
     this.speakStage();
   }
   private speakStage(): void {
     // Straight to the live region: `announce` would also read out what a picture search held back.
-    if (this.built && this.stage) this.liveEl.setText(this.stageLabel(this.stage.kind));
+    if (this.built && this.stage) this.liveEl.setText(this.stageLine.label(this.stage.kind));
   }
   private startStageTimer(): void {
     if (!this.built) return;
-    this.paintScope.interval("stage", this.paintWindow(), () => this.stageEls?.elapsed.setText(this.elapsedText()));
+    this.paintScope.interval("stage", this.paintWindow(), () => this.stageLine.tick());
   }
   /** The turn ended (an answer, a failure, Stop, a reset): no stage, no seconds, no timer. */
   private clearStage(): void {
     this.stage = null;
-    this.slow = null;
-    this.stageEls = null;
+    this.stageLine.end();
     this.paintScope.cancel("stage");
   }
   /** Every list of choices already shown stops working (a pick was made, or a newer message came). */
@@ -1229,7 +1210,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
     const stick = this.logScroll.atEnd();
     renderChatMarkdown(entry.body, last.text, t("ui.map_chat_overflow_note"));
     // The stage line shrinks to a small line below the text once there is text.
-    this.stageEls?.box.toggleClass("is-compact", !!last.text);
+    this.stageLine.els?.box.toggleClass("is-compact", !!last.text);
     entry.key = this.rowKey(last);
     if (stick) this.logScroll.toEnd();
   }

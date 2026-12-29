@@ -243,11 +243,36 @@ test('research progress: finished searches and opened pages are listed per attem
   assert.deepEqual(JSON.parse(JSON.stringify(store.get('a.md').sources)), [
     { kind: 'search', text: 'synthetic query' }, { kind: 'page', text: 'example.org' }, { kind: 'page', text: 'not a url' }
   ]);
-  assert.equal(calls.length, 4, 'each new item notifies at once; a repeat and a stale attempt do not');
+  assert.equal(calls.length, 5, 'each new item and each further page of a site notifies at once; a stale attempt does not');
   for (let index = 0; index < 30; index++) store.source('a.md', 'x1', { kind: 'search', query: `q${index}` });
   assert.equal(store.get('a.md').sources.length, 20);
   store.newAttempt('a.md', 'x2', 5);
   assert.equal(store.get('a.md').sources, undefined, 'a new attempt starts with an empty list');
+});
+
+test('research progress: every different page is counted, also past the list and on one site; a new attempt counts anew', () => {
+  const { store, calls } = setup();
+  store.begin('a.md', 'x1', 0, undefined, undefined, { list: ['lookup', 'write'] });
+  assert.equal(store.get('a.md').pages, undefined, 'no number before the first page');
+  const open = (url, id = 'x1') => store.source('a.md', id, { kind: 'page', url });
+  store.source('a.md', 'x1', { kind: 'search', query: 'q' });
+  assert.equal(store.get('a.md').pages, undefined, 'a search is no page');
+  open('https://example.org/a'); open('https://example.org/b');
+  assert.equal(store.get('a.md').pages, 2, 'two pages of one site are two, though the list names the site once');
+  const before = calls.length;
+  open('https://example.org/a/'); open('https://example.org/late', 'old');
+  assert.equal(store.get('a.md').pages, 2, 'the same page opened by another look-up, and a stale attempt, do not count');
+  assert.equal(calls.length, before);
+  for (let index = 0; index < 30; index++) open(`https://s${index}.example.org/`);
+  assert.equal(store.get('a.md').sources.length, 20, 'the list keeps its limit');
+  assert.equal(store.get('a.md').pages, 32);
+  assert.equal(calls.length, before + 30, 'each new page is told, also when the list is full');
+  store.newAttempt('a.md', 'x2', 5);
+  assert.equal(store.get('a.md').pages, undefined);
+  open('https://example.org/a', 'x2');
+  assert.equal(store.get('a.md').pages, 1);
+  store.begin('b.md', 'y', 0); store.source('b.md', 'y', { kind: 'page', url: 'https://example.org/a' });
+  assert.equal(store.get('b.md').pages, 1, 'another card has its own number');
 });
 
 test('research progress: the step count keeps its total, skips nothing back and starts later entries where they are', () => {
@@ -274,6 +299,14 @@ test('research progress: the step count keeps its total, skips nothing back and 
   store.begin('a.md', 'charts-1', 7);
   store.stage('a.md', 'charts-1', 'charts', 8);
   assert.equal(at(), undefined, 'diagrams are not counted');
+});
+test('the seconds of a research go on through its check and its pictures, as the chat window counts them; a new research starts at 0', () => {
+  const { ResearchProgressStore } = load('experiences/visual-map/research-progress.ts'); const store = new ResearchProgressStore();
+  const since = () => store.get('a.md').startedAt;
+  store.begin('a.md', 'x1', 1000, 'reader', undefined, { list: ['lookup', 'write', 'proof', 'image'] }); store.end('a.md', 'x1');
+  store.begin('a.md', 'proof-1', 61000, 'checker', undefined, 'proof'); assert.equal(since(), 1000); store.end('a.md', 'proof-1');
+  store.begin('a.md', 'image-1', 91000, 'finder', undefined, 'image'); assert.equal(since(), 1000); store.end('a.md', 'image-1');
+  store.begin('a.md', 'x2', 200000, 'reader', undefined, { list: ['lookup', 'write'] }); assert.equal(since(), 200000);
 });
 
 test('research progress: the plan follows the run: web, depth, pictures and the book', () => {

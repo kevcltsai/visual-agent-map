@@ -187,6 +187,7 @@ export class TopicChatWork {
       if (this.cardRuns.holds(target, "chat")) continue;
       attempted++;
       entry.session.progress = t("ui.topic_chat_progress_0_1", index + 1, total);
+      entry.session.step = step;
       this.topicChatRequest.notifyTopicChat(entry);
       try {
         if (step.kind === "research") {
@@ -258,6 +259,7 @@ export class TopicChatWork {
     if (controller.signal.aborted || !live()) outcome.halt = "stopped";
     else if (attempted > 0 && outcome.done === 0) outcome.halt = "failed";
     entry.session.progress = undefined;
+    entry.session.step = undefined;
     if (!outcome.halt) {
       entry.session.progress = t("ui.topic_chat_progress_0_1", total, total);
       this.topicChatRequest.notifyTopicChat(entry);

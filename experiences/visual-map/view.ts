@@ -669,15 +669,13 @@ export class VisualAgentMapView extends ItemView {
   async onOpen(): Promise<void> {
     this.closed = false;
     this.mapCanvas.announcer?.remove();
-    // Outside contentEl, which every render empties (test doubles without a container simply have no announcer).
-    this.mapCanvas.announcer = (this.containerEl as HTMLElement | undefined)?.createDiv({ cls: "vam-sr-only" }) ?? null;
-    this.mapCanvas.announcer?.setAttr("role", "status");
-    this.mapCanvas.announcer?.setAttr("aria-live", "polite");
-    this.mapCanvas.announcer?.setAttr("aria-atomic", "true");
-    this.researchStageClock.announcedStages.clear();
+    this.researchStageClock.startAnnouncer(this.containerEl);
     this.unsubscribeResearch?.();
     this.unsubscribeResearch =
-      this.plugin.researchProgress?.subscribe(path => this.researchPaint.onResearchProgress(path)) ?? null;
+      this.plugin.researchProgress?.subscribe(path => {
+        this.researchPaint.onResearchProgress(path);
+        this.chat?.researchMoved();
+      }) ?? null;
     this.usageControl?.stop();
     this.usageControl = this.plugin.usage ? new UsageControl(this.plugin.usage, () => this.path) : null;
     this.usageControl?.start();
@@ -3441,7 +3439,8 @@ export class VisualAgentMapView extends ItemView {
       chatTurns: () => this.chatTurns,
       uiParts: () => this.uiParts,
       hoverPreview: () => this.hoverPreview,
-      noteCheck: () => this.noteCheck
+      noteCheck: () => this.noteCheck,
+      researchStageClock: () => this.researchStageClock
     }));
   }
   /** What the topic chat run needs of this view; every port reads the view when called (tests patch it). */
@@ -3771,6 +3770,7 @@ export class VisualAgentMapView extends ItemView {
       steer: () => this.topicChatWindows.cardAi.steer() || turns.steer(),
       cardHistory: id => this.topicChatRequest.pastTurns(id),
       models: modelMenuSource(this.plugin),
+      cardStage: id => this.researchStageClock.cardStage(id),
       ...(this.plugin.feedback?.available
         ? { reportProblem: message => this.plugin.feedback.report(message.technical ?? message.text) }
         : {}),

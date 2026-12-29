@@ -36,6 +36,8 @@ export interface TopicChatEntry {
     /** "Grow each branch of X one more level", offered right after a card with a parent grew its one level; cleared by the next send. */
     nextStep?: { label: string; parentId: string } | null;
     progress?: string;
+    /** The card such a run of several steps works on now, and how; absent: the card the work was started on. */
+    step?: { id: string; kind: "research" | "integrate" };
   };
   /** The card whose branch ends the expand being sent grows ("Grow each branch one more level"); read once by the run. */
   eachOf?: string | null;
@@ -286,6 +288,7 @@ export class TopicChatRun {
     if (!this.holdsSteers(entry)) entry.session.running = false;
     entry.steerEnd = { status, plan };
     entry.session.progress = undefined;
+    entry.session.step = undefined;
     const turnId = entry.runningTurnId;
     entry.runningTurnId = null;
     // Late-result fence: a view that closed or moved to another map writes nothing (its next open says the result is unknown).

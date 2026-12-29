@@ -4780,6 +4780,7 @@ export const en = {
     "You changed this card while AI was working, so what AI wrote waits as a draft and your words are untouched. Open “to look at” above the map to use it or not.",
   "ui.research_draft_about":
     "You changed this card while AI was working. “Use this one” writes this text into the card and keeps the sentences you wrote; Undo takes it back. It uses no more AI: this text has not been checked against sources and has no new pictures or charts. The draft and the old version are kept until you close Obsidian.",
+  "ui.research_pages_read_0": "Pages read: {0}",
   "ui.plan_then_search": "Plan, then look up",
   "ui.sentence_end": ".",
   "ui.other_language_0_1":

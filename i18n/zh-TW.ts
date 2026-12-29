@@ -4449,6 +4449,7 @@ export const zhTW: Record<TranslationKey, string> = {
     "AI 作業期間你改過這張卡，所以寫好的先留成草稿，你的字沒有動。按心智圖上方的「件要看」，選換上去或不要。",
   "ui.research_draft_about":
     "AI 作業期間你改過這張卡。「換成這份」會把這份寫進卡片，你寫的句子會留著，可以復原。不會再用到 AI，所以這份沒有核對，也沒有新的配圖和圖表。草稿和舊版都留到你關掉 Obsidian。",
+  "ui.research_pages_read_0": "讀了 {0} 個網頁",
   "ui.plan_then_search": "先做企劃再查",
   "ui.sentence_end": "。",
   "ui.other_language_0_1": "AI 沒有用{0}寫{1}。內容已保留；想要{0}的內容，請再執行一次，或改用別的模型。",

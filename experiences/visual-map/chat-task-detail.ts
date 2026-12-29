@@ -21,6 +21,10 @@ import {
 export interface ChatTaskDetailHost extends ChatUnseenHost {
   stage(): { kind: MapChatStage; since: number; trail: MapChatStage[] } | null;
   stageLabel(kind: MapChatStage): string;
+  /** Where the open record names the stage of now; its words change in place. */
+  setStageNow(el: HTMLElement): void;
+  /** Where the open record says how a card of the running batch is doing; it says so itself while nothing runs on that card. */
+  setBatchCard(id: string, el: HTMLElement): void;
   taskTotal(): number;
   flow(): MapChatFlow | null;
   autoApply(): boolean | undefined;
@@ -110,7 +114,8 @@ export class ChatTaskDetail {
         const item = list.createEl("li", { cls: "vam-map-chat-task-step" });
         const current = index === stage.trail.length - 1;
         mark(item, current ? "current" : "done");
-        item.createSpan({ text: current ? this.host.stageLabel(kind) : t(`ui.map_chat_stage_${kind}`) });
+        const words = item.createSpan({ text: current ? this.host.stageLabel(kind) : t(`ui.map_chat_stage_${kind}`) });
+        if (current) this.host.setStageNow(words);
       });
     };
     if (data.flow) {
@@ -162,9 +167,10 @@ export class ChatTaskDetail {
       box.createDiv({ cls: "vam-map-chat-task-heading", text: t("ui.map_chat_task_batch_items") });
       const list = box.createEl("ul", { cls: "vam-map-chat-task-list" });
       for (const item of data.batch.items) {
-        const li = list.createEl("li", { cls: `vam-map-chat-task-step is-${item.status}` });
+        const li = list.createEl("li", { cls: `vam-map-chat-task-step is-card is-${item.status}` });
         li.createSpan({ text: `「${item.title}」 ` });
-        li.createSpan({ text: t(`ui.map_chat_task_batch_item_${item.status}`) });
+        const words = li.createSpan({ text: t(`ui.map_chat_task_batch_item_${item.status}`) });
+        if (data.batch.phase === "running") this.host.setBatchCard(item.id, words);
       }
     }
     if (data.rounds.length) {
@@ -257,6 +263,7 @@ export class ChatTaskDetail {
     const failed = new Set(batch.failed.filter(id => !succeeded.has(id)));
     const inProgress = batch.running === true || (!batch.ended && !batch.restored);
     const items: TaskBatch["items"] = batch.topics.map(topic => ({
+      id: topic.id,
       title: topic.title,
       status: succeeded.has(topic.id) ? "done" : failed.has(topic.id) ? "failed" : inProgress ? "running" : "not_run"
     }));

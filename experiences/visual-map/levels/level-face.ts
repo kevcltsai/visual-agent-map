@@ -234,9 +234,19 @@ export function statusOf(from: HTMLElement, chip: HTMLElement): HTMLElement {
   chip.className = `${from.className} vam-level-status`;
   // The step, the stage and the time stand apart on the map's card by room alone, which their words don't carry.
   // The time brings its own separator along.
-  const parts = Array.from(from.children, part => part.textContent?.replace(/^[\s·・]+|\s+$/g, "")).filter(Boolean);
-  const said = parts.length > 1 ? parts.join(" · ") : (from.textContent ?? "");
-  if (chip.textContent !== said) chip.textContent = said;
+  // That the AI has not answered for long stands beside the chip there; it is part of what the card says.
+  const slow = from.parentElement?.querySelector(":scope > .vam-research-slow");
+  const parts = [...Array.from(from.children), ...(slow ? [slow] : [])].flatMap(part => {
+    const text = part.textContent?.replace(/^[\s·・]+|\s+$/g, "");
+    return text ? [{ cls: part.className.replace("vam-status ", ""), text }] : [];
+  });
+  const said = parts.length > 1 ? parts.map(part => part.text).join(" · ") : (from.textContent ?? "");
+  if (chip.textContent !== said) {
+    chip.textContent = parts.length > 1 ? "" : said;
+    // Each part in its own place, as there: where it is narrow the stage gives way, never the step or the time.
+    if (parts.length > 1)
+      parts.forEach((part, i) => chip.createSpan({ cls: part.cls, text: i ? ` · ${part.text}` : part.text }));
+  }
   chip.title = said;
   return chip;
 }

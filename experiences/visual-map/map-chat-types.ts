@@ -18,6 +18,7 @@ import { type BookAsk } from "./map-chat-book-ask";
 import { clip as clipLine } from "../../core/clip";
 import { COVER_CARD_MS } from "../../core/cover-hunt";
 import type { ModelChoice } from "../../ai/model-resolution";
+import type { CardStage } from "./chat-live-stage";
 import type { ModelMenuSource } from "./model-menu";
 import type { NotesMissing } from "./chat-turn-state";
 
@@ -619,7 +620,7 @@ export interface TaskBatch {
   phase: "running" | "done" | "partial" | "failed";
   /** It ended, and every finding it brought is undone. */
   undone?: boolean;
-  items: { title: string; status: "done" | "failed" | "running" | "not_run" }[];
+  items: { id: string; title: string; status: "done" | "failed" | "running" | "not_run" }[];
 }
 
 /** What the separator row of an automatic round shows. */
@@ -807,6 +808,8 @@ export interface MapChatHost {
   models: ModelMenuSource;
   /** The model and level of the message that is being worked on, or null. */
   runningModel?(): ModelChoice | null;
+  /** What the card `id` says of the research that runs on it, or null while none does. */
+  cardStage?(id: string): CardStage | null;
   /** True while a book plan waits for the author: the chat speaks as the chief editor (label, hint of the field). */
   planReview?(): boolean;
   /** The panel opened, closed, folded to the narrow edge or went to the opening screen; the view makes room for it. */

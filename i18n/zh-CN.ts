@@ -4448,6 +4448,7 @@ export const zhCN: Record<TranslationKey, string> = {
     "AI 工作期间你改过这张卡，所以写好的先留成草稿，你的字没有动。按思维导图上方的“件要看”，选换上去或不要。",
   "ui.research_draft_about":
     "AI 作业期间你改过这张卡。“换成这份”会把这份写进卡片，你写的句子会留着，可以复原。不会再用到 AI，所以这份没有核对，也没有新的配图和图表。草稿和旧版都留到你关掉 Obsidian。",
+  "ui.research_pages_read_0": "读了 {0} 个网页",
   "ui.plan_then_search": "先做企划再查",
   "ui.sentence_end": "。",
   "ui.other_language_0_1": "AI 没有用{0}写{1}。内容已保留；想要{0}的内容，请再执行一次，或改用别的模型。",

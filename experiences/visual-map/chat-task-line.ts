@@ -1,5 +1,9 @@
 import { t } from "../../i18n";
-import { createProgressDisclosure, type ProgressDisclosureState } from "../../ui/progress-disclosure";
+import {
+  createProgressDisclosure,
+  type ProgressDisclosure,
+  type ProgressDisclosureState
+} from "../../ui/progress-disclosure";
 import { countChatLines, splitChatLines, type ChatLineCounts } from "../../core/map-chat-layout";
 import {
   settledLine,
@@ -11,6 +15,7 @@ import {
   chatNoteTexts
 } from "./map-chat-types";
 import { ChatTaskDetail } from "./chat-task-detail";
+import type { ChatLiveStage } from "./chat-live-stage";
 import { allUndone, replyUndone, standingLines } from "./chat-undone";
 import { standingAnswers } from "../../core/map-chat-batch";
 
@@ -23,6 +28,10 @@ export interface ChatTaskLineHost {
   stageMessage(): MapChatMessage | null | undefined;
   setStageEls(els: { box: HTMLElement; label: HTMLElement; elapsed: HTMLElement; slow: null }): void;
   paintStage(): void;
+  /** The line of a batch that runs now; its words and seconds change in place. */
+  showBatch(els: Parameters<ChatLiveStage["show"]>[0]): void;
+  /** Its last run has ended. */
+  endBatch(batch: object): void;
   rowOf(message: MapChatMessage): HTMLElement | undefined;
   renderLog(): void;
   countsText(counts: ChatLineCounts): string;
@@ -46,6 +55,17 @@ export class ChatTaskLine {
     const rest = this.host.countsText({ ...counts, failed: 0 });
     if (rest) parent.createSpan({ text: `${rest}${t("ui.map_chat_count_separator")}` });
     parent.createSpan({ cls: "vam-map-chat-count-failed", text: t("ui.map_chat_count_failed_0", counts.failed) });
+  }
+
+  private showBatch({ label, meta }: ProgressDisclosure, batch: object, items: TaskBatch["items"]): void {
+    meta.addClass("vam-map-chat-progress-elapsed");
+    meta.setAttr("aria-hidden", "true");
+    this.host.showBatch({ batch, items, label: label.createSpan(), elapsed: meta });
+  }
+  private buildFailed(label: HTMLElement, failed: number): void {
+    if (!failed) return;
+    label.createSpan({ text: t("ui.map_chat_count_separator") });
+    label.createSpan({ cls: "vam-map-chat-count-failed", text: t("ui.map_chat_count_failed_0", failed) });
   }
 
   /**
@@ -77,6 +97,8 @@ export class ChatTaskLine {
     const batch = this.host.taskBatch(task);
     // Findings that were all undone tell nothing of what stands.
     const told = batch?.undone ? null : batch;
+    const ranBatch = task.assistants.filter(answer => answer.batch).at(-1)?.batch;
+    if (ranBatch && batch?.phase !== "running") this.host.endBatch(ranBatch);
     const undone = allUndone(task.assistants) && batch?.phase !== "running";
     const flow = this.host.shownFlow(task);
     const hasRecords =
@@ -142,32 +164,30 @@ export class ChatTaskLine {
       line.label.createSpan({ text: t("ui.map_chat_task_undone") });
     } else if (told && message.batch?.answers?.some(answer => answer.looking)) {
       // The card was counted before: "1 / 1" while it is looked up again would claim it is done.
-      line.label.createSpan({ text: t("ui.map_chat_task_batch_running") });
+      const items = message.batch.answers.flatMap(({ id, title, looking }) =>
+        looking ? [{ id, title, status: "running" as const }] : []
+      );
+      this.showBatch(line, message.batch, items);
     } else if (told?.phase === "done" && standingAnswers(message.batch).length) {
       // The finding above says it is done; this line only opens the record.
       line.label.createSpan({ text: t("ui.map_chat_task_record") });
+    } else if (told?.phase === "running" && ranBatch) {
+      this.showBatch(line, ranBatch, told.items);
+      this.buildFailed(line.label, told.failed);
     } else if (told) {
       // A research batch of the task: its own record says how it went, not the AI's result lines.
       line.label.createSpan({
         text: t(
-          told.phase === "running"
-            ? "ui.map_chat_task_batch_running"
-            : state === "stopped"
-              ? "ui.map_chat_task_stopped"
-              : told.phase === "done"
-                ? "ui.map_chat_task_done"
-                : told.phase === "partial"
-                  ? "ui.map_chat_task_partial"
-                  : "ui.map_chat_task_failed"
+          state === "stopped"
+            ? "ui.map_chat_task_stopped"
+            : told.phase === "done"
+              ? "ui.map_chat_task_done"
+              : told.phase === "partial"
+                ? "ui.map_chat_task_partial"
+                : "ui.map_chat_task_failed"
         )
       });
-      if (told.failed) {
-        line.label.createSpan({ text: t("ui.map_chat_count_separator") });
-        line.label.createSpan({
-          cls: "vam-map-chat-count-failed",
-          text: t("ui.map_chat_count_failed_0", told.failed)
-        });
-      }
+      this.buildFailed(line.label, told.failed);
     } else {
       line.label.createSpan({
         text: t(

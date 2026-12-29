@@ -1,13 +1,27 @@
 import { carryIssue } from "./book-pipeline-reasons";
 import { formatPipelineLog } from "../../core/book-pipeline/log";
-import { applyReset, autoFixesOf, isAiCurrent, requestAutoFix, type AiToken } from "../../core/book-pipeline/machine";
+import { applyReset, autoFixesOf, requestAutoFix } from "../../core/book-pipeline/machine";
 import { type PipelineFieldsPatch, type PipelineStage, type PipelineStep } from "../../core/book-pipeline/model";
-import { replaceDetailBlock, replaceProofSection, chapterBody } from "../../core/book-pipeline/note-sections";
+import {
+  chapterBody,
+  detailBlockOf,
+  replaceDetailBlock,
+  replaceProofSection
+} from "../../core/book-pipeline/note-sections";
 import { composeProofSection, proofSectionHeading, type ProofResult } from "../../core/book-pipeline/proof";
 import { lengthBody, lengthToken, type LengthReason } from "../../core/book-pipeline/settings";
-import { isKeptRaw, programStampRaw } from "../../core/book-pipeline/body-integrity";
-import { aiProofBody, aiProofKey } from "../../core/book-pipeline/ai-proof";
-import { code, type Drive, type GuardOptions, type PipelineCard } from "./book-run-types";
+import { isKeptRaw, mayRewriteRaw, programStampRaw } from "../../core/book-pipeline/body-integrity";
+import { aiProofBody, type AiFixTarget } from "../../core/book-pipeline/ai-proof";
+import {
+  applyAiEdits,
+  bookFixGuard,
+  damageGuard,
+  refusedReasons,
+  type AiFixRefusal,
+  type RawAiEdit
+} from "../../core/book-pipeline/ai-fix";
+import { unitForLanguage } from "../../core/book-pipeline/length-plan";
+import { appliedIdsOf, code, type Drive, type GuardOptions, type PipelineCard } from "./book-run-types";
 import { leafKindOf } from "./run-place";
 
 /** Failure reasons after which the card's proof-result section is not written (the write never reached the card, or the card is gone). */
@@ -42,6 +56,50 @@ export interface RunWritesHost {
   progressed(mapPath: string): void;
 }
 
+/** A chapter as it was read before its change was asked for. */
+export interface ChapterRead {
+  id: string;
+  raw: string;
+  /** The text the model was shown. */
+  text: string;
+  theirs?: PipelineCard["theirs"];
+}
+/** What to change: the model's edits for `targets` (`cutOnly`: they may only take text away), or the whole new text (undefined: none). */
+export type ChapterChange =
+  | { targets: readonly Pick<AiFixTarget, "id" | "absent">[]; edits: readonly RawAiEdit[]; cutOnly?: true }
+  | { detail: string | undefined };
+/**
+ * `applied`: written, `text` is the chapter as a check reads it now. `refused`: nothing to write (every edit refused, or the text is the
+ * reader's). `stale`: the note, the map, the lock or the step changed meanwhile, nothing written. `refused` names the refused edits in all three.
+ */
+export type ChapterWritten = { appliedIds: string[]; refused: Record<string, AiFixRefusal> } & (
+  { kind: "applied"; text: string } | { kind: "refused" } | { kind: "stale" }
+);
+
+/** The chapter's new text under the rules every change of a book's chapter goes under; no `text`: nothing may or need be written. */
+function changedText(
+  drive: Drive,
+  read: ChapterRead,
+  old: string,
+  change: ChapterChange
+): { text?: string; appliedIds: string[]; refused: Record<string, AiFixRefusal> } {
+  const mayWrite = mayRewriteRaw(read.raw);
+  if ("detail" in change) return { text: mayWrite ? change.detail : undefined, appliedIds: [], refused: {} };
+  if (!mayWrite)
+    return { appliedIds: [], refused: Object.fromEntries(change.targets.map(target => [target.id, "hand_edited"])) };
+  const result = applyAiEdits(old, change.targets, change.edits, {
+    shown: read.text,
+    ...(change.cutOnly ? { cutOnly: true } : {}),
+    length: damageGuard(old, unitForLanguage(drive.config.language)),
+    ...bookFixGuard(leafKindOf(drive, read.id), read.theirs)
+  });
+  return {
+    ...(result.applied ? { text: result.text } : {}),
+    appliedIds: appliedIdsOf(result.outcomes),
+    refused: refusedReasons(result.outcomes)
+  };
+}
+
 /** Where a card's stage, backup, review mark and proof-result section are written, and the one automatic redo that follows a proofread. */
 export class RunWrites {
   constructor(private readonly host: RunWritesHost) {}
@@ -52,30 +110,37 @@ export class RunWrites {
     return saved.ok;
   }
   /**
-   * One guarded write of a chapter's text (`raw`: the note it was read from; no `detail`: nothing to change) by its AI proofread; the key of the text it became, or
-   * undefined when the note changed or the step is no longer the live one: nothing was written.
+   * The one way a change to a chapter's text gets into its note: may the program change it, the change under the book's rules, is the card
+   * still on the map, its backup, the stamp, the guarded write. `read` is the chapter the change was made for (the write expects exactly that
+   * note); `current` is asked at the commit itself. Throws `card_removed` or `backup_failed`, with nothing written.
    */
-  async rewriteDetail(
+  async rewriteChapter(
     drive: Drive,
-    token: AiToken & { nodeId: string },
-    raw: string,
-    detail: string | undefined
-  ): Promise<string | undefined> {
-    if (detail === undefined) return token.key;
-    const { nodeId } = token;
-    const signal = drive.controller.signal;
-    const path = await this.host.stillOnMap(drive, nodeId);
+    read: ChapterRead,
+    change: ChapterChange,
+    current: () => boolean
+  ): Promise<ChapterWritten> {
+    const old = detailBlockOf(read.raw) ?? "";
+    const { text, ...said } = changedText(drive, read, old, change);
+    if (text === undefined) return { kind: "refused", ...said };
+    // Set again by every change of the map file: after the map is read below, only a newer set can say the card has left.
+    const members = drive.members;
+    const path = await this.host.stillOnMap(drive, read.id);
     if (!path) throw new Error("card_removed");
-    if (!(await this.ensureBackup(drive, nodeId, path, raw))) throw new Error("backup_failed");
-    const next = programStampRaw(raw, replaceDetailBlock(raw, detail));
+    if (!(await this.ensureBackup(drive, read.id, path, read.raw))) throw new Error("backup_failed");
+    const next = programStampRaw(read.raw, replaceDetailBlock(read.raw, text));
     const written = await this.host.updateNoteRawGuarded(path, () => next, {
-      expectedContent: raw,
-      authorize: () => !this.host.dead(drive) && !signal.aborted && isAiCurrent(drive.store.state, token),
+      expectedContent: read.raw,
+      authorize: () =>
+        !this.host.dead(drive) &&
+        !drive.controller.signal.aborted &&
+        current() &&
+        (drive.members === members || !drive.members || drive.members.has(read.id)),
       rejectAiCard: true
     });
-    if (written === "discarded") return undefined;
+    if (written === "discarded") return { kind: "stale", appliedIds: [], refused: said.refused };
     const after = await this.host.readCard(path).catch(() => undefined);
-    return aiProofKey(token.revision + 1, aiProofBody(chapterBody(after?.detail ?? detail)));
+    return { kind: "applied", ...said, text: aiProofBody(chapterBody(after?.detail ?? text)) };
   }
   async setStage(drive: Drive, nodeId: string, stage: PipelineStage, issue: string | null): Promise<void> {
     drive.stages.set(nodeId, stage);

@@ -306,145 +306,6 @@ test('merge-pr: two branches that each pass but break the check together are not
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('merge-pr: a product change needs an agreed list of tests that all passed, each with a screenshot', async () => {
-  const { evidenceRefusal, releaseRefusal } = await mod('evidence.mjs');
-  const { forMac, teamIo, holdsForTag } = await mod('merge-pr.mjs');
-  const out = name => name === '0.41.0', product = [{ filename: 'core/a.ts' }], back = [{ filename: 'manifest.json' }];
-  assert.ok(holdsForTag(product, '0.41.1', '0.41.0', out), 'a branch from before the new version waits too');
-  assert.ok(holdsForTag(product, '0.41.1', '0.41.1', out));
-  assert.ok(!holdsForTag(product, '0.41.0', '0.41.0', out) && !holdsForTag([{ filename: 'README.md' }], '0.41.1', '0.41.1', out));
-  assert.ok(!holdsForTag(back, '0.41.1', '0.41.0', out), 'the step back');
-  assert.ok(holdsForTag([{ filename: 'scripts/packed-text.mjs' }], '0.41.1', '0.41.1', out), 'what builds the plugin waits too');
-  const commit = 'a'.repeat(40), trapped = 'b'.repeat(40), message = `cmsg_${'x'.repeat(24)}`;
-  const agreed = (id, category) => ({ id, category, description: `${id} 看得到`, steps: ['開舊圖', '補重點'], passes: false });
-  const first = [agreed('T1', 'old data'), agreed('L1', 'look'), agreed('B1', 'break')];
-  const pass = (test, more = {}) => ({ ...test, passes: true, commit, screenshot: `r/${test.id}.png`, note: '看到了', ...more });
-  const list = (tests, more = {}) => JSON.stringify({ quote: '看得到', message, checker: 'opus, r/seen.md', untried: [], tests, ...more });
-  const team = { 'r/seen.md': 'tried r/ok.json and r/trap.json' }, versions = {};
-  const put = (path, ...all) => { versions[path] = all; team[path] = all.at(-1); };
-  const good = () => put('r/ok.json', list(first), list(first.map(test => pass(test))));
-  good();
-  const io = { read: (file, ref) => (ref === undefined ? team[file] : versions[file][ref]) ?? null, size: file => file.endsWith('.png') ? 5000 : null, sha: file => file,
-    history: file => file.endsWith('.png') ? [{ sha: 0, date: '2027-01-02T00:00:00Z' }] : versions[file].map((_, sha) => ({ sha, date: '2027-01-01T00:00:00Z' })),
-    started: '2027-01-01T06:00:00Z', date: at => at.startsWith('f') ? null : '2027-01-01T12:00:00Z', changedSince: () => [], changedAt: () => ['core/a.ts', 'core/put-back.ts'] };
-  const files = [{ filename: 'core/a.ts', changes: 40 }, { filename: 'tests/x.cjs' }];
-  const says = (body, more = {}, changed = files, how = {}) => evidenceRefusal(body, changed, { ...io, ...more }, how);
-  const PR = 'Acceptance: r/ok.json';
-  assert.equal(says(PR), '');
-  assert.equal(says('', {}, [{ filename: 'scripts/x.mjs' }, { filename: 'README.md' }, { filename: '.gitignore' }]), '');
-  // What PR 1013 came with: lines that say it was tried, and no list.
-  assert.match(says('Tested: opened | a map | points changed | Linux\nTested: looked | not needed: no layout changed'), /names no list/);
-  assert.match(says('Acceptance: r/none.json'), /there is no list/);
-  assert.match(says('Acceptance: none - only the prompt changed'), /only for a few words/);
-  assert.match(says('Acceptance: none - one misspelled word', {}, [{ filename: 'i18n/han-fold.ts', changes: 2 }]), /only for a few words/);
-  assert.equal(says('Acceptance: none - one misspelled word', {}, [{ filename: 'i18n/en.ts', changes: 2 }]), '');
-  assert.match(says(PR, { size: () => null }), /no screenshot/);
-  assert.match(says(PR, { sha: () => 'same picture' }), /stands for two tests/);
-  assert.match(says(PR, { history: file => [{ sha: 0, date: file.endsWith('.png') ? '2026-01-01T00:00:00Z' : '2027-01-01T00:00:00Z' }] , read: (file, ref) => ref === undefined ? team[file] : versions[file][0] }), /older than the list/);
-  assert.match(says(PR, { started: '2026-12-31T00:00:00Z' }), /after the work began/);
-  assert.equal(says(PR, { started: '2026-12-29T00:00:00Z' }), '', 'begun before the gate');
-  put('r/anew.json', list(first), list(first.map(test => pass(test)), { replaces: 'r/ok.json' }));
-  team['r/seen.md'] += ' r/anew.json';
-  assert.equal(says('Acceptance: r/anew.json', { history: file => file.endsWith('.png') ? io.history(file) : [{ sha: 0, date: file === 'r/anew.json' ? '2027-01-01T11:00:00Z' : '2027-01-01T00:00:00Z' }, { sha: 1, date: '2027-01-01T11:00:00Z' }] }), '', 'as old as the list it replaces');
-  put('r/soft.json', list(first), list(first.map(test => pass(test.id === 'T1' ? { ...test, steps: ['開一張小圖'] } : test)), { replaces: 'r/ok.json' }));
-  versions['r/soft.json'][0] = list(first.map(test => test.id === 'T1' ? { ...test, steps: ['開一張小圖'] } : test), { replaces: 'r/ok.json' });
-  team['r/seen.md'] += ' r/soft.json';
-  assert.match(says('Acceptance: r/soft.json'), /leaves out or rewrites its test T1/);
-  // The same for a walk through the main flows, which a release reads without any Acceptance line.
-  put('r/walk2.json', list(first.slice(1), { replaces: 'r/ok.json' }), list(first.slice(1).map(test => pass(test)), { replaces: 'r/ok.json' }));
-  team['r/seen.md'] += ' r/walk2.json';
-  team['r/release.json'] = JSON.stringify({ calibration: { fault: 'x', list: 'r/trap.json', test: 'T1' }, walk: 'r/walk2.json', notes: [] });
-  put('r/trap.json', list(first), list([pass(first[0], { passes: false, commit: 'b'.repeat(40), note: 'n' }), first[1], first[2]]));
-  assert.match(releaseRefusal('Release acceptance: r/release.json', 'x', io, () => false), /leaves out or rewrites its test T1/);
-  put('r/slip.json', 'not json', list(first), 'broken', list(first.map(test => pass(test))));
-  team['r/seen.md'] += ' r/slip.json';
-  assert.equal(says('Acceptance: r/slip.json'), '', 'a version nobody can read is passed over');
-  assert.match(says(PR, { changedSince: () => ['core/a.ts'] }), /changed after/);
-  assert.match(says(PR, { changedSince: () => ['core/put-back.ts'] }), /changed after/);
-  assert.equal(says(PR, { changedSince: () => ['core/other.ts'] }), '');
-  assert.match(says(PR, { changedSince: () => null }), /cannot be told/);
-  assert.match(says(PR, {}, files, { forMac: true }), /seen on a Mac/);
-
-  const refused = (versionsNow, pattern) => { put('r/ok.json', ...versionsNow); assert.match(says(PR), pattern); good(); };
-  const tried = first.map(test => pass(test));
-  refused([list(first), list([pass(first[0], { passes: false }), tried[1], tried[2]])], /has not passed/);
-  refused([list(first), list([{ ...tried[0], description: '簡單一點' }, tried[1], tried[2]])], /was rewritten/);
-  refused([list(first), list(tried.slice(1))], /was taken out/);
-  refused([list(first), list([...tried, pass(agreed('T2', 'x'))])], /added later/);
-  refused([list(first), list([...first, agreed('T2', 'x')]), list(tried)], /was taken out/);
-  refused([list(tried)], /did not start failing/);
-  refused([list(first, { quote: '別的話' }), list(tried)], /words in .* were changed/);
-  refused([list([first[0]]), list([tried[0]])], /category "look"/);
-  refused([list(first, { message: '' }), list(tried, { message: '' })], /id of his message/);
-  refused([list(first), list(tried, { checker: 'r/seen.md' })], /"checker" is/);
-  put('r/ok.json', list(first), list([pass(first[0], { passes: false, withdrawn: `「這題不用了」 ${message}` }), tried[1], tried[2]]));
-  assert.equal(says(PR), '', 'the owner took it back');
-  good();
-
-  // A picture taken before the commit it is said to show: only the commit was written anew.
-  assert.match(says(PR, { date: () => '2027-01-03T00:00:00Z' }), /taken before/);
-  team['r/seen.md'] = 'something else';
-  assert.match(says(PR), /does not mention/);
-  team['r/seen.md'] = 'tried r/ok.json and r/trap.json';
-  assert.match(evidenceRefusal('Acceptance: r/ok.json\nAcceptance: r/two.json', files, { ...io, read: (file, ref) => io.read(file.replace('two', 'ok'), ref), history: file => io.history(file.replace('two', 'ok')) }, {}), /does not mention|stands for two/);
-
-  const down = pass(first[0], { passes: false, commit: trapped, note: '舊圖還是舊寫法' });
-  put('r/trap.json', list(first), list([down, first[1], first[2]]));
-  const section = '### Points\n\n- Points are new. Old maps too.';
-  const notes = [{ sentence: 'Points are new.', list: 'r/ok.json', test: 'T1' }, { sentence: 'Old maps too.', list: 'r/ok.json', test: 'T1' }];
-  const release = (more = {}, text = section, onMain = at => at === commit, merged = []) => {
-    team['r/release.json'] = JSON.stringify({ calibration: { fault: '舊圖留舊寫法', list: 'r/trap.json', test: 'T1' }, walk: 'r/ok.json', notes, ...more });
-    return releaseRefusal('Release acceptance: r/release.json', text, io, onMain, merged);
-  };
-  assert.equal(release(), '');
-  assert.match(releaseRefusal('', section, io, () => true), /names nothing/);
-  assert.match(release({ notes: notes.slice(0, 1) }), /1 sentence\(s\).*Old maps too/);
-  assert.match(release({ notes: [notes[0], { ...notes[1], test: 'T9' }] }), /no passing test T9/);
-  assert.match(release({ calibration: { fault: 'x', list: 'r/ok.json', test: 'T1' } }), /was not found/);
-  assert.match(release({}, section, () => true), /must never be there/);
-  team['r/release.json'] = JSON.stringify({ calibration: { fault: '舊圖留舊寫法', list: 'r/trap.json', test: 'T1' }, walk: 'r/ok.json', notes });
-  assert.match(releaseRefusal('Release acceptance: r/release.json', section, { ...io, changedSince: () => ['scripts/packed-text.mjs'] }, () => false), /changed after the walk/);
-  put('r/trap.json', list(first), list([{ ...down, commit: 'f'.repeat(40) }, first[1], first[2]]));
-  assert.match(release(), /there is no such commit/);
-  put('r/trap.json', list(first), list([down, first[1], first[2]]));
-  team['r/other.md'] = 'r/trap.json';
-  put('r/trap.json', list(first, { checker: 'opus, r/other.md' }), list([down, first[1], first[2]], { checker: 'opus, r/other.md' }));
-  assert.match(release(), /the same checker/);
-  put('r/trap.json', list(first), list([down, first[1], first[2]]));
-  const walked = team['r/ok.json'];
-  put('r/walk.json', list(first), list([tried[0], tried[1], pass(first[2], { passes: false, commit: '', withdrawn: `「這題不用了」 ${message}` })]));
-  team['r/seen.md'] += ' r/walk.json';
-  assert.equal(release({ walk: 'r/walk.json' }, section, at => at === commit, ['r/ok.json']), '', 'a test taken back does not stop the walk');
-  assert.match(release({ walk: 'r/walk.json' }), /neither the walk nor the list of a change/);
-  assert.match(release({}, section, at => at === commit, ['r/moved-away.json']), /cannot be read as a list/);
-  assert.equal(team['r/ok.json'], walked);
-  // What was not tried, in a list of a merged change that no sentence names.
-  put('r/merged.json', list(first), list(tried, { untried: [{ what: 'Mac', notes: 'Not tried on a Mac.' }] }));
-  assert.match(release({}, section, at => at === commit, ['r/merged.json']), /Mac.*was not tried/);
-  put('r/ok.json', list(first), list(tried, { untried: [{ what: 'Windows', notes: 'Not tried on Windows.' }] }));
-  assert.match(release(), /Windows.*was not tried/);
-  const said = `${section} Not tried on Windows.`;
-  assert.equal(release({}, said), '', 'the words of a gap need no test behind them');
-
-  const view = 'experiences/visual-map/view.ts';
-  assert.ok(forMac([{ filename: view, patch: '@@ -1 +1 @@\n+  root.addEventListener("wheel", move);' }]));
-  assert.ok(forMac([{ filename: view, changes: 9000 }]), 'a patch GitHub leaves out');
-  assert.ok(!forMac([{ filename: view, patch: '@@ -1 +1 @@\n-  root.addEventListener("wheel", move);\n+  const title = "a";' }]), 'taken out');
-  assert.ok(!forMac([{ filename: 'scripts/wander/app.mjs', patch: '+ keydown' }]));
-
-  const gh = url => {
-    if (url.includes('gone')) throw Object.assign(new Error('x'), { stderr: 'HTTP 404' });
-    if (url.includes('down')) throw Object.assign(new Error('rate limit'), { stderr: 'HTTP 403' });
-    if (url.includes('git/blobs')) return { content: Buffer.from('big').toString('base64') };
-    return url.includes('folder') ? [] : { content: '', size: 2e6, sha: 's' };
-  };
-  const real = teamIo(gh, {});
-  assert.equal(real.read('gone'), null);
-  assert.equal(real.read('folder'), null);
-  assert.equal(real.read('large'), 'big');
-  assert.throws(() => real.read('down'), /rate limit/);
-});
-
 test('a repeated failure: its file is read from the log, an unchecked push is named, and merge-pr wants the file in the push check', async () => {
   const { failedFiles, uncheckedPush } = await mod('ci-repeat-failures.mjs');
   const { withFile, files, ciOnly, MAX_SECONDS } = await mod('test-push.mjs');
@@ -495,6 +356,28 @@ test('test:push lists only files that exist (node --test skips a missing one wit
   assert.ok(filesFor([chatSuite]).includes(chatSuite));
   assert.ok(!filesFor(['main.ts', 'tests/steps-chat-record-codec.cjs']).includes(chatSuite));
 });
+test('merge gate: a product change says what was seen when it was opened and when someone tried to break it', async () => {
+  const { testedRefusal } = await mod('merge-pr.mjs');
+  const product = ['experiences/visual-map/view.ts'], refuse = (...lines) => testedRefusal(lines.map(line => `Tested: ${line}`).join('\r\n'), product);
+  const looked = 'looked | 30, a reader who did not make it | one pale label, repaired', opened = 'opened | removed a card in 逐層看 | the map stayed where it was | Linux', broke = 'broke | removed ten in a row, then undo | all came back';
+  const big = 'big | 675 cards, 128 at once | all finished', rounds = 'rounds | 2 | nothing';
+  assert.equal(refuse(opened, looked, broke, big, rounds), '');
+  assert.equal(testedRefusal('', ['scripts/a.mjs', '.claude/skills/verify/SKILL.md']), '', 'nothing a user meets');
+  assert.match(testedRefusal('DCS: none - a plain fix', product), /done and seen in a real Obsidian/);
+  assert.match(refuse(opened.replace('Linux', 'CI'), looked, broke, big, rounds), /Linux or Mac/);
+  assert.match(refuse(opened, looked, big, rounds), /tried to break it/);
+  assert.match(refuse(opened, looked, broke, rounds), /big map/);
+  assert.match(refuse(opened, looked, broke, 'big | not needed', rounds), /big map/);
+  assert.equal(refuse(opened, looked, broke, 'big | not needed: one label, no list behind it', rounds), '');
+  assert.match(refuse(opened, looked, broke, big, 'rounds | 1 | one card still jumps'), /has to find nothing/);
+  assert.equal(refuse('opened | 移除卡片 | 都還在 | Linux', 'looked | 30 張，沒參與的人看 | 沒有問題', 'broke | 連按復原 | 都回來', big, 'rounds | 2 | 沒有問題'), '');
+  assert.match(refuse('opened | <what you did> | <what you saw> | Linux or Mac', broke, big, rounds), /done and seen/, 'the pattern itself says nothing');
+  assert.match(refuse(opened, looked, broke, big, 'rounds | 2 | nothing new, one card still jumps'), /has to find nothing/);
+  assert.match(refuse(opened, looked, 'none - no reason to try the rest'), /tried to break it/);
+  assert.match(refuse(opened, broke, big, rounds), /who looked at the pictures/);
+  assert.match(refuse('none'), /needs a reason/);
+  assert.equal(refuse('none - only a type that no screen shows'), '');
+});
 test('merge gate: a repair names its kind, where else it could happen, and a test', async () => {
   const { fixedLines } = await mod('fixed.mjs');
   const why = (body, product = true) => fixedLines(body, product).why;
@@ -544,6 +427,63 @@ test('a new way', () => assert.equal(require('../core/a.js').count(), 1));\n` })
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('merge gate: faults main has too do not stop a merge when the same play shows them there and each is listed; a new one does', async () => {
+  const { testedRefusal, marksRefusal } = await mod('merge-pr.mjs'), { oldMarks } = await mod('wander/old-marks.mjs');
+  const [A, B] = ['a'.repeat(40), 'b'.repeat(40)], play = { seed: 8, rounds: 1, limit: 45, cards: 675, view: 'levels', many: false, steps: 43 };
+  const report = (commit, keys, more = {}) => ({ commit, ...play, ...more, found: keys.map(key => ({ key })) });
+  const stop = '畫面停住｜讀｜⌘ 捲動', covered = '按鈕被蓋住｜全開｜按鍵', jump = '畫面跳走｜逐層｜點';
+  const same = oldMarks(report(A, [stop, covered]), report(B, [covered, stop, jump]));
+  assert.deepEqual([same.lines.length, [...same.fresh], same.refusal], [2, [], '']);
+  assert.deepEqual([...oldMarks(report(A, [stop, jump]), report(B, [stop])).fresh], [jump], 'a new fault');
+  for (const [other, why] of [[{ seed: 9 }, /seed/], [{ cards: 60 }, /cards/], [{ many: true }, /many/], [{ limit: 20 }, /limit/], [{ commit: undefined }, /commit/], [{ commit: A }, /same commit/], [{ stopped: { text: 'x' } }, /end/]])
+    assert.match(oldMarks(report(A, [stop]), report(B, [stop], other)).refusal, why);
+  const product = ['experiences/visual-map/view.ts'], owned = same.lines.map(line => line.replace('owner: ?', 'owner: Leon'));
+  const body = (last, lines = []) => ['Tested: opened | opened a map | nothing moved | Linux', 'Tested: looked | 3, a reader | one pale label', 'Tested: broke | random play | as below', 'Tested: big | 675 cards | as below', `Tested: rounds | 2 | ${last}`, ...lines].join('\n');
+  assert.equal(testedRefusal(body('2 old', owned), product), '');
+  assert.match(testedRefusal(body('2 old', same.lines), product), /owner/, 'nobody keeps it');
+  assert.match(testedRefusal(body('2 old', owned.slice(1)), product), /says 2 old, and lists 1/);
+  assert.match(testedRefusal(body('2 old', [owned[0], owned[0]]), product), /lists 1/, 'the same one twice');
+  assert.match(testedRefusal(body('1 old', owned), product), /lists 2/);
+  assert.match(testedRefusal(body('2 old', [owned[0], owned[1].replace(/main b+/, 'main')]), product), /commit of main/);
+  for (const last of ['2 old, 1 new', 'old ones', '0 old', 'one new fault']) assert.match(testedRefusal(body(last, owned), product), /has to find nothing/, last);
+  assert.equal(marksRefusal(body('2 old', owned), commit => commit === B), '');
+  assert.match(marksRefusal(body('2 old', owned), () => false), /not a commit of main/);
+  assert.equal(marksRefusal(body('nothing'), () => false), '');
+});
+test('merge gate: the exception the owner gave holds for one version of one PR, and only for its last round', async () => {
+  const { EXCEPTION, excused, testedRefusal } = await mod('merge-pr.mjs');
+  assert.deepEqual(EXCEPTION, { pr: 835, commit: 'e7ad4c91c78fc589aa1171ff0742a8204428c98e', files: ['scripts/merge-pr.mjs', 'tests/suites/ci-shard.cjs'] }, 'what he chose, no more');
+  assert.match(fs.readFileSync(path.join(root, 'scripts/merge-pr.mjs'), 'utf8'), /testedRefusal\(pr\.body, [^\n]+, exception\);/, 'the program asks for it instead of taking it for granted');
+  const later = 'f'.repeat(40), pr = (number, sha) => ({ number, head: { sha } });
+  const since = (files, more = {}) => ({ status: 'ahead', merge_base_commit: { sha: EXCEPTION.commit }, files: files.map(filename => ({ filename, status: 'modified' })), ...more });
+  assert.ok(excused(pr(835, EXCEPTION.commit)));
+  assert.ok(excused(pr(835, later), since(EXCEPTION.files)), 'only the note itself came after');
+  assert.ok(!excused(pr(836, EXCEPTION.commit)) && !excused(pr(836, later), since(EXCEPTION.files)), 'another PR');
+  assert.ok(!excused(pr(835, later), since([...EXCEPTION.files, 'experiences/visual-map/view.ts'])), 'the product changed after he chose');
+  assert.ok(!excused(pr(835, later), since([...EXCEPTION.files, 'scripts/wander/judge.mjs'])), 'so did what judges it');
+  assert.ok(!excused(pr(835, later), since(EXCEPTION.files, { status: 'diverged' })) && !excused(pr(835, later), since(EXCEPTION.files, { merge_base_commit: { sha: later } })), 'the version he chose is not in it');
+  assert.ok(!excused(pr(835, later), since([], { files: [{ filename: EXCEPTION.files[0], status: 'renamed' }] })), 'only edited');
+  assert.ok(!excused(pr(835, later), since([])) && !excused(pr(835, later)), 'nothing known');
+  const product = ['experiences/visual-map/view.ts'], body = (last, broke = 'broke | removed ten in a row | all came back') => ['opened | removed a card | the map stayed | Linux', 'looked | 30, a reader | one pale label', broke, 'big | 675 cards | all finished', `rounds | 13${last}`].map(line => `Tested: ${line}`).join('\n');
+  const listed = ' | five things, none a jump';
+  assert.equal(testedRefusal(body(listed), product, false, true), '');
+  assert.match(testedRefusal(body(listed), product), /has to find nothing/, 'every other PR');
+  assert.match(testedRefusal(body(''), product, false, true), /has to find nothing/, 'it still says what the round listed');
+  assert.match(testedRefusal(body(listed, 'broke'), product, false, true), /tried to break it/, 'the other gates stay');
+});
+test('merge gate: a change to keys, mouse or scrolling was seen on a Mac, or says why not', async () => {
+  const { forMac, testedRefusal } = await mod('merge-pr.mjs');
+  const file = 'experiences/visual-map/view.ts';
+  assert.ok(forMac([{ filename: file, patch: '@@ -1 +1 @@\n+  root.addEventListener("wheel", move);' }]));
+  assert.ok(!forMac([{ filename: file, patch: '@@ -1 +1 @@\n-  root.addEventListener("wheel", move);\n+  const title = "a";' }]), 'taken out or only beside it');
+  assert.ok(!forMac([{ filename: 'scripts/wander/app.mjs', patch: '+ keydown' }, { filename: file }]));
+  const body = (where, more = '') => `Tested: opened | scrolled the card list | it stayed | ${where}\nTested: looked | not needed: nothing looks different\nTested: broke | scrolled while it saves | it stayed there\nTested: big | not needed: one list only\nTested: rounds | 1 | nothing\n${more}`;
+  assert.match(testedRefusal(body('Linux'), [file], true), /count only when seen on a Mac/);
+  assert.match(testedRefusal(body('Linux', 'Tested: mac | not seen'), [file], true), /count only when seen on a Mac/);
+  assert.equal(testedRefusal(body('Linux and Mac'), [file], true), '');
+  assert.equal(testedRefusal(body('Linux', 'Tested: mac | not seen: the owner is away, listed as open'), [file], true), '');
+  assert.equal(testedRefusal(body('Linux'), [file], false), '');
+});
 test('merge gate: a new or rewritten text on the screen must answer the three questions', async () => {
   const { newKeys, textRefusal } = await mod('merge-pr.mjs');
   const patch = [

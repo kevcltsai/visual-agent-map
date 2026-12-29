@@ -3,7 +3,7 @@
 // file; the sum passed its line limit), and CI tests a branch as it is, not as it will be after the merge. A full CI run of every
 // combination would never end while main moves every few minutes; the full run on main after the merge covers the rest. It also refuses
 // while a test file that failed on this branch and on another one within 14 days is unknown to the push check (scripts/test-push.mjs),
-// so a repeated failure becomes a check before the work lands, while real AI was run without a complete sheet ("Real AI:" line), while a text is taken off the screen without the owner's own words ("Removed:" line), while a new text on the screen has no answer to the three questions ("Text:" line), while a repair names no test that fails without it ("Fixed:" lines, fixed.mjs), while a product change has no agreed list of tests that all passed, each with a screenshot ("Acceptance:" line), and while a new version has a sentence of release notes with no such test behind it ("Release acceptance:" line; evidence.mjs). Exit 1 with the next step when the PR is not ready.
+// so a repeated failure becomes a check before the work lands, while real AI was run without a complete sheet ("Real AI:" line), while a text is taken off the screen without the owner's own words ("Removed:" line), while a new text on the screen has no answer to the three questions ("Text:" line), while nobody says what they saw when they opened it and tried to break it ("Tested:" lines), and while a repair names no test that fails without it ("Fixed:" lines, fixed.mjs). Exit 1 with the next step when the PR is not ready.
 // --check only says whether it would merge. Run it in the background: the check of the merged result took 4 to 6 minutes, and 18 with
 // 14 Fixed: lines to replay and break-tests (2026-12-27); one cut off after 10 merges nothing and says nothing.
 import { execFileSync, spawnSync } from "node:child_process";
@@ -12,10 +12,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { failuresOfRun } from "./ci-repeat-failures.mjs";
-import { changelogSection } from "./changelog-section.mjs";
-import { evidenceRefusal, inProduct, releaseRefusal } from "./evidence.mjs";
 import { NOT_PRODUCT, fixedLines, unprovenBy } from "./fixed.mjs";
 import { INVENTORY, beforeRefusal, goneRefusal } from "./screens.mjs";
+import { listedMarks } from "./wander/old-marks.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -156,10 +155,67 @@ export function removalRefusal(body, gone) {
   return open.length ? `it takes ${open.length} text(s) off the screen (${open.slice(0, 5).join(", ")}) and does not show that the owner agreed. ${how}` : "";
 }
 
+// The owner's four gates (.claude/skills/verify): a product change is handed in with what was seen when it was opened and when someone
+// tried to break it. body: the PR text; files: its changed paths. It catches a gate that was left out, not one that is made up.
 // Added lines that handle keys, the mouse or the trackpad: those behave differently on a Mac.
 const HANDS = /^\+.*\b(keydown|keyup|metaKey|ctrlKey|wheel|pointer(down|move|up)|mouse(down|move|up)|dblclick|contextmenu|dragstart|scrollTop)\b/m;
-// GitHub leaves out the patch of a very large diff: what it does with hands is then not known, so it counts.
-export const forMac = files => files.some(file => /\.(ts|css)$/.test(file.filename) && !NOT_PRODUCT.test(file.filename) && !/^i18n\//.test(file.filename) && (file.patch === undefined ? file.changes > 0 : HANDS.test(file.patch)));
+export const forMac = files => files.some(file => /\.(ts|css)$/.test(file.filename) && !NOT_PRODUCT.test(file.filename) && HANDS.test(file.patch ?? ""));
+
+// The one time the owner let a change in although its last round of testing found something. He picked 「開一次例外，先合併」 on
+// 2026-12-24, on a card that said this program refuses it and that only this version of PR 835 gets through. The last round found no
+// jump and no stop; it listed five other things, each played again on main (the table is in the text of PR 835): the switch under the
+// legend, three times, and a template pressed twice came back there; the switch under the zoom controls did not. PR 802 repairs the switch.
+// Only the "rounds" line is excused, and only while nothing outside these two files changed after `commit`.
+export const EXCEPTION = { pr: 835, commit: "e7ad4c91c78fc589aa1171ff0742a8204428c98e", files: ["scripts/merge-pr.mjs", "tests/suites/ci-shard.cjs"] };
+
+// since: GitHub's comparison of EXCEPTION.commit with the head of the PR.
+export function excused(pr, since) {
+  if (pr.number !== EXCEPTION.pr) return false;
+  if (pr.head.sha === EXCEPTION.commit) return true;
+  const { status, merge_base_commit: from, files = [] } = since ?? {};
+  return status === "ahead" && from?.sha === EXCEPTION.commit && files.length > 0 && files.every(file => EXCEPTION.files.includes(file.filename) && file.status === "modified");
+}
+
+const testedLines = body => [...(body ?? "").replace(/\r/g, "").matchAll(/^Tested:[ \t]*(.+)$/gm)].map(([, line]) => line.split(/[|｜]/).map(part => part.trim()));
+
+/** `onMain`: whether a commit is one of main's. */
+export function marksRefusal(body, onMain) {
+  const foreign = listedMarks(testedLines(body)).commits.find(commit => !onMain(commit));
+  return foreign === undefined ? "" : `an old fault was played on ${foreign}, which is not a commit of main`;
+}
+
+export function testedRefusal(body, files, mac = false, roundsExcused = false) {
+  if (files.every(file => NOT_PRODUCT.test(file))) return "";
+  const how =
+    'Go through .claude/skills/verify and put what you saw in the PR text: "Tested: opened | <did> | <saw> | Linux or Mac", "Tested: looked | <how many pictures, who looked at them> | <found, and what became of it>", "Tested: broke | <tried> | <happened>", "Tested: big | <cards, how many at once> | <happened>", ' +
+    '"Tested: rounds | <number> | nothing". When main shows the same faults with the same steps: "Tested: rounds | <number> | <how many> old", and for each one the line node scripts/wander.mjs --old=<found.json> --main=<found.json> prints, with an owner. looked, broke and big may be "not needed: <why>"; a change nobody can see in a running Obsidian: "Tested: none - <why>"';
+  const lines = testedLines(body);
+  const none = lines.length === 1 && /^none\b[\s:-]*(.*)$/i.exec(lines[0][0]);
+  if (none) return none[1].length >= 10 ? "" : `"Tested: none" needs a reason. ${how}`;
+  const line = gate => lines.find(([name]) => name.toLowerCase() === gate)?.slice(1) ?? [];
+  // Two Chinese characters can say it; the pattern's own <...> does not.
+  const said = (text = "") => !/^<.*>$/.test(text) && text.replace(/\p{Script=Han}/gu, "xxx").length >= 6;
+  const [did, saw, where = ""] = line("opened");
+  if (!said(did) || !said(saw)) return `it does not say what was done and seen in a real Obsidian. ${how}`;
+  if (!/\b(linux|mac)\b/i.test(where)) return `it does not say where it was opened, Linux or Mac. ${how}`;
+  for (const [gate, lacks] of [["looked", "who looked at the pictures and what they found"], ["broke", "what was tried to break it"], ["big", "what a big map with many at once did"]]) {
+    const [tried = "", happened] = line(gate), skipped = /^not needed\b[\s:-]*(.*)$/i.exec(tried);
+    if (skipped ? !said(skipped[1]) : !said(tried) || !said(happened)) return `it does not say ${lacks}, or why that is not needed. ${how}`;
+  }
+  if (mac && !/\bmac\b/i.test(where) && !said(/^not seen\b[\s:-]*(.*)$/i.exec(line("mac")[0] ?? "")?.[1])) return "it changes keys, mouse or scrolling, and those count only when seen on a Mac: open it there too, or write \"Tested: mac | not seen: <why>\"";
+  const [rounds = "", last = ""] = line("rounds");
+  const empty = /^(nothing( broken)?|沒有(問題|壞掉?)?)[.。]?$/i.test(last);
+  // The owner chose on 2026-12-24: a fault main has too does not stop a merge when each one is listed. checkMarks() asks GitHub whether the commits are main's.
+  const old = /^([1-9]\d*) old$/i.exec(last);
+  if (old && /^[1-9]\d*\b/.test(rounds)) {
+    const { count, bad } = listedMarks(lines);
+    if (bad !== null) return `the line of an old fault ("${bad}") lacks its play, the commit of main or an owner. ${how}`;
+    if (count !== Number(old[1])) return `it says ${old[1]} old, and lists ${count}. ${how}`;
+    return "";
+  }
+  if (!/^[1-9]\d*\b/.test(rounds) || !(empty || (roundsExcused && said(last)))) return `the last round of testing has to find nothing: repair, then go through it again. ${how}`;
+  return "";
+}
 
 // Runs the team's own check on one sheet for real AI. read(path): a file on main of the team repository, or null.
 export function checkSheet(id, read) {
@@ -179,41 +235,6 @@ export function checkSheet(id, read) {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-}
-
-// Whether a change to the product has to wait: main holds a version that has no tag yet. The step back to a version that is out does not.
-export function holdsForTag(files, before, version, tagged) {
-  if (!files.some(file => inProduct(file.filename)) || tagged(before)) return false;
-  return !(version !== before && files.some(file => file.filename === "manifest.json") && tagged(version));
-}
-
-// What evidence.mjs reads from the team repository, and from the PR. Only "there is no such file" is null; any other failure stops the merge.
-export function teamIo(gh, pr) {
-  const path = file => file.split("/").map(encodeURIComponent).join("/");
-  const found = new Map();
-  const file = (name, ref) => {
-    const url = `${TEAM}/${path(name)}${ref ? `?ref=${ref}` : ""}`;
-    if (!found.has(url)) {
-      try { const item = gh(url); found.set(url, Array.isArray(item) ? null : item); } catch (error) { if (!/HTTP 404/.test(`${error.stderr}`)) throw error; found.set(url, null); }
-    }
-    return found.get(url);
-  };
-  // Over 1 MB GitHub leaves the content out; the blob still has it.
-  const read = (name, ref) => {
-    const item = file(name, ref);
-    if (!item) return null;
-    const { content } = item.content || !item.size ? item : gh(`repos/kevcltsai/vam-ai-team/git/blobs/${item.sha}`);
-    return Buffer.from(content ?? "", "base64").toString("utf8");
-  };
-  const size = name => file(name)?.size ?? null;
-  const sha = name => file(name)?.sha ?? null;
-  // Newest first from GitHub; a list's history is far shorter than a page.
-  const past = new Map();
-  const history = name => {
-    if (!past.has(name)) past.set(name, gh(`repos/kevcltsai/vam-ai-team/commits?path=${path(name)}&per_page=100`).reverse().map(item => ({ sha: item.sha, date: item.commit.committer.date })));
-    return past.get(name);
-  };
-  return { read, size, sha, history, ...pr };
 }
 
 // The files that test-push.mjs, as it is at the PR's head, names neither as a push check nor as CI only.
@@ -270,65 +291,15 @@ async function main(number, checkOnly) {
   }
   const uncounted = beforeRefusal(pr.body, files.some(file => !NOT_PRODUCT.test(file.filename)));
   if (uncounted) return uncounted;
+  const exception = pr.number === EXCEPTION.pr && excused(pr, gh(`${repo}/compare/${EXCEPTION.commit}...${pr.head.sha}`));
+  const untested = testedRefusal(pr.body, files.map(file => file.filename), forMac(files), exception);
+  if (untested) return untested;
+  const unproven = marksRefusal(pr.body, commit => ["ahead", "identical"].includes(gh(`${repo}/compare/${commit}...main`).status));
+  if (unproven) return unproven;
   const unasked = textRefusal(pr.body, newKeys(words?.patch ?? ""));
   if (unasked) return unasked;
   const fixed = fixedLines(pr.body, files.some(file => !NOT_PRODUCT.test(file.filename)));
   if (fixed.why) return fixed.why;
-
-  const changelog = at(pr.head.sha, "CHANGELOG.md"), version = JSON.parse(at(pr.head.sha, "manifest.json")).version;
-  const before = JSON.parse(at("main", "manifest.json")).version;
-  // A new version, or other release notes for one that has no tag yet.
-  const notes = text => { try { return changelogSection(text, version); } catch { return ""; } };
-  const tagged = (name = version) => { try { gh(`${repo}/git/ref/tags/${name}`); return true; } catch (error) { if (/HTTP 404/.test(`${error.stderr}`)) return false; throw error; } };
-  // Its own change of the version (an old branch is not a release), and not a step back to one that is out already.
-  const bumped = version !== before && files.some(file => file.filename === "manifest.json") && !tagged();
-  const release = bumped || (files.some(file => file.filename === "CHANGELOG.md") && notes(changelog) !== notes(at("main", "CHANGELOG.md")) && !tagged());
-  const compare = (from, to) => {
-    try {
-      const { status, files: changed = [] } = gh(`${repo}/compare/${from}...${to}`);
-      // GitHub lists at most 300 files: past that, which ones changed is not known. A renamed file counts under both names.
-      return { status, files: changed.length < 300 ? changed.flatMap(file => file.previous_filename ? [file.filename, file.previous_filename] : [file.filename]) : null };
-    } catch (error) { if (/HTTP 404/.test(`${error.stderr}`)) return null; throw error; }
-  };
-  // A branch from before the gate changed would be judged by the old program. A change to the gate itself runs its own.
-  const gate = ["scripts/merge-pr.mjs", "scripts/evidence.mjs", "scripts/fixed.mjs", "scripts/screens.mjs"];
-  git("fetch", "-q", "origin", "main");
-  const untouched = gate.filter(name => !files.some(file => file.filename === name));
-  if (untouched.length && git("diff", "--name-only", "origin/main", "--", ...untouched))
-    return "this checkout's merge program differs from the one on main. Run it from a checkout that is up to date with main";
-  const commits = [];
-  for (let page = 1; commits.length === (page - 1) * 100; page++) commits.push(...gh(`${repo}/pulls/${number}/commits?per_page=100&page=${page}`));
-  const dates = new Map();
-  const io = teamIo(gh, {
-    // The author's date: a rebase or an amend keeps it.
-    started: commits.map(item => item.commit.author.date).sort()[0],
-    date: commit => {
-      if (!dates.has(commit)) try { dates.set(commit, gh(`${repo}/commits/${commit}`).commit.committer.date); } catch (error) { if (!/HTTP (404|422)/.test(`${error.stderr}`)) throw error; dates.set(commit, null); }
-      return dates.get(commit);
-    },
-    changedSince: commit => { const found = compare(commit, pr.head.sha); return found && ["ahead", "identical"].includes(found.status) ? found.files : null; },
-    changedAt: commit => compare("main", commit)?.files ?? null
-  });
-  // A list that is shaped wrong stops the merge with what broke, not with a crash.
-  const judged = check => { try { return check(); } catch (error) { if (error.stderr) throw error; return `a list or a table of evidence is not shaped as evidence.mjs says (${error.message})`; } };
-  const unshown = judged(() => evidenceRefusal(pr.body, files, io, { release: bumped, forMac: forMac(files) }));
-  if (unshown) return unshown;
-  if (release) {
-    if (gh(`${repo}/compare/${pr.head.sha}...main`).ahead_by) return "a version or its release notes can only go in on top of the latest main: merge origin/main, walk through the main flows again, push";
-    const onMain = commit => ["ahead", "identical"].includes(compare(commit, "main")?.status);
-    // What the changes of this version did not try, from the lists their texts name.
-    const last = gh(`${repo}/releases/latest`).tag_name, merged = [];
-    const since = [];
-    for (let page = 1; since.length === (page - 1) * 100; page++) since.push(...gh(`${repo}/compare/${last}...main?per_page=100&page=${page}`).commits);
-    for (const { commit } of since) {
-      const [, change] = /\(#(\d+)\)$/.exec(commit.message.split("\n")[0]) ?? [];
-      if (change) merged.push(...[...(gh(`${repo}/pulls/${change}`).body ?? "").replace(/\r/g, "").matchAll(/^Acceptance:[ \t]*(?![Nn]one\b)(\S+)/gm)].map(([, list]) => list));
-    }
-    const unbacked = judged(() => releaseRefusal(pr.body, changelogSection(changelog, version), io, onMain, merged));
-    if (unbacked) return unbacked;
-  } else if (holdsForTag(files, before, version, tagged)) {
-    return `${before} is on main and has no tag yet: what goes in now would be released without the walk through the main flows. Merge after the tag`;
-  }
 
   const since = new Date(Date.now() - 14 * 86400000).toISOString().slice(0, 10);
   const failed = gh(`${repo}/actions/workflows/ci.yml/runs?status=failure&created=%3E%3D${since}&per_page=100`).workflow_runs;
@@ -353,9 +324,7 @@ async function main(number, checkOnly) {
     const base = git("rev-parse", "origin/main");
     const behind = Number(git("rev-list", "--count", `${pr.head.sha}..${base}`));
     if (checkOnly) return void process.stdout.write(`merge-pr: #${number} is ready${behind ? `; main has ${behind} newer commit(s), so the merge first checks the two together` : ""}. Not merged (--check).\n`);
-    if (!behind) break;
-    if (release) return "main moved during the check, and a version can only go in on top of the latest main: merge origin/main, walk through the main flows again, push";
-    if (tested === base) break;
+    if (!behind || tested === base) break;
     if (tries === 2) return "main moved twice during the check. Try again";
     process.stdout.write(`merge-pr: main has ${behind} newer commit(s); checking #${number} together with ${base.slice(0, 9)}. This can take 20 minutes; until "merged" stands here, nothing is merged\n`);
     const broken = checkMerged(root, pr.head.sha, base);

@@ -15,9 +15,19 @@ export function oldMarks(here, main) {
   const there = new Set(main.found.map(fault => fault.key));
   const play = [`seed ${here.seed}`, `${here.cards} cards`, `${here.rounds} rounds`, `${here.limit} steps`, here.view, ...(here.many ? ["many"] : [])].join(", ");
   return {
-    lines: here.found.filter(fault => there.has(fault.key)).map(fault => `old on main too: ${fault.key} (${play}, main ${main.commit}), kept by: ?`),
+    lines: here.found.filter(fault => there.has(fault.key)).map(fault => `Tested: old | ${fault.key.replace(/[|｜]/g, " / ")} | ${play} | main ${main.commit} | owner: ?`),
     fresh: here.found.filter(fault => !there.has(fault.key)).map(fault => fault.key),
     refusal: ""
   };
 }
 
+/** The old faults a PR text lists (its "Tested: old" lines, split at |): the commits of main they were played on, or what is missing. */
+export function listedMarks(lines) {
+  const marks = lines.filter(([name]) => name.toLowerCase() === "old").map(([, what = "", play = "", main = "", owner = ""]) => ({
+    what,
+    ok: what.length >= 4 && /\bseed \d+, \d+ cards, \d+ rounds, \d+ steps\b/.test(play) && /^main [0-9a-f]{40}$/.test(main) && /^owner: *[^\s?<].*$/.test(owner),
+    commit: main.slice(5)
+  }));
+  const bad = marks.find(mark => !mark.ok);
+  return { count: new Set(marks.map(mark => mark.what)).size, bad: bad?.what ?? null, commits: [...new Set(marks.map(mark => mark.commit))] };
+}

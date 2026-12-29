@@ -29,6 +29,8 @@ run("npm", ["run", "build"]);
 
 const changed = git("diff", "--name-only", "--", "styles.css").stdout.trim();
 if (changed) throw new Error(`A plain npm run build does not reproduce the committed files (the scan would report a build mismatch):\n${changed}`);
+// The formal scan warns "Electron IPC" (0.41.0); the preview scan and the lint rules do not see it.
+if (readFileSync("main.js", "utf8").includes("ipcRenderer")) throw new Error("main.js names ipcRenderer: the official scan warns about Electron IPC.");
 if (channel.release === manifest.version) {
   const banner = readFileSync("main.js", "utf8").slice(0, 400);
   if (!banner.includes(`Visual Agent Map release ${manifest.version}`)) throw new Error(`release-channel.json names ${manifest.version} but main.js does not carry the "Visual Agent Map release ${manifest.version}" banner.`);

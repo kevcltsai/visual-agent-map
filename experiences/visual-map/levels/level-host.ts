@@ -4,6 +4,7 @@ import type VisualAgentMapPlugin from "../../../main";
 import type { MapNode } from "../../../map-model";
 import type { AnnotatedImageItem } from "../canvas-items";
 import type { CardMarks } from "../card-marks";
+import type { CardRunShown } from "../card-run-chip";
 import type { CardMenu } from "../card-menu";
 import type { CardTextEdit } from "../card-text-edit";
 import type { CardToolbar } from "../card-toolbar";
@@ -45,7 +46,7 @@ export type LevelCanvas = Pick<
 >;
 export type CardSource = Pick<
   LevelCards,
-  "forget" | "still" | "of" | "countNames" | "partsOf" | "titleOf" | "tagOf" | "chipOf" | "markFolded" | "unchecked"
+  "forget" | "still" | "of" | "countNames" | "partsOf" | "titleOf" | "tagOf" | "runOf" | "markFolded" | "unchecked"
 >;
 /** The pictures explained by cards, as they are read: their file, the words of their cards in the tone that shows, and the buttons that choose it. */
 export interface PictureReading {
@@ -168,6 +169,6 @@ export interface LevelViewHost {
   /** What a key does on a card of the map: remove it, move it among its siblings, add one, rename it. */
   cardKey(event: KeyboardEvent, el: HTMLElement, node: MapNode): void;
   researchAgain(id: string): void;
-  /** Opens the report window with the failure of this card. Undefined: there is nowhere to send it to. */
-  reportFailure(id: string): (() => void) | undefined;
+  /** What AI work on this card says of itself, and the buttons that act on it. */
+  runOf(id: string): CardRunShown | null;
 }

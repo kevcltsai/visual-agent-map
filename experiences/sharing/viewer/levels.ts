@@ -243,7 +243,7 @@ export function createLevels(told: SharePayload["levels"], mapId: string, port: 
     cardTextEdit: () => ({ namingCard: null, paintCardNameEdit: () => createViewerElement(port.doc, "input") }),
     cardKey: none,
     researchAgain: none,
-    reportFailure: () => undefined
+    runOf: () => null
   };
   const view = new MapLevels(host);
   // The page is drawn beside the map, in the same box.

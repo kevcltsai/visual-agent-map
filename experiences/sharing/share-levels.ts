@@ -71,7 +71,9 @@ export function shareReadings(
     plain: () => ({ previewNote: (_id: string, note: Note) => note, lacksSummary: () => false }),
     mapCanvas: () => ({ cardEls: new Map<string, HTMLElement>() }),
     suggested: () => ({ cards: { of: () => [], textWithout: (_id: string, text: string) => text } }),
-    refs: () => ({ linked: { titleOf: () => undefined, cardOf: () => undefined } })
+    refs: () => ({ linked: { titleOf: () => undefined, cardOf: () => undefined } }),
+    // The file says nothing of the AI work on a card.
+    runOf: () => null
   } as unknown as LevelViewHost;
   const cards = new LevelCards(
     host,

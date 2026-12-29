@@ -2840,10 +2840,12 @@ test('live sources on the card: searches then pages, three lines at most, gone o
   const view = new VisualAgentMapView({ app: {} }, attachTopicRuns({ settings: { ...DEFAULT_SETTINGS, language: 'en' } }));
   const store = new ResearchProgressStore();
   const idea = { title: 'T', summary: '' };
+  view.plugin.researchProgress = store;
+  const lists = note => { view.notes = new Map([['a', note]]); return view.cardRunStates.instead({ id: 'a', path: 'a.md' })?.kind === 'sources'; };
   store.begin('a.md', 'x', 0);
-  assert.equal(view.researchPaint.cardShowsSources(store.get('a.md'), idea), false, 'nothing to list while waiting');
+  assert.equal(lists(idea), false, 'nothing to list while waiting');
   store.stage('a.md', 'x', 'searching', 1, 'first query');
-  assert.equal(view.researchPaint.cardShowsSources(store.get('a.md'), idea), true);
+  assert.equal(lists(idea), true);
   assert.equal(view.researchStageClock.researchStageText(store.get('a.md'), false), 'Searching', 'the chip leaves the query to the list');
   let list = el('ul'); view.hoverPreview.fillCardSources(list, store.get('a.md'));
   assert.deepEqual(lines(list), [['vam-card-source is-search is-current', 'first query']]);
@@ -2852,11 +2854,11 @@ test('live sources on the card: searches then pages, three lines at most, gone o
   for (const url of ['https://www.a.org/1', 'https://b.org/2', 'https://c.org/3']) store.source('a.md', 'x', { kind: 'page', url });
   list = el('ul'); view.hoverPreview.fillCardSources(list, store.get('a.md'));
   assert.deepEqual(lines(list), [['vam-card-source is-page', 'b.org'], ['vam-card-source is-page is-current', 'c.org']]);
-  assert.equal(view.researchPaint.cardShowsSources(store.get('a.md'), { title: 'T', summary: 'A stored summary' }), false, 'a stored summary stays');
+  assert.equal(lists({ title: 'T', summary: 'A stored summary' }), false, 'a stored summary stays');
   store.stage('a.md', 'x', 'writing', 3);
-  assert.equal(view.researchPaint.cardShowsSources(store.get('a.md'), idea), true, 'still listed until the preview arrives');
+  assert.equal(lists(idea), true, 'still listed until the preview arrives');
   store.preview('a.md', 'x', { summary: 'Preview' });
-  assert.equal(view.researchPaint.cardShowsSources(store.get('a.md'), idea), false);
+  assert.equal(lists(idea), false);
 });
 
 // Four-level preview: the synthesis writes carry the AI preview only with the AI's own text.

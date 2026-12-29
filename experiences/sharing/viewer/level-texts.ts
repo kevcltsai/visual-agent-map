@@ -205,7 +205,7 @@ function textsWith(
     // In another language they are told by the translated summary, as beside the card.
     const over = host.translated() ? overIn(id, says, bullets, !tree.parent(id)) : list(says.over);
     // Every card of the map has a status, and the small cards keep room for its mark.
-    const mark = marksOf(drawn, "complete", pressOf);
+    const mark = marksOf(drawn, "complete", "", pressOf);
     const picture = pictureOf(item);
     return {
       id,
@@ -315,7 +315,7 @@ function textsWith(
     countNames: () => {},
     partsOf: ({ id }) => partsIn(id, host.info.has(id) ? readingOf(host.info.get(id)!).parts : undefined),
     tagOf: id => of(id).tag?.text,
-    chipOf: () => null,
+    runOf: () => null,
     markFolded: () => {},
     unchecked: id => host.info.get(id)?.uncheckedPoints === true
   };

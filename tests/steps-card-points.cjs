@@ -128,7 +128,7 @@ test('what someone wrote as a list, or in a line or two, stands there as it is',
 
 const cardsOf = (note, { top = false, older = () => false } = {}) => {
   const notes = { get: id => (id === 'a' ? { title: 'A', detail: '', preview: '', ...note } : undefined) };
-  const host = { session: () => ({ map: { nodes: [{ id: 'a', path: 'x/A.md' }] }, notes }), plain: () => ({ previewNote: (_, shown) => shown, lacksSummary: () => false }), mapCanvas: () => ({ cardEls: new Map() }), suggested: () => ({ cards: { textWithout: (_, text) => text } }), refs: () => ({ linked: { cardOf: () => undefined, titleOf: () => undefined } }) };
+  const host = { session: () => ({ map: { nodes: [{ id: 'a', path: 'x/A.md' }] }, notes }), plain: () => ({ previewNote: (_, shown) => shown, lacksSummary: () => false }), runOf: () => null, mapCanvas: () => ({ cardEls: new Map() }), suggested: () => ({ cards: { textWithout: (_, text) => text } }), refs: () => ({ linked: { cardOf: () => undefined, titleOf: () => undefined } }) };
   return new LevelCards(host, () => ({ kids: () => [], parent: () => (top ? null : 'up') }), () => !older());
 };
 const cardOf = (note, { older = false, ...at } = {}) => cardsOf(note, { ...at, older: () => older }).of('a');

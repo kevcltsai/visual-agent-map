@@ -20,7 +20,7 @@ import type { HoverCard } from "./hover-card";
 import type { UiParts } from "./ui-parts";
 import { checkWords, type NoteCheckHere } from "./note-check-view";
 import type { StageWords } from "./chat-live-stage";
-import type { ResearchStageClock } from "./research-stage-clock";
+import type { CardRunStates } from "./card-run-state";
 
 /** What the card's AI menu and its work need beyond the topic chat's own host. */
 export interface CardAiHost extends TopicChatWindowHost {
@@ -29,7 +29,7 @@ export interface CardAiHost extends TopicChatWindowHost {
   uiParts(): UiParts;
   hoverPreview(): Pick<HoverCard, "close">;
   noteCheck(): Pick<NoteCheckHere, "off" | "last" | "start" | "open" | "unchecked">;
-  researchStageClock(): Pick<ResearchStageClock, "cardStage">;
+  cardRunStates(): Pick<CardRunStates, "stage">;
 }
 
 /** Starts one card's work (TopicChatWindows.submitTopicChatNow): true when it started. */
@@ -447,7 +447,7 @@ export class CardAi {
    */
   private stageWords({ kind, entry }: NonNullable<CardAi["work"]>): StageWords | null {
     const step = entry.session.step;
-    const stage = this.host.researchStageClock().cardStage(step?.id ?? entry.nodeId);
+    const stage = this.host.cardRunStates().stage(step?.id ?? entry.nodeId);
     if (stage) return stage;
     return (step?.kind ?? kind) === "research" ? { text: t("ui.ai_running") } : null;
   }

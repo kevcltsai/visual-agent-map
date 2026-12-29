@@ -2,6 +2,7 @@
 import { t } from "./level-words";
 import type { CardDepth } from "../../../core/card-depth";
 import type { TrustLevel } from "../../../core/card-trust";
+import { researchClass, runChipClass, runChipParts, type CardRunShown, type RunChip } from "../card-run-chip";
 import { drawSheets } from "../depth-sheets";
 import { showTrust } from "../trust-frame";
 import type { CardPart } from "./card-words";
@@ -64,6 +65,7 @@ export const UNMARKED = { tag: null, change: "", status: "", failed: "", look: {
 export function marksOf(
   card: HTMLElement | undefined,
   status: string,
+  failed: string,
   pressOf: (tag: HTMLElement) => ((at: HTMLElement) => void) | undefined
 ): Pick<LevelCard, "tag" | "change" | "status" | "failed" | "look"> {
   const tag = card?.querySelector<HTMLElement>(":scope > :is(.vam-change-tag, .vam-proof-tag)");
@@ -76,7 +78,7 @@ export function marksOf(
       border: card?.dataset.topicStyleBorder,
       size: card?.dataset.topicStyleSize
     },
-    failed: card?.querySelector(":scope > .vam-card-error")?.getAttribute("title") ?? ""
+    failed
   };
 }
 
@@ -231,21 +233,16 @@ export function drawFace(parent: HTMLElement, card: LevelCard, given: FaceLook):
   }
   return el;
 }
-/** The words beside a chip that the AI has not answered for long. */
-export const slowBeside = (chip: HTMLElement): Element | null =>
-  chip.parentElement?.querySelector(":scope > .vam-research-slow") ?? null;
-/** What runs on a card, said as the map's own card says it. */
-export function statusOf(from: HTMLElement, chip: HTMLElement): HTMLElement {
+/** What runs on a card, said as the map's own card says it. `slow`: that the AI has not answered for long, part of what the card says. */
+export function statusOf(run: RunChip, slow: string, chip: HTMLElement): HTMLElement {
+  chip.className = `${runChipClass(run)} vam-level-status${slow ? " is-slow" : ""}`;
   // The step, the stage and the time stand apart on the map's card by room alone, which their words don't carry.
   // The time brings its own separator along.
-  // That the AI has not answered for long stands beside the chip there; it is part of what the card says.
-  const slow = slowBeside(from);
-  chip.className = `${from.className} vam-level-status${slow ? " is-slow" : ""}`;
-  const parts = [...Array.from(from.children), ...(slow ? [slow] : [])].flatMap(part => {
-    const text = part.textContent?.replace(/^[\s·・]+|\s+$/g, "");
-    return text ? [{ cls: part.className.replace("vam-status ", ""), text }] : [];
+  const parts = [...runChipParts(run), { cls: researchClass("slow"), text: slow }].flatMap(({ cls, text }) => {
+    const words = text.replace(/^[\s·・]+|\s+$/g, "");
+    return words ? [{ cls, text: words }] : [];
   });
-  const said = parts.length > 1 ? parts.map(part => part.text).join(" · ") : (from.textContent ?? "");
+  const said = parts.length > 1 ? parts.map(part => part.text).join(" · ") : run.text;
   if (chip.textContent !== said) {
     chip.textContent = parts.length > 1 ? "" : said;
     // Each part in its own place, as there: where it is narrow the stage gives way, never the step or the time.
@@ -256,23 +253,22 @@ export function statusOf(from: HTMLElement, chip: HTMLElement): HTMLElement {
   return chip;
 }
 
-/** What the head shows of the buttons of a run on the card behind: its class here, and the button there. (Not a list of pairs: two opening square brackets read as a note link in the exported page.) */
-const RUN_BUTTONS = { "vam-read-stop": ".vam-node-stop", "vam-read-resend": ".vam-node-resend" };
-
-/** The buttons of the card behind that stop its run or send a slow one again, shown in this head as well; gone when there is none. */
-export function mirrorRun(head: HTMLElement, behind: (selector: string) => HTMLElement | null | undefined): void {
-  for (const [cls, selector] of Object.entries(RUN_BUTTONS)) {
-    const label = behind(selector)?.textContent;
+/** The buttons that stop the run of a card or send a slow one again, in this head; gone when there is none. `now`: asked again at each press. */
+export function drawRunButtons(head: HTMLElement, now: () => CardRunShown | null): void {
+  const run = now();
+  for (const kind of ["stop", "resend"] as const) {
+    const cls = `vam-read-${kind}`;
+    const label = run?.[kind]?.text;
     const here = head.querySelector<HTMLElement>(`:scope > .${cls}`);
     if (!label) {
       here?.remove();
       continue;
     }
     const button = here ?? head.createEl("button", { cls, attr: { type: "button" } });
-    if (!here) button.addEventListener("click", () => behind(selector)?.click());
+    if (!here) button.addEventListener("click", () => now()?.[kind]?.press());
     if (button.textContent !== label) button.textContent = label;
     // Why it is offered stands beside the button on the map's card.
-    const why = cls === "vam-read-resend" ? (behind(".vam-research-slow")?.textContent ?? "") : "";
+    const why = kind === "resend" ? run.slow : "";
     if (button.title !== why) button.title = why;
   }
 }

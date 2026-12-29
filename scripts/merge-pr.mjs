@@ -181,6 +181,12 @@ export function checkSheet(id, read) {
   }
 }
 
+// Whether a change to the product has to wait: main holds a version that has no tag yet. The step back to a version that is out does not.
+export function holdsForTag(files, before, version, tagged) {
+  if (!files.some(file => !NOT_PRODUCT.test(file.filename)) || tagged(before)) return false;
+  return !(version !== before && files.some(file => file.filename === "manifest.json") && tagged(version));
+}
+
 // What evidence.mjs reads from the team repository, and from the PR. Only "there is no such file" is null; any other failure stops the merge.
 export function teamIo(gh, pr) {
   const path = file => file.split("/").map(encodeURIComponent).join("/");
@@ -273,7 +279,7 @@ async function main(number, checkOnly) {
   const before = JSON.parse(at("main", "manifest.json")).version;
   // A new version, or other release notes for one that has no tag yet.
   const notes = text => { try { return changelogSection(text, version); } catch { return ""; } };
-  const tagged = () => { try { gh(`${repo}/git/ref/tags/${version}`); return true; } catch (error) { if (/HTTP 404/.test(`${error.stderr}`)) return false; throw error; } };
+  const tagged = (name = version) => { try { gh(`${repo}/git/ref/tags/${name}`); return true; } catch (error) { if (/HTTP 404/.test(`${error.stderr}`)) return false; throw error; } };
   // Its own change of the version (an old branch is not a release), and not a step back to one that is out already.
   const bumped = version !== before && files.some(file => file.filename === "manifest.json") && !tagged();
   const release = bumped || (files.some(file => file.filename === "CHANGELOG.md") && notes(changelog) !== notes(at("main", "CHANGELOG.md")) && !tagged());
@@ -287,7 +293,8 @@ async function main(number, checkOnly) {
   // A branch from before the gate changed would be judged by the old program. A change to the gate itself runs its own.
   const gate = ["scripts/merge-pr.mjs", "scripts/evidence.mjs", "scripts/fixed.mjs", "scripts/screens.mjs"];
   git("fetch", "-q", "origin", "main");
-  if (!files.some(file => gate.includes(file.filename)) && git("diff", "--name-only", "origin/main", "--", ...gate))
+  const untouched = gate.filter(name => !files.some(file => file.filename === name));
+  if (git("diff", "--name-only", "origin/main", "--", ...untouched))
     return "this checkout's merge program differs from the one on main. Run it from a checkout that is up to date with main";
   const commits = [];
   for (let page = 1; commits.length === (page - 1) * 100; page++) commits.push(...gh(`${repo}/pulls/${number}/commits?per_page=100&page=${page}`));
@@ -315,12 +322,12 @@ async function main(number, checkOnly) {
     for (let page = 1; since.length === (page - 1) * 100; page++) since.push(...gh(`${repo}/compare/${last}...main?per_page=100&page=${page}`).commits);
     for (const { commit } of since) {
       const [, change] = /\(#(\d+)\)$/.exec(commit.message.split("\n")[0]) ?? [];
-      if (change) merged.push(...[...(gh(`${repo}/pulls/${change}`).body ?? "").replace(/\r/g, "").matchAll(/^Acceptance:[ \t]*(?!none)(\S+)/gm)].map(([, list]) => list));
+      if (change) merged.push(...[...(gh(`${repo}/pulls/${change}`).body ?? "").replace(/\r/g, "").matchAll(/^Acceptance:[ \t]*(?![Nn]one\b)(\S+)/gm)].map(([, list]) => list));
     }
     const unbacked = judged(() => releaseRefusal(pr.body, changelogSection(changelog, version), io, onMain, merged));
     if (unbacked) return unbacked;
-  } else if (files.some(file => !NOT_PRODUCT.test(file.filename)) && !tagged()) {
-    return `${version} is on main and has no tag yet: what goes in now would be released without the walk through the main flows. Merge after the tag`;
+  } else if (holdsForTag(files, before, version, tagged)) {
+    return `${before} is on main and has no tag yet: what goes in now would be released without the walk through the main flows. Merge after the tag`;
   }
 
   const since = new Date(Date.now() - 14 * 86400000).toISOString().slice(0, 10);

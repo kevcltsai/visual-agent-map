@@ -308,7 +308,12 @@ test('merge-pr: two branches that each pass but break the check together are not
 
 test('merge-pr: a product change needs an agreed list of tests that all passed, each with a screenshot', async () => {
   const { evidenceRefusal, releaseRefusal } = await mod('evidence.mjs');
-  const { forMac, teamIo } = await mod('merge-pr.mjs');
+  const { forMac, teamIo, holdsForTag } = await mod('merge-pr.mjs');
+  const out = name => name === '0.41.0', product = [{ filename: 'core/a.ts' }], back = [{ filename: 'manifest.json' }];
+  assert.ok(holdsForTag(product, '0.41.1', '0.41.0', out), 'a branch from before the new version waits too');
+  assert.ok(holdsForTag(product, '0.41.1', '0.41.1', out));
+  assert.ok(!holdsForTag(product, '0.41.0', '0.41.0', out) && !holdsForTag([{ filename: 'README.md' }], '0.41.1', '0.41.1', out));
+  assert.ok(!holdsForTag(back, '0.41.1', '0.41.0', out), 'the step back');
   const commit = 'a'.repeat(40), trapped = 'b'.repeat(40), message = `cmsg_${'x'.repeat(24)}`;
   const agreed = (id, category) => ({ id, category, description: `${id} 看得到`, steps: ['開舊圖', '補重點'], passes: false });
   const first = [agreed('T1', 'old data'), agreed('L1', 'look'), agreed('B1', 'break')];
@@ -340,6 +345,10 @@ test('merge-pr: a product change needs an agreed list of tests that all passed, 
   put('r/anew.json', list(first), list(first.map(test => pass(test)), { replaces: 'r/ok.json' }));
   team['r/seen.md'] += ' r/anew.json';
   assert.equal(says('Acceptance: r/anew.json', { history: file => file.endsWith('.png') ? io.history(file) : [{ sha: 0, date: file === 'r/anew.json' ? '2027-01-01T11:00:00Z' : '2027-01-01T00:00:00Z' }, { sha: 1, date: '2027-01-01T11:00:00Z' }] }), '', 'as old as the list it replaces');
+  put('r/soft.json', list(first), list(first.map(test => pass(test.id === 'T1' ? { ...test, steps: ['開一張小圖'] } : test)), { replaces: 'r/ok.json' }));
+  versions['r/soft.json'][0] = list(first.map(test => test.id === 'T1' ? { ...test, steps: ['開一張小圖'] } : test), { replaces: 'r/ok.json' });
+  team['r/seen.md'] += ' r/soft.json';
+  assert.match(says('Acceptance: r/soft.json'), /leaves out or rewrites its test T1/);
   put('r/slip.json', 'not json', list(first), 'broken', list(first.map(test => pass(test))));
   team['r/seen.md'] += ' r/slip.json';
   assert.equal(says('Acceptance: r/slip.json'), '', 'a version nobody can read is passed over');
@@ -386,6 +395,8 @@ test('merge-pr: a product change needs an agreed list of tests that all passed, 
   assert.match(release({ notes: [notes[0], { ...notes[1], test: 'T9' }] }), /no passing test T9/);
   assert.match(release({ calibration: { fault: 'x', list: 'r/ok.json', test: 'T1' } }), /was not found/);
   assert.match(release({}, section, () => true), /must never be there/);
+  team['r/release.json'] = JSON.stringify({ calibration: { fault: '舊圖留舊寫法', list: 'r/trap.json', test: 'T1' }, walk: 'r/ok.json', notes });
+  assert.match(releaseRefusal('Release acceptance: r/release.json', section, { ...io, changedSince: () => ['scripts/packed-text.mjs'] }, () => false), /changed after the walk/);
   put('r/trap.json', list(first), list([{ ...down, commit: 'f'.repeat(40) }, first[1], first[2]]));
   assert.match(release(), /there is no such commit/);
   put('r/trap.json', list(first), list([down, first[1], first[2]]));

@@ -121,18 +121,20 @@ export function evidenceRefusal(body, files, io, { release = false, forMac = fal
     // A list written anew, because the old one can no longer pass, is as old as the one it replaces and holds all its tests.
     let since = io.history(path)[0].date;
     if (list.replaces) {
-      const old = parse(io.read(list.replaces));
-      if (!old) return `${path} replaces ${list.replaces}, which is not there`;
-      const lost = old.tests.find(item => !list.tests.some(test => test.id === item.id && test.description === item.description));
-      if (lost) return `${path} replaces ${list.replaces} and leaves out its test ${lost.id}`;
-      since = io.history(list.replaces)[0].date;
+      // Every test any version of the old list ever held, as it was first agreed.
+      const versions = io.history(list.replaces), old = new Map();
+      for (const version of versions) for (const test of parse(io.read(list.replaces, version.sha))?.tests ?? []) if (!old.has(test.id)) old.set(test.id, test);
+      if (!old.size) return `${path} replaces ${list.replaces}, which is not there`;
+      const lost = [...old.values()].find(item => !list.tests.some(test => test.id === item.id && agreed(test) === agreed(item)));
+      if (lost) return `${path} replaces ${list.replaces} and leaves out or rewrites its test ${lost.id}`;
+      since = versions[0].date;
     }
     if (Date.parse(io.started) >= Date.parse(GATE_SINCE) && !(Date.parse(since) < Date.parse(io.started)))
       return `${path} was first written after the work began. What passes is agreed first`;
     for (const kind of KINDS) if (!list.tests.some(test => test.category === kind)) return `${path} has no test of category "${kind}"`;
     for (const commit of new Set(list.tests.filter(test => !withdrawn(test)).map(test => test.commit))) {
       const changed = io.changedSince(commit), then = io.changedAt(commit);
-      if (changed === null || then === null) return `which files changed since ${commit.slice(0, 9)}, the commit ${path} was tried on, cannot be told: the head is not built on it, or over 300 files changed. Try the head again`;
+      if (changed === null || then === null) return `which files changed since ${commit.slice(0, 9)}, the commit ${path} was tried on, cannot be told: the head is not built on it, or over 300 files changed. Try the head again, or split a change that large`;
       // Also what the change held when it was tried: a file put back afterwards is a change too.
       const stale = changed.filter(file => touched.has(file) || (then.includes(file) && inProduct(file)));
       if (stale.length) return `${stale.slice(0, 5).join(", ")} changed after ${path} was tried. The checker tries it again`;
@@ -188,7 +190,7 @@ export function releaseRefusal(body, section, io, onMain, merged = []) {
     return `the checker has to find the fault put in before it passes the walk. ${how}`;
   for (const { commit } of walk.tests.filter(test => !withdrawn(test))) {
     const changed = io.changedSince(commit);
-    if (!changed || changed.some(file => !NOT_PRODUCT.test(file) && !VERSION_ONLY.test(file))) return `the product changed after the walk through the main flows (${table.walk}). Walk through them on the last commit`;
+    if (!changed || changed.some(file => inProduct(file) && !VERSION_ONLY.test(file))) return `the product changed after the walk through the main flows (${table.walk}). Walk through them on the last commit`;
   }
 
   const notTried = [table.walk, ...merged];

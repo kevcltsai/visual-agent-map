@@ -200,9 +200,12 @@ const REFERENCE_LINE = new RegExp(
 );
 const BLOCK_TITLE = new RegExp(`^## (?:${NOTE_HEADING_SETS.map(set => set["Reference Links"]).join("|")})\\s*$`);
 const isTitle = (line: string): boolean => !line.trim() || BLOCK_TITLE.test(line);
+/** The first versions wrote the block as one quote, with a title of its own. */
+const OLD_BLOCK_TITLE = /^> \[!abstract\][+-]? /;
 /** Whether a block says nothing: only its own sign, its title and empty lines. */
 const isEmpty = (lines: readonly string[]): boolean => lines.every((line, index) => !index || isTitle(line));
-const isProgram = (line: string): boolean => isTitle(line) || REFERENCE_LINE.test(line);
+const isProgram = (line: string): boolean =>
+  isTitle(line) || OLD_BLOCK_TITLE.test(line) || REFERENCE_LINE.test(line.replace(/^> /, ""));
 
 /** The note with an end to its block of references, where the user took it away: behind the last line the program wrote there. */
 function closed(content: string): string {
@@ -232,7 +235,7 @@ export function freedReferences(note: string): string {
   const first = lines.findIndex((line, index) => index && !isProgram(line));
   if (first < 0) return content;
   const eol = content.includes("\r\n") ? "\r\n" : "\n";
-  const linked = (line: string): boolean => REFERENCE_LINE.test(line);
+  const linked = (line: string): boolean => REFERENCE_LINE.test(line.replace(/^> /, ""));
   const typed = lines
     .slice(first)
     .filter(line => !linked(line))

@@ -56,8 +56,15 @@ export function menuLayout(input: {
   const from = Math.min(...ys),
     to = Math.max(...ys);
   const fit = (floor - CARD / 2 - from) / (to - from);
-  if (to + CARD / 2 > floor && (floor - CARD / 2 - from) / (ys.length - 1) >= ROW)
-    for (const [id, y] of middle) middle.set(id, from + (y - from) * fit);
+  if (to + CARD / 2 > floor && (floor - CARD / 2 - from) / (ys.length - 1) >= ROW) {
+    // Moved together, a short card beside tall ones came to lie under its neighbour: each keeps its row, and the last stays above the floor.
+    const order = [...middle].sort((one, other) => one[1] - other[1]).map(([id]) => id);
+    order.forEach((id, i) => {
+      const y = from + (middle.get(id)! - from) * fit;
+      const latest = floor - CARD / 2 - (order.length - 1 - i) * ROW;
+      middle.set(id, Math.min(latest, i ? Math.max(y, middle.get(order[i - 1])! + ROW) : y));
+    });
+  }
   const left = 14,
     parentW = 132,
     gap = 30,

@@ -129,10 +129,12 @@ export class ConcludeMap {
       takeBooksOf(map, saved);
       const read = readBookPipeline(map);
       if (read.kind !== "usable" || read.data.phase !== "done" || read.data.status === "stopped") return;
-      const { error } = await this.points.run(
+      const { cleared, error } = await this.points.run(
         { only: new Set(read.data.order), model: this.host.runAvailability().runChoice(), label: t(label) },
         Date.parse(read.data.phaseStartedAt) >= since ? "texts" : "again"
       );
+      // Nobody pressed for it, and a card lost something: it is said here too.
+      if (cleared && same()) new Notice(t("ui.quick_points_cleared_0", cleared));
       if (!error) return;
       this.failed(error);
       if (same()) new Notice(unfinished(label, error), 12000);
@@ -214,7 +216,7 @@ export class ConcludeMap {
       if (same()) void run(plan.cards, "all").catch(errorNotice);
     });
   }
-  /** Reading whole texts costs far more than three lines for a new card: the user is told how much, and presses. */
+  /** Reading whole texts costs far more than the points of a new card: the user is told how much, and presses. */
   ask({ cards, texts, calls, tokens }: PointsPlan, go: () => void): void {
     const cost = t("ui.quick_points_ask_0_1_2_3", cards, texts, calls, bookTokensAtLeastOne(tokens));
     new ChoiceModal(this.host.plugin().app, t("ui.command_quick_points"), cost, [
@@ -240,10 +242,15 @@ export class ConcludeMap {
       const same = this.host.captureSession();
       this.wholeRunning.add(writer);
       try {
-        const { written, error, stopped }: ConcludeResult = await writer.run({ model, label: t(label) }, scope);
+        const { written, cleared, error, stopped }: ConcludeResult = await writer.run(
+          { model, label: t(label) },
+          scope
+        );
         if (!same()) return;
         if (!error && !stopped) this.finished(label);
-        if (written || !(error || stopped)) new Notice(written ? say.done(written) : (say.nothing ?? say.none));
+        if (cleared) new Notice(t("ui.quick_points_cleared_0", cleared));
+        if (written || !(error || stopped || cleared))
+          new Notice(written ? say.done(written) : (say.nothing ?? say.none));
         if (error) {
           logErrorNotice(error);
           new Notice(unfinished(label, error), 12000);

@@ -27,7 +27,7 @@ import {
   isEven,
   type Tried
 } from "./flow-layout";
-import { drawPartList, drawPoints, MOST_POINTS } from "./point-list";
+import { drawPartList, drawPoints, FEW_NAMES, MOST_POINTS } from "./point-list";
 import {
   BESIDE,
   LEVEL_FOOT,
@@ -148,7 +148,7 @@ export class WholeMeasure {
         face.toggleClass("is-long", lines > 1);
       });
     } else if (bullets.length) drawPoints(el, bullets, MOST_POINTS, openPart);
-    else if (parts.length) drawPartList(el, parts, MOST_POINTS, openPart);
+    else if (parts.length) drawPartList(el, parts, FEW_NAMES, openPart);
     return el;
   }
   /**

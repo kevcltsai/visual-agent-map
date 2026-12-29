@@ -3404,7 +3404,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.settings_old_reading_desc": "打開後，心智圖的「閱讀」換回原本的樣子：底下的卡片和內文分開切換。",
   "ui.settings_quick_points_name": "建圖後自動補上重點",
   "ui.settings_quick_points_desc":
-    "每張新卡片會補上三個重點：在「閱讀」點開一張卡，它下面每張卡的重點就在右邊。不必研究就能看懂，大綱出現的速度不變。圖文書也會補：整本寫完後，AI 會讀各章內文再寫。",
+    "每張新卡片會補上重點，幾句看內容決定：在「閱讀」點開一張卡，它下面每張卡的重點就在右邊。不必研究就能看懂，大綱出現的速度不變。圖文書也會補：整本寫完後，AI 會讀各章內文再寫。",
   "ui.settings_quick_points_cost": "AI 每次新增卡片都會多用一些 token；圖文書要讀完整本，用得更多。關掉就不會自動補。",
   "ui.topic_chat_label_0": "卡片對話：{0}",
   "ui.topic_chat_title": "卡片探索",
@@ -5241,8 +5241,10 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.quick_points_none": "沒有需要補重點的卡片。已經有重點、你自己寫的，或鎖住的卡片不會動。",
   "ui.quick_points_ask_go": "開始讀",
   "ui.quick_points_ask_0_1_2_3":
-    "要替 {0} 張卡片各寫三句重點，其中 {1} 張有內文，AI 會先讀完再寫：問 AI {2} 次，約 {3} 萬 token（估計值，不是上限）。內文不會改，寫完按一次復原就全部還原。",
-  "ui.quick_points_nothing": "AI 有回答，但沒寫出能用的重點，卡片沒有改。要再試，就再執行一次。",
+    "要替 {0} 張卡片寫重點，每張幾句看內容決定。其中 {1} 張有內文，AI 會先讀完再寫：問 AI {2} 次，約 {3} 萬 token（估計值，不是上限）。內文不會改，寫完按一次復原就全部還原。",
+  "ui.quick_points_nothing":
+    "AI 看過了，沒有補上重點：這些卡不用再補，或寫出來的不能用。卡片沒有改。要再試，就再執行一次。",
+  "ui.quick_points_cleared_0": "有 {0} 張卡的內文改過，AI 看完認為沒有重點，所以拿掉了舊的重點。按一次復原就回來。",
   "ui.saved_card_0": "已另存成新卡：{0}",
   "ui.saved_card_failed_0": "新卡沒有存成：{0}",
   "ui.saved_chat_0": "對話已存成筆記：{0}",

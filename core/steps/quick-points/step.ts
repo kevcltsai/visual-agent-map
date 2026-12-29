@@ -58,19 +58,18 @@ export function parseQuickPoints(raw: string, sent: readonly string[]): QuickPoi
   const said: QuickPointsReply = new Map();
   for (const item of cards as ({ id?: unknown; points?: unknown } | null)[]) {
     if (typeof item?.id !== "string" || !Array.isArray(item.points) || !left.delete(item.id)) continue;
-    said.set(
-      item.id,
-      item.points.filter(point => typeof point === "string").map(point => point.trim())
-    );
+    const points = item.points.filter(point => typeof point === "string").map(point => point.trim());
+    // A list of what is no text is no "none".
+    if (points.length || !item.points.length) said.set(item.id, points);
   }
   if (cards.length && !said.size) throw new Error("The reply names no card that was sent");
   return said;
 }
 
-/** 淺摘要: three short points beside the sentence a new card came with. The sentence itself is not in its reach. */
+/** 淺摘要: the key points beside the sentence a new card came with. The sentence itself is not in its reach. */
 export const quickPointsStep: StepDefinition<QuickPointsRequest, QuickPointsReply> = {
   id: "quick-points",
-  version: 2,
+  version: 3,
   render: request =>
     renderTemplate(instructionLanguageOf(request.language) === "zh" ? promptZh : promptEn, {
       asked: JSON.stringify(clip(request.asked, ASKED_CHARS)),

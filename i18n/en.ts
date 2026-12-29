@@ -3655,7 +3655,7 @@ export const en = {
   "ui.settings_old_reading_desc": "On: reading a mind map looks as it did before, with tabs for cards and text.",
   "ui.settings_quick_points_name": "Add key points after a map is built",
   "ui.settings_quick_points_desc":
-    "Each new card gets three key points: open a card in Read, and the points of every card under it stand on the right. The cards can be understood without research, and the outline appears as fast as before. A picture book gets them too: when it is finished, AI reads the text of its chapters.",
+    "Each new card gets its key points, as many as it needs: open a card in Read, and the points of every card under it stand on the right. The cards can be understood without research, and the outline appears as fast as before. A picture book gets them too: when it is finished, AI reads the text of its chapters.",
   "ui.settings_quick_points_cost":
     "Uses a few more tokens each time AI adds cards. A picture book uses more, because its whole text is read. When this is off, nothing is added automatically.",
   "ui.topic_chat_label_0": "Card chat: {0}",
@@ -5647,9 +5647,11 @@ export const en = {
     "No card needs key points. Cards that have some, that you wrote yourself, or that are locked stay as they are.",
   "ui.quick_points_ask_go": "Read and write",
   "ui.quick_points_ask_0_1_2_3":
-    "Three points for each of {0} cards. {1} of them have a text, and AI reads it first: {2} calls, about {3}M tokens (an estimate, not a limit). The texts are not changed, and one undo takes all points back.",
+    "Key points for {0} cards, as many as each one needs. {1} of them have a text, and AI reads it first: {2} calls, about {3}M tokens (an estimate, not a limit). The texts are not changed, and one undo takes all points back.",
   "ui.quick_points_nothing":
-    "AI answered, but wrote no points good enough to use. Your cards are unchanged; run it again to retry.",
+    "AI answered, but no card got a point: they need none, or none was good enough to use. Your cards are unchanged; run it again to retry.",
+  "ui.quick_points_cleared_0":
+    "{0} cards: their text was changed and AI finds no key points in it, so the old ones were taken away. One undo brings them back.",
   "ui.saved_card_0": "Saved as a new card: {0}",
   "ui.saved_card_failed_0": "New card not saved: {0}",
   "ui.saved_chat_0": "Chat saved as a note: {0}",

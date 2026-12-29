@@ -123,7 +123,7 @@ export interface Settings {
    * not on by itself: it waits for its test with real AI (vam-ai-team decisions/2026-12-24-conclusion-says-point.md).
    */
   parentConclusions?: true;
-  /** After the AI chat made cards, three points are written beside the sentence of each (experiences/visual-map/quick-points.ts). */
+  /** After the AI chat made cards, points are written beside the sentence of each (experiences/visual-map/quick-points.ts). */
   quickPoints: boolean;
   /** The most AI calls one automatic run may use: one of MAX_AUTO_CALLS_CHOICES (map chat auto-apply segment, floor of a picture book's call cap). */
   maxAutoCalls: number;

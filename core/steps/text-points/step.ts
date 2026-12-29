@@ -28,7 +28,7 @@ export const TEXT_POINTS_TOKEN_BUDGET = 24_000;
 /** The points beside a card that has a text: read from that text, so that the reader can tell whether to open it. */
 export const textPointsStep: StepDefinition<TextPointsRequest, QuickPointsReply> = {
   id: "text-points",
-  version: 1,
+  version: 2,
   render: request =>
     renderTemplate(instructionLanguageOf(request.language) === "zh" ? promptZh : promptEn, {
       cards: JSON.stringify(request.cards.map(({ id, title, now, text }) => ({ id, title, now, text })))

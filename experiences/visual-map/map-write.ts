@@ -25,7 +25,7 @@ import { History, type FollowingMove } from "../../map-history";
 import { type Note, type NotePatch, type Repository, isPlaceholder } from "../../repository";
 import { isFolderCopy } from "../../core/folder-copy";
 import { justDoneOf } from "./just-done";
-import { followingMarks, marksBack } from "./note-undo";
+import { followingMarks, keepLaterPreview, marksBack, previewBack } from "./note-undo";
 import { MapConflictModal } from "./modals";
 import { readOrder } from "./note-loading";
 
@@ -554,19 +554,14 @@ export class MapWrite {
       before: NotePatch = {};
     for (const key of Object.keys(patch) as (keyof Note)[]) (before as Record<string, unknown>)[key] = current[key];
     before.tagNames = current.tagNames;
-    // A summary can rewrite the preview, so its undo restores the preview text and its bookkeeping too. The text is the
-    // merged preview (callout plus the pictures of a picture-only User Notes), since the write folds those into the callout.
+    // A summary can rewrite the preview, so its undo restores the preview text and its bookkeeping too.
     const followsSummary =
       patch.summary !== undefined && patch.preview === undefined && patch.previewSection === undefined;
     if (patch.summary !== undefined) {
       before.summaryTextHash = current.summaryTextHash ?? "";
       before.summaryAiHash = current.summaryAiHash ?? "";
     }
-    if (followsSummary) {
-      before.previewSection = current.preview;
-      before.previewInitialized = current.previewInitialized;
-      before.previewAutoHash = current.previewAutoHash;
-    }
+    if (followsSummary) Object.assign(before, previewBack(current));
     if (Object.keys(patch).every(key => current[key as keyof Note] === (patch as Partial<Note>)[key as keyof Note]))
       return "written";
     // A write the guarded commit discarded changed nothing: no undo step, no task stop, no cache update.
@@ -578,7 +573,6 @@ export class MapWrite {
     )
       return "discarded";
     const after = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
-    const written = followsSummary ? after : null;
     const marks = followingMarks(patch, current, after);
     // An AI's text says who wrote the Detail, and an old conclusion of the user's may have gone into it.
     if (patch.aiDetail && (patch.detail !== undefined || after.detail !== current.detail)) {
@@ -610,15 +604,10 @@ export class MapWrite {
         await file?.undo(scope);
         // A mark somebody changed since stays, as a later edit of the preview does.
         const restore = { ...before, ...marksBack(marks, current, after, latest) };
-        if (written) {
-          // The preview is put back only while it is still exactly what this change wrote; a later edit of it stays.
-          if (latest.preview !== written.preview || latest.previewAutoHash !== written.previewAutoHash) {
-            delete restore.previewSection;
-            delete restore.previewInitialized;
-            delete restore.previewAutoHash;
-          }
-        }
-        await (scope ?? this.plugin.repo).updateNote(node.path, restore);
+        await (scope ?? this.plugin.repo).updateNote(
+          node.path,
+          followsSummary ? keepLaterPreview(restore, after, latest) : restore
+        );
       },
       redo: async (scope?: Repository) => {
         await unchangedSince(scope ?? this.plugin.repo, before);

@@ -1,3 +1,4 @@
+import { noWebSource } from "../../core/card-trust";
 import type { ChatView } from "./chat-view";
 import { landed, noteStand } from "./chat-undone";
 import { withoutLogSections } from "../../core/steps/task/merge-check";
@@ -580,7 +581,9 @@ export class ChatResearchRun {
           : !proofed.length
             ? quick
               ? "quick"
-              : "full"
+              : noWebSource(note)
+                ? undefined // nothing from the web stands in it: there is nothing to compare
+                : "full"
             : proofed.length && unproofed
               ? "unchecked"
               : unchecked

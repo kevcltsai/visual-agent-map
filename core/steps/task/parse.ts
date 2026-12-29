@@ -1,10 +1,4 @@
-import {
-  composeDeepSummary,
-  DEEP_SUMMARY_MAX_POINTS,
-  deepSummaryOf,
-  sentenceWithList,
-  summaryLead
-} from "../../deep-summary";
+import { composeDeepSummary, deepSummaryOf, sentenceWithList, summaryLead } from "../../deep-summary";
 import {
   correctedConclusion,
   namedChanges,
@@ -160,18 +154,13 @@ const PARAGRAPH_MAX = DEEP_SUMMARY_MAX_RANGE.max;
  * Points nobody looked up (`unchecked`) are not worth keeping: after a research they would pass for researched.
  */
 function summaryText(reply: string, deep?: string, held = deep ?? "", unchecked = false): string {
-  const points = deepSummaryOf(reply);
-  if (deep === undefined) return truncateSummary(points?.lead ?? reply);
+  if (deep === undefined) return truncateSummary(deepSummaryOf(reply)?.lead ?? reply);
   if (deepSummaryOf(deep)) {
+    const points = sentenceWithList(reply);
     if (!points) return unchecked ? truncateSummary(reply) : deep;
+    const lead = truncateSummary(points.lead);
     const lines = points.points.map(line => truncateSummary(line));
-    const kept = pointsWithLostExamples(
-      unchecked ? "" : held,
-      truncateSummary(points.lead),
-      lines,
-      DEEP_SUMMARY_MAX_POINTS
-    );
-    return composeDeepSummary(kept.lead, kept.points);
+    return composeDeepSummary(lead, pointsWithLostExamples(unchecked ? "" : held, lead, lines));
   }
   const paragraph = reply.trim().replace(/\s*\n\s*(?:[-*]\s+)?/g, " ");
   const width = summaryWidth(deep);

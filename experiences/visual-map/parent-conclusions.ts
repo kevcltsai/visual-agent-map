@@ -60,6 +60,8 @@ export interface ConcludeOptions {
 /** What a run came to: the sentences it wrote, and the failure that ended it early. */
 export interface ConcludeResult {
   written: number;
+  /** Cards whose old points were taken off (quick-points.ts). */
+  cleared?: number;
   /** The user pressed Stop, or the map was closed: what was written stays. */
   stopped?: true;
   error?: Error;

@@ -50,13 +50,16 @@ export interface PointsPlan {
   tokens: number;
 }
 
+/** What a run did, for its undo. `cleared`: cards that lost points, because their text says something else now and has none. */
+type PointsStep = OwnStep & { cleared: number };
+
 /** Calls at the same time; each group of cards shows its points as soon as they are written. */
 const CALLS_AT_ONCE = 4;
 
 /**
- * 淺摘要: the step after a map is built that puts three points beside the sentence of each new card. It runs behind the finished map,
+ * 淺摘要: the step after a map is built that puts key points beside the sentence of each new card. It runs behind the finished map,
  * leaves the sentence as it is, and every card alone that anyone touched meanwhile. A failure leaves the map as it is.
- * A card with a text but without a conclusion, as the chapters of a picture book, gets three points read from that text.
+ * A card with a text but without a conclusion, as the chapters of a picture book, gets points read from that text.
  */
 export class QuickPoints {
   private running: AbortController | null = null;
@@ -98,7 +101,7 @@ export class QuickPoints {
     const watch = window.setInterval(() => {
       if (!same()) controller.abort();
     }, IDLE_CHECK_MS);
-    const own: OwnStep = { entries: [], step: null };
+    const own: PointsStep = { entries: [], step: null, cleared: 0 };
     let written = 0;
     let failure: Error | undefined;
     try {
@@ -120,7 +123,8 @@ export class QuickPoints {
       this.running = null;
       if (same()) this.host.runningChanged();
     }
-    return { written, ...(!alive() ? { stopped: true as const } : failure ? { error: failure } : {}) };
+    const { cleared } = own;
+    return { written, cleared, ...(!alive() ? { stopped: true as const } : failure ? { error: failure } : {}) };
   }
 
   private asks({ cards, texts }: { cards: PointsTarget[]; texts: TextPointsTarget[] }): Ask[] {
@@ -146,7 +150,7 @@ export class QuickPoints {
     ask: Ask,
     options: ConcludeOptions,
     signal: AbortSignal,
-    own: OwnStep,
+    own: PointsStep,
     alive: () => boolean
   ): Promise<number> {
     const points = await ask(options, signal);
@@ -245,8 +249,14 @@ export class QuickPoints {
     if (now.title !== target.title) return null;
     if (!target.hash)
       return now.text === target.now && this.writable(node, notes, byId) ? { summary, aiDetail: "result" } : null;
-    const { detail } = notes.get(node.id)!;
+    const note = notes.get(node.id)!;
+    const { detail } = note;
     if (summaryLead(now.text) !== target.now || detailAiHash(detail) !== target.hash) return null;
+    // The text says something else now and has no points: the old ones would contradict it. Those the user changed are not "before".
+    if (!said.length)
+      return this.lacksOfText(node, notes) && pointsFromText(note) === "before"
+        ? { summary: target.now, aiDetail: "follow-up", pointsFrom: "" }
+        : null;
     // A program step on the sentence: who wrote it, and what it was checked against, stays as it is.
     return this.lacksOfText(node, notes)
       ? { summary, aiDetail: "follow-up", pointsFrom: pointsFromMark(summary, detail) }
@@ -257,7 +267,7 @@ export class QuickPoints {
   private async save(
     points: ReadonlyMap<Writing, readonly string[]>,
     options: ConcludeOptions,
-    own: OwnStep,
+    own: PointsStep,
     alive: () => boolean
   ): Promise<number | null> {
     let saved = 0;
@@ -283,7 +293,8 @@ export class QuickPoints {
             const patch = this.patchOf(target, said, node, notes, byId);
             if (!patch) continue;
             const outcome = await this.host.noteChange(node, patch, entry => entries.push(entry));
-            if (outcome === "written") saved++;
+            if (outcome === "written" && said.length) saved++;
+            else if (outcome === "written") own.cleared++;
           }
         });
       } finally {

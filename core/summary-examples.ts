@@ -173,17 +173,11 @@ export function withLostExamples(before: string, now: string, limit: number): st
   return back.length ? joined([closed(text), ...back]) : text;
 }
 
-/** The same for the points of a list, of which there are at most `max`. */
-export function pointsWithLostExamples(
-  before: string,
-  lead: string,
-  points: readonly string[],
-  max: number
-): { lead: string; points: string[] } {
-  for (let own = Math.min(points.length, max); ; own--) {
-    const kept = points.slice(0, own);
-    const lost = lostExamples(before, [lead, ...kept].join("\n")).map(example => truncateSummary(example));
-    if (own + lost.length <= max || own <= Math.ceil(max / 2))
-      return { lead, points: [...kept, ...lost].slice(0, max) };
-  }
+/** Old examples that come back beside a reply of one or two points. */
+const EXAMPLES_BACK = 3;
+/** The same for the points of a list: every new point stays, and with more than a few points the examples take no more than half of it. */
+export function pointsWithLostExamples(before: string, lead: string, points: readonly string[]): string[] {
+  const lost = lostExamples(before, [lead, ...points].join("\n"));
+  // Cut: inside, only against growing with every research: more old examples than new points at once.
+  return [...points, ...lost.slice(0, Math.max(points.length, EXAMPLES_BACK)).map(example => truncateSummary(example))];
 }

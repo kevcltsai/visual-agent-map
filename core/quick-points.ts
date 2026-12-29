@@ -14,8 +14,8 @@ import {
 } from "./steps/quick-points/step";
 
 /**
- * 淺摘要: after a map is built, each new card gets three short points beside its sentence, so that the map says something without research.
- * They are stored as the points of the Summary (core/deep-summary.ts); the sentence, the titles and the structure stay as they are.
+ * 淺摘要: after a map is built, each new card gets its key points beside its sentence, as many as it needs, so that the map says
+ * something without research. They are stored as the points of the Summary (core/deep-summary.ts); the sentence, the titles and the structure stay as they are.
  */
 
 /** A card as it stands on the map. `text`: its sentence, "" when it has none. */
@@ -41,8 +41,6 @@ export interface PointsCall {
 
 /** Few enough that a call answers in seconds, enough that cards beside each other are written together and do not repeat one another. */
 export const QUICK_POINTS_CARDS = 8;
-/** How many points a card gets: fewer are no list of points to the rest of the product (DEEP_SUMMARY_MIN_POINTS). */
-export const QUICK_POINTS_EACH = 3;
 /** The nearest titles over a card tell where it stands. */
 const ABOVE = 3;
 const UNDER = 12;
@@ -151,61 +149,46 @@ const repeated = (text: string, others: readonly string[]): number => {
     })
   );
 };
-/** From here on a point is another point in other words. */
-const SAME = 0.6;
+/**
+ * From here on a point is another point in other words. In Chinese the most like another of 156 points a real AI wrote had 0.31
+ * (2026-12-28); English shares its small words and has more room.
+ */
+const sameFrom = (text: string): number => (/\p{Script=Han}/u.test(text) ? 0.4 : 0.6);
 
-/** The points that may stand on the card, in their order, and how much of each stands there already. Numbers: only those in `asked` and on the cards. */
+/**
+ * The points that may stand on the card, in their order: how many is for the AI to say, by what a reader would get wrong without them
+ * (the owner, 2026-12-29: 「我不要寫死三句重點」). Numbers: only those in `asked` and on the cards. `elsewhere`: the points of the cards
+ * written with it.
+ */
 export function goodPoints(
   said: readonly string[],
   target: Pick<PointsTarget, "title" | "now" | "above" | "under">,
   asked: string,
   elsewhere: readonly string[] = []
-): { text: string; again: number }[] {
+): string[] {
   const under = target.under.flatMap(card => [card.title, card.now]);
   // A number the AI knows by itself was looked up nowhere, and a card shows it like a fact.
   const known = new Set([target.title, target.now, asked, ...target.above, ...under].flatMap(amountsIn));
   const used = new Set([bare(target.title), bare(target.now)]);
-  const good: { text: string; again: number }[] = [];
+  const good: string[] = [];
   for (const one of said) {
     const text = one.replace(/^(?:[-*•・]|\d+[.)、])\s*/, "").replace(/[。.]$/, "");
     const words = bare(text);
     if (!words || used.has(words) || /[\r\n]/.test(text) || MARKUP.test(text) || widthOf(text) > MAX_WIDTH) continue;
     if (!amountsIn(text).every(amount => known.has(amount))) continue;
-    const again = repeated(text, [target.now, ...under, ...elsewhere, ...good.map(point => point.text)]);
-    if (again >= SAME) continue;
+    if (repeated(text, [target.now, ...under, ...elsewhere, ...good]) >= sameFrom(text)) continue;
     used.add(words);
-    good.push({ text, again });
+    good.push(text);
   }
   return good;
-}
-
-/**
- * The points for the card, or null: fewer than three good ones are not used at all. `elsewhere`: the points of the cards written with it.
- * The AI writes one more than needed, and the one that says most of what stands there already goes.
- */
-export function usablePoints(
-  said: readonly string[],
-  target: PointsTarget,
-  asked: string,
-  elsewhere: readonly string[] = []
-): string[] | null {
-  const good = goodPoints(said, target, asked, elsewhere);
-  while (good.length > QUICK_POINTS_EACH) {
-    const most = Math.max(...good.map(point => point.again));
-    good.splice(
-      good.findLastIndex(point => point.again === most),
-      1
-    );
-  }
-  return good.length < QUICK_POINTS_EACH ? null : good.map(point => point.text);
 }
 
 /** The points of a call by card, each held against those of the cards before it. */
 export function pointsOfReply(reply: QuickPointsReply, call: PointsCall, asked: string): Map<PointsTarget, string[]> {
   const kept = new Map<PointsTarget, string[]>();
   call.targets.forEach((target, index) => {
-    const good = usablePoints(reply.get(call.cards[index].id) ?? [], target, asked, [...kept.values()].flat());
-    if (good) kept.set(target, good);
+    const good = goodPoints(reply.get(call.cards[index].id) ?? [], target, asked, [...kept.values()].flat());
+    if (good.length) kept.set(target, good);
   });
   return kept;
 }

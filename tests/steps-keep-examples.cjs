@@ -75,8 +75,17 @@ test('no form of a summary grows with every research, whatever the AI does with 
   const over = (start, reply, rounds = 36) => { let summary = start; const seen = []; for (let i = 0; i < rounds; i++) { summary = read(reply(summary, `例如${topics[i % 12]}${'甲乙丙'[Math.floor(i / 12)]}。`), { summary }); seen.push(summary); } return seen; };
   for (const summary of over(body + EXAMPLE, (was, example) => ({ summary: example + was }))) assert.ok(width(summary) <= 250, `new example in front: ${width(summary)}`);
   for (const summary of over(body + EXAMPLE, (was, example) => ({ summary: body + example }))) assert.ok(width(summary) <= 250, `last example swapped: ${width(summary)}`);
-  for (const summary of over('主句。\n\n- 一\n- 二\n- 三', (was, example) => ({ summary: `主句。\n\n- 一\n- 二\n- ${example}` }))) { const points = summary.split('\n').filter(line => line.startsWith('- ')).length; assert.ok(points >= 3 && points <= 5, summary); }
+  for (const summary of over('主句。\n\n- 一\n- 二\n- 三', (was, example) => ({ summary: `主句。\n\n- 一\n- 二\n- ${example}` }))) { const points = summary.split('\n').filter(line => line.startsWith('- ')).length; assert.ok(points >= 3 && points <= 6, summary); }
   for (const summary of over('先做甲。例如乙。', (was, example) => ({ summary: `先做甲。${example}`, changes: [{ n: 2, what: 'changed', text: example.repeat(4), why: 'w' }] }))) assert.ok(width(summary) <= 165, `${width(summary)}: ${summary}`);
+});
+
+test('one new point does not push out the old examples of a list, and the list does not grow for that', () => {
+  let summary = '主句。\n\n- 例如台北店付三萬\n- 例如高雄店賣拿鐵\n- 例如先擦手再開機';
+  for (let round = 0; round < 6; round++) {
+    summary = read({ summary: '主句。\n\n- 先看租約', detail: '內文。' }, { summary });
+    for (const word of ['先看租約', '台北店付三萬', '高雄店賣拿鐵', '先擦手再開機']) assert.ok(summary.includes(word), `${word}: ${summary}`);
+    assert.equal(summary.split('\n').filter(line => line.startsWith('- ')).length, 4, summary);
+  }
 });
 
 test('points nobody looked up do not stay behind a research as if it had: a reply without points leaves its sentence, one with points brings its own', () => {

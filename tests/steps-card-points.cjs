@@ -111,8 +111,8 @@ test('a researched text is told by its conclusion, never by its sources and limi
   const text = `### 關鍵知識\n\n很多背景。還有一段。再一段。又一段。\n\n### 核心結論\n\n- ${LINE}\n- 規則簡單，比較容易做到[^1]\n- 孕婦和吃降血糖藥的人先問醫生\n- 長期還不清楚（[NEJM](https://a.b/c)）\n\n#### 差在哪\n\n- 差在有沒有少吃\n\n### 證據與來源\n\n現有資料不足。`;
   assert.deepEqual(plain(pointsOf(LINE, '', text).points), ['規則簡單，比較容易做到', '孕婦和吃降血糖藥的人先問醫生', '長期還不清楚', '差在有沒有少吃']);
   const [list] = all(page(cardOf({ summary: 'Top.' }), { kids: [cardOf({ summary: LINE, detail: text })] }), 'vam-point-list');
-  assert.equal(list.children.length, 4, 'three points, and one line for what is left');
-  assert.match(words(list.children[3]), /1/);
+  assert.equal(list.children.length, 4, 'all four');
+  assert.match(words(list.children[3]), /差在有沒有少吃/);
 });
 test('a text that names its points in bold is told by those, not by the sentences between them', () => {
   const { pointsOf } = points();
@@ -140,18 +140,20 @@ const page = (card, more = {}) => {
   return root;
 };
 
-test('a researched card in a group shows its points as a list on the right, and says how many more there are', () => {
+test('a researched card in a group shows its points as a list on the right, all of them, and of a very long list how many more there are', () => {
   const kid = cardOf({ summary: LINE, preview: PROSE, detail: RESEARCH });
   const [list] = all(page(cardOf({ summary: 'Top.' }), { kids: [kid] }), 'vam-read-inside');
   assert.ok(list, 'the place on the right is there');
   const rows = all(list, 'vam-point-list')[0].children;
   assert.deepEqual(rows.map(row => row.tag), ['li', 'li', 'li', 'li']);
   assert.match(words(list), /8\.0 公斤/);
-  assert.match(words(rows[3]), /1/, 'three points, then how many more');
+  assert.match(words(rows[3]), /./, 'the fourth itself');
   const many = { ...kid, bullets: Array.from({ length: 9 }, (_, i) => `Point ${i + 1}`) };
   const shown = all(page(cardOf({ summary: 'Top.' }), { kids: [many] }), 'vam-point-list')[0].children;
-  assert.equal(shown.length, 4);
-  assert.match(words(shown[3]), /6/, 'six more: never left out without a word');
+  assert.equal(shown.length, 7);
+  assert.match(words(shown[6]), /3/, 'three more: never left out without a word');
+  for (const [has, rows] of [[1, 1], [6, 6], [7, 7]])
+    assert.equal(all(page(cardOf({ summary: 'Top.' }), { kids: [{ ...kid, bullets: many.bullets.slice(0, has) }] }), 'vam-point-list')[0].children.length, rows);
 });
 
 test('a card with cards below it keeps their names, and its points have the place on the right', () => {
@@ -182,8 +184,8 @@ test('the sentence of the card above goes away where the name of this card takes
   assert.match(css, /\.is-flow\.is-down \.vam-read-above \{ display: none; \}/);
 });
 test('names of sections: one more than fits stands there itself, since "1 more" would take the same line; two more are counted', () => {
-  const { drawPartList, MOST_POINTS } = replay.loadLevels(`${base}/point-list.ts`, { obsidian });
-  const lines = names => drawPartList(dom.element('div'), names.map(text => ({ text, at: text })), MOST_POINTS, () => {}).children.map(words);
+  const { drawPartList, FEW_NAMES } = replay.loadLevels(`${base}/point-list.ts`, { obsidian });
+  const lines = names => drawPartList(dom.element('div'), names.map(text => ({ text, at: text })), FEW_NAMES, () => {}).children.map(words);
   assert.deepEqual(lines(['a', 'b', 'c', 'd']), ['a', 'b', 'c', 'd']);
   const [three, more] = [lines(['a', 'b', 'c', 'd', 'e']).slice(0, 3), lines(['a', 'b', 'c', 'd', 'e'])[3]];
   assert.deepEqual(three, ['a', 'b', 'c']);

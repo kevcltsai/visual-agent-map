@@ -29,12 +29,14 @@ test('what the AI reads: the words without pictures, comments and addresses; of 
   assert.ok(core.textPointsTokens(calls) > 15000);
 });
 
-test('what is used of a reply: numbers of the text only, never the sentence again, three or none', () => {
+test('what is used of a reply: numbers of the text only, never the sentence again, as many as the AI found worth it, one or six', () => {
   const [call] = core.textPointsCalls([target()]);
   const used = points => [...core.textPointsOfReply(new Map([['c1', points]]), call).values()][0];
-  same(used(SAID), SAID.slice(0, 3));
+  same(used(SAID), SAID);
+  same(used(SAID.slice(0, 1)), SAID.slice(0, 1));
+  same(used([]), [], 'the AI says the text has none');
   same(used(['It took 73 years to build one', ...SAID.slice(0, 2), 'The machine wrote 1950 words'])?.at(-1), 'The machine wrote 1950 words');
-  assert.equal(used(['Machines can seem to think', 'It costs 12 dollars', ...SAID.slice(0, 2)]), undefined);
+  assert.equal(used(['Machines can seem to think', 'It costs 12 dollars']), undefined);
 });
 
 test('the mark says that the points come from this text, and nothing once the points or the text are others', () => {
@@ -72,7 +74,7 @@ const again = async h => { const { error } = await h.view.conclude.points.run({ 
 const ours = summary => ({ summary, summaryTextHash: summaryTextHash(summary) });
 const CHAPTER = { ...ours('Machines can seem to think.'), detail: STORY };
 
-test('on request: told how much first, nothing is sent before the press; then three points, the text and the sentence stay', async () => {
+test('on request: told how much first, nothing is sent before the press; then the points, the text and the sentence stay', async () => {
   const h = await built({ a: CHAPTER, b: { ...ours('Has its conclusion.'), detail: '## Conclusion\n\n- One thing.\n- Another thing.\n\n## More\n\nText. Text two. Text three. Text four.' } });
   await h.view.conclude.wholeMapPoints();
   same([h.asked.length, h.calls.length], [1, 0]);
@@ -82,7 +84,7 @@ test('on request: told how much first, nothing is sent before the press; then th
   assert.equal(h.calls.length, 1);
   assert.equal(cardsOf(h.calls[0]).length, 1, 'a card with a conclusion needs none');
   const note = await h.note('a');
-  assert.equal(note.summary, `Machines can seem to think.\n\n${SAID.slice(0, 3).map(p => `- ${p}`).join('\n')}`);
+  assert.equal(note.summary, `Machines can seem to think.\n\n${SAID.map(p => `- ${p}`).join('\n')}`);
   same([note.detail.trim(), summaryOwner(note), from.pointsFromText(note)], [STORY, 'ai', 'now']);
   await h.view.conclude.wholeMapPoints(); await h.settled();
   same([h.asked.length, h.calls.length], [1, 1], 'pressed again: nothing left to do');
@@ -116,6 +118,59 @@ test('the AI answered but nothing of it can be used: it says so, not that no car
   assert.doesNotMatch(said, /No cards? need/i);
 });
 
+test('its text was changed and the AI finds no point in it: the old points of the AI go, one undo brings them back; points the user changed stay', async () => {
+  let none = false;
+  const reply = prompt => ({ cards: cardsOf(prompt).map(c => ({ id: c.id, points: none ? [] : SAID })) });
+  const h = await built({ a: CHAPTER }, { reply });
+  await h.view.conclude.wholeMapPoints(); h.asked[0].go(); await h.settled();
+  const { summary } = await h.note('a');
+  none = true;
+  await h.repo.updateNote(h.node('a').path, { detail: `${STORY} One more thing happened.` });
+  await h.view.conclude.wholeMapPoints(); h.notices.length = 0;
+  h.asked[1].go(); await h.settled();
+  const after = await h.note('a');
+  same([after.summary, after.pointsFrom ?? '', summaryOwner(after)], ['Machines can seem to think.', '', 'ai']);
+  assert.ok(h.notices.map(String).some(text => /^1 cards: .*taken away.*undo/i.test(text)), h.notices.join(' | '));
+  await again(h);
+  assert.equal(h.calls.length, 2, 'and it is not read again unasked');
+  assert.ok(!h.notices.map(String).some(text => /unchanged/.test(text)), 'nor does it say that no card changed');
+  await h.view.historyTravel.travel(false);
+  const back = await h.note('a');
+  same([back.summary, from.pointsFromText(back)], [summary, 'before'], 'the mark comes back with the points');
+  const mine = summary.replace(SAID[1], 'My own words');
+  await h.repo.updateNote(h.node('a').path, { summary: mine });
+  await again(h);
+  assert.equal((await h.note('a')).summary, mine);
+});
+test('a book written again: a chapter that lost its old points is told about, though nobody pressed', async () => {
+  const at = '2026-12-29T00:00:00.000Z';
+  const { newBookPipeline } = load('core/book-pipeline/machine.ts');
+  let none = false;
+  const h = await built({ a: CHAPTER }, { on: true, reply: prompt => ({ cards: cardsOf(prompt).map(c => ({ id: c.id, points: none ? [] : SAID })) }) });
+  await h.view.conclude.wholeMapPoints(); h.asked[0].go(); await h.settled();
+  none = true;
+  await h.repo.updateNote(h.node('a').path, { detail: `${STORY} One more thing happened.` });
+  const read = h.repo.readMap.bind(h.repo);
+  h.repo.readMap = async path => ({ ...(await read(path)), bookPipeline: bookOf(newBookPipeline, h.ids.a, at) });
+  h.notices.length = 0;
+  h.view.conclude.bookWritten(h.view.path, Date.parse(at) + 1000); await h.settled();
+  assert.equal((await h.note('a')).summary, 'Machines can seem to think.');
+  assert.match(h.notices.map(String).join(' | '), /1 cards: .*taken away/);
+});
+test('its text was changed and no point of the reply can be used: the old points stay', async () => {
+  let bad = null;
+  const reply = prompt => ({ cards: cardsOf(prompt).map(c => ({ id: c.id, points: bad ? bad : SAID })) });
+  const h = await built({ a: CHAPTER }, { reply });
+  await h.view.conclude.wholeMapPoints(); h.asked[0].go(); await h.settled();
+  const { summary } = await h.note('a');
+  await h.repo.updateNote(h.node('a').path, { detail: `${STORY} One more thing happened.` });
+  bad = ['It costs 12 dollars'];
+  await again(h);
+  same([h.calls.length, (await h.note('a')).summary], [2, summary]);
+  bad = [null];
+  await h.view.conclude.points.run({ label: 'x', model: h.view.runAvailability.runChoice() }, 'again');
+  same([h.calls.length, (await h.note('a')).summary], [3, summary], 'a list of what is no text says nothing');
+});
 test('its text was changed after: read again; the user wrote the points or the sentence: left alone', async () => {
   const h = await built({ a: CHAPTER });
   await h.view.conclude.wholeMapPoints(); h.asked[0].go(); await h.settled();
@@ -160,7 +215,7 @@ test('a chapter whose points the user took out of the file gets none while its t
   const h = await built({ a: CHAPTER });
   await h.view.conclude.wholeMapPoints(); h.asked[0].go(); await h.settled();
   const file = h.app.vault.getAbstractFileByPath(h.node('a').path);
-  await h.app.vault.process(file, text => text.replace(/^summary-text-hash:.*\n/m, '').replace(/(\n *(?:> )?- [^\n]+){3}/g, ''));
+  await h.app.vault.process(file, text => text.replace(/^summary-text-hash:.*\n/m, '').replace(/(\n *(?:> )?- [^\n]+){4}/g, ''));
   same([/without understanding/.test((await h.note('a')).summary), !!(await h.note('a')).pointsFrom], [false, true]);
   await again(h);
   assert.equal(h.calls.length, 1);

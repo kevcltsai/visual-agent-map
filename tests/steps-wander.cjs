@@ -38,12 +38,12 @@ test('wander: the chat gets cards at once, a plan that waits and a proposal back
   assert.deepEqual(ask(SAYS[4]).unsure, { title: '沒把握的卡', reason: '年份可能記錯' });
   assert.deepEqual(ask('別的話'), {});
 });
-test('wander: every new card gets its three points from the stand-in', async () => {
+test('wander: every new card gets its points from the stand-in', async () => {
   const { pointsFor } = await load('stand-in');
   const prompt = `規則\n\n卡片（JSON 陣列）：\n${JSON.stringify([{ id: 'c1', title: '租金', now: '先看租金。' }, { id: 'c2', title: '人流', now: '再看人流。' }])}\n`;
   for (const sent of [prompt, `${JSON.stringify({ type: 'user', message: { content: [{ type: 'text', text: prompt }] } })}\n`]) {
     const cards = pointsFor(sent);
-    assert.deepEqual(cards.map(card => [card.id, card.points.length]), [['c1', 3], ['c2', 3]]);
+    assert.deepEqual(cards.map(card => [card.id, card.points.length]), [['c1', 6], ['c2', 1]]);
     assert.match(cards[0].points[0], /租金/);
   }
   assert.deepEqual(pointsFor('別的話'), []);

@@ -33,12 +33,12 @@ export function chatActions(input) {
   ][said]();
   return { actions, changeRequested: said < 2 || said === 4, ...(said === 4 ? { unsure: { title: "沒把握的卡", reason: "年份可能記錯" } } : {}) };
 }
-/** Three points for every card that was sent (the last line of that prompt is the list of cards). */
+/** Six points, then one, then none, card by card, as many as real cards need (the last line of that prompt is the list of cards). */
 export function pointsFor(input) {
   let text = input;
   try { const { content } = JSON.parse(input.split("\n")[0]).message; text = typeof content === "string" ? content : content.map(part => part.text ?? "").join("\n"); } catch { /* Sent as plain text. */ }
   const sent = JSON.parse(text.trimEnd().split("\n").findLast(line => line.startsWith("[{")) ?? "[]");
-  return sent.map(({ id, title }) => ({ id, points: [`先抓${title}的上限`, "多看幾間再決定", "留三個月的現金"] }));
+  return sent.map(({ id, title }, i) => ({ id, points: [`先抓${title}的上限`, "多看幾間再決定", "留三個月的現金", "合約先給懂的人讀過", "旺季前完成試營運", "每週對一次帳"].slice(0, [6, 1, 0][i % 3]) }));
 }
 function answer(input) {
   const out = fill(schema), keys = Object.keys(schema?.properties ?? {});

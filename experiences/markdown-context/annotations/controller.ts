@@ -87,6 +87,8 @@ interface FileUndo {
   /** The note's text before and after; absent when only annotations were cleared. */
   text?: { before: string; after: string };
   gone: readonly Annotation[];
+  /** The step before, taken back by the next press: each press of 核對 is one. */
+  earlier?: FileUndo;
 }
 
 interface Run {
@@ -373,6 +375,7 @@ export class MarkdownAnnotations extends Component {
       if (!same) return void new Notice(t("ui.annotation_undo_edited"));
     }
     this.travelled(path, undo.gone, []);
+    if (undo.earlier) this.fileUndos.set(path, undo.earlier);
   }
 
   private list(path: string): Annotation[] {
@@ -921,6 +924,55 @@ export class MarkdownAnnotations extends Component {
     if (!(file instanceof TFile)) return null;
     const doc = await this.app.vault.read(file);
     return { doc, annotations: relocateAll(doc, this.list(path)).located };
+  }
+
+  /** Whether a selection in this view opens the annotation box. */
+  isMarking(view: MarkdownView): boolean {
+    return view.getMode() === "source" && !!this.modes.get(view);
+  }
+  /** The note's text as it is now, also what an editor has not saved yet; undefined when there is no such note. */
+  async textOf(path: string): Promise<string | undefined> {
+    const cm = this.sourceEditor(path);
+    if (cm) return cm.state.doc.toString();
+    const file = this.app.vault.getAbstractFileByPath(path);
+    return file instanceof TFile ? this.app.vault.read(file) : undefined;
+  }
+  /** AI may not write this note: it is locked, or a map keeps it. */
+  async isLocked(path: string, text: string): Promise<boolean> {
+    return (await this.locked(path, text)) !== null;
+  }
+  /** Writes `after` when the note still says `before`. An editing editor takes it as one step of its undo; a reading view's Mod+Z takes it back too, unless it is an undo itself. */
+  async writeText(path: string, before: string, after: string, undo = false): Promise<"written" | "edited" | "failed"> {
+    const cm = this.sourceEditor(path);
+    if (cm) {
+      if (cm.state.doc.toString() !== before) return "edited";
+      // Only what differs, so the cursor and the annotations around it stay where they are.
+      let from = 0;
+      while (from < before.length && before[from] === after[from]) from++;
+      let end = 0;
+      while (end < Math.min(before.length, after.length) - from && before.at(-1 - end) === after.at(-1 - end)) end++;
+      cm.dispatch({
+        changes: { from, to: before.length - end, insert: after.slice(from, after.length - end) },
+        userEvent: "vam.check"
+      });
+      return "written";
+    }
+    const file = this.app.vault.getAbstractFileByPath(path);
+    if (!(file instanceof TFile)) return "failed";
+    let same = false;
+    await this.app.vault.process(file, data => {
+      same = data === before;
+      return same ? after : data;
+    });
+    if (!same) return "edited";
+    const last = this.fileUndos.get(path);
+    if (undo && last?.earlier) this.fileUndos.set(path, last.earlier);
+    else if (undo) this.fileUndos.delete(path);
+    else {
+      const follows = last && (!last.text || last.text.after === before);
+      this.fileUndos.set(path, { text: { before, after }, gone: [], ...(follows ? { earlier: last } : {}) });
+    }
+    return "written";
   }
 
   private async runNote(path: string): Promise<void> {

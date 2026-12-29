@@ -68,16 +68,20 @@ export function patchChecked(
     return;
   }
   const stored = hashesIn(fm[CHECKED_KEY]);
-  const add = (entry: string): void => {
+  const add = (entry: string, keepsOldest = isOwnCheck(entry)): void => {
     const hash = entry.split(" ")[0];
     // Beside the record of a full research, which also says how deep the text is (core/card-depth.ts).
     const kept = stored.filter(item => item.split(" ")[0] !== hash || (isOwnCheck(entry) && !isOwnCheck(item)));
     // Each button of a 核對 leaves one: the oldest, of the text an undo of them all comes back to, is not pushed out.
     fm[CHECKED_KEY] =
-      isOwnCheck(entry) && kept.length >= KEPT
-        ? [kept[0], ...kept.slice(2 - KEPT), entry]
-        : [...kept, entry].slice(-KEPT);
+      keepsOldest && kept.length >= KEPT ? [kept[0], ...kept.slice(2 - KEPT), entry] : [...kept, entry].slice(-KEPT);
   };
+  if (patch.researchChecked === "same") {
+    // A 核對 put the words of the page there, of a text it did not compare whole: that text keeps what was said of it.
+    const [was, now] = [unsourcedHash(before()), unsourcedHash(after())];
+    for (const entry of stored) if (entry.split(" ")[0] === was) add(entry.replace(was, now), true);
+    return;
+  }
   if (patch.researchChecked) {
     add(`${unsourcedHash(after())}${CHECKED_AS[patch.researchChecked === true ? "all" : patch.researchChecked]}`);
     return;

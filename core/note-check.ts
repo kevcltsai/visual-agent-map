@@ -97,7 +97,8 @@ const oldMarks = (): RegExp => {
   );
   return marks;
 };
-const unmarked = (text: string): string => text.replace(oldMarks(), "");
+/** A text without what earlier checks wrote after its sentences. */
+export const withoutMarks = (text: string): string => text.replace(oldMarks(), "");
 
 const plainWords = (text: string): string =>
   text
@@ -124,7 +125,7 @@ export function textsOf(note: { summary: string; detail: string; previewSection?
 }
 /** What is compared: the prose of the summary, the detail, and the preview where it says more than the summary. */
 export const partsOf = (texts: CheckTexts): string[] =>
-  [texts.summary, texts.detail, ownPreview(texts)].map(text => proofBody(unmarked(text)));
+  [texts.summary, texts.detail, ownPreview(texts)].map(text => proofBody(withoutMarks(text)));
 
 /** A sentence to ask about once, wherever and however often the card says it. */
 export interface AskedSentence {
@@ -189,6 +190,9 @@ export function sentencesToAsk(compared: Compared, texts: CheckTexts, only?: Rea
 export const askedKey = (item: AskedSentence): string => keyOf({ ...item.sentence, raw: item.places[0].raw });
 /** One for each place: the same mistake may stand there in other words. */
 export const itemKeys = (item: CheckItem): string[] => item.places.map(keyOf);
+/** The same as it stands in the note now: a sentence the user had put right is the better one. */
+export const itemKeysNow = (item: CheckItem): string[] =>
+  item.done === "changed" ? item.places.map(place => plainWords(place.fix ?? place.core)) : itemKeys(item);
 /** A sentence that waited for the rest of a check, and is not in the note any more. */
 export const editedMeanwhile = ({ text }: { text: string }, id: string): CheckItem => ({
   id,
@@ -402,7 +406,9 @@ function spanOf(stored: string, place: Pick<CheckPlace, "raw" | "row">): Span | 
 }
 function isMarked(stored: string, place: Pick<CheckPlace, "raw" | "row">): boolean {
   const span = spanOf(stored, place);
-  return typeof span !== "string" && unmarked(stored.slice(span.from, span.end)) !== stored.slice(span.from, span.end);
+  return (
+    typeof span !== "string" && withoutMarks(stored.slice(span.from, span.end)) !== stored.slice(span.from, span.end)
+  );
 }
 
 export type CheckAction = "fix" | "mark" | "remove" | "unmark";
@@ -430,10 +436,10 @@ function change(stored: string, place: CheckPlace, action: CheckAction, mark: st
   if (action === "remove") return place.row ? undefined : withoutSentence(stored, from, end);
   if (action === "fix") {
     if (place.fix === undefined) return undefined;
-    const next = place.row ? place.fix : `${place.fix}${unmarked(now).slice(place.core.length)}`;
+    const next = place.row ? place.fix : `${place.fix}${withoutMarks(now).slice(place.core.length)}`;
     return stored.slice(0, from) + next + stored.slice(end);
   }
-  const plain = unmarked(now);
+  const plain = withoutMarks(now);
   const next =
     action === "unmark" ? plain : place.row ? plain.replace(/(\s*\|\s*)$/, end => `${mark}${end}`) : `${plain}${mark}`;
   return stored.slice(0, from) + next + stored.slice(end);
@@ -476,7 +482,7 @@ export const standsTwice = (item: CheckItem, texts: CheckTexts): boolean =>
 
 /** The old words are there, but as a piece of the new ones: that is the change, not an undo of it. */
 const insideFix = (stored: string, { core, fix }: CheckPlace): boolean =>
-  fix !== undefined && fix.includes(core) && unmarked(stored).includes(fix);
+  fix !== undefined && fix.includes(core) && withoutMarks(stored).includes(fix);
 
 /** The items as the note stands now: one that was taken back waits again, one somebody changed says so. */
 export function refreshed(items: readonly CheckItem[], texts: CheckTexts): CheckItem[] {

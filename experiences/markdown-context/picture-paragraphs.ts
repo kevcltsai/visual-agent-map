@@ -1,3 +1,4 @@
+import type { MarkdownPostProcessorContext } from "obsidian";
 import { classifyShareTarget } from "../sharing/share-code";
 
 /** Marks a reading-view paragraph that holds a picture, so the stylesheet can set it as picture + caption without `:has`. */
@@ -18,4 +19,12 @@ export function markPictureParagraphs(root: HTMLElement): void {
     );
     if (picture) p.classList.add(PICTURE_PARAGRAPH_CLASS);
   }
+}
+
+/** Tags a reading-view block that has a picture with its source lines, so an action on the drawn picture finds its embed. */
+export function markPictureLines(element: HTMLElement, context: MarkdownPostProcessorContext): void {
+  const section = context.getSectionInfo(element);
+  if (!section || !element.querySelector("img, .internal-embed")) return;
+  element.dataset.vamLineStart = String(section.lineStart);
+  element.dataset.vamLineEnd = String(section.lineEnd);
 }

@@ -181,3 +181,32 @@ test('note header, reading view: the annotation button goes to editing, and what
   assert.equal(h.mode, 'source');
   assert.deepEqual(h.place, { scroll: 3 }, 'at the same place in the note');
 });
+
+test('in a note that is only read, each press of 核對 is a step of its own, and a cleared annotation before them comes back last', async () => {
+  const { obsidian } = require('./support.cjs');
+  const { MarkdownAnnotations } = load('experiences/markdown-context/annotations/controller.ts', { obsidian: { ...obsidian, ...Object.fromEntries(['Component', 'Modal', 'ItemView', 'MarkdownRenderChild', 'Menu', 'SuggestModal', 'FuzzySuggestModal', 'EditorSuggest', 'AbstractInputSuggest'].map(name => [name, obsidian[name] ?? class {}])) } });
+  const file = Object.create(obsidian.TFile.prototype);
+  let text = 'one';
+  const back = [];
+  const c = Object.create(MarkdownAnnotations.prototype);
+  Object.assign(c, {
+    fileUndos: new Map([['n.md', { gone: [{ id: 'a' }] }]]), sourceEditor: () => undefined, travelled(path, gone) { this.fileUndos.delete(path); back.push(gone.length); },
+    app: { vault: { getAbstractFileByPath: () => file, process: async (_file, change) => (text = change(text)) } }
+  });
+  const undo = () => c.undoFile('n.md', c.fileUndos.get('n.md'));
+  await c.writeText('n.md', 'one', 'two');
+  await c.writeText('n.md', 'two', 'three');
+  await undo();
+  assert.equal(text, 'two');
+  await c.writeText('n.md', 'two', 'four');
+  await c.writeText('n.md', 'four', 'two', true);
+  await undo();
+  assert.equal(text, 'one', 'the undo of the window took its own step away');
+  await undo();
+  assert.deepEqual([text, back, c.fileUndos.size], ['one', [0, 0, 1], 0]);
+  await c.writeText('n.md', 'one', 'two');
+  text = 'by hand';
+  await c.writeText('n.md', 'by hand', 'five');
+  await undo();
+  assert.deepEqual([text, c.fileUndos.size], ['by hand', 0], 'a step from before a change by hand is no step any more');
+});

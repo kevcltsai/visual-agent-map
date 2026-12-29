@@ -63,6 +63,7 @@
         "experiences/visual-map/model-choices.ts",
         "experiences/visual-map/model-menu.ts",
         "experiences/visual-map/node-details-sidebar.ts",
+        "experiences/visual-map/note-check-many-modal.ts",
         "experiences/visual-map/note-check-modal.ts",
         "experiences/visual-map/note-style-host.ts",
         "experiences/visual-map/note-style-picker.ts",
@@ -502,6 +503,10 @@
     "ui.note_check_stop",
     "ui.note_check_rest",
     "ui.note_check_off_running",
+    "ui.note_check_pick",
+    "ui.note_check_kind_left",
+    "ui.note_check_many_before",
+    "ui.note_check_many_off_running",
     "ui.note_check_off_ai",
     "ui.note_check_off_empty",
     "ui.research_needs_web",
@@ -510,7 +515,8 @@
     "ui.note_check_why_budget",
     "ui.note_check_why_too_long",
     "ui.note_check_why_gone",
-    "ui.note_check_why_failed"
+    "ui.note_check_why_failed",
+    "ui.note_check_why_gone_note"
   ],
   "facts": {
     "ui.level_points_more_0": "how many points of a card stand in its text and not beside it; a press on the card shows them all",
@@ -658,9 +664,13 @@
         "ui.note_check_part_0_1",
         "ui.note_check_unfinished_0",
         "ui.note_check_unfinished_none",
-        "ui.note_check_unfinished_none_0"
+        "ui.note_check_unfinished_none_0",
+        "ui.note_check_many_done_0_1",
+        "ui.note_check_many_clean_0",
+        "ui.note_check_many_part_0_1",
+        "ui.note_check_many_part_why_0_1_2"
       ],
-      "clear": "the ✕ of .vam-check-line puts all of them away at once; opening the result takes its own away. There is only ever one on the screen: the newest"
+      "clear": "the ✕ of .vam-check-line puts all of them away at once; opening the result takes its own away. There is only ever one on the screen: the newest, and several cards checked with one press are one line"
     },
     {
       "id": "note-export-told",
@@ -990,6 +1000,7 @@
       "keys": [
         "ui.note_check_running",
         "ui.note_check_running_0",
+        "ui.note_check_many_running_0_1",
         "ui.research_progress_0_of_1",
         "ui.research_outline_progress_0_1",
         "ui.research_outline_looking_0_1",

@@ -140,6 +140,7 @@ const PLAIN = {
   'experiences/visual-map/map-rescue.ts': 'a map file, byte for byte',
   'experiences/visual-map/node-details-sidebar.ts': 'line numbers in the file',
   'experiences/visual-map/note-backup-move.ts': 'an attachment list or a canvas',
+  'experiences/visual-map/note-check-plain.ts': 'a note that is no card',
   'experiences/visual-map/note-style-host.ts': 'the file of a note style',
   'experiences/visual-map/open-issues-vault.ts': 'the note with the open issues of a book',
   'experiences/visual-map/plain-language-run.ts': 'the vault of the note record, which is cardVault',

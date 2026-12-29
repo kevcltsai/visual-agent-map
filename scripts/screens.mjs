@@ -157,6 +157,16 @@ async function walkThrough({ page, note, look, opens, windows }) {
     noteCheck.open(card.id);
   })()`); await note("核對結果", ".modal");
   await again();
+  // Two cards chosen, what 核對 of both asks first, and the window with both results.
+  const two = `const view = plugin.views()[0], { noteCheck, map, path, notes } = view, cards = map.nodes.map(node => ({ id: node.id, path: node.path, title: "核對", mapId: map.id, mapPath: path, raw: notes.get(node.id).summary.split("\\n")[0] })).filter(({ raw }) => raw).slice(0, 2);`;
+  await evaluate(`(() => { ${two} noteCheck.startMany(cards.map(({ id }) => id)); })()`); await note("核對選起來的卡片", ".modal");
+  await again();
+  await evaluate(`(() => { ${two}
+    for (const [at, card] of cards.entries()) noteCheck.checks.checks.set(card.id, { card, running: false, items: [{ id: "1", state: at ? "match" : "unfound", text: card.raw, places: [{ part: 1, raw: card.raw, core: card.raw }], pages: [], searched: true }], left: [], language: "zh-TW", seen: false, locked: false, high: false, texts: { summary: "", detail: "", preview: "" } });
+    noteCheck.desk.batches.batches.set(map.id, { mapId: map.id, mapPath: path, cards, waiting: [], now: new Set(), ended: new Map(), was: new Map(), ending: false, running: false, seen: false });
+    noteCheck.openBatch();
+  })()`); await note("好幾張卡的核對結果", ".modal");
+  await again();
   // Every setting and command by its name: Obsidian draws these lists itself.
   await note("設定", { list: `(() => { const names = []; const walk = value => { if (Array.isArray(value)) return value.forEach(walk); if (!value || typeof value !== 'object' || value instanceof Node) return; for (const name of ['name', 'heading']) if (typeof value[name] === 'string') names.push(value[name]); for (const inside of ['items', 'page', 'settings', 'children']) walk(value[inside]); }; walk(plugin.tab.getSettingDefinitions()); return names; })()` });
   await note("指令", { list: "plugin.commands.map(({ name }) => name)" });

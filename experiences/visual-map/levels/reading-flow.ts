@@ -330,6 +330,8 @@ function drawText(
   const paper = flow.createDiv("vam-read-paper");
   showTrust(paper, card.trust);
   const inside = paper.createDiv("vam-read-paper-in vam-hover-markdown");
+  // 「核對這幾句」 finds the card of a selection by this.
+  inside.dataset.vamCheckText = card.id;
   if (text) {
     if (card.over) drawPoints(inside.createDiv("vam-read-points"), card.bullets);
     const body = inside.createDiv("vam-read-body");

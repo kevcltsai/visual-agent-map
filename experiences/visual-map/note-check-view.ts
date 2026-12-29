@@ -1,4 +1,4 @@
-import { Notice, type EventRef } from "obsidian";
+import { Notice, TFile, type EventRef } from "obsidian";
 import { chooseContentLanguage } from "../../core/content-language";
 import { isOpen } from "../../core/note-check";
 import { isPlaceholder } from "../../core/note-placeholder";
@@ -6,11 +6,15 @@ import { t, type TranslationKey } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
 import type { MapNode } from "../../map-model";
 import { backgroundResultNotice } from "../../ui/background-run";
-import { CARD_ACTION_REASONS } from "./card-actions";
+import { CARD_ACTION_REASONS, type CardActionHost } from "./card-actions";
 import type { CardRuns } from "./card-runs";
 import { withNoteFile } from "./map-copy/map-copies";
-import { NoteCheckModal } from "./note-check-modal";
-import { NoteChecks, type NoteCheck } from "./note-check-run";
+import { CheckManyModal } from "./note-check-many-modal";
+import { NoteCheckBatches, type CheckBatch } from "./note-check-batch";
+import { NoteCheckModal, type ManyCards, type ManyChecked } from "./note-check-modal";
+import { plainNotesOf, plainUndo } from "./note-check-plain";
+import { NoteChecks, type CheckedCard, type NoteCheck } from "./note-check-run";
+import type { CheckPick } from "../../core/note-check-pick";
 import { errorNotice } from "./note-style-picker";
 import type { HistoryTravel } from "./history-travel";
 import type { ChatView } from "./chat-view";
@@ -33,15 +37,21 @@ const REASONS: Partial<Record<NonNullable<NoteCheck["why"]>, TranslationKey>> = 
   budget: "ui.note_check_why_budget",
   too_long: "ui.note_check_why_too_long"
 };
+const whyWords = ({ card, gone, why }: NoteCheck): string =>
+  t(
+    gone
+      ? card.plain
+        ? "ui.note_check_why_gone_note"
+        : "ui.note_check_why_gone"
+      : ((why && REASONS[why]) ?? "ui.note_check_why_failed")
+  );
 /** What became of a check, in one sentence. */
 export function checkWords(check: NoteCheck): string {
   if (check.running) return t("ui.note_check_running");
   if (check.why || check.gone) {
     // Whoever pressed Stop knows why.
     if (check.why === "stopped" && !check.items.length) return t("ui.note_check_unfinished_none");
-    const why = t(
-      check.gone ? "ui.note_check_why_gone" : ((check.why && REASONS[check.why]) ?? "ui.note_check_why_failed")
-    );
+    const why = whyWords(check);
     return t(check.items.length ? "ui.note_check_unfinished_0" : "ui.note_check_unfinished_none_0", why);
   }
   const open = openIn(check);
@@ -53,15 +63,70 @@ export function checkWords(check: NoteCheck): string {
 export const hasRest = (check: NoteCheck): boolean =>
   !check.running && !check.gone && (check.left.length > 0 || !!check.why);
 
+/** The cards of a batch that are not through; one whose note is gone cannot be, and is named all the same. */
+const openCards = ({ batches, checks }: CheckDesk, batch: CheckBatch): Set<CheckedCard> =>
+  new Set([...batches.left(batch), ...batch.cards.filter(({ id }) => checks.of(id)?.gone)]);
+/** Those of them this batch did not get to, or not to one sentence: a result such a card has is of an earlier time. */
+const notBegun = ({ checks }: CheckDesk, batch: CheckBatch, left: ReadonlySet<CheckedCard>): Set<CheckedCard> =>
+  new Set(
+    [...left].filter(card => {
+      const before = batch.ended.get(card.id)?.previous;
+      return batch.waiting.includes(card) || (!!before && before === checks.result(card.id) && !hasRest(before));
+    })
+  );
+/** What became of several cards checked with one press. */
+export function batchWords(desk: CheckDesk, batch: CheckBatch): string {
+  const { batches, checks } = desk;
+  const count = batch.cards.length;
+  if (batch.running) return t("ui.note_check_many_running_0_1", batches.done(batch), count);
+  const missing = openCards(desk, batch);
+  const later = notBegun(desk, batch, missing);
+  const open = batch.cards.reduce((sum, card) => {
+    const check = later.has(card) ? undefined : checks.result(card.id);
+    return sum + (check ? openIn(check) : 0);
+  }, 0);
+  const left = missing.size;
+  if (left) {
+    // Whoever pressed Stop knows why.
+    const why = batch.cards
+      .map(({ id }) => checks.of(id))
+      .find(check => check?.gone || (check?.why ?? "stopped") !== "stopped");
+    if (why) return t("ui.note_check_many_part_why_0_1_2", left, open, whyWords(why));
+    return t("ui.note_check_many_part_0_1", left, open);
+  }
+  return open ? t("ui.note_check_many_done_0_1", count, open) : t("ui.note_check_many_clean_0", count);
+}
+/** Whether something of a batch can be looked at. */
+const hasItems = ({ checks }: CheckDesk, batch: CheckBatch): boolean =>
+  batch.cards.some(({ id }) => !!checks.result(id)?.items.length);
+
+const titleOf = (path: string): string => path.split("/").pop()!.replace(/\.md$/i, "");
+
+/** A check or a batch, as a Notice tells of it while its map is on no screen. */
+interface Told {
+  key: string;
+  /** The check or the batch itself: what it came to is told once. */
+  of: object;
+  mapId: string;
+  title: string;
+  words: string;
+  running: boolean;
+  seen: boolean;
+  stop: () => void;
+  see?: () => void;
+}
+
 /** The checks of one plugin, what an open map shows of them, and a Notice for a map that is not open. */
-class CheckDesk {
+export class CheckDesk {
   readonly checks: NoteChecks;
+  readonly batches: NoteCheckBatches;
   /** The Notice that stands for a check whose map is not open. */
   private readonly notices = new Map<string, Notice>();
   constructor(private readonly plugin: VisualAgentMapPlugin) {
     this.checks = new NoteChecks({
       proof: () => plugin.topicRuns.proofPorts()!,
       repository: () => plugin.repo,
+      plain: () => plainNotesOf(plugin),
       writer: () => plugin.topicRuns.noteWriter,
       busy: path => plugin.topicRuns.noteRuns.holds(path, "followUp"),
       model: () => plugin.currentModelChoice(),
@@ -72,13 +137,23 @@ class CheckDesk {
     this.checks.watch(check => {
       this.listen();
       for (const view of plugin.views()) view.noteCheck?.moved(check);
-      this.tell(check);
+      if (this.batches.holding(check.card.id)) this.told.add(check);
+      else this.tell(this.toldOf(check));
     });
+    this.batches = new NoteCheckBatches(
+      this.checks,
+      batch => {
+        for (const view of plugin.views()) view.noteCheck?.movedBatch(batch);
+        this.tell(this.toldOfBatch(batch));
+      },
+      hasRest
+    );
   }
   /** An undo, or the user in the note: what is said of a check holds for the note as it is now. From the first check on. */
   private listen(): void {
-    if (!this.onNote) this.plugin.register(() => this.dispose());
-    this.onNote ??= this.plugin.app.vault.on("modify", file => {
+    if (this.onNote) return;
+    this.plugin.register(() => this.dispose());
+    this.onNote = this.plugin.app.vault.on("modify", file => {
       const checks = this.checks.ofNote(file.path);
       if (!checks.length) return;
       for (const id of checks) this.touched.add(id);
@@ -89,53 +164,160 @@ class CheckDesk {
         for (const id of ids) void this.checks.follow(id);
       }, 400);
     });
+    this.onTab = this.plugin.app.workspace.on("active-leaf-change", () => {
+      window.clearTimeout(this.tabs);
+      this.tabs = window.setTimeout(() => this.follow(), 100);
+    });
+    // A card finds its note by its map; a note that is no card is followed here.
+    this.onRename = this.plugin.app.vault.on("rename", (file, old) => {
+      for (const { card } of this.checks.allOf(old))
+        if (card.plain) Object.assign(card, { path: file.path, title: titleOf(file.path) });
+    });
   }
+  private notes = 0;
   private onNote: EventRef | undefined;
+  private onRename: EventRef | undefined;
+  private onTab: EventRef | undefined;
+  private tabs = 0;
   private readonly touched = new Set<string>();
   private waiting = 0;
   private viewOf(mapId: string): VisualAgentMapView | undefined {
-    return this.plugin.views().find(view => !view.closed && view.map?.id === mapId);
+    return this.plugin.views().find(view => !view.closed && view.map?.id === mapId && view.containerEl.isShown());
   }
-  /** A check of a map that is on no screen: that it goes on, with Stop, and once what it came to. An open map says both itself. */
-  private tell(check: NoteCheck): void {
-    const { id, mapId, title, mapPath } = check.card;
-    const notice = this.notices.get(id);
+  private toldOf(check: NoteCheck): Told {
+    const { id, mapId, title, mapPath, plain } = check.card;
+    const see = plain ? () => this.openPlain(id) : () => this.onItsMap(mapPath, view => view.noteCheck.open(id));
+    return {
+      key: id,
+      of: check,
+      mapId,
+      title,
+      words: checkWords(check),
+      running: check.running,
+      seen: check.seen,
+      stop: () => this.checks.stop(id),
+      ...(check.items.length ? { see } : {})
+    };
+  }
+  private toldOfBatch(batch: CheckBatch): Told {
+    const { mapId, mapPath, running, seen } = batch;
+    const see = (): void => this.onItsMap(mapPath, view => view.noteCheck.openBatch());
+    return {
+      key: `batch:${mapId}`,
+      of: batch,
+      mapId,
+      title: mapPath.split("/").at(-2) ?? mapPath,
+      words: batchWords(this, batch),
+      running,
+      seen,
+      stop: () => this.batches.stop(mapId),
+      ...(hasItems(this, batch) ? { see } : {})
+    };
+  }
+  private onItsMap(path: string, then: (view: VisualAgentMapView) => void): void {
+    this.plugin
+      .openMapInNewTab(path)
+      .then(view => view && then(view))
+      .catch(error => errorNotice(error));
+  }
+  /** A check of a map that is on no screen, closed or behind the tab of a note: that it goes on, with Stop, and once what it came to. A map in sight says both itself. */
+  private tell({ key, of, mapId, title, words, running, seen, stop, see }: Told): void {
+    const notice = this.notices.get(key);
     if (this.viewOf(mapId)) {
       notice?.hide();
-      this.notices.delete(id);
+      this.notices.delete(key);
       // Said there: closing the map later does not say it once more.
-      if (!check.running) this.told.add(check);
+      if (!running) this.told.add(of);
       return;
     }
-    if (check.running) {
+    if (running) {
+      // It goes on where an earlier one ended: its end is told again.
+      this.told.delete(of);
       if (notice) return;
-      const stop = { label: t("ui.note_check_stop"), open: () => this.checks.stop(id) };
-      this.notices.set(id, backgroundResultNotice(`${title}: ${t("ui.note_check_running")}`, stop, 0));
+      const button = { label: t("ui.note_check_stop"), open: stop };
+      this.notices.set(key, backgroundResultNotice(`${title}: ${t("ui.note_check_running")}`, button, 0));
       return;
     }
-    if (!notice && check.seen) return;
+    if (!notice && seen) return;
     notice?.hide();
-    this.notices.delete(id);
-    if (this.told.has(check)) return;
-    this.told.add(check);
-    const see = {
-      label: t("ui.note_check_see"),
-      open: () =>
-        void this.plugin
-          .openMapInNewTab(mapPath)
-          .then(view => view?.noteCheck.open(id))
-          .catch(error => errorNotice(error))
-    };
-    backgroundResultNotice(`${title}: ${checkWords(check)}`, check.items.length ? see : undefined, 15000);
+    this.notices.delete(key);
+    if (this.told.has(of)) return;
+    this.told.add(of);
+    backgroundResultNotice(`${title}: ${words}`, see && { label: t("ui.note_check_see"), open: see }, 15000);
   }
-  private readonly told = new WeakSet<NoteCheck>();
-  /** A map was closed or opened: who tells of a running check may have changed. */
+  private readonly told = new WeakSet<object>();
+  /** A map was closed, opened, or went behind another tab: who tells of a running check may have changed. */
   follow(): void {
-    for (const check of this.checks.running()) this.tell(check);
+    for (const check of this.checks.running()) if (!this.batches.holding(check.card.id)) this.tell(this.toldOf(check));
+    for (const batch of this.batches.all()) if (batch.running) this.tell(this.toldOfBatch(batch));
   }
+
+  // ---- a note that is no card ---------------------------------------------------------------------------------------
+
+  /** The last result of a note that is no card. */
+  lastPlain(path: string): NoteCheck | undefined {
+    const [id] = this.checks.ofNote(path).filter(each => this.checks.of(each)?.card.plain);
+    return id === undefined ? undefined : this.checks.result(id);
+  }
+  /** Checks the picked sentences of a note that is no card. */
+  startPlain(path: string, pick: CheckPick): void {
+    const { plugin } = this;
+    if (plugin.settings.webResearch === false) return void new Notice(t("ui.research_needs_web"));
+    const known = this.checks.allOf(path).find(check => check.card.plain)?.card;
+    const card: CheckedCard = known ?? {
+      // Not its path: another note may have that later.
+      id: `note:${++this.notes}`,
+      path,
+      title: titleOf(path),
+      mapId: "",
+      mapPath: path,
+      plain: true
+    };
+    if (this.checks.isRunning(card.id)) return void new Notice(t("ui.note_check_off_running_note"));
+    this.startPicked(card, pick);
+  }
+  /** Finds the sentences first: a selection without one costs nothing. */
+  startPicked(card: CheckedCard, pick: CheckPick): void {
+    const { plugin, checks } = this;
+    checks
+      .keysOf(card, pick)
+      .then(keys => {
+        if (!keys.length) return void new Notice(t("ui.note_check_pick_none"));
+        return plugin.confirmAiUsage(plugin.currentModelChoice().model, async () => {
+          void checks.start(card, false, keys);
+        });
+      })
+      .catch(error => errorNotice(error));
+  }
+  openPlain(id: string): void {
+    const { plugin, checks } = this;
+    const check = checks.look(id);
+    if (!check || check.running) return;
+    const undo = plainUndo(plugin);
+    new NoteCheckModal(plugin.app, checks, id, {
+      words: checkWords,
+      hasRest,
+      rest: () => {
+        plugin
+          .confirmAiUsage(plugin.currentModelChoice().model, async () => void checks.start(check.card, true))
+          .catch(error => errorNotice(error));
+      },
+      press: { origin: this, record: () => {}, recordPlain: undo.record },
+      newest: undo.newest,
+      undo: (step, then) => void step.undo().then(then, error => errorNotice(error)),
+      show: sentence => {
+        const file = plugin.app.vault.getAbstractFileByPath(check.card.path);
+        if (file instanceof TFile) void undo.show(file, sentence).catch(error => errorNotice(error));
+      }
+    }).open();
+  }
+
   dispose(): void {
-    if (this.onNote) this.plugin.app.vault.offref(this.onNote);
+    for (const ref of [this.onNote, this.onRename]) if (ref) this.plugin.app.vault.offref(ref);
+    if (this.onTab) this.plugin.app.workspace.offref(this.onTab);
     window.clearTimeout(this.waiting);
+    window.clearTimeout(this.tabs);
+    this.batches.dispose();
     this.checks.dispose();
     for (const notice of this.notices.values()) notice.hide();
     this.notices.clear();
@@ -168,8 +350,11 @@ export interface NoteCheckHereHost {
 /** 核對 in one open map: what starts it, the line in the header and the window with the result. */
 export class NoteCheckHere {
   constructor(private readonly host: NoteCheckHereHost) {}
+  private get desk(): CheckDesk {
+    return checkDeskOf(this.host.plugin());
+  }
   private get checks(): NoteChecks {
-    return checkDeskOf(this.host.plugin()).checks;
+    return this.desk.checks;
   }
   private node(id: string): MapNode | undefined {
     return this.host.session().map?.nodes.find(item => item.id === id);
@@ -191,6 +376,10 @@ export class NoteCheckHere {
     const chat = this.host.chat();
     for (const message of chat?.transcript() ?? [])
       if (message.batch?.answers?.some(answer => answer.id === card.id)) chat!.refreshBatch(message);
+  }
+  /** The same for several cards checked together. */
+  movedBatch({ mapId }: CheckBatch): void {
+    if (this.host.session().map?.id === mapId) this.host.researchPaint().followDone(mapId);
   }
   /** The check of the card an answer of the chat is about, as the chat tells it. */
   ofAnswer({ id, text, now }: { id: string; text: string; now?: string }): ChatSourceCheck | undefined {
@@ -224,19 +413,115 @@ export class NoteCheckHere {
     if (!note || (isPlaceholder(note.summary) && !note.detail.trim())) return t("ui.note_check_off_empty");
     return null;
   }
+  private cardOf(node: MapNode): CheckedCard {
+    const { map, path, notes } = this.host.session();
+    return {
+      id: node.id,
+      path: node.path,
+      title: notes.get(node.id)?.title ?? node.path,
+      mapId: map!.id,
+      mapPath: path
+    };
+  }
+  /** 「核對這幾句」: only the sentences the user selected in this card. */
+  startPicked(id: string, pick: CheckPick): void {
+    const node = this.node(id);
+    if (!node) return;
+    const off = this.off(node);
+    if (off !== null) return void new Notice(off);
+    if (!this.host.plugin().bookAiBlocked()) this.desk.startPicked(this.cardOf(node), pick);
+  }
+  /** Why several cards cannot be checked now, or null. */
+  private offMany(): TranslationKey | null {
+    if (this.webOff()) return "ui.research_needs_web";
+    const { map } = this.host.session();
+    return map && this.desk.batches.of(map.id)?.running ? "ui.note_check_many_off_running" : null;
+  }
+  /** 核對 of the selected cards: what it takes first, then all of them, told as one. */
+  startMany(ids: readonly string[]): void {
+    const [only, ...others] = ids;
+    if (!others.length) return void (only && this.start(only));
+    const off = this.offMany();
+    if (off) return void new Notice(t(off));
+    const plugin = this.host.plugin();
+    const { desk } = this;
+    const nodes = ids.flatMap(id => this.node(id) ?? []);
+    // Those that are left out first: why is what the user has to see.
+    const cards = nodes
+      .map(node => ({ card: this.cardOf(node), off: this.off(node) }))
+      .sort((a, b) => Number(a.off === null) - Number(b.off === null));
+    this.host.uiParts().openMapModal(
+      new CheckManyModal(plugin.app, cards, ready => {
+        if (ready.length === 1) return void this.start(ready[0].id);
+        if (plugin.bookAiBlocked()) return;
+        plugin
+          .confirmAiUsage(plugin.currentModelChoice().model, async () => void desk.batches.start(ready))
+          .catch(error => errorNotice(error));
+      })
+    );
+  }
+  private webOff = (): boolean => this.host.plugin().settings.webResearch === false;
+  /** What the selection bar calls. That a check is going on it says on a press: the bar is not drawn anew when one ends. */
+  readonly cardActions: Pick<CardActionHost, "multiCheck" | "multiCheckOff"> = {
+    multiCheck: ids => this.startMany(ids),
+    multiCheckOff: () => (this.webOff() ? "ui.research_needs_web" : null)
+  };
+  private restOfBatch(mapId: string): void {
+    const plugin = this.host.plugin();
+    const off = this.offMany();
+    if (off) return void new Notice(t(off));
+    if (plugin.bookAiBlocked()) return;
+    plugin
+      .confirmAiUsage(plugin.currentModelChoice().model, async () => void this.desk.batches.rest(mapId))
+      .catch(error => errorNotice(error));
+  }
+  /** One window for all the cards of the last batch: those with something to look at come first. */
+  openBatch(): void {
+    const { map } = this.host.session();
+    const { batches, checks } = this.desk;
+    const batch = map && batches.of(map.id);
+    if (!batch || batch.running) return;
+    batches.see(batch.mapId);
+    const cards = (): ManyCards => {
+      const left = openCards(this.desk, batch);
+      const later = notBegun(this.desk, batch, left);
+      const rows = batch.cards.map(card => {
+        const check = checks.result(card.id);
+        const shown = !!check && !check.running && !!check.items.length;
+        const open = check && !later.has(card) ? openIn(check) : 0;
+        // A sentence the user changed since is not compared either.
+        const waits = left.has(card) || !!check?.items.some(item => item.done === "edited");
+        const note =
+          check?.gone || (shown && !later.has(card))
+            ? checkWords(check)
+            : t(shown ? "ui.note_check_many_before" : "ui.note_check_kind_left");
+        return { id: card.id, title: card.title, open, shown, note, waits };
+      });
+      return {
+        ids: rows.map(row => row.id),
+        look: rows.filter(row => row.shown && row.open).sort((a, b) => b.open - a.open),
+        fine: rows.filter(row => !(row.shown && row.open) && !row.waits),
+        left: rows.filter(row => !(row.shown && row.open) && row.waits),
+        words: batchWords(this.desk, batch),
+        hasRest: batches.left(batch).length > 0
+      };
+    };
+    const { look, fine, left } = cards();
+    const first = [...look, ...fine, ...left].find(row => row.shown);
+    if (first) this.show(first.id, { cards, rest: () => this.restOfBatch(batch.mapId) });
+  }
   /** From the card's AI menu, the chat, or 「把剩下的做完」 (`rest`). True when it started. */
   start(id: string, rest = false): boolean {
     const plugin = this.host.plugin();
-    const { map, path, notes } = this.host.session();
     const node = this.node(id);
-    if (!map || !node) return false;
+    if (!this.host.session().map || !node) return false;
     const off = this.off(node);
     if (off !== null) {
       new Notice(off);
       return false;
     }
     if (plugin.bookAiBlocked()) return false;
-    const card = { id, path: node.path, title: notes.get(id)?.title ?? node.path, mapId: map.id, mapPath: path };
+    const card = this.cardOf(node);
     // The first AI use of all asks, and an AI that is not signed in says so, as every other start of AI does.
     plugin
       .confirmAiUsage(plugin.currentModelChoice().model, async () => {
@@ -248,6 +533,9 @@ export class NoteCheckHere {
   }
 
   open(id: string): void {
+    this.show(id);
+  }
+  private show(id: string, many?: ManyChecked): void {
     const { host } = this;
     const plugin = host.plugin();
     const check = this.checks.look(id);
@@ -258,6 +546,7 @@ export class NoteCheckHere {
         words: checkWords,
         hasRest,
         rest: () => void this.start(id, true),
+        ...(many ? { many } : {}),
         press: {
           origin: host.owner(),
           record: (path, before, after, exact) =>
@@ -269,9 +558,9 @@ export class NoteCheckHere {
           // Behind it in the same queue.
           host.mapQueue().enqueue(then);
         },
-        show: sentence => {
+        show: (sentence, of) => {
           try {
-            withNoteFile(plugin.repo, check.card.path, file =>
+            withNoteFile(plugin.repo, this.checks.of(of)?.card.path ?? check.card.path, file =>
               plugin.openDetails(file, "user", undefined, sentence).catch(error => errorNotice(error))
             );
           } catch (error) {
@@ -285,8 +574,9 @@ export class NoteCheckHere {
   /** 「核對中」 with 「停止核對」, then 「核對好了，2 句要看 ✕」: in the header row, in the place of what a run says. */
   render(parent: HTMLElement): void {
     const { map } = this.host.session();
-    const { checks } = this;
+    const { checks, desk } = this;
     if (!map) return;
+    const batch = desk.batches.of(map.id);
     const all = checks.onMap(map.id).filter(check => map.nodes.some(node => node.id === check.card.id));
     const running = all.filter(check => check.running);
     const chip = (title: string): HTMLElement => {
@@ -295,20 +585,52 @@ export class NoteCheckHere {
       el.title = title;
       return el;
     };
-    if (running.length) {
-      const text = running.length > 1 ? t("ui.note_check_running_0", running.length) : t("ui.note_check_running");
+    if (running.length || batch?.running) {
+      const text = batch?.running
+        ? batchWords(desk, batch)
+        : running.length > 1
+          ? t("ui.note_check_running_0", running.length)
+          : t("ui.note_check_running");
       const el = chip(running.map(check => check.card.title).join("\n"));
       el.createSpan({ text, attr: { role: "status" } });
       el.createEl("button", { text: t("ui.note_check_stop"), attr: { type: "button" } }).addEventListener(
         "click",
         () => {
+          if (batch) desk.batches.stop(batch.mapId);
           for (const check of running) checks.stop(check.card.id);
         }
       );
       return;
     }
+    const close = (el: HTMLElement): void =>
+      el
+        .createEl("button", {
+          cls: "vam-just-done-close",
+          text: "✕",
+          attr: { type: "button", title: t("ui.close"), "aria-label": t("ui.close") }
+        })
+        .addEventListener("click", () => {
+          if (batch) desk.batches.see(batch.mapId);
+          for (const { card } of all) checks.see(card.id);
+        });
     // One at a time, the newest: with it seen the one before it comes up; the ✕ puts all of them away.
     const check = all.filter(item => !item.seen).at(-1);
+    // Several cards checked with one press are one line, in the place of theirs.
+    if (batch && !batch.seen && (!check || batch.ended.get(check.card.id) === check)) {
+      const text = batchWords(desk, batch);
+      const el = chip(text);
+      if (hasItems(desk, batch))
+        el.createEl("button", { text, attr: { type: "button", dir: "auto" } }).addEventListener("click", () =>
+          this.openBatch()
+        );
+      else el.createSpan({ text, attr: { role: "status", dir: "auto" } });
+      if (desk.batches.left(batch).length)
+        el.createEl("button", { text: t("ui.note_check_rest"), attr: { type: "button" } }).addEventListener(
+          "click",
+          () => this.restOfBatch(batch.mapId)
+        );
+      return close(el);
+    }
     if (!check) return;
     const text = checkWords(check);
     // A narrow row cuts the words short.
@@ -323,13 +645,6 @@ export class NoteCheckHere {
       el.createEl("button", { text: t("ui.note_check_rest"), attr: { type: "button" } }).addEventListener("click", () =>
         this.start(check.card.id, true)
       );
-    const close = t("ui.close");
-    el.createEl("button", {
-      cls: "vam-just-done-close",
-      text: "✕",
-      attr: { type: "button", title: close, "aria-label": close }
-    }).addEventListener("click", () => {
-      for (const { card } of all) checks.see(card.id);
-    });
+    close(el);
   }
 }

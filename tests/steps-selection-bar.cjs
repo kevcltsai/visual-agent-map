@@ -56,7 +56,7 @@ const menuRows = view => {
 test('P3: the bar order and dividers: count | Merge, Research | Color, Size, Move to | ⋯, Done', async () => {
   const h = await harness(SPEC);
   h.select(['A', 'B', 'C']);
-  assert.deepEqual(kinds(h.bar()), ['(3 selected)', 'Merge', 'Research', '|', 'Color ▾', 'Size ▾', 'Move to…', '|', '⋯', 'Done']);
+  assert.deepEqual(kinds(h.bar()), ['(3 selected)', 'Merge', 'Research', 'Check against the web', '|', 'Color ▾', 'Size ▾', 'Move to…', '|', '⋯', 'Done']);
 });
 
 test('P3: Merge is a plain label, with no count in its name; Done shows the Esc key', async () => {

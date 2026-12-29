@@ -35,7 +35,7 @@ import { createBookStructurePort } from "./experiences/visual-map/book-structure
 import type { TopicMarker } from "./topic-markers";
 import { registerInternalMarkerPresentation } from "./experiences/markdown-context/internal-markers";
 import { registerSocialVideos } from "./experiences/markdown-context/social-video-cards";
-import { markPictureParagraphs } from "./experiences/markdown-context/picture-paragraphs";
+import { markPictureLines, markPictureParagraphs } from "./experiences/markdown-context/picture-paragraphs";
 import { registerBookPlanView } from "./experiences/visual-map/book-plan-view";
 import { registerBookFigures } from "./experiences/book-figures/register";
 import { registerLiveFigures } from "./experiences/live-figure/register";
@@ -221,6 +221,7 @@ import { noticeInWindowOf } from "./ui/modals/notice-in-window";
 import { openInWindowOf } from "./ui/modals/open-in-window";
 import { obsidianAppLanguage } from "./ui/app-language";
 import { errorMessage } from "./core/error-message";
+import { CheckSelection } from "./experiences/visual-map/note-check-selection";
 import { startFirstTasks } from "./experiences/visual-map/guide/guide-list";
 import { PluginFeedback } from "./ui/feedback/plugin-feedback";
 import { hasLegacyChatModel, settingsFromSaved } from "./settings-from-saved";
@@ -822,7 +823,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   firstInstallMapPath: string | null = null;
   languageSwitchPending = false;
   /** The floating "Use AI on selection" button; its text follows the interface language. */
-  private markdownAnnotations: MarkdownAnnotations | null = null;
+  markdownAnnotations: MarkdownAnnotations | null = null;
   /** Annotations live in memory until the plugin-folder store has loaded (desktop only). */
   private annotationStore = new AnnotationStore(null, "", () => undefined);
   recordFailure(context: string, error: unknown): string {
@@ -1066,15 +1067,10 @@ export default class VisualAgentMapPlugin extends Plugin {
         this.bookNoteView.refindPictureForAnnotation(notePath, line, direction, signal)
     }));
     this.addChild(markdownAnnotations);
+    new CheckSelection(this).register(this);
     this.registerEditorExtension(markdownAnnotations.extension);
-    // Tag reading-view blocks with their source lines so an action on a rendered image finds its embed.
     this.registerMarkdownPostProcessor(element => markPictureParagraphs(element));
-    this.registerMarkdownPostProcessor((element, context) => {
-      const section = context.getSectionInfo(element);
-      if (!section || !element.querySelector("img, .internal-embed")) return;
-      element.dataset.vamLineStart = String(section.lineStart);
-      element.dataset.vamLineEnd = String(section.lineEnd);
-    });
+    this.registerMarkdownPostProcessor(markPictureLines);
     this.localizedCommands.push({
       command: this.addCommand({
         id: "markdown-selection-ai",

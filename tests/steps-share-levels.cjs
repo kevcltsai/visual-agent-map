@@ -86,7 +86,7 @@ test('points over the text of a page, in the file: what no card shows, in the ol
   assert.deepEqual(over({ shown: true, tabs: false, two: false }, { nodes: [node('a', null), node('b', 'a')] }), [many(9), undefined], 'a card with nothing above it says them all');
 });
 
-test('in another language the page says the points no card has room for, once; a card without a text says them all, as in its own language', () => {
+test('in another language the page says the points no card has room for, once', () => {
   const dom = require('./support-dom.cjs');
   const { createLevelTexts } = load('experiences/sharing/viewer/level-texts.ts');
   const over = (reading, parent, text = 'Ein eigener Text.', told = {}) => {
@@ -98,8 +98,6 @@ test('in another language the page says the points no card has room for, once; a
     assert.deepEqual(over({ text: true }, 'up', undefined, told), many(9).slice(6));
     assert.deepEqual(over({ text: true }, null, undefined, told), many(9));
     assert.deepEqual(over({ text: true }, 'up', 'Ein Text: point number h.', told), ['Point number g', 'Point number i']);
-    assert.deepEqual(over({ preview: true, points: true }, 'up', '', told), many(9));
-    assert.deepEqual(over({}, 'up', '', told), []);
   }
 });
 
@@ -192,6 +190,20 @@ test('the older look of the page: a card with a preview alone shows it, one with
     assert.doesNotMatch(heat, /Point of the summary/);
     assert.match(await paper('salt'), /Point of the summary[\s\S]*Words of the preview/, 'nothing else to read there');
   }, { nodes });
+});
+
+test('in another language a card without a text still has its points to read, in both looks (headless Chrome)', async t => {
+  const said = 'Une phrase.\n\n- Premier point\n- Second point';
+  const nodes = payload().nodes.map(({ detailHtml: _, ...item }) => ({ ...item, previewHtml: '<ul><li>First</li></ul>', reading: { preview: true, points: true, bullets: ['First'] }, translations: { fr: { title: `FR ${item.id}`, summary: said } } }));
+  for (const tabs of [false, true])
+    await visit(t, { shown: true, ...(tabs ? { tabs } : {}) }, async ({ after, click, evaluate }) => {
+      const heat = await after(() => click(CARD('heat')));
+      assert.match(heat.title, /FR heat/);
+      const names = await evaluate(`[...document.querySelectorAll('button')].filter(el => el.getClientRects().length).map(el => el.textContent)`);
+      const text = await after(() => evaluate(`[...document.querySelectorAll('.vam-read-pick button, button')].filter(el => el.getClientRects().length && /^(Read text|Text|Texte|Lire le texte)$/.test(el.textContent.trim()))[0]?.click()`));
+      assert.match(text.text, /Premier point\s*Second point/, names.join('|'));
+      assert.doesNotMatch(text.text, /First/);
+    }, { nodes, contentLanguage: 'en', languages: ['en', 'fr'], defaultLanguage: 'fr', translations: { fr: { title: 'Carte' } } });
 });
 
 test('a branch that became a map of its own keeps its place: its name is there, a press opens nothing and reading passes it by (headless Chrome)', t => {

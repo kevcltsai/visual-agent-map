@@ -119,7 +119,7 @@ export class LevelCards {
     const picture = this.pictureOf(id, own.own);
     const texts = [summary, said ? "" : (shown?.preview ?? ""), body ? note!.detail : ""] as const;
     const top = !tree.parent(id);
-    const { bullets, over } = this.once(`${id}|bullets`, [...texts, own.own, top], () => {
+    const { bullets, over } = this.once(`${id}|bullets`, [...texts, own.own, top, this.flows()], () => {
       const given = pointsOf(texts[0], texts[1], "");
       const bullets = given.length ? given : pointsOf(...texts);
       return { bullets, over: body ? this.withoutPlaceOf(given, preview, { points, before, body, top }) : [] };

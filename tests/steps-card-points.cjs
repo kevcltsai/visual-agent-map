@@ -126,11 +126,12 @@ test('what someone wrote as a list, or in a line or two, stands there as it is',
   assert.deepEqual(plain(pointsOf('X', '', '## 背景\n\n人少吃一餐。\n\n## 效果\n\n瘦 8 公斤。')), ['背景：人少吃一餐', '效果：瘦 8 公斤']);
 });
 
-const cardOf = (note, { top = false, older = false } = {}) => {
+const cardsOf = (note, { top = false, older = () => false } = {}) => {
   const notes = { get: id => (id === 'a' ? { title: 'A', detail: '', preview: '', ...note } : undefined) };
   const host = { session: () => ({ map: { nodes: [{ id: 'a', path: 'x/A.md' }] }, notes }), plain: () => ({ previewNote: (_, shown) => shown, lacksSummary: () => false }), mapCanvas: () => ({ cardEls: new Map() }), suggested: () => ({ cards: { textWithout: (_, text) => text } }), refs: () => ({ linked: { cardOf: () => undefined, titleOf: () => undefined } }) };
-  return new LevelCards(host, () => ({ kids: () => [], parent: () => (top ? null : 'up') }), () => !older).of('a');
+  return new LevelCards(host, () => ({ kids: () => [], parent: () => (top ? null : 'up') }), () => !older());
 };
+const cardOf = (note, { older = false, ...at } = {}) => cardsOf(note, { ...at, older: () => older }).of('a');
 const all = (root, name) => [...(root.classList?.contains(name) ? [root] : []), ...(root.children ?? []).flatMap(child => all(child, name))];
 const words = el => [el.textContent ?? el.text ?? '', ...(el.children ?? []).map(words)].join('');
 const page = (card, more = {}) => {
@@ -205,6 +206,12 @@ test('two lists on one card, a long preview and the older look: no point is said
   // A paragraph over a longer text, on the top card of the older look: the page says it once.
   const long = cardOf({ summary: LINE, preview: PROSE, detail: `${RESEARCH}\n\n${'還有很多別的話。'.repeat(30)}` }, { top: true, older: true });
   assert.deepEqual([long.over, long.before], [undefined, PROSE]);
+  // The look changes in the settings while the map is open: nothing kept from the other one.
+  let older = true;
+  const same = cardsOf({ summary: other.replace(/^/, `${LINE}\n\n`), preview: list(Array.from({ length: 9 }, (_, i) => `第${'一二三四五六七八九'[i]}件不同的事`)), detail: '我想先做。' }, { older: () => older });
+  assert.equal(same.of('a').over, undefined);
+  older = false;
+  assert.equal(same.of('a').over.length, 9);
 });
 
 test('over a text stands the sentence of the card above, in the way back', () => {

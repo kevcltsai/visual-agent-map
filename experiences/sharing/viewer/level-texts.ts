@@ -14,7 +14,7 @@ import type { ShareNodePayload, SharePart, SharePayload, ShareReading } from "..
 import type { ShareViewerUi } from "../share-viewer-ui";
 import type { ViewerRef, ViewerText } from "./text-data";
 import type { Make } from "./legend";
-import { withoutPlace } from "../../visual-map/levels/point-list";
+import { drawPoints, withoutPlace } from "../../visual-map/levels/point-list";
 import { AFTER_NAME } from "../../visual-map/levels/point-name";
 
 export interface LevelTextsHost {
@@ -81,7 +81,8 @@ function textsWith(
 ): LevelTexts {
   /** What stands for a text until it is drawn: the texts of a card are HTML, which this view only passes on. */
   const PREVIEW = "\u0001preview",
-    NOTE = "\u0001note";
+    NOTE = "\u0001note",
+    POINTS = "\u0001points";
   const readingOf = (item: ShareNodePayload): ShareReading => {
     const reading = host.readingOf?.(item) ?? item.reading;
     return reading && typeof reading === "object" ? reading : {};
@@ -139,9 +140,8 @@ function textsWith(
         })
       : list(bullets);
 
-  /** The preview is not translated: a card without a text says its points on its page, as it does in its own language. */
   function overIn(id: string, says: ShareReading, bullets: readonly string[], top: boolean): readonly string[] {
-    if (!says.text) return says.preview ? bullets : [];
+    if (!says.text) return [];
     const left = withoutPlace(bullets, top);
     if (!left.length) return left;
     const text = host.make("div");
@@ -200,6 +200,8 @@ function textsWith(
     const points = says.preview && !host.translated() && shown.previewHtml ? PREVIEW : "";
     const body = says.text ? NOTE : "";
     const bullets = bulletsIn(says, summary);
+    // A card without a text has its points to read, in every language.
+    const alone = body ? "" : points || (says.preview && bullets.length ? POINTS : "");
     // In another language they are told by the translated summary, as beside the card.
     const over = host.translated() ? overIn(id, says, bullets, !tree.parent(id)) : list(says.over);
     // Every card of the map has a status, and the small cards keep room for its mark.
@@ -211,8 +213,8 @@ function textsWith(
       line: summary.trim() ? flat(summary) : "",
       points,
       body,
-      own: (says.points || !body ? points : "") + body,
-      before: says.before || !body ? points : "",
+      own: body ? (says.points ? points : "") + body : alone,
+      before: says.before ? points : alone,
       opens: says.opens === true,
       why: "",
       ...mark,
@@ -256,6 +258,10 @@ function textsWith(
   }
   function draw(text: string, into: HTMLElement, id: string): void {
     const item = host.info.get(id);
+    if (item && text === POINTS) {
+      drawPoints(into, bulletsIn(readingOf(item), String(host.textOf(item).summary ?? "")));
+      return;
+    }
     if (!item || !(text.startsWith(PREVIEW) || text.startsWith(NOTE))) {
       for (const block of text.split(/\n\s*\n/)) into.append(host.make("p", undefined, block));
       return;

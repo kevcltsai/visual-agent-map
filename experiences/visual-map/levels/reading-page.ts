@@ -203,7 +203,7 @@ function drawText(root: HTMLElement, card: LevelCard, actions: ReadingActions): 
   if (card.over?.length) drawPoints(inside.createDiv("vam-read-points"), card.over);
   if (card.before) actions.markdown(card.before, inside.createDiv("vam-read-points"), card.id);
   if (card.body) actions.markdown(card.body, inside.createDiv("vam-read-body"), card.id);
-  if (card.over?.length || card.before || card.body || card.text) return;
+  if (card.before || card.body || card.text) return;
   const empty = inside.createDiv("vam-read-empty");
   empty.createDiv({ text: t("ui.level_nothing") });
   actions.tools(empty.createDiv("vam-node-tools vam-read-tools"), card.id);

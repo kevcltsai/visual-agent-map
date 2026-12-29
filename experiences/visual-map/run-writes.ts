@@ -23,6 +23,7 @@ import {
 import { unitForLanguage } from "../../core/book-pipeline/length-plan";
 import { appliedIdsOf, code, type Drive, type GuardOptions, type PipelineCard } from "./book-run-types";
 import { leafKindOf } from "./run-place";
+import { putChapter } from "./chapter-put";
 
 /** Failure reasons after which the card's proof-result section is not written (the write never reached the card, or the card is gone). */
 const NO_FAILURE_SECTION: ReadonlySet<string> = new Set([
@@ -128,17 +129,18 @@ export class RunWrites {
     const path = await this.host.stillOnMap(drive, read.id);
     if (!path) throw new Error("card_removed");
     if (!(await this.ensureBackup(drive, read.id, path, read.raw))) throw new Error("backup_failed");
-    const next = programStampRaw(read.raw, replaceDetailBlock(read.raw, text));
-    const written = await this.host.updateNoteRawGuarded(path, () => next, {
-      expectedContent: read.raw,
-      authorize: () =>
+    const written = await putChapter(this.host, {
+      read: { path, raw: read.raw, detail: old },
+      next: { raw: replaceDetailBlock(read.raw, text) },
+      // An edit's text is checked by `applyAiEdits`, a whole text by the step that made it.
+      adds: "judged",
+      current: () =>
         !this.host.dead(drive) &&
         !drive.controller.signal.aborted &&
         current() &&
-        (drive.members === members || !drive.members || drive.members.has(read.id)),
-      rejectAiCard: true
+        (drive.members === members || !drive.members || drive.members.has(read.id))
     });
-    if (written === "discarded") return { kind: "stale", appliedIds: [], refused: said.refused };
+    if (written !== "written") return { kind: "stale", appliedIds: [], refused: said.refused };
     const after = await this.host.readCard(path).catch(() => undefined);
     return { kind: "applied", ...said, text: aiProofBody(chapterBody(after?.detail ?? text)) };
   }

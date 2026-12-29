@@ -27,11 +27,12 @@ import { stripFigureFences } from "../../core/book-pipeline/figure-spec";
 import type { BookPipelinePorts, PipelineCard } from "./book-pipeline-run";
 import { chapterLength, lengthRange } from "../../core/book-pipeline/settings";
 import { chapterBody, chapterTextIsOneBlock, replaceChapterBody } from "../../core/book-pipeline/note-sections";
-import type { PictureFailure, PictureRun, PictureStep } from "./book-chapter-pictures";
+import type { PictureRun, PictureStep } from "./book-chapter-pictures";
+import type { Outcome } from "./book-run-types";
+import type { ChapterAdds, ChapterPutAnswer } from "./chapter-put";
 import { isDiagramKind } from "../../core/steps/book-pipeline/find-images";
-import { programStamp } from "../../core/book-pipeline/body-integrity";
 import { bookStepBase } from "./book-picture-search";
-import type { ExitCheck } from "../../core/book-pipeline/body-safety";
+import { unsafeBody } from "../../core/book-pipeline/body-safety";
 import { escapeMarkdownText } from "../../core/book-pipeline/text";
 import { isBudgetExhausted } from "../../core/admission";
 import { parseCardPoints, parseChecklist } from "../../core/book-pipeline/plan-text";
@@ -47,7 +48,6 @@ import { untilAborted } from "../../core/abort";
  */
 export async function composeChapterFigures(
   ports: BookPipelinePorts,
-  exitCheck: ExitCheck,
   drive: PictureRun,
   step: PictureStep,
   nodeId: string,
@@ -55,8 +55,9 @@ export async function composeChapterFigures(
   card: PipelineCard,
   slots: readonly ImageSlot[],
   lengthSetting: string | undefined,
-  authorizeWriteFor: (baseRaw: string) => (current?: string) => boolean
-): Promise<{ drawn?: Map<number, SlotDiagram> } | { outcome: PictureFailure }> {
+  /** Puts new prose in the place of the draft that was read (see `putChapter`). */
+  replace: (read: PipelineCard, detail: string, adds: ChapterAdds) => Promise<ChapterPutAnswer>
+): Promise<{ drawn?: Map<number, SlotDiagram> } | { outcome: Outcome }> {
   const signal = drive.controller.signal;
   const language = drive.config.language;
   const { runId, attempt } = step;
@@ -150,7 +151,7 @@ export async function composeChapterFigures(
         "",
         block.text
       ].join("\n");
-      let code: ComposeRejectCode | "" = exitCheck(lines, new Set()) ? "unsafe" : "";
+      let code: ComposeRejectCode | "" = unsafeBody(lines, new Set()) ? "unsafe" : "";
       // A Mermaid chart is never written without the parser's verdict: no parser port refuses it (the program's own figures need none).
       if (!code && !block.fence)
         code =
@@ -281,16 +282,15 @@ export async function composeChapterFigures(
     .split("\n")
     .filter(line => !had.has(line))
     .join("\n");
-  if (neutralizeAiMarkdown(added) !== added) {
+  const outcome =
+    neutralizeAiMarkdown(added) !== added
+      ? "unsafe"
+      : await replace(written, replaceChapterBody(written.detail, assembled), { text: added, pictures: [] });
+  if (outcome === "unsafe") {
     log("unsafe_assembled", { sections: sections.length });
     return { drawn: new Map() };
   }
-  const next = replaceChapterBody(written.detail, assembled);
-  const outcome = await ports.updateNoteGuarded(
-    path,
-    { detail: programStamp(written.detail, next) },
-    { expectedContent: written.raw, authorize: authorizeWriteFor(written.raw) }
-  );
+  if (outcome === "hand_edited") return { outcome: { kind: "failed", reason: "hand_edited", forceReview: true } };
   if (outcome === "discarded") return { outcome: { kind: "failed", reason: "discarded" } };
   log(counts.kept ? "blocks_kept_draft" : "ok", counts);
   const drawn = new Map<number, SlotDiagram>();

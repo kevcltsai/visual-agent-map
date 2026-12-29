@@ -213,7 +213,7 @@ async function rig(over = {}) {
   let ids = 0;
   const script = { global: () => ({ thread: 'one thread', cards: nodes.map((n, i) => ({ id: n.id, role: i ? 'body' : 'intro' })), materials: [{ name: 'm', use: 'u' }], decisions: { reader: 'kids' } }),
     card: request => ({ covers: `covers ${(request.chapters.findIndex(c => c.title === request.card.title) + 1)}`, entry: 'entry', handoff: 'handoff', previous: 'p', next: 'n', checklist: [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'structure', text: 'has an end' }] }),
-    author: async input => { await input.admission.reserve(); const note = await repo.readNote(input.path); const r = await repo.updateNoteGuarded(input.path, { detail: bodyOf(note.title) }, { authorize: input.authorize, finalize: input.finalize }); return r === 'written' ? { outcome: 'written' } : { outcome: 'discarded' }; },
+    author: async input => { await input.admission.reserve(); const note = await repo.readNote(input.path); const r = await repo.updateNoteGuarded(input.path, { detail: bodyOf(note.title), aiDetail: 'rewrite' }, { authorize: input.authorize, finalize: input.finalize, rejectAiCard: true }); return r === 'written' ? { outcome: 'written' } : { outcome: 'discarded' }; },
     proof: async request => ({ items: request.checklist.map(c => ({ id: c.id, type: c.type, status: 'met', note: 'fine', sources: [] })), aggregate: 'checked' }),
     aiProof: async () => ({ checks: [], prior: [], dropped: {} }), aiFix: async () => [], aiBookProof: async () => ({ checks: [], prior: [], dropped: {} }),
     probe: async () => ({ ok: true }), ...over.script };
@@ -259,7 +259,7 @@ async function rig(over = {}) {
 const setLimit = (r, limit) => r.repo.updateMap(r.mapPath, d => { d.bookPipeline.budget.limit = limit; });
 
 const BODY = '正文開頭《蒙娜麗莎》結尾。';
-const writeAuthor = (r, text) => async input => { await input.admission.reserve(); const n = await r.repo.readNote(input.path); const out = await r.repo.updateNoteGuarded(input.path, { detail: typeof text === 'function' ? text(n.title, input) : text }, { authorize: input.authorize, finalize: input.finalize }); return out === 'written' ? { outcome: 'written' } : { outcome: 'discarded' }; };
+const writeAuthor = (r, text) => async input => { await input.admission.reserve(); const n = await r.repo.readNote(input.path); const out = await r.repo.updateNoteGuarded(input.path, { detail: typeof text === 'function' ? text(n.title, input) : text, aiDetail: 'rewrite' }, { authorize: input.authorize, finalize: input.finalize, rejectAiCard: true }); return out === 'written' ? { outcome: 'written' } : { outcome: 'discarded' }; };
 const cand = (n, over = {}) => ({ title: `Work ${n}`, caption: `Caption ${n}`, url: `https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/W${n}.jpg/1280px-W${n}.jpg`, source: `https://commons.wikimedia.org/wiki/File:W${n}.jpg`, ...over });
 /** The finder's answer: `{ 1: [cand...], 2: [...] }` by slot index. */
 const found = bySlotObj => { const bySlot = new Map(Object.entries(bySlotObj).map(([k, v]) => [Number(k), v])); return { bySlot, found: [...bySlot.values()].reduce((n, v) => n + v.length, 0), offTopic: 0 }; };
@@ -625,7 +625,7 @@ function redoRun(answer) {
       let detail;
       if (input.requirements !== undefined && note.title === 'ChapA') { redo.push(input.requirements); detail = answer(note.detail); }
       else detail = note.title === 'ChapA' ? figDraft({ photo: true }) : '另一章的正文。';
-      const out = await r.repo.updateNoteGuarded(input.path, { detail }, { authorize: input.authorize, finalize: input.finalize });
+      const out = await r.repo.updateNoteGuarded(input.path, { detail, aiDetail: 'rewrite' }, { authorize: input.authorize, finalize: input.finalize, rejectAiCard: true });
       return out === 'written' ? { outcome: 'written' } : { outcome: 'discarded' };
     }
   }).then(r => Object.assign(r, { redo }));

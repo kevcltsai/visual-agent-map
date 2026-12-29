@@ -6591,7 +6591,7 @@ async function diagRig({ kinds = ['圖表'], draw, ports = {}, manual, limitExtr
       card: request => ({ covers: 'c', entry: 'e', handoff: 'h', previous: 'p', next: 'n', checklist: [{ id: 'C1', type: 'structure', text: 'has a beginning' }], images: request.card.title === 'T0' ? slots : [] }),
       author: async input => {
         await input.admission.reserve();
-        const out = await holder.r.repo.updateNoteGuarded(input.path, { detail: input.nodeId === holder.r.nodes[0].id ? MARKED : base }, { authorize: input.authorize, finalize: input.finalize });
+        const out = await holder.r.repo.updateNoteGuarded(input.path, { detail: input.nodeId === holder.r.nodes[0].id ? MARKED : base, aiDetail: 'rewrite' }, { authorize: input.authorize, finalize: input.finalize, rejectAiCard: true });
         return out === 'written' ? { outcome: 'written' } : { outcome: 'discarded' };
       }
     },

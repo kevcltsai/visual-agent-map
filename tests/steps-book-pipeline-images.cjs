@@ -39,7 +39,7 @@ async function rig(over = {}) {
   let ids = 0;
   const script = { global: () => ({ thread: 'one thread', cards: nodes.map((n, i) => ({ id: n.id, role: i ? 'body' : 'intro' })), materials: [{ name: 'm', use: 'u' }], decisions: { reader: 'kids' } }),
     card: request => ({ covers: `covers ${(request.chapters.findIndex(c => c.title === request.card.title) + 1)}`, entry: 'entry', handoff: 'handoff', previous: 'p', next: 'n', checklist: [{ id: 'C1', type: 'structure', text: 'has a beginning' }, { id: 'C2', type: 'structure', text: 'has an end' }] }),
-    author: async input => { await input.admission.reserve(); const note = await repo.readNote(input.path); const r = await repo.updateNoteGuarded(input.path, { detail: bodyOf(note.title) }, { authorize: input.authorize, finalize: input.finalize }); return r === 'written' ? { outcome: 'written' } : { outcome: 'discarded' }; },
+    author: async input => { await input.admission.reserve(); const note = await repo.readNote(input.path); const r = await repo.updateNoteGuarded(input.path, { detail: bodyOf(note.title), aiDetail: 'rewrite' }, { authorize: input.authorize, finalize: input.finalize, rejectAiCard: true }); return r === 'written' ? { outcome: 'written' } : { outcome: 'discarded' }; },
     proof: async request => ({ items: request.checklist.map(c => ({ id: c.id, type: c.type, status: 'met', note: 'fine', sources: [] })), aggregate: 'checked' }),
     probe: async () => ({ ok: true }), ...over.script };
   const ports = {
@@ -79,7 +79,7 @@ async function rig(over = {}) {
 const setLimit = (r, limit) => r.repo.updateMap(r.mapPath, d => { d.bookPipeline.budget.limit = limit; });
 
 const BODY = '正文開頭《蒙娜麗莎》結尾。';
-const writeAuthor = (r, text) => async input => { await input.admission.reserve(); const n = await r.repo.readNote(input.path); const out = await r.repo.updateNoteGuarded(input.path, { detail: typeof text === 'function' ? text(n.title, input) : text }, { authorize: input.authorize, finalize: input.finalize }); return out === 'written' ? { outcome: 'written' } : { outcome: 'discarded' }; };
+const writeAuthor = (r, text) => async input => { await input.admission.reserve(); const n = await r.repo.readNote(input.path); const out = await r.repo.updateNoteGuarded(input.path, { detail: typeof text === 'function' ? text(n.title, input) : text, aiDetail: 'rewrite' }, { authorize: input.authorize, finalize: input.finalize, rejectAiCard: true }); return out === 'written' ? { outcome: 'written' } : { outcome: 'discarded' }; };
 const cand = (n, over = {}) => ({ title: `Work ${n}`, caption: `Caption ${n}`, url: `https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/W${n}.jpg/1280px-W${n}.jpg`, source: `https://commons.wikimedia.org/wiki/File:W${n}.jpg`, ...over });
 /** The finder's answer: `{ 1: [cand...], 2: [...] }` by slot index. */
 const found = bySlotObj => { const bySlot = new Map(Object.entries(bySlotObj).map(([k, v]) => [Number(k), v])); return { bySlot, found: [...bySlot.values()].reduce((n, v) => n + v.length, 0), offTopic: 0 }; };
@@ -359,31 +359,6 @@ test('slots: a write that is discarded (the owner edited the card meanwhile) doe
   assert.equal(hit >= 1, true);
   assert.match(await r.raw(0), /owner edit/, 'the owner text is not overwritten');
   assert.ok((await r.note(1)).detail.includes('![Work 1]'), 'the picture released by the discarded write went to the next chapter');
-});
-
-test('slots: a picture claimed by a chapter whose write is blocked by the exit check is released for the next chapter', async () => {
-  const r = await picRig({ titles: ['SecretRootTitle', 'SecretTitleA'], slots: 1, text: title => `${BODY} ${title}\n\n${mk(1)}\n\n尾。\n`, finder: () => found({ 1: [cand(1)] }) });
-  const first = defer();
-  const finder = r.ports.findImages;
-  r.ports.findImages = async (request, runInfo) => { if (/SecretTitleA/.test(request.chapter)) await first.promise; return finder(request, runInfo); };
-  let blocked = 0;
-  r.runs.exitCheck = text => { if (!text.includes('![Work 1]') || blocked++) return false; first.resolve(); return true; };
-  await run(r);
-  assert.equal((await embedded(r, 2)).length, 1, 'the picture went to the other chapter');
-  assert.ok(figures((await r.note(1)).detail).length === 1);
-});
-
-test('quality run: a write blocked by the exit check releases the claimed work, so the other chapter offered the same work (another file, same author) places it', async () => {
-  const name = title => /SecretTitleA/.test(title) ? 'Sir_Winston_Churchill_-_19086236948.jpg' : 'Sir_Winston_Churchill_(cropped).jpg';
-  const r = await picRig({ titles: ['SecretRootTitle', 'SecretTitleA'], slots: 1, text: title => `${BODY} ${title}\n\n${mk(1)}\n\n尾。\n`,
-    finder: req => { const n = name(req.chapter); return found({ 1: [cand(0, { url: commons(n), source: `https://commons.wikimedia.org/wiki/File:${n}`, author: 'Yousuf Karsh' })] }); } });
-  const first = defer();
-  const finder = r.ports.findImages;
-  r.ports.findImages = async (request, runInfo) => { if (/SecretTitleA/.test(request.chapter)) await first.promise; return finder(request, runInfo); };
-  let blocked = 0;
-  r.runs.exitCheck = text => { if (!/!\[/.test(text) || blocked++) return false; first.resolve(); return true; };
-  await run(r);
-  assert.equal(figures((await r.note(1)).detail).length, 1, 'the work released by the blocked write went to the other chapter');
 });
 
 const embedded = async (r, n) => { const out = []; for (let i = 0; i < n; i++) out.push(...figures((await r.note(i)).detail)); return out; };

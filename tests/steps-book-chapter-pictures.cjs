@@ -24,7 +24,7 @@ function book(over = {}) {
     ...over.ports
   };
   const run = { mapPath: 'Book.canvas', controller: new AbortController(), admission: {}, config: { language: 'zh-TW', imageModel: 'm', authorModel: 'm', proofModel: 'm', reasoning: 'low' }, rootId: 'root', cards: new Map([['a', { path: 'A.md' }], ['b', { path: 'B.md' }]]) };
-  const pictures = new ChapterPictures(ports, run, () => false, over.stillOnMap ?? (async id => run.cards.get(id)?.path));
+  const pictures = new ChapterPictures(ports, run, over.exitCheck ?? (() => false), over.stillOnMap ?? (async id => run.cards.get(id)?.path));
   return { notes, pictures, fill: id => pictures.fill(STEP, id, run.cards.get(id).path, SLOTS, () => true, false) };
 }
 
@@ -45,6 +45,25 @@ test('a fill whose write is discarded, or whose card left the map, keeps no clai
     assert.equal(outcome.reason, over.ports ? 'discarded' : 'card_removed');
     assert.equal(b.pictures.claims.images.size, 0);
     assert.equal(b.pictures.claims.works.size, 0);
+  }
+});
+
+test('a fill the exit check refuses writes nothing and keeps no claim: the next chapter places the picture, also as another file of the same work', async () => {
+  const name = path => path === 'A.md' ? 'Sir_Winston_Churchill_-_19086236948.jpg' : 'Sir_Winston_Churchill_(cropped).jpg';
+  const file = n => ({ title: 'Work 1', caption: 'Caption 1', author: 'Yousuf Karsh', url: `https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/${n}/1280px-${n}`, source: `https://commons.wikimedia.org/wiki/File:${n}` });
+  for (const same of [true, false]) {
+    let blocked = 0;
+    const b = book({
+      exitCheck: text => /!\[/.test(text) && !blocked++,
+      ports: same ? {} : { findImages: async request => ({ bySlot: new Map([[1, [file(name(request.chapter))]]]), found: 1, offTopic: 0 }) }
+    });
+    const before = b.notes.get('A.md').detail;
+    const outcome = await b.fill('a');
+    assert.deepEqual([outcome.kind, outcome.reason], ['failed', 'slots_unsafe']);
+    assert.equal(b.notes.get('A.md').detail, before, 'nothing is written');
+    assert.equal(b.pictures.claims.images.size + b.pictures.claims.works.size, 0);
+    assert.equal(await b.fill('b'), undefined);
+    assert.match(b.notes.get('B.md').detail, /!\[Work 1\]/, same ? 'the same file' : 'another file of the work');
   }
 });
 

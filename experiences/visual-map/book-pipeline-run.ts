@@ -79,6 +79,7 @@ import {
 import { closeAiRound, skippedPrior, type BookItemRef } from "../../core/book-pipeline/ai-round";
 import { clearDraft } from "../../core/book-pipeline/draft";
 import { draftResume } from "./book-draft-resume";
+import { putChapter, underCover, type ChapterPut, type ChapterPutAnswer } from "./chapter-put";
 import { atlasOrderAgain, carriedDetail } from "./book-authored-tidy";
 import {
   MAX_STEP_ATTEMPTS,
@@ -129,7 +130,6 @@ import {
   type LengthIgnored,
   type LengthReason
 } from "../../core/book-pipeline/settings";
-import { putCoverBlock, stripCoverBlock, trustedCoverBlock } from "../../core/book-pipeline/cover-block";
 import { LOOKS_PER_CHAPTER, bookAutoTokenLimit, bookCallCap } from "../../core/book-pipeline/estimate";
 import {
   effectiveCeilings,
@@ -165,15 +165,7 @@ import { clearBookPlan } from "./book-plan-clear";
 import { bookParentOf, type StructureNode } from "../../core/book-pipeline/structure-edit";
 import type { StructureResult, StructureWork } from "./book-structure-port";
 
-import {
-  bodyStateRaw,
-  integrityFpRaw,
-  isKept,
-  mayRewriteRaw,
-  programStamp,
-  programStampRaw,
-  stampRaw
-} from "../../core/book-pipeline/body-integrity";
+import { bodyStateRaw, integrityFpRaw, isKept, mayRewriteRaw, stampRaw } from "../../core/book-pipeline/body-integrity";
 import { type AtlasReservation, ChapterPictures, shortAtlasCard } from "./book-chapter-pictures";
 import { PROBE_PARALLEL, PROBE_PER_CHAPTER, bookStepBase } from "./book-picture-search";
 import { settleUnread } from "../../core/book-pipeline/source-marks";
@@ -570,7 +562,7 @@ export class BookPipelineRuns {
     });
     this.noteJobs = new BookNoteJobs(ports, {
       isDriving: mapPath => this.drives.has(mapPath),
-      exitCheck: (cleaned, allowed) => this.exitCheck(cleaned, allowed)
+      exitCheck: unsafeBody
     });
   }
 
@@ -1453,12 +1445,7 @@ export class BookPipelineRuns {
       rootId: "",
       done: Promise.resolve()
     } as unknown as Drive;
-    drive.pictures = new ChapterPictures(
-      this.ports,
-      drive,
-      (cleaned, allowed) => this.exitCheck(cleaned, allowed),
-      nodeId => this.stillOnMap(drive, nodeId)
-    );
+    drive.pictures = new ChapterPictures(this.ports, drive, unsafeBody, nodeId => this.stillOnMap(drive, nodeId));
     this.drives.set(mapPath, drive);
     this.ports.driving?.add(mapPath);
     let ready: () => void = () => undefined;
@@ -2312,6 +2299,9 @@ export class BookPipelineRuns {
     const map = await this.ports.readMap(mapPath).catch(() => undefined);
     if (map && !this.dead(drive)) drive.members = new Set(map.nodes.map(node => node.id));
   }
+  private putChapter(put: ChapterPut): Promise<ChapterPutAnswer> {
+    return putChapter(this.ports, put);
+  }
   /** Every AI raw write of the run goes through here: a locked card is refused (main.ts adds the same flag to every book write). */
   private writeRaw(
     path: string,
@@ -2599,18 +2589,14 @@ export class BookPipelineRuns {
       findNotes(raw)
         .map(found => `${found.n}|${found.selected}|${found.note}`)
         .join("\n");
-    // `baseRaw` is the text a write started from: the author's write starts from the card as the step began, the compose write from what the author just wrote.
-    const authorizeWriteFor = (baseRaw: string) => {
-      const baseNotes = notesOf(baseRaw);
-      return (current?: string): boolean => {
-        if (!authorize()) return false;
-        if (current === undefined) return true;
-        if (mayOverwrite(current) && notesOf(current) === baseNotes) return true;
-        changedByHand = true;
-        return false;
-      };
+    const baseNotes = notesOf(card.raw);
+    const authorizeWrite = (current?: string): boolean => {
+      if (!authorize()) return false;
+      if (current === undefined) return true;
+      if (mayOverwrite(current) && notesOf(current) === baseNotes) return true;
+      changedByHand = true;
+      return false;
     };
-    const authorizeWrite = authorizeWriteFor(card.raw);
     const structuralKind = structuralKindOf(drive, nodeId);
     const slots = this.plannedSlots(card.prompt, structuralKind !== undefined);
     const ownerSettings = effectiveSettings(root.settings, parseBookPlanDecisions(root.raw));
@@ -2783,16 +2769,7 @@ export class BookPipelineRuns {
       }
       return stampRaw(merged);
     };
-    // The cover block (under the title) is not the author's text: it is taken out before the cleaning and put back under the title after,
-    // so neither the tag neutralizing nor the section rules can touch or move it.
-    // The cover block (the one directly under the title, as the note has it when this write happens, so an owner edit made while the author
-    // worked is kept) is lifted out before the cleaning and put back as it was. The author writes only the Detail, which is never under
-    // the title: a cover block in its text is just text and goes through the cleaning (the tag neutralizing) like the rest.
-    const finalize = (original: string): string | null => {
-      const cover = trustedCoverBlock(original);
-      const out = finalizeText(cover === undefined ? original : stripCoverBlock(original));
-      return out === null || cover === undefined ? out : putCoverBlock(out, cover);
-    };
+    const finalize = (original: string): string | null => underCover(original, finalizeText);
     // Why the author is called now (live v5: an intro's second writing call had no visible reason in the log).
     const attempt = attemptsOf(drive.store.state, nodeId).write;
     // One author call: the write, or the fix round.
@@ -2912,12 +2889,14 @@ export class BookPipelineRuns {
       // The card's earlier work records and picture section come back after a whole-Detail rewrite (see carriedDetail).
       const carried = carriedDetail(card.detail, written.detail, slots !== undefined);
       if (carried !== written.detail) {
-        const outcome = await this.ports.updateNoteGuarded(
-          path,
-          { detail: programStamp(written.detail, carried) },
-          { expectedContent: written.raw, authorize }
-        );
-        if (outcome === "discarded") return { kind: "failed", reason: "discarded" };
+        // Only the card's own earlier records and pictures come in.
+        const outcome = await this.putChapter({
+          read: written,
+          next: { detail: carried },
+          adds: "judged",
+          current: authorize
+        });
+        if (outcome !== "written") return { kind: "failed", reason: "discarded" };
         written = await this.ports.readCard(path);
       }
       const replacements = new Map<string, string>();
@@ -2929,17 +2908,17 @@ export class BookPipelineRuns {
         if (!probed.ok) replacements.set(url, noPicture(drive.config.language, probed.reason));
       }
       if (replacements.size) {
-        // The cover block (under the title) is not body text: it is lifted out first and put back as it was, so the rebuild below cannot touch it.
-        const cover = trustedCoverBlock(written.raw);
-        const bare = cover === undefined ? written.raw : stripCoverBlock(written.raw);
-        const held = holdProofLines(bare, knownLines);
-        const rebuilt = programStampRaw(bare, held.restore(replaceBodyImages(held.text, replacements)));
-        const cleaned = cover === undefined ? rebuilt : putCoverBlock(rebuilt, cover);
-        const outcome = await this.ports.updateNoteRawGuarded(path, () => cleaned, {
-          expectedContent: written.raw,
-          authorize
+        const raw = underCover(written.raw, bare => {
+          const held = holdProofLines(bare, knownLines);
+          return held.restore(replaceBodyImages(held.text, replacements));
         });
-        if (outcome === "discarded") return { kind: "failed", reason: "discarded" };
+        const outcome = await this.putChapter({
+          read: written,
+          next: { raw },
+          adds: { text: [...replacements.values()].join("\n"), pictures: [] },
+          current: authorize
+        });
+        if (outcome !== "written") return { kind: "failed", reason: "discarded" };
       }
       if (!expanding) await draft.save("authored");
     }
@@ -2955,7 +2934,6 @@ export class BookPipelineRuns {
     ) {
       const composed = await composeChapterFigures(
         this.ports,
-        (cleaned, allowed) => this.exitCheck(cleaned, allowed),
         drive,
         pictureStep,
         nodeId,
@@ -2963,9 +2941,9 @@ export class BookPipelineRuns {
         card,
         slots,
         composedLength,
-        authorizeWriteFor
+        (read, detail, adds) =>
+          this.putChapter({ read, next: { detail }, adds, current: authorize, mayReplace: raw => mayOverwrite(raw) })
       );
-      if (changedByHand) return { kind: "failed", reason: "hand_edited", forceReview: true };
       if ("outcome" in composed) return composed.outcome;
       composedFigures = composed.drawn;
       // A compose that did not run (no figures map) wrote nothing: the draft record stays as it was.

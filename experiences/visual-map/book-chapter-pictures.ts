@@ -58,6 +58,7 @@ import {
 } from "../../core/book-pipeline/commons-search";
 import { type AdmissionContext, isBudgetExhausted } from "../../core/admission";
 import { programStamp } from "../../core/book-pipeline/body-integrity";
+import { putChapter } from "./chapter-put";
 import { askWords, wordHits } from "../../core/book-pipeline/file-fit";
 import { COVER_INDEX, captionIsFileName, coverAsSlot, coverFolderName } from "../../core/book-pipeline/cover";
 import { type ExitCheck, bodyImageUrls } from "../../core/book-pipeline/body-safety";
@@ -940,8 +941,6 @@ export class ChapterPictures {
     const result = fillSlotMarkers(latest.detail, slots, outcomes, language);
     const bad = verifyFill(latest.detail, result, slots);
     if (bad) return `slots_${bad}`;
-    // The exit check: nothing but the placed addresses may be an image in what this write adds.
-    if (this.exitCheck(result.added.join("\n"), new Set(result.placed.map(item => item.href)))) return "slots_unsafe";
     // A new cover replaces the credit line of the one it replaces (the card's cover has one credit).
     const oldSource = cover?.source ? readCoverRecord(latest.raw)?.source : undefined;
     const withSources = addPictureSources(
@@ -962,15 +961,16 @@ export class ChapterPictures {
         ? replaceResearchRecord(withSources, composeSlotsRecord(recorded, off))
         : withSources;
     // The slot fill is the program's own change of the text: its fingerprint follows only if the text it started from still had it.
-    const detail = programStamp(latest.detail, slotted);
-    if (detail === latest.detail && !cover && prompt === undefined) return result;
+    if (programStamp(latest.detail, slotted) === latest.detail && !cover && prompt === undefined) return result;
     const outside = residualMarkerLines(latest.raw).length - residualMarkerLines(latest.detail).length;
-    const outcome = await this.ports.updateNoteGuarded(
-      latest.path,
-      { detail, ...(prompt !== undefined ? { prompt } : {}) },
+    const outcome = await putChapter(
+      this.ports,
       {
-        expectedContent: latest.raw,
-        authorize,
+        read: latest,
+        next: { detail: slotted, ...(prompt !== undefined ? { prompt } : {}) },
+        // Nothing but the placed addresses may be an image in what this write adds.
+        adds: { text: result.added.join("\n"), pictures: result.placed.map(item => item.href) },
+        current: authorize,
         finalize: content => {
           if (residualMarkerLines(content).length > Math.max(0, outside)) return null;
           // The cover record, its credit and `topic-cover` go in the same write; a cover the owner took over meanwhile is left alone.
@@ -985,8 +985,9 @@ export class ChapterPictures {
             ? this.ports.setCoverLink(placed, cover.link)
             : placed;
         }
-      }
+      },
+      this.exitCheck
     );
-    return outcome === "discarded" ? "discarded" : result;
+    return outcome === "written" ? result : outcome === "unsafe" ? "slots_unsafe" : outcome;
   }
 }

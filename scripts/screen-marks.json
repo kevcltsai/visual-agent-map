@@ -300,6 +300,7 @@
     "ui.run_left_quiet",
     "ui.command_parent_conclusions",
     "ui.command_quick_points",
+    "ui.quick_points_hint",
     "ui.add_first_topic",
     "ui.ai_lock",
     "ui.ai_lock_hint",

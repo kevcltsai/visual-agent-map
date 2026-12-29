@@ -21,11 +21,11 @@ import { errorNotice } from "./note-style-picker";
 import type { MapSession } from "./session/map-session";
 import type { MapWrite } from "./map-write";
 import {
-  CONCLUDE_MIN_NEW,
-  ParentConclusions,
-  type ConcludeResult,
-  type ParentConclusionsHost
-} from "./parent-conclusions";
+  BackgroundCardWrites,
+  type BackgroundCardWritesHost,
+  type BackgroundRunResult
+} from "./background-card-writes";
+import { CONCLUDE_MIN_NEW, ParentConclusions, type MadeCardsHost } from "./parent-conclusions";
 import { QuickPoints, type PointsPlan, type PointsScope } from "./quick-points";
 import type { RunAvailability } from "./run-availability";
 
@@ -63,18 +63,18 @@ export interface ConcludeMapHost {
  * (quick-points.ts), and the sentences of the cards with cards under them (parent-conclusions.ts).
  */
 export class ConcludeMap {
-  readonly sentences: ParentConclusions;
-  readonly points: QuickPoints;
+  readonly sentences: BackgroundCardWrites<PointsScope>;
+  readonly points: BackgroundCardWrites<PointsScope>;
+  private readonly upperCards: ParentConclusions;
+  private readonly quickPoints: QuickPoints;
   constructor(private readonly host: ConcludeMapHost) {
     const runs = () => host.runAvailability();
-    const writes: ParentConclusionsHost = {
-      session: () => host.session(),
+    const map = () => host.session().map;
+    const freshNotesOf = (ids: readonly string[]) => runs().freshNotesOf(ids);
+    const cards: MadeCardsHost = {
+      map,
       aiCalls: () => host.plugin().aiCalls,
-      captureSession: () => host.captureSession(),
-      chatBusy: () => host.chatBusy(),
-      mutate: work => host.plugin().mutate(work),
-      freshNotesOf: ids => runs().freshNotesOf(ids),
-      noteChange: (node, patch, sink) => host.mapWrite().noteChange(node, patch, sink, true),
+      freshNotesOf,
       held: node =>
         host.cardRuns().holds(node, "write") || runs().isMerging(node.id) || runs().treeRunActive() || host.onTab(node),
       locked: (id, fresh) => !!runs().aiLockReason("write", [id], fresh),
@@ -87,13 +87,24 @@ export class ConcludeMap {
         const { map } = host.session();
         return outputLanguageForMap(map, host.plugin().settings.language, ...mapChatLanguageSources(asked), map?.title);
       },
-      usageMapField: () => host.cardContext().usageMapField(),
+      usageMapField: () => host.cardContext().usageMapField()
+    };
+    const writes: BackgroundCardWritesHost = {
+      map,
+      history: () => host.session().history,
+      captureSession: () => host.captureSession(),
+      chatBusy: () => host.chatBusy(),
+      mutate: work => host.plugin().mutate(work),
+      freshNotesOf,
+      write: (node, patch, sink) => host.mapWrite().noteChange(node, patch, sink, true),
       updateHistoryButtons: () => host.updateHistoryButtons(),
       drawnOnce: work => drawnOnce(host.repaints(), work),
       runningChanged: () => host.repaints().render()
     };
-    this.sentences = new ParentConclusions(writes);
-    this.points = new QuickPoints(writes);
+    this.upperCards = new ParentConclusions(cards);
+    this.quickPoints = new QuickPoints(cards);
+    this.sentences = new BackgroundCardWrites(writes, this.upperCards);
+    this.points = new BackgroundCardWrites(writes, this.quickPoints);
   }
   /** The chat made cards. They are on the screen already and nobody waits for what is written here; each group shows as it comes. */
   newMap(made: MadeMap): void {
@@ -142,7 +153,7 @@ export class ConcludeMap {
   }
   private async behind(
     { run, record, replyStep }: MadeMap,
-    writer: ParentConclusions | QuickPoints,
+    writer: BackgroundCardWrites<PointsScope>,
     label: TranslationKey,
     line: TranslationKey
   ): Promise<void> {
@@ -170,7 +181,7 @@ export class ConcludeMap {
   }
   /** It runs behind the map, so the map says so and has its Stop. */
   renderBar(parent: HTMLElement): void {
-    const bar = (writer: ParentConclusions | QuickPoints, title: string): void => {
+    const bar = (writer: BackgroundCardWrites<PointsScope>, title: string): void => {
       if (!writer.busy) return;
       renderBackgroundStatus(parent, {
         title,
@@ -192,7 +203,7 @@ export class ConcludeMap {
     void (points ? this.wholeMapPoints() : this.wholeMap()).catch(errorNotice);
   }
   async wholeMap(): Promise<void> {
-    const count = await this.sentences.count();
+    const count = await this.upperCards.count();
     return this.whole(this.sentences, count, "ui.command_parent_conclusions", {
       none: t("ui.parent_conclusions_none"),
       started: count => t("ui.parent_conclusions_started_0", count),
@@ -200,7 +211,7 @@ export class ConcludeMap {
     });
   }
   async wholeMapPoints(): Promise<void> {
-    const plan = await this.points.plan();
+    const plan = await this.quickPoints.plan();
     const say = {
       none: t("ui.quick_points_none"),
       started: (count: number) => t("ui.quick_points_started_0", count),
@@ -224,7 +235,7 @@ export class ConcludeMap {
     ]).open();
   }
   private async whole(
-    writer: ParentConclusions | QuickPoints,
+    writer: BackgroundCardWrites<PointsScope>,
     count: number,
     label: TranslationKey,
     say: { none: string; started: (count: number) => string; done: (count: number) => string; nothing?: string },
@@ -242,7 +253,7 @@ export class ConcludeMap {
       const same = this.host.captureSession();
       this.wholeRunning.add(writer);
       try {
-        const { written, cleared, error, stopped }: ConcludeResult = await writer.run(
+        const { written, cleared, error, stopped }: BackgroundRunResult = await writer.run(
           { model, label: t(label) },
           scope
         );

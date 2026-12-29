@@ -1,6 +1,5 @@
 import { composeDeepSummary, sentenceWithList, summaryLead } from "../../core/deep-summary";
 import { detailAiHash, summaryOwner } from "../../core/detail-ai-hash";
-import { mapPool } from "../../core/map-pool";
 import { isPlaceholder } from "../../core/note-placeholder";
 import {
   pointsCalls,
@@ -22,19 +21,12 @@ import {
   textPointsTokens,
   type TextPointsTarget
 } from "../../core/text-points";
-import { joinSteps } from "../../map-history";
 import { isBookRoot, type MapDocument, type MapNode } from "../../map-model";
 import type { Note, NotePatch } from "../../repository";
 import { pointsOf } from "./levels/card-points";
-import {
-  IDLE_CHECK_MS,
-  type ConcludeOptions,
-  type ConcludeResult,
-  type OwnStep,
-  type ParentConclusionsHost
-} from "./parent-conclusions";
+import type { BackgroundRunOptions, CardCall, CardsNow, CardWrite, CardWriteSource } from "./background-card-writes";
+import type { MadeCardsHost } from "./parent-conclusions";
 import { hasDetailSummary } from "./research-levels";
-import type { Action } from "./session/map-session";
 
 /**
  * What a run writes for: "new" the new cards that have only their sentence, "texts" the cards that have a text, "all" both, and "again"
@@ -43,8 +35,6 @@ import type { Action } from "./session/map-session";
 export type PointsScope = "new" | "texts" | "again" | "all";
 /** A card and the points it gets. `hash`: they were read from its text, which was this. */
 type Writing = Pick<PointsTarget, "id" | "title" | "now"> & Partial<Pick<TextPointsTarget, "hash">>;
-/** One call: what it answers by card. */
-type Ask = (options: ConcludeOptions, signal: AbortSignal) => Promise<ReadonlyMap<Writing, readonly string[]>>;
 /** The cards of a run, and what the AI is told of the trees some of them stand in. */
 interface PointsWork {
   cards: PointsTarget[];
@@ -59,28 +49,16 @@ export interface PointsPlan {
   tokens: number;
 }
 
-/** What a run did, for its undo. `cleared`: cards that lost points, because their text says something else now and has none. */
-type PointsStep = OwnStep & { cleared: number };
-
-/** Calls at the same time; each group of cards shows its points as soon as they are written. */
-const CALLS_AT_ONCE = 4;
-
 /**
- * 淺摘要: the step after a map is built that puts key points beside the sentence of each new card. It runs behind the finished map,
- * leaves the sentence as it is, and every card alone that anyone touched meanwhile. A failure leaves the map as it is.
+ * 淺摘要: the step after a map is built that puts key points beside the sentence of each new card. It leaves the sentence as it is, and
+ * every card alone that anyone touched meanwhile (background-card-writes.ts runs it).
  * A card with a text but without a conclusion, as the chapters of a picture book, gets points read from that text.
  */
-export class QuickPoints {
-  private running: AbortController | null = null;
-  private last: Promise<unknown> = Promise.resolve();
-  constructor(private readonly host: ParentConclusionsHost) {}
+export class QuickPoints implements CardWriteSource<PointsScope> {
+  /** Each group of cards shows its points as soon as they are written. */
+  readonly atOnce = 4;
+  constructor(private readonly host: MadeCardsHost) {}
 
-  get busy(): boolean {
-    return this.running !== null;
-  }
-  stop(): void {
-    this.running?.abort();
-  }
   /** What a run on the whole map would write for and send (nothing is sent). */
   async plan(): Promise<PointsPlan> {
     const { cards, texts } = await this.targets("all");
@@ -93,93 +71,38 @@ export class QuickPoints {
       tokens: textPointsTokens([...calls, ...short])
     };
   }
-  /** One run at a time: a second one waits for the first. When a call fails, what the others wrote stays and is counted. */
-  run(options: ConcludeOptions, scope: PointsScope = "new"): Promise<ConcludeResult> {
-    const same = this.host.captureSession();
-    const turn = this.last.then(() => (same() ? this.start(options, scope, same) : { written: 0 }));
-    this.last = turn.catch(() => undefined);
-    return turn;
-  }
-
-  private async start(options: ConcludeOptions, scope: PointsScope, same: () => boolean): Promise<ConcludeResult> {
-    // Stop: nothing lost, every card keeps its sentence and the points already written stay; the command writes the rest.
-    const controller = new AbortController();
-    this.running = controller;
-    this.host.runningChanged();
-    const alive = (): boolean => same() && !controller.signal.aborted;
-    const watch = window.setInterval(() => {
-      if (!same()) controller.abort();
-    }, IDLE_CHECK_MS);
-    const own: PointsStep = { entries: [], step: null, cleared: 0 };
-    let written = 0;
-    let failure: Error | undefined;
-    try {
-      await mapPool(this.asks(await this.targets(scope, options.only)), CALLS_AT_ONCE, async ask => {
-        // After a failure the calls under way are used, and no new one is sent.
-        if (!alive() || failure) return;
-        try {
-          // Calls run at once: `written += await …` would read the count before waiting and lose what the others added.
-          const saved = await this.write(ask, options, controller.signal, own, alive);
-          written += saved;
-        } catch (error) {
-          failure ??= error instanceof Error ? error : new Error(String(error));
-        }
-      });
-    } catch (error) {
-      failure = error instanceof Error ? error : new Error(String(error));
-    } finally {
-      window.clearInterval(watch);
-      this.running = null;
-      if (same()) this.host.runningChanged();
-    }
-    const { cleared } = own;
-    return { written, cleared, ...(!alive() ? { stopped: true as const } : failure ? { error: failure } : {}) };
-  }
-
-  private asks({ cards, texts, trees }: PointsWork): Ask[] {
-    const by = ({ asked = "", model }: ConcludeOptions) => ({
+  async calls(options: BackgroundRunOptions, scope: PointsScope = "new"): Promise<() => CardCall | null> {
+    const { cards, texts, trees } = await this.targets(scope, options.only);
+    const { asked = "", model } = options;
+    const by = () => ({
       language: this.host.language(asked),
       model: model.model,
       reasoning: model.reasoning,
       ...this.host.usageMapField()
     });
-    return [
-      ...pointsCalls(cards).map((call): Ask => async (options, signal) => {
-        const { asked = "" } = options;
-        const request = { asked, trees: trees(call.targets), cards: call.cards, ...by(options) };
+    const calls = [
+      ...pointsCalls(cards).map((call): CardCall => async signal => {
+        const request = { asked, trees: trees(call.targets), cards: call.cards, ...by() };
         const given = `${asked}\n${JSON.stringify(request.trees)}`;
-        return pointsOfReply(await runQuickPoints(this.host.aiCalls(), request, signal), call, given);
+        return this.writes(pointsOfReply(await runQuickPoints(this.host.aiCalls(), request, signal), call, given));
       }),
-      ...textPointsCalls(texts).map((call): Ask => async (options, signal) => {
-        const request = { trees: trees(call.targets), cards: call.cards, ...by(options) };
-        return textPointsOfReply(await runTextPoints(this.host.aiCalls(), request, signal), call);
+      ...textPointsCalls(texts).map((call): CardCall => async signal => {
+        const request = { trees: trees(call.targets), cards: call.cards, ...by() };
+        return this.writes(textPointsOfReply(await runTextPoints(this.host.aiCalls(), request, signal), call));
       })
     ];
+    return () => calls.shift() ?? null;
   }
-  private async write(
-    ask: Ask,
-    options: ConcludeOptions,
-    signal: AbortSignal,
-    own: PointsStep,
-    alive: () => boolean
-  ): Promise<number> {
-    const points = await ask(options, signal);
-    // A reply that is being made was asked about the cards as they are: they stay until it is done.
-    while (points.size && alive()) {
-      if (this.host.chatBusy()) await new Promise(resolve => window.setTimeout(resolve, IDLE_CHECK_MS));
-      else {
-        const saved = await this.save(points, options, own, alive);
-        if (saved !== null) return saved;
-      }
-    }
-    return 0;
+  private writes(points: ReadonlyMap<Writing, readonly string[]>): CardWrite[] {
+    return [...points].map(([target, said]) => ({
+      id: target.id,
+      patch: (node, now) => this.patchOf(target, said, node, now),
+      ...(said.length ? {} : { clears: true as const })
+    }));
   }
 
-  private get map(): MapDocument | null {
-    return this.host.session().map;
-  }
   private async targets(scope: PointsScope, only?: ReadonlySet<string>): Promise<PointsWork> {
-    const { map } = this;
+    const map = this.host.map();
     if (!map) return { cards: [], texts: [], trees: () => [] };
     const notes = await this.host.freshNotesOf(map.nodes.map(node => node.id));
     const byId = new Map(map.nodes.map(node => [node.id, node]));
@@ -264,8 +187,7 @@ export class QuickPoints {
     target: Writing,
     said: readonly string[],
     node: MapNode,
-    notes: ReadonlyMap<string, Note>,
-    byId: ReadonlyMap<string, MapNode>
+    { notes, byId }: CardsNow
   ): NotePatch | null {
     const now = cardOf(node, notes.get(node.id));
     const summary = composeDeepSummary(target.now, said);
@@ -284,57 +206,6 @@ export class QuickPoints {
     return this.lacksOfText(node, notes)
       ? { summary, aiDetail: "follow-up", pointsFrom: pointsFromMark(summary, detail) }
       : null;
-  }
-
-  /** Writes the points of the cards that still say what the AI read; how many, or null while the chat is at work. */
-  private async save(
-    points: ReadonlyMap<Writing, readonly string[]>,
-    options: ConcludeOptions,
-    own: PointsStep,
-    alive: () => boolean
-  ): Promise<number | null> {
-    let saved = 0;
-    let busy = false;
-    await this.host.mutate(async () => {
-      const { map } = this;
-      if (!alive() || !map) return;
-      busy = this.host.chatBusy();
-      if (busy) return;
-      const byId = new Map(map.nodes.map(node => [node.id, node]));
-      const { history } = this.host.session();
-      const reply = options.replyStep;
-      const joins = !!reply && history.undoEntry === reply.entry && (await reply.intact());
-      const entries: Action[] = [];
-      try {
-        await this.host.drawnOnce(async () => {
-          for (const [target, said] of points) {
-            if (!alive()) break;
-            const node = byId.get(target.id);
-            if (!node) continue;
-            // Read right before its write: the file may have been typed in meanwhile.
-            const notes = await this.host.freshNotesOf([node.id]);
-            const patch = this.patchOf(target, said, node, notes, byId);
-            if (!patch) continue;
-            const outcome = await this.host.noteChange(node, patch, entry => entries.push(entry));
-            if (outcome === "written" && said.length) saved++;
-            else if (outcome === "written") own.cleared++;
-          }
-        });
-      } finally {
-        if (entries.length) {
-          if (joins) await reply.absorb(joinSteps(entries, options.label));
-          // Another call of the same run: one undo takes back all of them, unless something was done in between.
-          else if (own.step && history.undoEntry === own.step) own.entries.push(...entries);
-          else {
-            own.entries = entries;
-            own.step = joinSteps(own.entries, options.label);
-            history.push(own.step);
-          }
-          this.host.updateHistoryButtons();
-        }
-      }
-    });
-    return busy ? null : saved;
   }
 }
 

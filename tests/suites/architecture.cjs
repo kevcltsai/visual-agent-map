@@ -232,6 +232,7 @@ test('a feature moved out of view.ts takes its state with it: no import of the v
     ['chat-write-gate', 'ChatWriteGateHost'],
     ['chat-write-batch', 'ChatWriteBatchHost'],
     ['conclude-map', 'ConcludeMapHost'],
+    ['background-card-writes', 'BackgroundCardWritesHost'],
     ['card-background-hooks', 'CardBackgroundHost'],
     ['outline-import-run', 'OutlineImportRunHost'],
     ['outline-ai-draft', 'OutlineAiDraftHost'],

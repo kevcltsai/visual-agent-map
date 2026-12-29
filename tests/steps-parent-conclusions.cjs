@@ -271,7 +271,7 @@ test('a small change makes no call; a card of a claim, one that is locked, resea
   // An old map, on request.
   h = await built({ on: false }); await h.settled();
   h.view.plugin.settings.parentConclusions = true;
-  const targets = async () => (await h.view.conclude.sentences.targets()).map(t => t.title);
+  const targets = async () => (await h.view.conclude.upperCards.targets()).map(t => t.title);
   same(await targets(), ['Beans', 'Why coffee turns sour'], 'the root that was there has no sentence');
   const set = patch => h.repo.updateNote(h.node('Beans').path, patch);
   await set({ status: 'completed' }); same(await targets(), ['Why coffee turns sour']); await set({ status: 'idea' });

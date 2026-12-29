@@ -17,14 +17,7 @@ import {
   priorOf,
   stillOf
 } from "../../core/book-pipeline/ai-proof";
-import {
-  applyAiEdits,
-  bookFixGuard,
-  damageGuard,
-  atlasPicturesBroken,
-  figureTokens,
-  refusedReasons
-} from "../../core/book-pipeline/ai-fix";
+import { damageGuard, atlasPicturesBroken, figureTokens } from "../../core/book-pipeline/ai-fix";
 import { kindTextCeiling, bookKindProfile } from "../../core/book-pipeline/book-kind";
 import { isBudgetExhausted, type AdmissionContext } from "../../core/admission";
 import { createBudgetAdmission, createStoreBudgetPort } from "../../core/book-pipeline/budget";
@@ -55,6 +48,7 @@ import {
   applyAiProof,
   applyAiStopped,
   beginAiStep,
+  isAiCurrent,
   BOOK_PROOF_BUSY,
   applyFailure,
   applySuccess,
@@ -405,7 +399,7 @@ import { BOOK_POOL, BOOK_POST_POOL } from "./book-run-types";
 /** The run keeps this many gate-press trace lines (the newest). */
 const GATE_TRACE_MAX = 20;
 import { RunWrites } from "./run-writes";
-import { appliedIdsOf, code, reasonOf, replacementMapOf, replacementsOf } from "./book-run-types";
+import { code, reasonOf, replacementMapOf, replacementsOf } from "./book-run-types";
 import { RunProof } from "./run-proof";
 import { planSummaryKept, RunPlan } from "./run-plan";
 import { RunGlobal } from "./run-global";
@@ -458,14 +452,12 @@ export class BookPipelineRuns {
   constructor(private readonly ports: BookPipelinePorts) {
     this.proof = new RunProof({
       dead: drive => this.dead(drive),
-      stillOnMap: (drive, nodeId) => this.stillOnMap(drive, nodeId),
       readCard: path => ports.readCard(path),
       now: () => ports.now(),
       log: line => ports.log(line),
       aiBookProof: ports.aiBookProof && ((request, run) => ports.aiBookProof!(request, run)),
       aiFix: ports.aiFix && ((request, run) => ports.aiFix!(request, run)),
       chapterRead: ports.chapterRead && ((request, run) => ports.chapterRead!(request, run)),
-      updateNoteRawGuarded: (path, transform, options) => this.writeRaw(path, transform, options),
       classify: (drive, error) => this.classify(drive, error),
       liveJob: (drive, key, step, work) => this.liveJob(drive, key, step, work),
       writes: () => this.writes,
@@ -2126,6 +2118,8 @@ export class BookPipelineRuns {
       );
     };
     const run = { signal, admission: drive.admission };
+    const chapter = { id: nodeId, raw: card.raw, text: body, theirs: card.theirs };
+    const current = (): boolean => isAiCurrent(drive.store.state, token);
     try {
       if (step === "proof") {
         const prior = [...priorOf(same?.pending ?? []), ...skippedPrior(same)];
@@ -2151,8 +2145,8 @@ export class BookPipelineRuns {
           language: drive.config.language
         });
         const open = [...unfixableOf(review.checks), ...unread.open];
-        const key = await this.writes.rewriteDetail(drive, { ...token, nodeId }, card.raw, unread.text);
-        if (!key) {
+        const written = await this.writes.rewriteChapter(drive, chapter, { detail: unread.text }, current);
+        if (written.kind === "stale") {
           await drive.store.commit(state => applyAiStopped(state, token, false));
           return report("dropped");
         }
@@ -2162,7 +2156,7 @@ export class BookPipelineRuns {
             pending,
             open,
             still: stillOf(review),
-            key
+            key: written.kind === "applied" ? aiProofKey(token.revision + 1, written.text) : token.key
           })
         );
         if (!done?.accepted) {
@@ -2172,51 +2166,41 @@ export class BookPipelineRuns {
         return report("ok", { checked: review.checks.length, pending: pending.length, open: open.length });
       }
       const targets = same?.pending ?? [];
-      const raw = card.raw;
-      if (!mayRewriteRaw(raw)) {
-        // The reader's own text (hand-edited, unknown or kept): no call, nothing is rewritten, every problem is left open.
-        const refused = Object.fromEntries(targets.map(target => [target.id, "hand_edited"]));
-        const done = await drive.store.commit(current =>
-          applyAiFix(current, token, { applied: 0, appliedIds: [], refused })
-        );
-        return report(done?.accepted ? "ok" : "dropped", { applied: 0, pending: targets.length });
-      }
-      const edits = await untilAborted(
-        signal,
-        fixesWithBoth(
-          request => this.ports.aiFix!(request, run),
-          {
-            ...bookStepBase(drive, drive.config.authorModel),
-            chapters: [{ number: 1, title: card.title, text: body }],
-            targets
-          },
-          [detailBlockOf(raw) ?? ""]
-        )
-      );
+      // The reader's own text (hand-edited, unknown or kept): no call, nothing is rewritten, every problem is left open.
+      const edits = mayRewriteRaw(card.raw)
+        ? await untilAborted(
+            signal,
+            fixesWithBoth(
+              request => this.ports.aiFix!(request, run),
+              {
+                ...bookStepBase(drive, drive.config.authorModel),
+                chapters: [{ number: 1, title: card.title, text: body }],
+                targets
+              },
+              [detailBlockOf(card.raw) ?? ""]
+            )
+          )
+        : [];
       if (this.dead(drive)) return;
-      const result = applyAiEdits(detailBlockOf(raw) ?? "", targets, edits, {
-        shown: body,
-        length: damageGuard(detailBlockOf(raw) ?? "", unitForLanguage(drive.config.language)),
-        ...bookFixGuard(leafKindOf(drive, nodeId), card.theirs)
-      });
-      const refused = refusedReasons(result.outcomes);
-      const text = result.applied > 0 ? result.text : undefined;
-      const key = await this.writes.rewriteDetail(drive, { ...token, nodeId }, raw, text);
-      if (!key) {
-        await drive.store.commit(current => applyAiStopped(current, token, false));
+      const written = await this.writes.rewriteChapter(drive, chapter, { targets, edits }, current);
+      if (written.kind === "stale") {
+        await drive.store.commit(state => applyAiStopped(state, token, false));
         return report("dropped");
       }
-      const done = await drive.store.commit(current =>
-        applyAiFix(current, token, {
-          applied: result.applied,
-          appliedIds: appliedIdsOf(result.outcomes),
-          replacements: replacementsOf(edits, appliedIdsOf(result.outcomes)),
-          replacementOf: replacementMapOf(edits, appliedIdsOf(result.outcomes)),
+      const { appliedIds, refused } = written;
+      const done = await drive.store.commit(state =>
+        applyAiFix(state, token, {
+          applied: appliedIds.length,
+          appliedIds,
+          replacements: replacementsOf(edits, appliedIds),
+          replacementOf: replacementMapOf(edits, appliedIds),
           refused,
-          ...(text === undefined ? {} : { key, changed: [nodeId] })
+          ...(written.kind === "applied"
+            ? { key: aiProofKey(token.revision + 1, written.text), changed: [nodeId] }
+            : {})
         })
       );
-      report(done?.accepted ? "ok" : "dropped", { applied: result.applied, pending: targets.length });
+      report(done?.accepted ? "ok" : "dropped", { applied: appliedIds.length, pending: targets.length });
     } catch (error) {
       if (this.dead(drive)) return;
       const outcome = this.classify(drive, error);

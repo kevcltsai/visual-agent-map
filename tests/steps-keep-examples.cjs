@@ -160,7 +160,7 @@ for (const [name, [run, cards, knowledge]] of Object.entries(RUNS))
     }
   });
 
-test('a research and an integration write the points of the AI anew: the old ones are not sent, whether anybody had looked them up or not', async () => {
+test('深度研究 knows from the card itself that nobody looked its points up; an integration writes the points anew and is not sent the old ones', async () => {
   const { summaryTextHash } = load('core/detail-ai-hash.ts', { obsidian });
   const points = '店租看營收。\n\n- 甲\n- 乙\n- 丙';
   for (const knowledge of [true, false]) {
@@ -175,10 +175,12 @@ test('a research and an integration write the points of the AI anew: the old one
     await settled();
     const sent = node => h.asks.filter(entry => entry.title === titles.get(node.id)).at(-1);
     for (const node of [h.root, quick]) {
-      assert.equal(sent(node).context.summary, '店租看營收。', `${knowledge} ${node.path}: they are not sent`);
+      const { summary, uncheckedPoints, cardPoints } = sent(node).context;
+      const integrated = node === h.root && !knowledge;
+      assert.deepEqual([summary, uncheckedPoints, cardPoints], integrated ? ['店租看營收。', undefined, true] : [points, true, undefined], `${knowledge} ${node.path}`);
       assert.equal((await h.note(node)).summary, NEW, `${knowledge} ${node.path}: the old points are gone`);
     }
-    assert.equal(sent(looked).context.cardPoints, true);
+    assert.equal(sent(looked).context.uncheckedPoints, undefined);
   }
 });
 

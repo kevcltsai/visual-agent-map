@@ -229,12 +229,15 @@ export function drawFace(parent: HTMLElement, card: LevelCard, given: FaceLook):
   }
   return el;
 }
+/** The words beside a chip that the AI has not answered for long. */
+export const slowBeside = (chip: HTMLElement): Element | null =>
+  chip.parentElement?.querySelector(":scope > .vam-research-slow") ?? null;
 /** What runs on a card, said as the map's own card says it. */
 export function statusOf(from: HTMLElement, chip: HTMLElement): HTMLElement {
   // The step, the stage and the time stand apart on the map's card by room alone, which their words don't carry.
   // The time brings its own separator along.
   // That the AI has not answered for long stands beside the chip there; it is part of what the card says.
-  const slow = from.parentElement?.querySelector(":scope > .vam-research-slow");
+  const slow = slowBeside(from);
   chip.className = `${from.className} vam-level-status${slow ? " is-slow" : ""}`;
   const parts = [...Array.from(from.children), ...(slow ? [slow] : [])].flatMap(part => {
     const text = part.textContent?.replace(/^[\s·・]+|\s+$/g, "");

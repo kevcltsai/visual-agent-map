@@ -1,7 +1,7 @@
 // How tall the cards of 逐層看 are with their words, which only the page itself can say, and the whole map laid out with that.
 import type { MapDocument } from "../../../map-model";
 import type { LayoutKind } from "../../../map-layout";
-import { drawFace, statusOf, type LevelCard } from "./level-face";
+import { drawFace, slowBeside, statusOf, type LevelCard } from "./level-face";
 import type { CardSource } from "./level-host";
 import type { LevelTree } from "./level-tree";
 import { smallPictureRoom } from "./level-picture";
@@ -378,7 +378,9 @@ export class WholeMeasure {
     const cardKey = (id: string): string => {
       const { title, line, look, tag, picture } = this.of(id);
       const root = isTopic(id);
-      const status = root && !!this.cards.chipOf(id);
+      const chip = root && this.cards.chipOf(id);
+      // That the AI is slow can take a second line.
+      const status = !!chip && (slowBeside(chip) ? "slow" : "on time");
       return JSON.stringify([
         root,
         root ? topic : card,

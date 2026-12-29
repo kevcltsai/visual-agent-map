@@ -126,7 +126,9 @@ test('a step of the program on the text leaves them points of that text; an edit
   assert.equal(from.pointsFromText(await h.note(h.kids[0])), 'before');
 });
 
-const { summaryOfReply, summaryAfterProof, pointsAreTheirs } = load('core/card-points-reply.ts');
+// Loaded when used, so that the others can be tried on the program as it was before this file.
+const rules = () => load('core/card-points-reply.ts');
+const summaryOfReply = (...said) => rules().summaryOfReply(...said), summaryAfterProof = (...said) => rules().summaryAfterProof(...said), pointsAreTheirs = note => rules().pointsAreTheirs(note);
 const { mergedOwner } = load('experiences/visual-map/merge-topics.ts', { obsidian });
 const { outlinePatch } = load('experiences/visual-map/research-guard.ts', { obsidian });
 const under = (lead, ...points) => `${lead}\n\n${points.map(p => `- ${p}`).join('\n')}`;

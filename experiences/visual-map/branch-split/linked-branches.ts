@@ -61,7 +61,7 @@ export class LinkedBranches {
       title,
       line: found?.ok ? cardSummary(found.summary ?? "") : "",
       below: [],
-      bullets: found?.ok ? pointsOf(found.summary ?? "", "", "").points : [],
+      bullets: found?.ok ? pointsOf(found.summary ?? "", "", "") : [],
       parts: [],
       color: undefined,
       tag: found?.ok ? { text: splitPlace(found), look: "vam-read-split" } : null,

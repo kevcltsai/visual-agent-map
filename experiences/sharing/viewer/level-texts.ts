@@ -1,6 +1,6 @@
 // What each card says in 「閱讀」 on the exported page. The map reads it from the Markdown of the notes (levels/level-cards.ts); the page has the
 // texts as the notes looked, and beside them what only the Markdown could tell (share-levels.ts).
-import { cardSummary, sentenceWithList } from "../../../core/deep-summary";
+import { cardSummary, nameOfPoint, sentenceWithList } from "../../../core/deep-summary";
 import type { CardDepth } from "../../../core/card-depth";
 import type { CardPart } from "../../visual-map/levels/card-words";
 import { marksOf, UNMARKED, UNRATED, type LevelCard } from "../../visual-map/levels/level-face";
@@ -14,6 +14,7 @@ import type { ShareNodePayload, SharePart, SharePayload, ShareReading } from "..
 import type { ShareViewerUi } from "../share-viewer-ui";
 import type { ViewerRef, ViewerText } from "./text-data";
 import type { Make } from "./legend";
+import { AFTER_NAME } from "../../visual-map/levels/point-name";
 
 export interface LevelTextsHost {
   make: Make;
@@ -126,9 +127,12 @@ function textsWith(
   /** In another language only the summary is translated, with its own points: the names of the sections stand there for the others. */
   const bulletsIn = ({ bullets }: ShareReading, summary: string): readonly string[] =>
     host.translated()
-      ? (sentenceWithList(summary)?.points ?? []).map(point =>
-          point.replace(/\*\*|==|`/g, "").replace(/\s*\[([^\]]*)\]\([^)]*\)/g, " $1")
-        )
+      ? (sentenceWithList(summary)?.points ?? []).map(point => {
+          const named = nameOfPoint(point);
+          return (named ? named.name + AFTER_NAME + named.says : point)
+            .replace(/\*\*|==|`/g, "")
+            .replace(/[^\S\n]*\[([^\]]*)\]\([^)]*\)/g, " $1");
+        })
       : !Array.isArray(bullets)
         ? []
         : (bullets as unknown[]).filter(each => typeof each === "string");
@@ -199,7 +203,6 @@ function textsWith(
       kind: drawn?.querySelector(".vam-node-header > .vam-hypothesis-tag:not(.vam-card-markers)")?.textContent ?? "",
       below,
       bullets: bulletsIn(says, summary),
-      ...(says.over === true && !host.translated() ? { over: true } : {}),
       parts: below.length ? [] : partsIn(id, says.beside),
       trust: ([1, 2, 3] as unknown[]).includes(item.trust) ? item.trust : undefined,
       depth: ([1, 2] as unknown[]).includes(item.depth) ? (item.depth as CardDepth) : 0,
@@ -247,7 +250,11 @@ function textsWith(
       into.append(...Array.from(box.childNodes));
     };
     if (text.startsWith(PREVIEW))
-      part(!!says.previewRepeats, box => host.fillHtml(box, String(host.textOf(item).previewHtml ?? "")));
+      part(!!says.previewRepeats, box => {
+        host.fillHtml(box, String(host.textOf(item).previewHtml ?? ""));
+        // The points stand on the right of the card: a page with the text does not say them again over it.
+        if (text.endsWith(NOTE)) box.querySelector(":scope > .vam-hover-summary")?.remove();
+      });
     if (text.endsWith(NOTE)) {
       // A heading of the sources is known by the name it has in this language.
       if (host.translated()) namesOf(id);

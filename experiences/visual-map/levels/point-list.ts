@@ -1,4 +1,5 @@
 // The points of a card as a list, wherever they stand: on a card of a group, beside a card of the whole map, over its text.
+import { AFTER_NAME } from "./point-name";
 import type { CardPart } from "./card-words";
 import { t } from "./level-words";
 
@@ -26,8 +27,12 @@ export function drawPoints(
   const shown = points.length === most + 1 ? points : points.slice(0, most);
   for (const point of shown) {
     const item = list.createEl("li", { attr: { dir: "auto" } });
-    if (press) button(item, point, event => press(event, point)).title = point;
-    else item.setText(point);
+    const [says, name = ""] = point.split(AFTER_NAME).reverse();
+    if (press) {
+      const el = button(item, "", event => press(event, point));
+      el.title = name ? `${name}: ${says}` : says;
+      say(el, name, says);
+    } else say(item, name, says);
   }
   const left = points.length - shown.length;
   if (left) {
@@ -37,6 +42,12 @@ export function drawPoints(
     else item.setText(said);
   }
   return list;
+}
+/** The name of a concept stands over its sentence; where a point has one line, before it. */
+function say(into: HTMLElement, name: string, says: string): void {
+  if (!name) return into.setText(says);
+  into.createEl("strong", { cls: "vam-point-name", text: name });
+  into.createSpan({ text: ` ${says}` });
 }
 /** A card without points: the names of the sections of its text, a line each. A press opens the text there. */
 export function drawPartList(

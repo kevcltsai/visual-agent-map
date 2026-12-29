@@ -28,6 +28,14 @@ export function deepSummaryOf(summary: string): { lead: string; points: string[]
 }
 export const composeDeepSummary = (lead: string, points: readonly string[]): string =>
   `${lead}\n\n${points.map(point => `- ${point}`).join("\n")}`;
+/** A point that has a name, as it stands in the file: "**Name**: sentence". */
+export const namedPoint = (name: string, says: string): string =>
+  name ? `**${name}**${/\p{Script=Han}/u.test(name + says) ? "：" : ": "}${says}` : says;
+/** The two parts of a line written like that, still with their other marks. */
+export function nameOfPoint(line: string): { name: string; says: string } | undefined {
+  const found = /^\*\*((?:(?!\*\*).)+?)(?:\*\*\s*[：:]|[：:]\s*\*\*)\s*(\S.*)$/.exec(line.trim());
+  return found ? { name: found[1].trim(), says: found[2] } : undefined;
+}
 /** A new sentence for a deep summary keeps its points, unless it brings a list of its own. */
 export function withPointsOf(old: string, now: string): string {
   const deep = deepSummaryOf(old);

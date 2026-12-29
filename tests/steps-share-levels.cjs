@@ -54,8 +54,8 @@ test('points read from the text of a card stand on its right, and its page begin
   const summary = 'So it is.\n\n- One thing\n- Two things\n- Three things';
   const { nodes } = file({ shown: true, tabs: false, two: false }, { a: note({ summary, detail, pointsFrom: pointsFromMark(summary, detail) }), b: note({ summary, detail }) });
   const [a, b] = ['a', 'b'].map(id => nodes.find(item => item.id === id).reading);
-  assert.deepEqual([a.bullets, a.over, a.preview], [['One thing', 'Two things', 'Three things'], undefined, undefined]);
-  assert.deepEqual([b.bullets, b.over, b.preview], [a.bullets, true, true], 'points that came with a detailed summary stay over the text');
+  assert.deepEqual([a.bullets, a.preview], [['One thing', 'Two things', 'Three things'], undefined]);
+  assert.deepEqual([b.bullets, b.preview, b.points], [a.bullets, true, undefined], 'those of a detailed summary too');
 });
 
 test('a new card with an empty conclusion part keeps its sentence on the page; one that says it in the text does not say it twice', () => {
@@ -139,8 +139,8 @@ test('every card stands on the page with its key points beside it, and nothing s
     await after(() => click(`.vam-read-card[data-level-id="${below[0]}"]`));
     assert.deepEqual(await points('.vam-read-card li'), [...below, ...under].flatMap(() => bullets), 'a card that is unfolded shows the points of those below it too');
     await after(() => evaluate(press('Read text')));
-    assert.deepEqual(await points('.vam-read-points li'), bullets, 'over a text that does not say them itself');
-  }, { nodes: nodes.map(item => ({ ...item, reading: { text: true, over: true, bullets } })) });
+    assert.deepEqual([await points('.vam-read-points li'), await points('.vam-read-paper .vam-point-list li')], [[], []], 'the page of the text does not say them again');
+  }, { nodes: nodes.map(item => ({ ...item, reading: { text: true, bullets } })) });
 });
 
 test('a branch that became a map of its own keeps its place: its name is there, a press opens nothing and reading passes it by (headless Chrome)', t => {

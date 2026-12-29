@@ -51,20 +51,26 @@ export const QUICK_POINTS_SCHEMA = {
 };
 
 /** Only cards that were sent, the first answer of each. An empty list is an answer: the AI is sure of none. */
-export function parseQuickPoints(raw: string, sent: readonly string[]): QuickPointsReply {
+export function parsePoints<Point>(
+  raw: string,
+  sent: readonly string[],
+  pointOf: (value: unknown) => Point | undefined
+): Map<string, Point[]> {
   const cards = (JSON.parse(raw) as { cards?: unknown } | null)?.cards;
   if (!Array.isArray(cards)) throw new Error("The reply has no list");
   const left = new Set(sent);
-  const said: QuickPointsReply = new Map();
+  const said = new Map<string, Point[]>();
   for (const item of cards as ({ id?: unknown; points?: unknown } | null)[]) {
     if (typeof item?.id !== "string" || !Array.isArray(item.points) || !left.delete(item.id)) continue;
-    const points = item.points.filter(point => typeof point === "string").map(point => point.trim());
+    const points = item.points.map(pointOf).filter(point => point !== undefined);
     // A list of what is no text is no "none".
     if (points.length || !item.points.length) said.set(item.id, points);
   }
   if (cards.length && !said.size) throw new Error("The reply names no card that was sent");
   return said;
 }
+export const parseQuickPoints = (raw: string, sent: readonly string[]): QuickPointsReply =>
+  parsePoints(raw, sent, point => (typeof point === "string" ? point.trim() : undefined));
 
 /** 淺摘要: the key points beside the sentence a new card came with. The sentence itself is not in its reach. */
 export const quickPointsStep: StepDefinition<QuickPointsRequest, QuickPointsReply> = {

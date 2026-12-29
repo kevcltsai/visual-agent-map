@@ -1,20 +1,22 @@
 import type { AiCalls } from "./ai-calls";
 import { detailAiHash } from "./detail-ai-hash";
+import { namedPoint } from "./deep-summary";
 import { estimateMapChatTokens } from "./map-chat-tokens";
 import { providerStepRunner } from "./provider-step-runner";
-import { goodPoints } from "./quick-points";
+import { goodName, goodPoints } from "./quick-points";
 import { prepareStep } from "./step-runner";
-import type { QuickPointsReply } from "./steps/quick-points/step";
 import {
   TEXT_POINTS_TOKEN_BUDGET,
   textPointsStep,
+  type TextPoint,
   type TextPointsCard,
+  type TextPointsReply,
   type TextPointsRequest
 } from "./steps/text-points/step";
 
 /**
  * The points beside a card that has a text but no conclusion of its own, mostly the chapters of a picture book: the AI reads the text and
- * writes the ones a reader needs (the owner, 2026-12-29: 「我想選B」, and 「我不要寫死三句重點」).
+ * writes the concepts a reader can take along (the owner, 2026-12-29: 「好 帶得走的概念很好」), as many as it has.
  * They are stored like those of 淺摘要 (core/quick-points.ts), with the mark of core/points-from.ts.
  */
 export interface TextPointsTarget {
@@ -24,6 +26,8 @@ export interface TextPointsTarget {
   now: string;
   /** What the AI reads of its text. */
   text: string;
+  /** The titles over it, the nearest last. */
+  above: string[];
   /** The text as it was when the AI was asked. */
   hash: string;
 }
@@ -69,11 +73,13 @@ export const textPointsTarget = (card: {
   title: string;
   now: string;
   detail: string;
+  above?: readonly string[];
 }): TextPointsTarget => ({
   id: card.id,
   title: card.title,
   now: card.now,
   text: fitted(wordsOf(card.detail)),
+  above: [...(card.above ?? [])],
   hash: detailAiHash(card.detail)
 });
 
@@ -81,7 +87,7 @@ export const textPointsTarget = (card: {
 export function textPointsCalls(targets: readonly TextPointsTarget[]): TextPointsCall[] {
   const groups: { targets: TextPointsTarget[]; cost: number }[] = [];
   for (const target of targets) {
-    const cost = estimateMapChatTokens(JSON.stringify({ title: target.title, now: target.now, text: target.text }));
+    const cost = estimateMapChatTokens(JSON.stringify([target.title, target.now, target.above, target.text]));
     if (cost > CARDS_BUDGET) continue;
     const last = groups[groups.length - 1];
     if (last && last.targets.length < TEXT_POINTS_CARDS && last.cost + cost <= CARDS_BUDGET) {
@@ -91,7 +97,7 @@ export function textPointsCalls(targets: readonly TextPointsTarget[]): TextPoint
   }
   return groups.map(({ targets: group }) => ({
     targets: group,
-    cards: group.map(({ title, now, text }, index) => ({ id: `c${index + 1}`, title, now, text }))
+    cards: group.map(({ title, now, text, above }, index) => ({ id: `c${index + 1}`, title, now, text, above }))
   }));
 }
 
@@ -106,16 +112,32 @@ export const textPointsTokens = (calls: readonly { readonly cards: readonly unkn
     0
   );
 
+/** The concepts that may stand on the card, as they are stored: the name in bold, then its sentence. */
+function concepts(said: readonly TextPoint[], target: TextPointsTarget): string[] {
+  const kept: { name: string; says: string }[] = [];
+  for (const { name, says } of said) {
+    const [good] = goodPoints(
+      [says],
+      { ...target, above: [], under: [] },
+      target.text,
+      kept.map(one => one.says)
+    );
+    const named = goodName(name, [target.title, target.now, target.text]);
+    if (good && !(named && kept.some(one => one.name === named))) kept.push({ name: named, says: good });
+  }
+  return kept.map(({ name, says }) => namedPoint(name, says));
+}
+
 /**
  * The points of a call by card. A number may stand in a point when the text has it. An empty list is the AI's own word that the text has
  * none; a card whose points were all unusable is left out, so nothing is read into it.
  */
-export function textPointsOfReply(reply: QuickPointsReply, call: TextPointsCall): Map<TextPointsTarget, string[]> {
+export function textPointsOfReply(reply: TextPointsReply, call: TextPointsCall): Map<TextPointsTarget, string[]> {
   const kept = new Map<TextPointsTarget, string[]>();
   call.targets.forEach((target, index) => {
     const said = reply.get(call.cards[index].id);
     if (!said) return;
-    const good = goodPoints(said, { ...target, above: [], under: [] }, target.text);
+    const good = concepts(said, target);
     if (good.length || !said.length) kept.set(target, good);
   });
   return kept;
@@ -128,9 +150,9 @@ export async function runTextPoints(
   aiCalls: AiCalls,
   request: TextPointsRequest,
   signal: AbortSignal
-): Promise<QuickPointsReply> {
+): Promise<TextPointsReply> {
   const prepared = prepareStep(textPointsStep, request);
-  const run = providerStepRunner<TextPointsRequest, QuickPointsReply>(aiCalls, {
+  const run = providerStepRunner<TextPointsRequest, TextPointsReply>(aiCalls, {
     name: "text-points",
     topic: () => "Points of the texts",
     stopped,

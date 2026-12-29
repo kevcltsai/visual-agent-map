@@ -94,7 +94,6 @@ export function shareReadings(
         ...(card.body && repeats(note.detail) ? { repeats: true as const } : {}),
         ...(card.points && repeats(note.preview) ? { previewRepeats: true as const } : {}),
         ...(card.bullets.length ? { bullets: [...card.bullets] } : {}),
-        ...(card.over ? { over: true as const } : {}),
         ...(parts.length ? { parts } : {}),
         ...(beside.length ? { beside } : {})
       };

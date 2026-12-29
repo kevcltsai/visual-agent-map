@@ -132,6 +132,7 @@ export function pointsCalls(targets: readonly PointsTarget[]): PointsCall[] {
 
 /** A point is read at a glance: one Chinese character counts as two. */
 const MAX_WIDTH = 110;
+const NAME_WIDTH = 48;
 const widthOf = (text: string): number => [...text].reduce((sum, char) => sum + (char > "\u2e7f" ? 2 : 1), 0);
 /** A link, a picture, an address, HTML, a tag or code: a point is plain words. */
 const MARKUP = /\[\[|\]\(|!\[|https?:|<[a-z/!]|```|%%|(?:^|\s)#[^\s\d#]/i;
@@ -154,6 +155,17 @@ const repeated = (text: string, others: readonly string[]): number => {
  * (2026-12-28); English shares its small words and has more room.
  */
 const sameFrom = (text: string): number => (/\p{Script=Han}/u.test(text) ? 0.4 : 0.6);
+
+/** The name of a concept, or "" when it cannot stand on a card: too long for a name, more than words, or a number nobody gave. */
+export function goodName(name: string, given: readonly string[]): string {
+  const text = name
+    .replace(/\*\*|__/g, "")
+    .replace(/[：:。.\s]+$/, "")
+    .trim();
+  const known = new Set(given.flatMap(amountsIn));
+  const usable = bare(text) && !/[\r\n]/.test(text) && !MARKUP.test(text) && widthOf(text) <= NAME_WIDTH;
+  return usable && amountsIn(text).every(amount => known.has(amount)) ? text : "";
+}
 
 /**
  * The points that may stand on the card, in their order: how many is for the AI to say, by what a reader would get wrong without them

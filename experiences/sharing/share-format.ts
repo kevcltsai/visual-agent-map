@@ -322,8 +322,6 @@ export interface ShareReading {
   previewRepeats?: true;
   /** The points on the right of the card. */
   bullets?: string[];
-  /** They stand over the text too. */
-  over?: true;
   /** The parts of its text. */
   parts?: SharePart[];
   /** The names beside the card on the whole map. */

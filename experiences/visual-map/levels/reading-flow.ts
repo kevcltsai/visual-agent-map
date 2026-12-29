@@ -333,7 +333,6 @@ function drawText(
   // 「核對這幾句」 finds the card of a selection by this.
   inside.dataset.vamCheckText = card.id;
   if (text) {
-    if (card.over) drawPoints(inside.createDiv("vam-read-points"), card.bullets);
     const body = inside.createDiv("vam-read-body");
     actions.markdown(text, body, card.id, () => {
       foldEnd(body);

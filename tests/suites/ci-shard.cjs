@@ -314,6 +314,7 @@ test('merge-pr: a product change needs an agreed list of tests that all passed, 
   assert.ok(holdsForTag(product, '0.41.1', '0.41.1', out));
   assert.ok(!holdsForTag(product, '0.41.0', '0.41.0', out) && !holdsForTag([{ filename: 'README.md' }], '0.41.1', '0.41.1', out));
   assert.ok(!holdsForTag(back, '0.41.1', '0.41.0', out), 'the step back');
+  assert.ok(holdsForTag([{ filename: 'scripts/packed-text.mjs' }], '0.41.1', '0.41.1', out), 'what builds the plugin waits too');
   const commit = 'a'.repeat(40), trapped = 'b'.repeat(40), message = `cmsg_${'x'.repeat(24)}`;
   const agreed = (id, category) => ({ id, category, description: `${id} 看得到`, steps: ['開舊圖', '補重點'], passes: false });
   const first = [agreed('T1', 'old data'), agreed('L1', 'look'), agreed('B1', 'break')];
@@ -349,6 +350,12 @@ test('merge-pr: a product change needs an agreed list of tests that all passed, 
   versions['r/soft.json'][0] = list(first.map(test => test.id === 'T1' ? { ...test, steps: ['開一張小圖'] } : test), { replaces: 'r/ok.json' });
   team['r/seen.md'] += ' r/soft.json';
   assert.match(says('Acceptance: r/soft.json'), /leaves out or rewrites its test T1/);
+  // The same for a walk through the main flows, which a release reads without any Acceptance line.
+  put('r/walk2.json', list(first.slice(1), { replaces: 'r/ok.json' }), list(first.slice(1).map(test => pass(test)), { replaces: 'r/ok.json' }));
+  team['r/seen.md'] += ' r/walk2.json';
+  team['r/release.json'] = JSON.stringify({ calibration: { fault: 'x', list: 'r/trap.json', test: 'T1' }, walk: 'r/walk2.json', notes: [] });
+  put('r/trap.json', list(first), list([pass(first[0], { passes: false, commit: 'b'.repeat(40), note: 'n' }), first[1], first[2]]));
+  assert.match(releaseRefusal('Release acceptance: r/release.json', 'x', io, () => false), /leaves out or rewrites its test T1/);
   put('r/slip.json', 'not json', list(first), 'broken', list(first.map(test => pass(test))));
   team['r/seen.md'] += ' r/slip.json';
   assert.equal(says('Acceptance: r/slip.json'), '', 'a version nobody can read is passed over');

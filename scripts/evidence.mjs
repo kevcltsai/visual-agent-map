@@ -17,14 +17,14 @@ const GATE_SINCE = "2026-12-29T23:00:00Z";
 const KINDS = ["look", "break"];
 /** Not under NOT_PRODUCT's eye, yet they make what is shipped. */
 const SHIPS = /^(esbuild\.config\.mjs|scripts\/(packed-text|build-product|build-bundle|build-viewer|viewer-css)\.mjs)$/;
-const inProduct = name => SHIPS.test(name) || (!NOT_PRODUCT.test(name) && !SETTINGS.test(name));
+export const inProduct = name => SHIPS.test(name) || (!NOT_PRODUCT.test(name) && !SETTINGS.test(name));
 /** What the checker may fill in; everything else of a test stays as it was agreed. */
 const RESULT = ["passes", "commit", "screenshot", "note", "withdrawn"];
 
 export const HOW =
   'The list is a JSON file on main of vam-ai-team: {"quote": "<the owner\'s words>", "message": "<cmsg_… of them>", "checker": "<model>, <path of all the checker was sent and said>", "untried": [], ' +
   '"tests": [{"id", "category", "description", "steps": [], "passes": false}]}, with at least one test of category "look" and one "break". It is committed before the first commit of the PR; the checker then only adds "passes": true, ' +
-  '"commit", "screenshot" (a picture in that repository) and "note". Name it in the PR text: "Acceptance: <path>"';
+  '"commit", "screenshot" (a picture in that repository) and "note". A list that can no longer pass is written anew with "replaces": "<its path>" and all its tests. Name it in the PR text: "Acceptance: <path>"';
 
 const bodyLines = (body, name) => [...(body ?? "").replace(/\r/g, "").matchAll(new RegExp(`^${name}:[ \\t]*(.+)$`, "gm"))].map(([, line]) => line.trim());
 const same = text => `${text}`.replace(/\s+/g, " ").trim();
@@ -79,6 +79,15 @@ export function listRefusal(path, io, passing = true, pictures = new Set()) {
   for (const id of known.keys()) if (!now.has(id)) return `${path}: test ${id} was taken out. A test is never removed`;
   for (const test of list.tests) if (!known.has(test.id) || agreed(test) !== agreed(known.get(test.id))) return `${path}: test ${test.id} is not as it was agreed`;
 
+  // A list that says it replaces another holds every test any version of that one held, as first agreed (bar "replaces" itself).
+  if (list.replaces) {
+    const old = new Map();
+    for (const version of io.history(list.replaces)) for (const test of parse(io.read(list.replaces, version.sha))?.tests ?? []) if (!old.has(test.id)) old.set(test.id, test);
+    if (!old.size) return `${path} replaces ${list.replaces}, which is not there`;
+    const lost = [...old.values()].find(item => !list.tests.some(test => test.id === item.id && agreed(test) === agreed(item)));
+    if (lost) return `${path} replaces ${list.replaces} and leaves out or rewrites its test ${lost.id}`;
+  }
+
   for (const test of list.tests) {
     if (!same(test.description ?? "") || !test.steps?.length) return `${path}: test ${test.id} needs a description and steps`;
     if (!passing || withdrawn(test)) continue;
@@ -118,17 +127,8 @@ export function evidenceRefusal(body, files, io, { release = false, forMac = fal
     const why = listRefusal(path, io, true, pictures);
     if (why) return `${why}. ${HOW}`;
     const list = parse(io.read(path));
-    // A list written anew, because the old one can no longer pass, is as old as the one it replaces and holds all its tests.
-    let since = io.history(path)[0].date;
-    if (list.replaces) {
-      // Every test any version of the old list ever held, as it was first agreed.
-      const versions = io.history(list.replaces), old = new Map();
-      for (const version of versions) for (const test of parse(io.read(list.replaces, version.sha))?.tests ?? []) if (!old.has(test.id)) old.set(test.id, test);
-      if (!old.size) return `${path} replaces ${list.replaces}, which is not there`;
-      const lost = [...old.values()].find(item => !list.tests.some(test => test.id === item.id && agreed(test) === agreed(item)));
-      if (lost) return `${path} replaces ${list.replaces} and leaves out or rewrites its test ${lost.id}`;
-      since = versions[0].date;
-    }
+    // A list written anew, because the old one can no longer pass, is as old as the one it replaces.
+    const since = io.history(list.replaces ?? path)[0].date;
     if (Date.parse(io.started) >= Date.parse(GATE_SINCE) && !(Date.parse(since) < Date.parse(io.started)))
       return `${path} was first written after the work began. What passes is agreed first`;
     for (const kind of KINDS) if (!list.tests.some(test => test.category === kind)) return `${path} has no test of category "${kind}"`;

@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { failuresOfRun } from "./ci-repeat-failures.mjs";
 import { changelogSection } from "./changelog-section.mjs";
-import { evidenceRefusal, releaseRefusal } from "./evidence.mjs";
+import { evidenceRefusal, inProduct, releaseRefusal } from "./evidence.mjs";
 import { NOT_PRODUCT, fixedLines, unprovenBy } from "./fixed.mjs";
 import { INVENTORY, beforeRefusal, goneRefusal } from "./screens.mjs";
 
@@ -183,7 +183,7 @@ export function checkSheet(id, read) {
 
 // Whether a change to the product has to wait: main holds a version that has no tag yet. The step back to a version that is out does not.
 export function holdsForTag(files, before, version, tagged) {
-  if (!files.some(file => !NOT_PRODUCT.test(file.filename)) || tagged(before)) return false;
+  if (!files.some(file => inProduct(file.filename)) || tagged(before)) return false;
   return !(version !== before && files.some(file => file.filename === "manifest.json") && tagged(version));
 }
 
@@ -294,7 +294,7 @@ async function main(number, checkOnly) {
   const gate = ["scripts/merge-pr.mjs", "scripts/evidence.mjs", "scripts/fixed.mjs", "scripts/screens.mjs"];
   git("fetch", "-q", "origin", "main");
   const untouched = gate.filter(name => !files.some(file => file.filename === name));
-  if (git("diff", "--name-only", "origin/main", "--", ...untouched))
+  if (untouched.length && git("diff", "--name-only", "origin/main", "--", ...untouched))
     return "this checkout's merge program differs from the one on main. Run it from a checkout that is up to date with main";
   const commits = [];
   for (let page = 1; commits.length === (page - 1) * 100; page++) commits.push(...gh(`${repo}/pulls/${number}/commits?per_page=100&page=${page}`));

@@ -138,6 +138,11 @@ export interface Transaction {
    */
   create(path: string, parkFolder: string, topicId: string, title?: string): Transaction;
   /**
+   * For a note this step puts on a map or takes off one (a cut over two maps): the undo or redo that would park it
+   * refuses (`guard`) when its words changed since it came onto the map, so nothing typed there leaves the screen unsaid.
+   */
+  holds(path: string): Transaction;
+  /**
    * After the moves of this step, renames the note at `path` to `<title>.md` in its folder when that exact name is free
    * (otherwise it keeps its name). Links follow (the move machinery); undo and redo rename it back and forth. The note
    * can also be rewritten in the same step.
@@ -533,6 +538,7 @@ export function begin(deps: TransactionDeps): Transaction {
     ) => void;
   }> = [];
   const noteOps: NoteOp[] = [];
+  const held = new Set<string>();
   const cards: Array<{ key: string } & NewCard> = [];
   const madeCards: Array<{ key: string; node: MapNode }> = [];
   const sources: Array<{ key: string } & AttachmentSource> = [];
@@ -731,7 +737,9 @@ export function begin(deps: TransactionDeps): Transaction {
     rebuild: boolean,
     label?: string,
     noteRecords: NoteRecord[] = [],
-    attachments: AttachmentRecord[] = []
+    attachments: AttachmentRecord[] = [],
+    /** `holds`: the text of each held note as it last came onto a map. */
+    shown = new Map<string, string>()
   ): TransactionEntry {
     // `toward`: the step moves the note from its original path to its target path.
     const toward = (op: FileOp, direction: "undo" | "redo"): boolean =>
@@ -768,6 +776,12 @@ export function begin(deps: TransactionDeps): Transaction {
         )
           throw noteConflict();
         snapshots.set(at, current);
+      }
+      for (const [path, text] of shown) {
+        const op = ops.find(item => item.original === path);
+        if (!op || !toward(op, direction)) continue;
+        if (!exists(path)) throw tagged(new Error(t("error.map_transaction_stale")), "stale");
+        if (!stillSays(repo, path, await readText(repo, path), text, sameHistoryText)) throw noteConflict();
       }
       return snapshots;
     };
@@ -856,6 +870,8 @@ export function begin(deps: TransactionDeps): Transaction {
         if (undoing) note.beforeExpected = text;
         else note.afterExpected = text;
       }
+      for (const op of ops)
+        if (shown.has(op.original) && !toward(op, direction)) shown.set(op.original, await readText(repo, op.original));
     };
     return {
       undo: scope => apply("undo", scope),
@@ -891,6 +907,10 @@ export function begin(deps: TransactionDeps): Transaction {
     move(path, folder, lifecycle) {
       deps.guardPath?.(path);
       moves.push({ kind: "move", path, folder, lifecycle });
+      return transaction;
+    },
+    holds(path) {
+      held.add(path);
       return transaction;
     },
     create(path, parkFolder, topicId, title) {
@@ -959,6 +979,7 @@ export function begin(deps: TransactionDeps): Transaction {
       const mapPaths = [...new Set(edits.map(item => item.mapPath))];
       for (const mapPath of mapPaths) await deps.checkConflict(mapPath);
       const ops: FileOp[] = [];
+      const shown = new Map<string, string>();
       const wanted = new Map<FileOp, string>();
       for (const move of moves) {
         const note = await repo.readNote(move.path);
@@ -1126,13 +1147,17 @@ export function begin(deps: TransactionDeps): Transaction {
           await derive(rebuildRequested && rebuildNeeded, refresh, s, journal);
           const after = await journal.notes.snapshots();
           for (const note of noteRecords) note.afterExpected = after.get(note.path)!;
+          // A parked note is not on a map yet: its text is taken when an undo puts it back.
+          for (const op of ops)
+            if (held.has(op.original))
+              shown.set(op.original, op.kind === "create" ? await readText(repo, op.original) : "");
           for (const record of records) await deps.onApplied(record.mapPath, clone(record.after));
         } catch (error) {
           return revert(journal, rebuildRequested && rebuildNeeded, error, refresh, s).finally(() => release(owner));
         }
         release(owner);
         report(journal);
-        return entryFor(ops, records, rebuildNeeded, options.label, noteRecords, placed);
+        return entryFor(ops, records, rebuildNeeded, options.label, noteRecords, placed, shown);
       });
     }
   };

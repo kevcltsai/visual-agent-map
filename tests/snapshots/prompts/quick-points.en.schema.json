@@ -14,7 +14,20 @@
           "points": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "says": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "says"
+              ]
             }
           }
         },

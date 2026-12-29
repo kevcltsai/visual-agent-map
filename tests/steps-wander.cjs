@@ -44,7 +44,7 @@ test('wander: every new card gets its points from the stand-in', async () => {
   for (const sent of [prompt, `${JSON.stringify({ type: 'user', message: { content: [{ type: 'text', text: prompt }] } })}\n`]) {
     const cards = pointsFor(sent);
     assert.deepEqual(cards.map(card => [card.id, card.points.length]), [['c1', 6], ['c2', 1]]);
-    assert.match(cards[0].points[0], /租金/);
+    assert.match(cards[0].points[0].says, /租金/);
   }
   assert.deepEqual(pointsFor('別的話'), []);
 });

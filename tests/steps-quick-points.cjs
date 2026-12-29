@@ -12,6 +12,7 @@ const step = load('core/steps/quick-points/step.ts');
 const { hasUncheckedPoints } = load('core/unchecked-points.ts');
 const { hasDetailSummary } = load('experiences/visual-map/research-levels.ts', { obsidian });
 const { deepSummaryOf, cardSummary, summaryLead } = load('core/deep-summary.ts');
+const plainly = points => points.map(says => ({ name: '', says }));
 const same = (actual, expected, message) => assert.deepEqual(plain(actual), expected, message);
 const tick = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms));
 const until = async ready => { for (const end = Date.now() + 4000; !ready();) { if (Date.now() > end) throw new Error('condition not reached'); await tick(5); } };
@@ -52,7 +53,8 @@ test('a big map goes in small calls that all fit, and a card too long for any is
   const calls = core.pointsCalls(core.pointsTargets(cards, () => true));
   assert.equal(calls.flatMap(call => call.targets).length, 300);
   for (const call of calls) {
-    const request = { asked: '字'.repeat(900), cards: call.cards, language: 'zh-TW', model: 'm', reasoning: 'low' };
+    const trees = call.cards.map(() => core.pointsTree({ topic: '字'.repeat(900), says: '字'.repeat(900), parts: Array(20).fill('字'.repeat(900)), question: '字'.repeat(900), reader: '字'.repeat(900), goal: '字'.repeat(900) }));
+    const request = { asked: '字'.repeat(900), trees, cards: call.cards, language: 'zh-TW', model: 'm', reasoning: 'low' };
     step.quickPointsStep.policy(step.quickPointsStep.render(request), request);
   }
   same(core.pointsCalls([target('長'.repeat(20000)), target()]).map(call => call.cards.length), [1]);
@@ -69,10 +71,25 @@ test('what of a reply is used: every whole point in its order, one or six; no nu
   same(use([ONE, '要 92 度才夠'], '92 度的水要怎麼沖？').length, 2, 'a number of the user is no invention');
 });
 
+test('one card mixes kinds: only the concept carries its name, in the order the AI gave; a name that says the title or a number from nowhere is no name', () => {
+  const mix = [{ name: '', says: '喝到酸先把豆子磨細一點' }, { name: '萃取', says: '熱水把豆子裡的味道帶出來的過程' }, { name: '92 度法則', says: '淺焙豆需要更燙的水' }];
+  same(core.saidPoints(mix, target(), ''), ['喝到酸先把豆子磨細一點', '**萃取**：熱水把豆子裡的味道帶出來的過程', '淺焙豆需要更燙的水']);
+  const long = `When a later step needs the result of the one before, use them ${'one after '.repeat(7)}another`;
+  same(core.saidPoints([{ name: '', says: long }], target('Light roast.', { title: 'Beans' }), ''), [long], 'an English sentence as long as the prompt allows');
+  same(core.saidPoints([mix[1], { ...mix[2], name: '萃取' }], target(), ''), ['**萃取**：熱水把豆子裡的味道帶出來的過程']);
+});
+
+test('the AI gets the root topic of a card however deep it stands, and the nearest titles', () => {
+  const chain = ['台北房租', 'a', 'b', 'c', 'd', 'e'].map((id, i, all) => card(id, i ? all[i - 1] : null, id));
+  same(core.pointsTargets(chain, id => id === 'e')[0].above, ['台北房租', 'b', 'c', 'd']);
+  same(core.titlesAbove(['r', 'a']), ['r', 'a']); same(core.titlesAbove([]), []);
+  same(core.pointsTree({ topic: ' T ', says: 'one\ntwo', parts: ['A', '', ...'12345678'], goal: ' ' }), { topic: 'T', says: 'one two', parts: ['A', ...'1234567'] });
+});
+
 test('a broken reply is an error, an empty one is an answer', () => {
-  same([...step.parseQuickPoints('{"cards":[null,{"id":"c1","points":[" a ",7,"b"]},{"id":"c1","points":["z"]},{"id":"c9","points":[]}]}', ['c1'])], [['c1', ['a', 'b']]]);
-  assert.equal(step.parseQuickPoints('{"cards":[]}', ['c1']).size, 0);
-  for (const raw of ['{"cards":"x"}', '{"cards":[{"id":"c9","points":["a"]}]}', 'null']) assert.throws(() => step.parseQuickPoints(raw, ['c1']), undefined, raw);
+  same([...step.parsePoints('{"cards":[null,{"id":"c1","points":[{"name":" N ","says":" a "},7,"b",{"name":"x"},{"says":"b"}]},{"id":"c1","points":[{"name":"","says":"z"}]},{"id":"c9","points":[]}]}', ['c1'])], [['c1', [{ name: 'N', says: 'a' }, { name: '', says: 'b' }]]]);
+  assert.equal(step.parsePoints('{"cards":[]}', ['c1']).size, 0);
+  for (const raw of ['{"cards":"x"}', '{"cards":[{"id":"c9","points":["a"]}]}', 'null']) assert.throws(() => step.parsePoints(raw, ['c1']), undefined, raw);
 });
 
 // ---- On a real map view, with the chat's own way of writing ----------------------------------------------------------------------
@@ -81,7 +98,7 @@ const add = (ref, title, summary, parent, more = {}) => ({ kind: 'add_child', pa
 const TREE = [add('r', 'Sour coffee', 'Light beans or cool water make it sour.'), add('a', 'Beans', 'Light roast keeps more acid.', 'r'), add('b', 'Water', 'Cool water takes out the acid first.', 'r')];
 const POINTS = ['One', 'Two', 'Three'];
 const say = (point, title) => `${title.replace(/\W/g, '')}${point} differs`;
-const answer = prompt => ({ cards: JSON.parse(prompt.split(/(?:Cards \(JSON array\)|卡片（JSON 陣列）)[:：]\n/)[1]).map(c => ({ id: c.id, points: POINTS.map(p => say(p, c.title)) })) });
+const answer = prompt => ({ cards: JSON.parse(prompt.split(/(?:Cards \(JSON array\)|卡片（JSON 陣列）)[:：]\n/)[1]).map(c => ({ id: c.id, points: plainly(POINTS.map(p => say(p, c.title))) })) });
 const whole = (sentence, title) => `${sentence}\n\n${POINTS.map(p => `- ${say(p, title)}`).join('\n')}`;
 async function built({ on = true, tree = TREE, reply = answer } = {}) {
   const h = await chatHarness(), calls = [], logs = [], later = [];
@@ -131,7 +148,7 @@ test('every new card gets its points by itself, its sentence stays, the chat is 
 test('one card gets one point, one gets six, one none: each is kept as it was written and marked as not looked up', async () => {
   const many = ['Buy small bags', 'Grind just before', 'Rinse the paper', 'Wait half a minute', 'Pour slowly', 'Taste and adjust'];
   const by = { 'Sour coffee': [], Beans: many, Water: ['Let it boil first'] };
-  const h = await built({ reply: prompt => ({ cards: JSON.parse(prompt.split(/Cards \(JSON array\):\n/)[1]).map(c => ({ id: c.id, points: by[c.title] })) }) });
+  const h = await built({ reply: prompt => ({ cards: JSON.parse(prompt.split(/Cards \(JSON array\):\n/)[1]).map(c => ({ id: c.id, points: plainly(by[c.title]) })) }) });
   await h.settled();
   for (const { title, summary } of TREE) {
     assert.equal(await h.said(title), by[title].length ? `${summary}\n\n${by[title].map(p => `- ${p}`).join('\n')}` : summary);
@@ -140,6 +157,19 @@ test('one card gets one point, one gets six, one none: each is kept as it was wr
   }
   await h.view.conclude.wholeMapPoints(); await h.settled();
   assert.equal(JSON.parse(h.calls[1].prompt.split(/Cards \(JSON array\):\n/)[1]).length, 1, 'only the card without one is asked about again');
+});
+
+test('each call says what its trees ask: the root topic, its sentence, its first level, and the one question the map has to answer', async () => {
+  const treesOf = prompt => JSON.parse(prompt.split('trees (JSON array):\n')[1].split('\n\nCards')[0]);
+  const h = await built({ reply: prompt => ({ cards: JSON.parse(prompt.split(/Cards \(JSON array\):\n/)[1]).map(c => ({ id: c.id, points: [] })) }) });
+  await h.settled();
+  const own = treesOf(h.calls[0].prompt).find(tree => tree.topic === 'Sour coffee');
+  same(own, { topic: 'Sour coffee', says: TREE[0].summary, parts: ['Beans', 'Water'] });
+  const other = h.view.map.nodes.find(n => !n.parentId && n.id !== h.node('Sour coffee').id);
+  assert.ok(other, 'another tree stands on this map');
+  const asks = h.view.cardContext; const real = asks.isFinalQuestionId.bind(asks); asks.isFinalQuestionId = id => id === other.id || real(id);
+  await h.view.conclude.wholeMapPoints(); await h.settled();
+  assert.equal(treesOf(h.calls[1].prompt).find(tree => tree.topic === 'Sour coffee').question, h.view.notes.get(other.id).title);
 });
 
 test('one undo takes the cards and their points back together; redo brings both', async () => {

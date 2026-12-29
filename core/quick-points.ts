@@ -1,5 +1,6 @@
 import type { AiCalls } from "./ai-calls";
 import { clip } from "./clip";
+import { namedPoint } from "./deep-summary";
 import { amountsIn } from "./evidence-tokens";
 import { estimateMapChatTokens } from "./map-chat-tokens";
 import { pairsOf } from "./page-pictures";
@@ -10,7 +11,9 @@ import {
   quickPointsStep,
   type QuickPointsCard,
   type QuickPointsReply,
-  type QuickPointsRequest
+  type PointsTree,
+  type QuickPointsRequest,
+  type SaidPoint
 } from "./steps/quick-points/step";
 
 /**
@@ -41,13 +44,40 @@ export interface PointsCall {
 
 /** Few enough that a call answers in seconds, enough that cards beside each other are written together and do not repeat one another. */
 export const QUICK_POINTS_CARDS = 8;
-/** The nearest titles over a card tell where it stands. */
+/** The titles over a card, from the root topic down: what the map asks, and the nearest ones that tell where the card stands. */
+export const titlesAbove = (titles: readonly string[]): string[] => [
+  ...titles.slice(0, 1),
+  ...titles.slice(1).slice(-ABOVE)
+];
 const ABOVE = 3;
+/** Of a root topic: its sentence, a line of a book's plan, a title. Eight trees in one call still fit beside the cards. */
+const TREE_SAYS_CHARS = 120;
+const TREE_LINE_CHARS = 80;
+const TREE_TITLE_CHARS = 40;
+const TREE_PARTS = 8;
+/** What the AI is told of a tree; `parts` and the lines may be longer than what goes along. */
+export function pointsTree({ topic, says, parts = [], question, reader, goal }: PointsTree): PointsTree {
+  const line = (text = "", most = TREE_TITLE_CHARS): string => clip(text.trim().replace(/\s+/g, " "), most);
+  const all = {
+    says: line(says, TREE_SAYS_CHARS),
+    question: line(question, TREE_SAYS_CHARS),
+    reader: line(reader, TREE_LINE_CHARS),
+    goal: line(goal, TREE_LINE_CHARS)
+  };
+  const titles = parts.map(part => line(part)).filter(Boolean);
+  // Cut: inside, the AI reads the first cards under the root topic; nothing of the user's is left out of the map.
+  const under = titles.slice(0, TREE_PARTS);
+  return {
+    topic: line(topic),
+    ...Object.fromEntries(Object.entries(all).filter(([, text]) => text)),
+    ...(under.length ? { parts: under } : {})
+  };
+}
 const UNDER = 12;
 /** Of a card below that is written in another call, what it says in short. */
 const UNDER_CHARS = 60;
-/** Room for the instructions and the user's request beside the cards. */
-const CARDS_BUDGET = QUICK_POINTS_TOKEN_BUDGET - 3_000;
+/** Room for the instructions, the user's request and the trees beside the cards. */
+const CARDS_BUDGET = QUICK_POINTS_TOKEN_BUDGET - 10_500;
 
 /** The cards to write for, in the order of the tree: a card, then what stands under it. */
 export function pointsTargets(cards: readonly PointsCard[], mayWrite: (id: string) => boolean): PointsTarget[] {
@@ -80,7 +110,7 @@ export function pointsTargets(cards: readonly PointsCard[], mayWrite: (id: strin
       parentId: card.parentId,
       title: card.title,
       now: card.text,
-      above: over(card).slice(-ABOVE),
+      above: titlesAbove(over(card)),
       // Cut: inside, the AI reads the first cards below; nothing of the user's is left out of the map.
       under: (below.get(card.id) ?? []).slice(0, UNDER).map(({ id, title, text }) => ({ id, title, now: text }))
     }));
@@ -132,6 +162,8 @@ export function pointsCalls(targets: readonly PointsTarget[]): PointsCall[] {
 
 /** A point is read at a glance: one Chinese character counts as two. */
 const MAX_WIDTH = 110;
+/** In English a sentence of 24 words needs more. */
+const MAX_WIDTH_LETTERS = 170;
 const NAME_WIDTH = 48;
 const widthOf = (text: string): number => [...text].reduce((sum, char) => sum + (char > "\u2e7f" ? 2 : 1), 0);
 /** A link, a picture, an address, HTML, a tag or code: a point is plain words. */
@@ -177,7 +209,7 @@ export function goodPoints(
   target: Pick<PointsTarget, "title" | "now" | "above" | "under">,
   asked: string,
   elsewhere: readonly string[] = [],
-  most = MAX_WIDTH
+  most?: number
 ): string[] {
   const under = target.under.flatMap(card => [card.title, card.now]);
   // A number the AI knows by itself was looked up nowhere, and a card shows it like a fact.
@@ -187,7 +219,14 @@ export function goodPoints(
   for (const one of said) {
     const text = one.replace(/^(?:[-*•・]|\d+[.)、])\s*/, "").replace(/[。.]$/, "");
     const words = bare(text);
-    if (!words || used.has(words) || /[\r\n]/.test(text) || MARKUP.test(text) || widthOf(text) > most) continue;
+    if (
+      !words ||
+      used.has(words) ||
+      /[\r\n]/.test(text) ||
+      MARKUP.test(text) ||
+      widthOf(text) > (most ?? (/\p{Script=Han}/u.test(text) ? MAX_WIDTH : MAX_WIDTH_LETTERS))
+    )
+      continue;
     if (!amountsIn(text).every(amount => known.has(amount))) continue;
     if (repeated(text, [target.now, ...under, ...elsewhere, ...good]) >= sameFrom(text)) continue;
     used.add(words);
@@ -196,11 +235,28 @@ export function goodPoints(
   return good;
 }
 
-/** The points of a call by card, each held against those of the cards before it. */
-export function pointsOfReply(reply: QuickPointsReply, call: PointsCall, asked: string): Map<PointsTarget, string[]> {
+/** The points that may stand on the card, as they are stored: a concept with its name in bold, everything else without one. */
+export function saidPoints(
+  said: readonly SaidPoint[],
+  target: Pick<PointsTarget, "title" | "now" | "above" | "under">,
+  given: string,
+  elsewhere: readonly string[] = [],
+  most?: number
+): string[] {
+  const kept: SaidPoint[] = [];
+  for (const { name, says } of said) {
+    const [good] = goodPoints([says], target, given, [...elsewhere, ...kept.map(one => one.says)], most);
+    const named = goodName(name, [target.title, target.now, given]);
+    if (good && !(named && kept.some(one => one.name === named))) kept.push({ name: named, says: good });
+  }
+  return kept.map(({ name, says }) => namedPoint(name, says));
+}
+
+/** The points of a call by card, each held against those of the cards before it. `given`: the words of the user and of the trees, whose numbers may be used. */
+export function pointsOfReply(reply: QuickPointsReply, call: PointsCall, given: string): Map<PointsTarget, string[]> {
   const kept = new Map<PointsTarget, string[]>();
   call.targets.forEach((target, index) => {
-    const good = goodPoints(reply.get(call.cards[index].id) ?? [], target, asked, [...kept.values()].flat());
+    const good = saidPoints(reply.get(call.cards[index].id) ?? [], target, given, [...kept.values()].flat());
     if (good.length) kept.set(target, good);
   });
   return kept;

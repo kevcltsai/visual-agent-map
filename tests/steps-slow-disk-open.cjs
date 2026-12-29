@@ -59,3 +59,11 @@ test('a map file that changes while the others are read counts as it is at the e
   assert.equal(readCardData(contents.get(paths[0])).state, 'whole');
   assert.equal(repo.cards.keeps(paths[0]), true);
 });
+
+test('the notes on no map (archived, taken off) are read some at a time before the first map opens', async () => {
+  const { repo, app, contents, disk, notes } = await slowVault(8);
+  const { create } = app.vault, text = contents.get(notes[0]);
+  for (let i = 0; i < 40; i++) await create(`${notes[0].slice(0, notes[0].indexOf('/Notes/'))}/Archive/Old ${i}.md`, text.replace(/^node-id:.*$/m, `node-id: old-${i}`));
+  assert.equal(await disk.run(() => repo.adoptOrphanNodeNotes()), 0);
+  assert.ok(disk.waits <= 40 / AT_ONCE + 4, `${disk.waits} waits for 40 notes`);
+});

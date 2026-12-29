@@ -1879,13 +1879,13 @@ export class Repository {
         usedIds.add(node.id);
       }
     const candidates: { path: string; id: string; mapId: string }[] = [];
-    for (const file of await this.markedFiles("agent-map-node")) {
-      if (listed.has(file.path)) continue;
+    const unlisted = (await this.markedFiles("agent-map-node")).filter(file => !listed.has(file.path));
+    await mapPool(unlisted, NOTE_READS, async file => {
       const fm = frontmatter(await this.app.vault.cachedRead(file));
       const mapId = text(fm["agent-map-id"]);
-      if (!mapId || text(fm["topic-state"], "active") !== "active") continue;
+      if (!mapId || text(fm["topic-state"], "active") !== "active") return;
       candidates.push({ path: file.path, id: text(fm["node-id"]), mapId });
-    }
+    });
     // The original wins an id collision: a "name (1)", iCloud "name 2" or conflict copy sorts after the file it copies.
     const copyLike = (path: string): boolean => /(?: \(\d+\)| \d+)\.md$|conflict[^/]*\.md$/i.test(path);
     candidates.sort((a, b) => Number(copyLike(a.path)) - Number(copyLike(b.path)) || a.path.localeCompare(b.path));

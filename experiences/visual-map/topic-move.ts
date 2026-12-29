@@ -76,9 +76,6 @@ export class TopicMove {
   private get notes(): MapSession["notes"] {
     return this.host.session().notes;
   }
-  private get history(): MapSession["history"] {
-    return this.host.session().history;
-  }
   private get app(): App {
     return this.host.plugin().app;
   }
@@ -673,10 +670,10 @@ export class TopicMove {
     if (!this.map) return;
     const id = crypto.randomUUID(),
       original = file.path;
-    const entry = await this.mapWrite
-      .beginMapTransaction()
-      .unpark(original, this.plugin.repo.topicFolder(this.path, "Notes"), this.map.id, this.map.id)
-      .editMap(this.path, (map, resolve) => {
+    const mapId = this.map.id;
+    await this.mapWrite.oneStep({
+      notes: step => step.unpark(original, this.plugin.repo.topicFolder(this.path, "Notes"), mapId, mapId),
+      map: (map, resolve) => {
         map.nodes.push({
           id,
           path: resolve(original),
@@ -685,11 +682,9 @@ export class TopicMove {
           y: Math.max(-100, ...map.nodes.map(item => item.y)) + 240,
           collapsed: false
         });
-      })
-      .commit();
-    this.selection.setSelected(id);
-    this.history.push(entry);
-    await this.mapWrite.refreshAfterSavedChange();
+      },
+      saved: () => this.selection.setSelected(id)
+    });
     const node = this.map?.nodes.find(item => item.id === id);
     if (node) this.mapCamera.focusNode(node);
   }

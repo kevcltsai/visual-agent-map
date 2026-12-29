@@ -130,3 +130,107 @@ for (const [name, action] of Object.entries(ACTIONS)) {
     assert.notDeepEqual(h.snapshot(), h.start);
   });
 }
+
+// ---- MapWrite.oneStep by itself: no view, the notes and maps of a real vault ----
+async function alone() {
+  const h = await vault();
+  const notices = [], log = [], fail = {};
+  const { MapWrite } = load('experiences/visual-map/map-write.ts', { obsidian: { ...obsidian, Notice: dom.makeNotice(notices) } });
+  const { MapSession } = load('experiences/visual-map/session/map-session.ts', { obsidian });
+  const repo = Object.create(h.repo);
+  repo.saveMap = async (...args) => {
+    if (fail.write) { fail.write = false; throw new Error('injected write'); }
+    log.push('write');
+    return h.repo.saveMap(...args);
+  };
+  repo.readMapSources = async () => [];
+  const session = new MapSession();
+  session.open(MAP, await h.repo.readMap(MAP));
+  const none = () => null;
+  const write = new MapWrite({
+    session: () => session, plugin: () => ({ repo, rebuildDerivedData: async () => { log.push('links'); await h.repo.rebuildDerivedData(); } }), app: () => h.app,
+    treeAlignment: () => ({ takeAlignBaseline() { if (fail.reload) throw new Error('reload failed'); } }), mapSourcesControl: none, cardContext: none, crossMapPaste: none,
+    closed: () => false, keptViewport: none, syncHold: () => 0, syncPending: () => false,
+    render: whole => log.push(whole ? 'draw all' : `draw ${session.notes.size}`), updateHistoryButtons() {}, captureViewSession: () => () => true
+  });
+  const takeOff = more => ({
+    label: 'Off', notes: step => step.park(session.map.nodes[3].path, `${TOPICS}/map-u/Unassigned`, 'map-u', 'unassigned'),
+    map: map => { map.nodes.pop(); }, saved: () => log.push(`saved ${session.history.past.length}`), ...more
+  });
+  return { ...h, session, write, log, notices, fail, takeOff, stored: async () => (await h.repo.readMap(MAP)).nodes.length };
+}
+
+test('one step without a view: write, links, undo step, what the caller adds, notes read and drawn; undo brings all back', async () => {
+  const h = await alone();
+  const start = h.snapshot();
+  h.session.map.viewport = { x: 7, y: 8, zoom: 1.5 };
+  let seen;
+  const entry = await h.write.oneStep(h.takeOff({ map: map => { seen = plain(map.viewport); map.nodes.pop(); } }));
+  assert.deepEqual(h.log, ['write', 'links', 'saved 1', 'draw 3']);
+  assert.deepEqual(seen, { x: 7, y: 8, zoom: 1.5 }, 'the change starts from the view on the screen');
+  assert.equal(entry.label, 'Off');
+  assert.equal(h.session.history.undoEntry, entry);
+  assert.equal(await h.stored(), 3);
+  await entry.undo();
+  assert.deepEqual(h.snapshot(), start);
+  assert.equal(h.session.map.nodes.length, 4);
+  assert.deepEqual(plain(h.session.map.viewport), { x: 7, y: 8, zoom: 1.5 });
+});
+
+test('one step without a view: a write that fails throws, puts the files back and does nothing after it', async () => {
+  const h = await alone();
+  const start = h.snapshot();
+  h.fail.write = true;
+  await assert.rejects(h.write.oneStep(h.takeOff()), /injected write/);
+  assert.deepEqual(h.log.filter(line => /saved|draw/.test(line)), []);
+  assert.equal(h.session.history.canUndo, false);
+  assert.deepEqual(h.snapshot(), start);
+  assert.equal(h.session.map.nodes.length, 4);
+});
+
+test('one step without a view: a reload that fails is only said; the change and its undo stay', async () => {
+  const h = await alone();
+  const start = h.snapshot();
+  h.fail.reload = true;
+  await h.write.oneStep(h.takeOff());
+  assert.deepEqual(h.notices, [REFRESH_NOTICE]);
+  assert.equal(h.log.at(-1), 'draw all');
+  assert.equal(await h.stored(), 3);
+  await h.session.history.undoEntry.undo();
+  assert.deepEqual(h.snapshot(), start);
+});
+
+test('one step without a view: a change that turned out to be none is no undo step; a step on notes alone leaves Map.md unwritten', async () => {
+  const h = await alone();
+  await h.write.oneStep(h.takeOff({ undoable: () => false }));
+  assert.equal(h.session.history.canUndo, false);
+  h.log.length = 0;
+  await h.write.oneStep({ notes: step => step.park(h.loose, `${TOPICS}/map-u/Archive`, 'map-u', 'archived') });
+  assert.ok(!h.log.includes('write'));
+  assert.equal(h.session.history.canUndo, true);
+});
+
+// The order (write, undo step, reload) is written once. Who still begins a transaction or reloads by hand, and why oneStep does not fit:
+const BY_HAND = {
+  // [transactions, reloads]
+  'map-write.ts': [3, 1], // oneStep itself, and two that do not reload: a move that goes with another step, and mapChangeSnapshots (staged replies, new cards)
+  'cross-map-paste.ts': [1, 1], // new copies: a failure parks them, and a cut is a step over two maps with its own undo
+  'branch-split/branch-split.ts': [0, 1], // two maps too
+  'merge-flow.ts': [2, 0], // its undo and its reload each have their own words for a failure
+  'outline-import-run.ts': [1, 0], // draws only, and hands the undo step to whoever asked
+  'image-drop.ts': [1, 1], // several pictures: one step each, one reload for all
+  'chat-image-writes.ts': [1, 1], // the reload waits until the step stands outside the reply's group
+  'chat-action-writer.ts': [2, 0], // part of a reply, which reloads at its end
+  'chat-reply-batch.ts': [1, 0], // the reply itself, put at its place in the history
+  'chat-turns.ts': [3, 1], 'view.ts': [1, 0] // only hand them on to the chat
+};
+test('no new place writes the order of one step by hand', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const dir = path.join(__dirname, '../experiences/visual-map'), found = {};
+  for (const file of fs.readdirSync(dir, { recursive: true }).filter(name => name.endsWith('.ts'))) {
+    const code = fs.readFileSync(path.join(dir, file), 'utf8').replace(/^\s*(\*|\/\/|\/\*).*$/gm, '');
+    const count = ['beginMapTransaction', 'refreshAfterSavedChange'].map(name => code.split(`.${name}(`).length - 1);
+    if (count.some(Boolean)) found[file.split(path.sep).join('/')] = count;
+  }
+  assert.deepEqual(found, BY_HAND, 'use MapWrite.oneStep; fewer is good: lower the number here');
+});

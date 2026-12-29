@@ -874,28 +874,23 @@ export class CrossMapPaste {
     };
   }
   async transferToTopic(file: TFile, topic: TopicInfo): Promise<void> {
-    const entry = await this.mapWrite.beginMapTransaction().transfer(file.path, topic, "unassigned").commit();
-    this.history.push(entry);
-    await this.mapWrite.refreshAfterSavedChange();
+    await this.mapWrite.oneStep({ notes: step => step.transfer(file.path, topic, "unassigned") });
   }
   async transferAndAdd(file: TFile, topic: TopicInfo): Promise<void> {
     const original = file.path;
-    const entry = await this.mapWrite
-      .beginMapTransaction()
-      .transfer(original, topic, "add")
-      .editMap(topic.mapPath, (map, resolve) => {
-        map.nodes.push({
-          id: crypto.randomUUID(),
-          path: resolve(original),
-          parentId: null,
-          x: 80,
-          y: Math.max(-100, ...map.nodes.map(item => item.y)) + 240,
-          collapsed: false
-        });
-      })
-      .commit();
-    this.history.push(entry);
-    await this.mapWrite.refreshAfterSavedChange();
+    await this.mapWrite.oneStep({
+      notes: step =>
+        step.transfer(original, topic, "add").editMap(topic.mapPath, (map, resolve) => {
+          map.nodes.push({
+            id: crypto.randomUUID(),
+            path: resolve(original),
+            parentId: null,
+            x: 80,
+            y: Math.max(-100, ...map.nodes.map(item => item.y)) + 240,
+            collapsed: false
+          });
+        })
+    });
   }
   /** Repaints the cut marks of this view and of every other map view, in the main window and in popout windows. */
   refreshCutMarks(): void {

@@ -27,12 +27,12 @@ const WAYS = {
   [`${MAP}chat-action-writer.ts`]: ['same: the viewport', 'same: the viewport'],
   [`${MAP}chat-image-writes.ts`]: ['same: a picture'],
   [`${MAP}chat-reply-batch.ts`]: ['door: a whole reply of the chat, made of the ways below'],
-  [`${MAP}cross-map-paste.ts`]: ['adds: the pasted cards', 'scene: cut into another map', 'adds: a card from a list'],
+  [`${MAP}cross-map-paste.ts`]: ['adds: the pasted cards', 'scene: cut into another map', 'same: a note that is on no card', 'adds: a card from a list', 'adds: that card'],
   [`${MAP}follow-name.ts`]: ['same: paths'],
   [`${MAP}image-drop.ts`]: ['same: the viewport'],
   [`${MAP}map-copy/copy-map.ts`]: ['same: a note of a copy that was cut off'],
   [`${MAP}map-transaction.ts`]: ['door: commit', 'back: a commit that failed', 'back: undo and redo'],
-  [`${MAP}map-write.ts`]: ['same: what is on the screen', 'door: changeStored', 'same: places of cards', 'same: places of cards', 'door: mapChange', 'door: notes in one step'],
+  [`${MAP}map-write.ts`]: ['same: what is on the screen', 'door: changeStored', 'same: places of cards', 'same: places of cards', 'door: mapChange', 'door: oneStep', 'door: notes in one step'],
   [`${MAP}merge-flow.ts`]: ['scene: merge into a new card', 'scene: merge into the card above'],
   [`${MAP}merged-card-relink.ts`]: ['same: paths'],
   [`${MAP}outline-import-run.ts`]: ['adds: an outline'],
@@ -42,7 +42,7 @@ const WAYS = {
   [`${MAP}research-run.ts`]: ['same: places of cards'],
   [`${MAP}session/map-file.ts`]: ['back: undo of a rename'],
   [`${MAP}topic-move.ts`]: ['adds: a card from a list'],
-  [`${MAP}topic-removal.ts`]: ['scene: remove a card, its cards stay', 'scene: remove branches', 'same: paths'],
+  [`${MAP}topic-removal.ts`]: ['scene: remove a card, its cards stay', 'scene: remove branches', 'same: paths', 'same: a note that is on no card'],
   'main.ts': ['same: the state of the book', 'same: the state of the book'],
   'repository.ts': ['door: updateMap', 'same: paths', 'adds: a note no map holds', 'same: paths', 'same: paths', 'door: updateMap']
 };
@@ -82,7 +82,7 @@ function writes() {
     if (entry.isDirectory()) { if (!entry.name.startsWith('.') && !skipped.has(entry.name)) look(at); continue; }
     if (!/\.ts$/.test(at) || /\.d\.ts$|generated/.test(at)) continue;
     const code = fs.readFileSync(path.join(root, at), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-    const count = [...code.matchAll(/(?:\.(?:editMap|updateMap|saveMap)|\bcards\.writeFile)\??\.?\(/g)].length;
+    const count = [...code.matchAll(/(?:\.(?:editMap|updateMap|saveMap|oneStep)|\bcards\.writeFile)\??\.?\(/g)].length;
     if (count) found[at] = count;
   } };
   look('.');

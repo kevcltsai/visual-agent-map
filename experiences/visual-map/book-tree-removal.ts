@@ -65,13 +65,16 @@ export async function removeBookTree(host: BookTreeRemovalHost, mapPath: string,
   if (!removal || run.kind !== "usable" || run.data.runId !== runId || session.map?.id !== saved.id) return false;
   if (removal.leave.some(node => host.aiWriting?.(node))) throw new BookPipelineRunError("blocked");
   const gone = new Set(removal.leave.map(node => node.id));
-  const tx = host.mapWrite().beginMapTransaction();
-  // A card whose note file is already gone is only taken off the map: there is nothing to park.
-  for (const node of removal.leave)
-    if (host.app().vault.getAbstractFileByPath(node.path)) tx.park(node.path, parkFolder, saved.id, "unassigned");
   let left: SummaryItem[] = [];
-  const entry = await tx
-    .editMap(mapPath, map => {
+  let titles: Array<[string, string]> = [];
+  const entry = await host.mapWrite().oneStep({
+    label: t("ui.book_abandon"),
+    notes: step => {
+      // A card whose note file is already gone is only taken off the map: there is nothing to park.
+      for (const node of removal.leave)
+        if (host.app().vault.getAbstractFileByPath(node.path)) step.park(node.path, parkFolder, saved.id, "unassigned");
+    },
+    map: map => {
       const was = clone(map);
       map.nodes = map.nodes
         .filter(node => !gone.has(node.id))
@@ -84,16 +87,13 @@ export async function removeBookTree(host: BookTreeRemovalHost, mapPath: string,
       left.push(...alone);
       host.crossMapPaste().dropTextLinks(map, gone);
       closeBook(map);
-    })
-    .commit({ label: t("ui.book_abandon") });
-  host.selection().afterRemove();
-  session.history.push(entry);
-  host.crossMapPaste().sayLeft(left);
-  const titles = removal.leave.map((node): [string, string] => [
-    node.id,
-    session.notes.get(node.id)?.title ?? node.path
-  ]);
-  await host.mapWrite().refreshAfterSavedChange();
+    },
+    saved: () => {
+      host.selection().afterRemove();
+      host.crossMapPaste().sayLeft(left);
+      titles = removal.leave.map(node => [node.id, session.notes.get(node.id)?.title ?? node.path]);
+    }
+  });
   sayCited(host.plugin(), { id: saved.id, path: mapPath }, new Map(titles), entry);
   return true;
 }

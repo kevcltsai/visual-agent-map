@@ -73,6 +73,21 @@ export interface MapWriteHost {
   captureViewSession(): () => boolean;
 }
 
+/** What one action changes, for {@link MapWrite.oneStep}. */
+export interface MapStep {
+  label?: string;
+  /** The notes the step moves or rewrites (and the maps other than the open one). */
+  notes?: (step: Transaction) => void;
+  /** The change of the open map; `resolve(path)` is where a note the step moves will be. Absent: Map.md is not written. */
+  map?: (map: MapDocument, resolve: (originalPath: string) => string) => void;
+  /** The links between the notes are not made again: the change moves no note. */
+  deferRebuild?: boolean;
+  /** Asked after the write: no when it turned out to change nothing. */
+  undoable?: () => boolean;
+  /** Runs when the change is saved and can be undone, before the map is read again: the selection, and what the user is told. */
+  saved?: () => void;
+}
+
 /** The note fields that hold the owner's words: an undo or redo of a text edit only writes over the text its step left. */
 const NOTE_TEXT_FIELDS = ["title", "summary", "detail", "prompt", "rules", "preview"] as const;
 
@@ -495,6 +510,28 @@ export class MapWrite {
     }
   }
   /**
+   * One action on the open map as one undo step, in the order every such action needs: the view stays where the user looks, the
+   * change is written, its undo step goes into the history, and the map is read again and drawn. A write that fails throws, with
+   * nothing in the history; a reload that fails only says so, for the change is saved.
+   */
+  async oneStep(change: MapStep): Promise<TransactionEntry> {
+    const viewport = this.map && clone(this.map.viewport);
+    const transaction = this.beginMapTransaction();
+    change.notes?.(transaction);
+    const { map: edit } = change;
+    if (edit)
+      transaction.editMap(this.path, (map, resolve) => {
+        // Map.md on disk may hold an older viewport: the edit starts from the one on screen.
+        if (viewport) map.viewport = clone(viewport);
+        edit(map, resolve);
+      });
+    const entry = await transaction.commit({ deferRebuild: change.deferRebuild, label: change.label });
+    if (change.undoable?.() !== false) this.history.push(entry);
+    change.saved?.();
+    await this.refreshAfterSavedChange();
+    return entry;
+  }
+  /**
    * Changes properties of card notes as one undo step, and shows it: `write` writes the note it is given and nothing else, through the
    * repository it is handed. Undo puts the old files back, and refuses when one of them changed since. Of the map only the viewport is
    * kept as it is on the screen, unless `map` changes it in the same step; `undoable` says no when the writes turned out to change nothing.
@@ -504,19 +541,16 @@ export class MapWrite {
     write: (path: string, repo: Repository) => Promise<unknown>,
     options: { label: string; map?: (map: MapDocument) => void; undoable?: () => boolean }
   ): Promise<TransactionEntry> {
-    const viewport = clone(this.map!.viewport);
-    const transaction = this.beginMapTransaction();
-    for (const { path } of notes)
-      transaction.rewriteNote(path, async (target, _attachment, repo) => void (await write(target, repo)));
-    const entry = await transaction
-      .editMap(this.path, map => {
-        map.viewport = clone(viewport);
-        options.map?.(map);
-      })
-      .commit({ deferRebuild: true, label: options.label });
-    if (options.undoable?.() !== false) this.history.push(entry);
-    await this.refreshAfterSavedChange();
-    return entry;
+    return this.oneStep({
+      label: options.label,
+      notes: step => {
+        for (const { path } of notes)
+          step.rewriteNote(path, async (target, _attachment, repo) => void (await write(target, repo)));
+      },
+      map: map => options.map?.(map),
+      deferRebuild: true,
+      undoable: options.undoable
+    });
   }
   async noteChange(
     node: MapNode,

@@ -272,27 +272,24 @@ export class RecentlyRemoved {
       return;
     }
     if (!runs.mergeUnlocked(above)) return;
-    const viewport = clone(map.viewport),
-      back = new Set(planned.ids);
-    const tx = this.host.mapWrite().beginMapTransaction();
-    for (const { node } of record.cards) {
-      const path = back.has(node.id) ? pathOf(node) : undefined;
-      if (path) tx.unpark(path, repo.topicFolder(this.path, "Notes"), map.id, map.id);
-    }
-    const entry = await tx
-      .editMap(this.path, (saved, resolve) => {
-        // Map.md on disk may hold an older viewport: the edit starts from the one on screen.
-        saved.viewport = viewport;
+    const back = new Set(planned.ids),
+      [top] = planned.ids;
+    const pathBack = (node: MapNode): string | undefined => (back.has(node.id) ? pathOf(node) : undefined);
+    await this.host.mapWrite().oneStep({
+      notes: step => {
+        for (const { node } of record.cards) {
+          const path = pathBack(node);
+          if (path) step.unpark(path, repo.topicFolder(this.path, "Notes"), map.id, map.id);
+        }
+      },
+      map: (saved, resolve) => {
         this.putBackIn(saved, record, node => {
-          const path = back.has(node.id) ? pathOf(node) : undefined;
+          const path = pathBack(node);
           return path && resolve(path);
         });
-      })
-      .commit();
-    const [top] = planned.ids;
-    this.host.selection().setSelected(top);
-    this.host.session().history.push(entry);
-    await this.host.mapWrite().refreshAfterSavedChange();
+      },
+      saved: () => this.host.selection().setSelected(top)
+    });
     this.host.mapCamera().showCard(top);
   }
   private hidePreview(): void {

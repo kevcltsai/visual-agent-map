@@ -1,5 +1,5 @@
 import { MERGE_DONE_NOTICE_MS } from "./merge-flow";
-import { isTransactionError, type TransactionEntry } from "./map-transaction";
+import { isTransactionError, type Transaction, type TransactionEntry } from "./map-transaction";
 import { backgroundResultNotice } from "../../ui/background-run";
 import { t } from "../../i18n";
 import { type App, Notice, type TFile } from "obsidian";
@@ -218,13 +218,10 @@ export class TopicRemoval {
       titles = this.titlesOf(removed),
       parkFolder = this.plugin.repo.topicFolder(this.path, "Unassigned");
     for (const item of removed) await this.stopResearch(item);
-    const tx = this.mapWrite.beginMapTransaction();
-    // A card whose note file is already gone is only taken off the map: there is nothing to park.
-    for (const item of removed)
-      if (this.app.vault.getAbstractFileByPath(item.path)) tx.park(item.path, parkFolder, before.id, "unassigned");
     let left: SummaryItem[] = [];
-    const entry = await tx
-      .editMap(this.path, map => {
+    const entry = await this.mapWrite.oneStep({
+      notes: step => this.parkNotes(step, removed, parkFolder, before.id),
+      map: map => {
         const adopted = new Set<string>();
         if (adopterId)
           for (const item of map.nodes)
@@ -255,15 +252,20 @@ export class TopicRemoval {
           if (adopter) adopter.collapsed = false;
           this.mapLayout.arrangeBranch(map, adopterId, adopted, undefined);
         }
-      })
-      .commit();
-    this.selection.afterRemove();
-    this.history.push(entry);
-    if (adopterId) this.mergeFlow.noticeDroppedCycles();
-    this.crossMapPaste.sayLeft(left);
-    await this.mapWrite.refreshAfterSavedChange();
+      },
+      saved: () => {
+        this.selection.afterRemove();
+        if (adopterId) this.mergeFlow.noticeDroppedCycles();
+        this.crossMapPaste.sayLeft(left);
+      }
+    });
     sayCited(this.plugin, { id: before.id, path: this.path }, titles, entry);
     return entry;
+  }
+  /** A card whose note file is already gone is only taken off the map: there is nothing to park. */
+  private parkNotes(step: Transaction, cards: readonly MapNode[], folder: string, mapId: string): void {
+    for (const card of cards)
+      if (this.app.vault.getAbstractFileByPath(card.path)) step.park(card.path, folder, mapId, "unassigned");
   }
   /** Takes a given-up book's tree and run off the open map, for a caller that holds the write queue (book-tree-removal.ts). */
   removeBookTree(mapPath: string, runId: string): Promise<boolean> {
@@ -607,18 +609,12 @@ export class TopicRemoval {
     if (!this.runAvailability.mergeUnlocked(ids)) return;
     const removed = before.nodes.filter(node => ids.has(node.id)),
       titles = this.titlesOf(removed),
-      parkFolder = this.plugin.repo.topicFolder(this.path, "Unassigned"),
-      viewport = clone(this.map.viewport);
-    const tx = this.mapWrite.beginMapTransaction();
-    // A card whose note file is already gone is only taken off the map: there is nothing to park.
-    for (const node of removed)
-      if (this.app.vault.getAbstractFileByPath(node.path)) tx.park(node.path, parkFolder, before.id, "unassigned");
+      parkFolder = this.plugin.repo.topicFolder(this.path, "Unassigned");
     let entry: TransactionEntry;
     try {
-      entry = await tx
-        .editMap(this.path, map => {
-          // Map.md on disk may hold an older viewport: the edit starts from the one on screen.
-          map.viewport = clone(viewport);
+      entry = await this.mapWrite.oneStep({
+        notes: step => this.parkNotes(step, removed, parkFolder, before.id),
+        map: map => {
           const closed = this.mapLayout.removeBranches(
             map,
             roots.map(root => root.id)
@@ -632,8 +628,9 @@ export class TopicRemoval {
             roots.map(root => root.id),
             closed
           );
-        })
-        .commit();
+        },
+        saved: () => void this.selection.afterRemove()
+      });
     } catch (error) {
       this.host.render();
       if (isTransactionError(error, "rollback-failed"))
@@ -646,33 +643,26 @@ export class TopicRemoval {
         );
       throw error;
     }
-    this.selection.afterRemove();
-    this.history.push(entry);
-    await this.mapWrite.refreshAfterSavedChange();
     sayCited(this.plugin, { id: before.id, path: this.path }, titles, entry);
   }
   async relinkMissingNode(node: MapNode, file: TFile): Promise<void> {
     if (!this.map) return;
     const original = file.path;
-    const entry = await this.mapWrite
-      .beginMapTransaction()
-      .unpark(original, this.plugin.repo.topicFolder(this.path, "Notes"), this.map.id, this.map.id)
-      .editMap(this.path, (map, resolve) => {
+    const mapId = this.map.id;
+    await this.mapWrite.oneStep({
+      notes: step => step.unpark(original, this.plugin.repo.topicFolder(this.path, "Notes"), mapId, mapId),
+      map: (map, resolve) => {
         const replacement = map.nodes.find(item => item.id === node.id);
         if (!replacement) throw new Error(t("ui.the_node_to_relink_was_not_found"));
         rebaseMapNotePaths(map, moveNotePath(replacement.path, resolve(original)));
-      })
-      .commit();
-    this.history.push(entry);
-    await this.mapWrite.refreshAfterSavedChange();
+      }
+    });
   }
   async parkFile(file: TFile, collection: "Unassigned" | "Archive", state: "unassigned" | "archived"): Promise<void> {
     if (!this.map) return;
-    const entry = await this.mapWrite
-      .beginMapTransaction()
-      .park(file.path, this.plugin.repo.topicFolder(this.path, collection), this.map.id, state)
-      .commit();
-    this.history.push(entry);
-    await this.mapWrite.refreshAfterSavedChange();
+    const mapId = this.map.id;
+    await this.mapWrite.oneStep({
+      notes: step => step.park(file.path, this.plugin.repo.topicFolder(this.path, collection), mapId, state)
+    });
   }
 }

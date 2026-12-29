@@ -52,8 +52,17 @@ export class ParentLinksControl {
       return;
     }
     const count = await countLinks(ports, on);
-    if (!count.maps) await this.save(on);
-    else new ParentLinksModal(this.plugin.app, on, count, () => this.run(on).catch(() => undefined), show).open();
+    const old = on ? await this.oldMaps() : 0;
+    if (!count.maps && !old) await this.save(on);
+    else {
+      const run = (): Promise<void> => (count.maps ? this.run(on) : this.save(on)).catch(() => undefined);
+      new ParentLinksModal(this.plugin.app, on, count, old, run, show).open();
+    }
+  }
+  /** Maps whose notes say all of it themselves: the switch leaves them alone until the user moves VAM's data out of the notes. */
+  private async oldMaps(): Promise<number> {
+    const { repo, ownData } = this.plugin;
+    return (await repo.readableMaps()).filter(({ file, map }) => ownData.offer(file.path, map) === "out").length;
   }
   private async save(on: boolean): Promise<void> {
     this.plugin.settings.parentLinks = on;
@@ -132,6 +141,7 @@ class ParentLinksModal extends Modal {
     app: App,
     private readonly on: boolean,
     private readonly count: LinkCount,
+    private readonly old: number,
     private readonly run: () => Promise<void>,
     private readonly show: () => void
   ) {
@@ -139,11 +149,13 @@ class ParentLinksModal extends Modal {
   }
   private started = false;
   onOpen(): void {
-    const { on, contentEl, count } = this;
+    const { on, contentEl, count, old } = this;
     this.titleEl.setText(t("ui.settings_parent_links_name"));
     const say = (text: string): void => void contentEl.createEl("p", { text, cls: "vam-modal-intro" });
-    say(t(on ? "ui.parent_links_on_intro_0_1" : "ui.parent_links_off_intro_0_1", count.maps, count.notes));
-    say(t("ui.parent_links_lost"));
+    if (count.maps)
+      say(t(on ? "ui.parent_links_on_intro_0_1" : "ui.parent_links_off_intro_0_1", count.maps, count.notes));
+    if (old) say(t("ui.parent_links_on_old_0_1_2", old, t("ui.more_mind_map_actions"), t("ui.record_out")));
+    if (count.maps) say(t("ui.parent_links_lost"));
     const actions = modalActions(this);
     actions.createEl("button", { text: t("ui.cancel") }).addEventListener("click", () => this.close());
     const start = t(on ? "ui.parent_links_turn_on" : "ui.parent_links_turn_off");

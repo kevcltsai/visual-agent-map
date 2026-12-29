@@ -195,8 +195,8 @@ test('the switch: it says first how much changes, Cancel puts it back, and a con
   const el = () => { const made = { children: [], text: '', setText(text) { made.text = text; }, createEl(_, o = {}) { const child = Object.assign(el(), { text: o.text ?? '' }); made.children.push(child); return child; }, createDiv() { return made.createEl(); }, addClass() {}, addEventListener(_, press) { made.press = press; } }; return made; };
   class Notice { constructor(text) { notices.push(text); } setMessage(text) { notices.push(text); } hide() {} }
   const { ParentLinksControl } = load('experiences/visual-map/parent-links-control.ts', { obsidian: { ...obsidian, Modal, Notice, normalizePath: path => path } });
-  s.app.vault.adapter = Object.assign(s.app.vault.adapter ?? {}, s.disk); const settings = { ...DEFAULT_SETTINGS };
-  const plugin = { app: s.app, repo: s.repo, settings, manifest: { dir: 'plugin' }, noteBackups: { computer: 'mac' }, ownData: { busy: async () => busy }, views: () => [], saveSettings: async () => {}, recordFailure() {}, mutate: work => work() };
+  s.app.vault.adapter = Object.assign(s.app.vault.adapter ?? {}, s.disk); const { settings } = s.repo;
+  const plugin = { app: s.app, repo: s.repo, settings, manifest: { dir: 'plugin' }, noteBackups: { computer: 'mac' }, ownData: { busy: async () => busy, offer: path => s.repo.cards.knownState(path) === 'notes' ? 'out' : null }, views: () => [], saveSettings: async () => {}, recordFailure() {}, mutate: work => work() };
   const control = new ParentLinksControl(plugin); let shown, asked = 0;
   const toggle = { setValue(on) { shown = on; return toggle; }, then(done) { if (++asked > 50) throw new Error('waits for the control without end'); done(toggle); } }, show = () => toggle.setValue(control.on);
   const settled = async () => { for (let i = 0; i < 200; i++) await new Promise(done => setImmediate(done)); }, button = text => { const find = item => item.text === text ? item : item.children.map(find).find(Boolean); return find(opened.at(-1).contentEl); };
@@ -204,7 +204,10 @@ test('the switch: it says first how much changes, Cancel puts it back, and a con
   busy = true; control.set(true, show); await settled(); assert.equal(shown, false); assert.equal(opened.length, 0); assert.equal(notices.length, 1); busy = false;
   const before = all(s); control.set(true, show); await settled(); assert.match(words(), /1[^"]*3/); shown = undefined; button(load('i18n.ts', { obsidian }).t('ui.cancel')).press(); await settled(); assert.equal(shown, false); assert.deepEqual(all(s), before);
   for (const [on, name] of [[true, 'ui.parent_links_turn_on'], [false, 'ui.parent_links_turn_off']]) { control.set(on, show); await settled(); button(load('i18n.ts', { obsidian }).t(name)).press(); await settled(); assert.equal(shown, on); assert.equal(settings.parentLinks, on); assert.equal(asked, 0); assert.deepEqual(tree(s), on ? ['', '甲', '乙', '甲', ''] : ['', '', '', '', '']); }
-  assert.deepEqual(all(s), before);
+  assert.deepEqual(all(s), before); assert.doesNotMatch(words(), /older mind maps/);
+  // The maps of an older VAM stay as they are: the window says how many and what to press, also when there are no others.
+  await moveData(s.move, s.path, true); const old = all(s); control.set(true, show); await settled(); assert.match(words(), /1 older mind maps.*Move VAM's data out.*More mind map actions/); assert.doesNotMatch(words(), /This changes/);
+  button(load('i18n.ts', { obsidian }).t('ui.parent_links_turn_on')).press(); await settled(); assert.equal(shown, true); assert.deepEqual(all(s), old); await moveData(s.move, s.path, false); assert.deepEqual(tree(s), ['', '甲', '乙', '甲', '']);
 });
 
 test('a card moved to a map of its own says what is above it there', async () => {

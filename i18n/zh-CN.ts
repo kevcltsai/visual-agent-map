@@ -1256,6 +1256,8 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.parent_links_on_intro_0_1":
     "会改 {0} 张思维导图、{1} 篇笔记。这些笔记各多一行，链接到它的上层卡片。Map.md 的目录只留最上层卡片的链接，其他卡片照样点得开。你写的字不动。",
   "ui.parent_links_on_done_0_1": "已经连起上下层，改了 {0} 张思维导图、{1} 篇笔记。",
+  "ui.parent_links_on_old_0_1_2":
+    "另外有 {0} 张旧的思维导图先不会变，Map.md 还在它们关系图的中心。要哪一张跟着变，就打开那张，在“{1}”里按“{2}”。",
   "ui.parent_links_off_intro_0_1":
     "会改 {0} 张思维导图、{1} 篇笔记。去掉链接到上层卡片的那一行，Map.md 的目录改回链接到每张卡片。你写的字不动。",
   "ui.parent_links_off_done_0_1": "已经去掉上下层的链接，改了 {0} 张思维导图、{1} 篇笔记。",
@@ -3427,7 +3429,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.settings_quick_points_cost": "AI 每次新增卡片都会多用一些 token；图文书要读完整本，用得更多。关掉就不会自动补。",
   "ui.settings_parent_links_name": "在笔记里链接到上层卡片",
   "ui.settings_parent_links_desc_0":
-    "打开后，Obsidian 的关系图会照思维导图的上下层连起来。有上层卡片的笔记会多一行，链接到那张卡片。还没按过“{0}”的旧思维导图本来就有这些链接，不会变。",
+    "打开后，Obsidian 的关系图会照思维导图的上下层连起来，Map.md 不再是中心。有上层卡片的笔记，最下面会多一行链接到那张卡片。旧的思维导图要先按过“{0}”，才会跟着变。",
   "ui.topic_chat_label_0": "卡片对话：{0}",
   "ui.topic_chat_title": "卡片探索",
   "ui.topic_chat_scope_text": "目前卡片与其子树",

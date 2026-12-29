@@ -1257,6 +1257,8 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.parent_links_on_intro_0_1":
     "會改 {0} 張心智圖、{1} 篇筆記。這些筆記各多一行，連到它的上層卡片。Map.md 的目錄只留最上層卡片的連結，其他卡片照樣點得開。你寫的字不動。",
   "ui.parent_links_on_done_0_1": "已經連起上下層，改了 {0} 張心智圖、{1} 篇筆記。",
+  "ui.parent_links_on_old_0_1_2":
+    "另外有 {0} 張舊的心智圖先不會變，Map.md 還在它們關係圖的中心。要哪一張跟著變，就打開那張，在「{1}」裡按「{2}」。",
   "ui.parent_links_off_intro_0_1":
     "會改 {0} 張心智圖、{1} 篇筆記。拿掉連到上層卡片的那一行，Map.md 的目錄改回連到每張卡片。你寫的字不動。",
   "ui.parent_links_off_done_0_1": "已經拿掉上下層的連結，改了 {0} 張心智圖、{1} 篇筆記。",
@@ -3427,7 +3429,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.settings_quick_points_cost": "AI 每次新增卡片都會多用一些 token；圖文書要讀完整本，用得更多。關掉就不會自動補。",
   "ui.settings_parent_links_name": "在筆記裡連到上層卡片",
   "ui.settings_parent_links_desc_0":
-    "打開後，Obsidian 的關係圖會照心智圖的上下層連起來。有上層卡片的筆記會多一行，連到那張卡片。還沒按過「{0}」的舊心智圖本來就有這些連結，不會變。",
+    "打開後，Obsidian 的關係圖會照心智圖的上下層連起來，Map.md 不再是中心。有上層卡片的筆記，最下面會多一行連到那張卡片。舊的心智圖要先按過「{0}」，才會跟著變。",
   "ui.topic_chat_label_0": "卡片對話：{0}",
   "ui.topic_chat_title": "卡片探索",
   "ui.topic_chat_scope_text": "目前卡片與其子樹",

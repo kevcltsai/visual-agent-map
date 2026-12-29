@@ -1349,6 +1349,8 @@ export const en = {
   "ui.parent_links_on_intro_0_1":
     "This changes {0} mind maps and {1} notes. Each of these notes gets one more line, a link to its parent card. The list in Map.md links the top cards; the others still open when you click them. Your own words stay as they are.",
   "ui.parent_links_on_done_0_1": "Parent links are on: {0} mind maps, {1} notes changed.",
+  "ui.parent_links_on_old_0_1_2":
+    "{0} older mind maps do not change yet: Map.md stays in the middle of their graph. To have one follow, open it and choose “{2}” under “{1}”.",
   "ui.parent_links_off_intro_0_1":
     "This changes {0} mind maps and {1} notes. The line that links to the parent card goes, and the list in Map.md links every card again. Your own words stay as they are.",
   "ui.parent_links_off_done_0_1": "Parent links are off: {0} mind maps, {1} notes changed.",
@@ -3680,7 +3682,7 @@ export const en = {
     "Uses a few more tokens each time AI adds cards. A picture book uses more, because its whole text is read. When this is off, nothing is added automatically.",
   "ui.settings_parent_links_name": "Link each note to its parent card",
   "ui.settings_parent_links_desc_0":
-    "Obsidian's graph view then joins the cards the way the mind map does. The note of a card that has a parent gets one more line, a link to that parent. Mind maps you have not used “{0}” on already have these links and stay as they are.",
+    "Obsidian's graph view then joins the cards the way the mind map does, and Map.md is no longer in the middle. The note of a card that has a parent gets a link to that parent at its end. Older mind maps follow once you have used “{0}” on them.",
   "ui.topic_chat_label_0": "Card chat: {0}",
   "ui.topic_chat_title": "Card exploration",
   "ui.topic_chat_scope_text": "This card and its subtree",

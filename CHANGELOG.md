@@ -60,7 +60,7 @@ This version lets you check cards against the web when you choose, keeps VAM's o
 
 ### Known limits
 
-- On new maps, and old ones whose data you moved out, Obsidian's graph does not link parent and child cards, notes have no link back to their parent, and tables built on VAM's properties are empty.
+- On new or moved-out maps, Obsidian's graph and notes no longer link parent and child cards, and tables on VAM's properties are empty.
 - Moving VAM's data out also clears that map's undo steps.
 - AI-written key points are not checked online, so some can be wrong.
 

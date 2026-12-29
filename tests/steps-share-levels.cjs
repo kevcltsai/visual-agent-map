@@ -143,6 +143,25 @@ test('every card stands on the page with its key points beside it, and nothing s
   }, { nodes: nodes.map(item => ({ ...item, reading: { text: true, bullets } })) });
 });
 
+test('the older look of the page: a card with a preview alone shows it, one with a text shows both, and points stand over neither (headless Chrome)', t => {
+  const listed = '<div class="vam-hover-summary"><ul><li>Point of the summary</li></ul></div><p>Words of the preview.</p>';
+  const reading = { heat: { text: true, preview: true, before: true, bullets: ['Point of the summary'] }, salt: { preview: true, points: true } };
+  const nodes = payload().nodes.map(item => (reading[item.id] ? { ...item, previewHtml: listed, reading: reading[item.id] } : item));
+  return visit(t, { shown: true, tabs: true }, async ({ after, evaluate }) => {
+    const paper = async id => {
+      await after(() => evaluate(`document.querySelector('${CARD(id)}').click()`));
+      await after(() => evaluate(`[...document.querySelectorAll('.vam-read-pick button')].find(el => el.textContent === 'Text')?.click()`));
+      const said = await evaluate(`document.querySelector('.vam-read-paper')?.textContent ?? ''`);
+      await after(() => evaluate(`document.querySelector('.vam-read-path button').click()`));
+      return said;
+    };
+    const heat = await paper('heat');
+    assert.match(heat, /Words of the preview\.[\s\S]*Heat changes proteins/);
+    assert.doesNotMatch(heat, /Point of the summary/);
+    assert.match(await paper('salt'), /Point of the summary[\s\S]*Words of the preview/, 'nothing else to read there');
+  }, { nodes });
+});
+
 test('a branch that became a map of its own keeps its place: its name is there, a press opens nothing and reading passes it by (headless Chrome)', t => {
   const { x, y } = payload().nodes.find(item => item.id === 'salt');
   const refs = [{ id: 'split-1', parentId: 'salt', title: 'Sugar in food', x: x + 300, y: y - 500 }, { id: 'other', parentId: 'salt', title: 'A plain reference', x: x + 300, y }];

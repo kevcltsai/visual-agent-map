@@ -14,6 +14,7 @@ import type { ShareNodePayload, SharePart, SharePayload, ShareReading } from "..
 import type { ShareViewerUi } from "../share-viewer-ui";
 import type { ViewerRef, ViewerText } from "./text-data";
 import type { Make } from "./legend";
+import { withoutPlace } from "../../visual-map/levels/point-list";
 import { AFTER_NAME } from "../../visual-map/levels/point-name";
 
 export interface LevelTextsHost {
@@ -124,6 +125,9 @@ function textsWith(
     });
   };
 
+  const list = (points: unknown): readonly string[] =>
+    Array.isArray(points) ? (points as unknown[]).filter(each => typeof each === "string") : [];
+
   /** In another language only the summary is translated, with its own points: the names of the sections stand there for the others. */
   const bulletsIn = ({ bullets }: ShareReading, summary: string): readonly string[] =>
     host.translated()
@@ -133,9 +137,7 @@ function textsWith(
             .replace(/\*\*|==|`/g, "")
             .replace(/[^\S\n]*\[([^\]]*)\]\([^)]*\)/g, " $1");
         })
-      : !Array.isArray(bullets)
-        ? []
-        : (bullets as unknown[]).filter(each => typeof each === "string");
+      : list(bullets);
 
   const flat = (summary: string): string =>
     told.tabs ? cardSummary(summary) : cardSummary(summary).replace(/\n\s*\n/g, "\n");
@@ -186,6 +188,9 @@ function textsWith(
     // The preview is not translated: in another language the conclusion stands for it, as beside a card.
     const points = says.preview && !host.translated() && shown.previewHtml ? PREVIEW : "";
     const body = says.text ? NOTE : "";
+    const bullets = bulletsIn(says, summary);
+    // In another language they are told by the translated summary, as beside the card.
+    const over = !host.translated() ? list(says.over) : body ? withoutPlace(bullets, !tree.parent(id), !told.tabs) : [];
     // Every card of the map has a status, and the small cards keep room for its mark.
     const mark = marksOf(drawn, "complete", pressOf);
     const picture = pictureOf(item);
@@ -196,16 +201,15 @@ function textsWith(
       points,
       body,
       own: (says.points || !body ? points : "") + body,
+      before: says.before || !body ? points : "",
       opens: says.opens === true,
       why: "",
       ...mark,
       tag: mark.tag && { ...mark.tag, text: host.ui().unsourced },
       kind: drawn?.querySelector(".vam-node-header > .vam-hypothesis-tag:not(.vam-card-markers)")?.textContent ?? "",
       below,
-      bullets: bulletsIn(says, summary),
-      ...(Array.isArray(says.over) && !host.translated()
-        ? { over: (says.over as unknown[]).filter(each => typeof each === "string") }
-        : {}),
+      bullets,
+      ...(over.length ? { over } : {}),
       parts: below.length ? [] : partsIn(id, says.beside),
       trust: ([1, 2, 3] as unknown[]).includes(item.trust) ? item.trust : undefined,
       depth: ([1, 2] as unknown[]).includes(item.depth) ? (item.depth as CardDepth) : 0,
@@ -256,7 +260,7 @@ function textsWith(
       part(!!says.previewRepeats, box => {
         host.fillHtml(box, String(host.textOf(item).previewHtml ?? ""));
         // The points stand on the right of the card: a page with the text does not say them again over it.
-        if (text.endsWith(NOTE)) box.querySelector(":scope > .vam-hover-summary")?.remove();
+        if (says.text) box.querySelector(":scope > .vam-hover-summary")?.remove();
       });
     if (text.endsWith(NOTE)) {
       // A heading of the sources is known by the name it has in this language.

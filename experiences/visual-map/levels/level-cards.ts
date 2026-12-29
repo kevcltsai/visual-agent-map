@@ -122,7 +122,7 @@ export class LevelCards {
       const given = pointsOf(texts[0], texts[1], "");
       const bullets = given.length ? given : pointsOf(...texts);
       // What has no place on the right would be gone without this.
-      return { bullets, over: body ? notIn(own.own, withoutPlace(given, top)) : [] };
+      return { bullets, over: body ? notIn(own.own, withoutPlace(given, top, this.flows())) : [] };
     });
     return {
       id,

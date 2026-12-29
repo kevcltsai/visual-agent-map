@@ -315,6 +315,8 @@ export interface ShareReading {
   preview?: true;
   /** The preview stands before the text on the card's own page. */
   points?: true;
+  /** On the older page the preview stands before the text. */
+  before?: true;
   /** That page starts with the text's own conclusion. */
   opens?: true;
   /** The first paragraph of the text, or of the preview, only says the conclusion of the card again. */

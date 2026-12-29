@@ -98,6 +98,7 @@ export function shareReadings(
         ...(card.body ? { text: true as const } : {}),
         ...(card.points ? { preview: true as const } : {}),
         ...(card.points && card.own !== card.body ? { points: true as const } : {}),
+        ...(card.body && card.before ? { before: true as const } : {}),
         ...(card.opens ? { opens: true as const } : {}),
         ...(card.body && repeats(note.detail) ? { repeats: true as const } : {}),
         ...(card.points && repeats(note.preview) ? { previewRepeats: true as const } : {}),

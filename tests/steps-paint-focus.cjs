@@ -390,7 +390,22 @@ test('P1 observed: the card handoff is not gated by mapWindowIsActive (title but
 
 // Typing on the map while research ends (2026-12-20): the redraw waits, so the field and the composition in it stay.
 const nextTask = () => new Promise(resolve => setTimeout(resolve, 5));
-const runEnd = async h => { h.view.reloadAfterAiRun(); await new Promise(resolve => setTimeout(resolve, 60)); };
+// The notes are read again in the write queue: waited for itself, however long a busy machine takes. The pause after it is for what must not follow.
+const runEnd = async h => {
+  const { mutate } = h.plugin;
+  let read;
+  h.plugin.mutate = work => (read = mutate(work));
+  h.view.reloadAfterAiRun();
+  h.plugin.mutate = mutate;
+  assert.ok(read, 'the end of a run reads the notes in the write queue');
+  await read;
+  await new Promise(resolve => setTimeout(resolve, 60));
+};
+/** The map counts as quick to draw, also on a machine that took over 0.1 s for it: a slow one is drawn later on purpose (paint-pace.ts). */
+const quickToDraw = async h => {
+  await new Promise(resolve => setTimeout(resolve, 0)); // after the map's own last look at how long it took
+  h.view.mapCanvas.pace.drew(Date.now());
+};
 /** A research result for the leaf card, written to its note. */
 const writeLeaf = async h => {
   const { path } = h.view.map.nodes.find(node => node.id === h.ids.leaf);
@@ -454,6 +469,7 @@ test('the end of a run keeps the name field being typed in, shows the cards and 
 test('the end of a run leaves a hidden map whose notes did not change until it is shown', async () => {
   const h = await harness();
   h.view.render();
+  await quickToDraw(h);
   h.view.mapCanvas.hiddenTab = () => true;
   let drawn = 0; h.view.render = () => { drawn++; };
   await runEnd(h);
@@ -524,6 +540,7 @@ test('the end of a run takes the running mark off a card whose result was alread
 test('the end of a run redraws at once when nobody types', async () => {
   const h = await harness();
   h.view.render();
+  await quickToDraw(h);
   const before = h.view.paintCount;
   await runEnd(h);
   assert.equal(h.view.paintCount, before + 1);

@@ -13,14 +13,7 @@ import {
   stillOf,
   type AiProofReview
 } from "../../core/book-pipeline/ai-proof";
-import {
-  applyAiEdits,
-  bookFixGuard,
-  damageGuard,
-  refusedReasons,
-  type AiFixRefusal,
-  type RawAiEdit
-} from "../../core/book-pipeline/ai-fix";
+import { type AiFixRefusal, type RawAiEdit } from "../../core/book-pipeline/ai-fix";
 import { chapterReferenceFindings, type ReferenceChapter } from "../../core/book-pipeline/chapter-references";
 import { compactChapters, removedChapterRefs } from "../../core/book-pipeline/consistency";
 import { directionFindings, numericFindings } from "../../core/book-pipeline/cross-checks";
@@ -50,33 +43,29 @@ import {
 } from "../../core/book-pipeline/machine";
 import { checkUnfinished, closeAiRound, skippedPrior, statusSkipped } from "../../core/book-pipeline/ai-round";
 import { effectiveOrder, type AiProofState } from "../../core/book-pipeline/model";
-import { chapterBody, detailBlockOf, replaceDetailBlock } from "../../core/book-pipeline/note-sections";
+import { chapterBody, detailBlockOf } from "../../core/book-pipeline/note-sections";
 import { parseCardScope } from "../../core/book-pipeline/plan-text";
 import { coverIsOff } from "../../core/book-pipeline/cover-block";
-import { unitForLanguage } from "../../core/book-pipeline/length-plan";
 import { splitPictureIssue } from "../../core/book-pipeline/image-slots";
 import { untilAborted } from "../../core/abort";
-import { mayRewriteRaw, programStampRaw } from "../../core/book-pipeline/body-integrity";
+import { mayRewriteRaw } from "../../core/book-pipeline/body-integrity";
 import { bookStepBase } from "./book-picture-search";
 import {
-  appliedIdsOf,
   code,
   replacementMapOf,
   replacementsOf,
   type BookSubStep,
   type Drive,
-  type GuardOptions,
   type Outcome,
   type PipelineCard
 } from "./book-run-types";
-import { leafKindOf, structureOf } from "./run-place";
+import { structureOf } from "./run-place";
 import { type RunProgress } from "./run-progress";
 import { type RunWrites } from "./run-writes";
 
-/** What the whole-book proofread and the read-through need from the runner. `dead` and `stillOnMap` are asked again after every wait: nothing here caches them. */
+/** What the whole-book proofread and the read-through need from the runner. `dead` is asked again after every wait: nothing here caches it. */
 export interface RunProofHost {
   dead(drive: Drive): boolean;
-  stillOnMap(drive: Drive, nodeId: string): Promise<string | undefined>;
   readCard(path: string): Promise<PipelineCard>;
   now(): string;
   log(line: string): void;
@@ -88,12 +77,6 @@ export interface RunProofHost {
     request: ChapterReadRequest,
     run: { signal: AbortSignal; admission?: AdmissionContext }
   ) => Promise<RawAiEdit[]>;
-  /** The AI writer's guarded raw write; the caller says it rejects an AI-locked card (`rejectAiCard: true`) in its own call. */
-  updateNoteRawGuarded(
-    path: string,
-    transform: (content: string) => string,
-    options: GuardOptions & { rejectAiCard: true }
-  ): Promise<"written" | "discarded">;
   classify(drive: Drive, error: unknown): Outcome;
   liveJob(drive: Drive, key: string, step: BookSubStep, work: () => Promise<void>): Promise<void>;
   writes(): RunWrites;
@@ -358,29 +341,13 @@ export class RunProof {
         const mine = targets.filter(target => (target.chapter ?? 1) === at + 1);
         if (!mine.length) continue;
         const chapter = chapters[at];
-        if (!mayRewriteRaw(chapter.raw)) {
-          for (const target of mine) refused[target.id] = "hand_edited";
-          continue;
-        }
         const own = edits.filter(edit => owner.get(edit.id) === at + 1);
-        const result = applyAiEdits(detailBlockOf(chapter.raw) ?? "", mine, own, {
-          shown: chapter.text,
-          length: damageGuard(detailBlockOf(chapter.raw) ?? "", unitForLanguage(drive.config.language)),
-          ...bookFixGuard(leafKindOf(drive, chapter.id), chapter.theirs)
-        });
-        Object.assign(refused, refusedReasons(result.outcomes));
-        if (result.applied === 0) continue;
-        const path = await this.host.stillOnMap(drive, chapter.id);
-        if (!path) throw new Error("card_removed");
-        if (!(await this.host.writes().ensureBackup(drive, chapter.id, path, chapter.raw)))
-          throw new Error("backup_failed");
-        const next = programStampRaw(chapter.raw, replaceDetailBlock(chapter.raw, result.text));
-        const written = await this.host.updateNoteRawGuarded(path, () => next, {
-          expectedContent: chapter.raw,
-          authorize: () => !this.host.dead(drive) && !signal.aborted && isAiCurrent(drive.store.state, token),
-          rejectAiCard: true
-        });
-        if (written === "discarded") {
+        const written = await this.host
+          .writes()
+          .rewriteChapter(drive, chapter, { targets: mine, edits: own }, () => isAiCurrent(drive.store.state, token));
+        Object.assign(refused, written.refused);
+        if (written.kind === "refused") continue;
+        if (written.kind === "stale") {
           // Chapters written before this one are real: they are recorded (the fix round is spent) instead of being forgotten.
           if (!changed.length) {
             await drive.store.commit(current => applyAiStopped(current, token, false));
@@ -389,11 +356,11 @@ export class RunProof {
           discarded = true;
           break;
         }
-        applied += result.applied;
-        appliedIds.push(...appliedIdsOf(result.outcomes));
-        replacements.push(...replacementsOf(own, appliedIdsOf(result.outcomes)));
-        Object.assign(replacementOf, replacementMapOf(own, appliedIdsOf(result.outcomes)));
-        for (const id of appliedIdsOf(result.outcomes)) cardOf[id] = chapter.id;
+        applied += written.appliedIds.length;
+        appliedIds.push(...written.appliedIds);
+        replacements.push(...replacementsOf(own, written.appliedIds));
+        Object.assign(replacementOf, replacementMapOf(own, written.appliedIds));
+        for (const id of written.appliedIds) cardOf[id] = chapter.id;
         changed.push(chapter.id);
       }
       let newKey: string | undefined;
@@ -535,30 +502,22 @@ export class RunProof {
           refused += mine.length;
           continue;
         }
-        const result = applyAiEdits(detailBlockOf(each.raw) ?? "", mine, mine, {
-          shown: each.card.text,
-          cutOnly: true,
-          length: damageGuard(detailBlockOf(each.raw) ?? "", unitForLanguage(drive.config.language)),
-          ...bookFixGuard(leafKindOf(drive, each.id), each.theirs)
-        });
-        refused += result.outcomes.filter(outcome => !outcome.applied).length;
-        if (result.applied === 0) continue;
-        const path = await this.host.stillOnMap(drive, each.id);
-        if (!path) throw new Error("card_removed");
-        if (!(await this.host.writes().ensureBackup(drive, each.id, path, each.raw))) throw new Error("backup_failed");
-        const next = programStampRaw(each.raw, replaceDetailBlock(each.raw, result.text));
-        const written = await this.host.updateNoteRawGuarded(path, () => next, {
-          expectedContent: each.raw,
-          authorize: alive,
-          rejectAiCard: true
-        });
-        if (written === "discarded") {
+        const written = await this.host
+          .writes()
+          .rewriteChapter(
+            drive,
+            { id: each.id, raw: each.raw, text: each.card.text, theirs: each.theirs },
+            { targets: mine, edits: mine, cutOnly: true },
+            alive
+          );
+        refused += Object.keys(written.refused).length;
+        if (written.kind === "refused") continue;
+        if (written.kind === "stale") {
           discarded = true;
           break;
         }
-        applied += result.applied;
-        const after = await this.host.readCard(path).catch(() => undefined);
-        changedBodies[each.id] = aiProofBody(chapterBody(after?.detail ?? result.text));
+        applied += written.appliedIds.length;
+        changedBodies[each.id] = written.text;
       }
       const afterTexts = cards.map(each => changedBodies[each.id] ?? each.card.text);
       const overlapAfter = chapterOverlap(afterTexts[0], afterTexts.slice(1));

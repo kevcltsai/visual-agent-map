@@ -39,7 +39,6 @@ import {
   replaceSummarySection,
   removeSection,
   ensurePreview,
-  splitAfterReferences,
   joinAfterReferences,
   withoutReference,
   detailWithVisualReferences,
@@ -62,8 +61,9 @@ import {
   relationReferences,
   derivedLabelLanguage,
   withReferenceLinks,
-  differOnlyInPlace,
   placeReferences,
+  writtenParent,
+  splitReferences,
   noteLink,
   localizeReference
 } from "./core/repository-note-references";
@@ -393,6 +393,7 @@ export class Repository {
     this.cards = cards;
     this.pendingNotes.joined = (path, text) => cards.joined(path, text);
     cards.mapFiles = this.renameWatch;
+    cards.asSet = () => ({ language: this.noteLanguage, parentLinks: this.settings.parentLinks });
     this.guardedApp = (noteGuard?: NoteWriteGuard): App =>
       new Proxy(app, {
         get(object, property) {
@@ -988,7 +989,7 @@ export class Repository {
       patch.sourcePaths.length ? (fm["source-notes"] = patch.sourcePaths) : delete fm["source-notes"];
     if (!options.keepUpdated) fm.updated = new Date().toISOString();
     const withoutFrontmatter = content.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
-    const { note, after } = splitAfterReferences(withoutFrontmatter);
+    const { note, after } = splitReferences(withoutFrontmatter, fm["agent-map-references"]);
     let body = decodeCalloutSections(note);
     // AIM notes carry their content language; every other note keeps following the interface language.
     const textLanguage = options.contentLanguage ?? structure ?? noteContentLanguage(fm) ?? language;
@@ -2437,9 +2438,8 @@ export class Repository {
       isLegacyAiCard(content, frontmatter(content)) &&
       splitFrontmatter(result).body === splitFrontmatter(content).body
     )
-      return null;
-    const text = this.cards.settled(file.path, result, content);
-    return this.cards.staysAsIs(file.path) && differOnlyInPlace(text, content) ? content : text;
+      return this.cards.movedOnly(file.path, content);
+    return this.cards.rebuilt(file.path, result, content);
   }
 
   private derivedBody(
@@ -2504,7 +2504,7 @@ export class Repository {
     // User paragraphs written after the references block are kept byte-identical in place: the rebuild only sees the
     // text up to the block, so they cannot fall into the Preview section once the block is taken out (B26).
     const raw = content.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
-    const { note, after } = splitAfterReferences(raw);
+    const { note, after } = splitReferences(raw, fm["agent-map-references"]);
     let body = ensurePreview(decodeCalloutSections(note), language, textLanguage);
     if (isPlaceholder(text(fm.summary))) fm.summary = placeholder(textLanguage);
     const topicId = text(fm["topic-id"]),
@@ -2513,7 +2513,7 @@ export class Repository {
       if (!body.includes(DETAIL_START)) body = replaceSection(body, "Detail", section(body, "Detail"));
       const kept = this.cards.keeps(owner.mapPath); // its file says it
       fm["agent-map-references"] = [
-        ...(kept ? [] : placeReferences(owner, language)),
+        ...(kept ? writtenParent(content) : placeReferences(owner, language)),
         ...relationReferences(owner.map, owner.node.id, language, path => this.isNoteFile(path))
       ];
       body = withoutReference(body);

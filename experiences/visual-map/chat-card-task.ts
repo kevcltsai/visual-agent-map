@@ -1,3 +1,5 @@
+import { truncateSummary } from "../../ai/result-utils";
+import { summaryLead } from "../../core/deep-summary";
 import { t } from "../../i18n";
 import type { MapChatHost } from "./map-chat-types";
 import { topicChatSuggestion, type TopicChatButtonKind } from "./topic-chat";
@@ -20,11 +22,27 @@ export interface ChatCardTaskPanel {
 export const isCardTaskSentence = (kind: TopicChatButtonKind, text: string): boolean =>
   text.trim() === topicChatSuggestion(kind);
 
+/** As much of a card's summary as the field shows. */
+// Cut: inside, only the sentence in the field is shorter; the research gets the whole summary
+const POINT_MAX = 80;
+
+/**
+ * The sentence of this card: a 深度研究 says what it will make understood, from the summary (its title when it has none). Null: the
+ * run does not start from the summary (`Settings.followSummary`), so the field does not say it does.
+ */
+export function cardTaskSentence(kind: TopicChatButtonKind, card: { title: string; summary: string | null }): string {
+  if (kind !== "research" || card.summary === null) return topicChatSuggestion(kind);
+  const point = truncateSummary(summaryLead(card.summary).replace(/\s+/g, " ").trim() || card.title.trim(), POINT_MAX);
+  return point ? t("ui.card_task_research_0", point.replace(/[。.；;，,]+$/, "")) : topicChatSuggestion(kind);
+}
+
 /**
  * The work picked in a card's AI menu, waiting in the message field: a strip above the field names the work and its card, How to do it is for the user to type (owner 2026-12-23: no list of ways). Nothing runs until the message is sent; × makes the field an ordinary message again.
  */
 export class ChatCardTask {
   private task: ChatCardTaskDraft | null = null;
+  /** The program's own sentence for the waiting work, also when {@link start} put back what the user had sent instead. */
+  private sentence = "";
   private el: HTMLElement | null = null;
   /** The message box the strip is in. */
   private box: HTMLElement | null = null;
@@ -33,7 +51,7 @@ export class ChatCardTask {
 
   constructor(
     private readonly panel: ChatCardTaskPanel,
-    private readonly host: () => Pick<MapChatHost, "selectedIds" | "topicTitle">
+    private readonly host: () => Pick<MapChatHost, "selectedIds" | "topicTitle" | "topicSummary">
   ) {}
 
   /** The waiting work, or null: the field holds an ordinary message. */
@@ -52,11 +70,15 @@ export class ChatCardTask {
    * Puts the sentence of `task` in the field, all selected; words the user typed before stay in front of it. `text`: a sentence
    * that was sent but did not start, back as it was.
    */
-  start(task: ChatCardTaskDraft, text = topicChatSuggestion(task.kind)): void {
+  start(task: ChatCardTaskDraft, text?: string): void {
     const typed = this.filled() ? "" : this.inputEl().value.trim();
     this.task = { ...task };
+    this.sentence = cardTaskSentence(task.kind, {
+      title: this.host().topicTitle(task.nodeId) ?? "",
+      summary: this.host().topicSummary?.(task.nodeId) ?? null
+    });
     this.panel.toggleFromCommand(true);
-    this.write(text, typed);
+    this.write(text ?? this.sentence, typed);
   }
 
   /** The work is sent or given up: the field is an ordinary message field again (its text is left alone). */
@@ -85,7 +107,12 @@ export class ChatCardTask {
   /** The field is empty or holds just a sentence this strip wrote. */
   private filled(): boolean {
     const now = this.inputEl().value.trim();
-    return !now || (!!this.task && isCardTaskSentence(this.task.kind, now));
+    return !now || this.untouched(now);
+  }
+
+  /** `text` is the sentence this strip wrote, not the user's own words. */
+  untouched(text: string): boolean {
+    return !!this.task && (text.trim() === this.sentence || isCardTaskSentence(this.task.kind, text));
   }
 
   private write(text: string, before = ""): void {

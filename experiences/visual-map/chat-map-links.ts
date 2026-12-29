@@ -240,9 +240,10 @@ export class ChatMapLinks {
   /** What the chat asks about cards by their title, and the quick research of the card a reply doubts. */
   titleHost(levels: {
     card(id: string, requirements?: string): Promise<boolean>;
-  }): Pick<MapChatHost, "topicTitle"> & Required<Pick<MapChatHost, "newestCard" | "researchCard">> {
+  }): Pick<MapChatHost, "topicTitle"> & Required<Pick<MapChatHost, "topicSummary" | "newestCard" | "researchCard">> {
     return {
       topicTitle: id => this.chatTopicTitle(id),
+      topicSummary: id => (this.plugin.settings.followSummary === true ? (this.notes.get(id)?.summary ?? "") : null),
       newestCard: title => this.map?.nodes.filter(node => this.chatTopicTitle(node.id) === title).at(-1)?.id ?? null,
       researchCard: async (id, words) => {
         if (this.chatTopicTitle(id) !== null) return levels.card(id, words);

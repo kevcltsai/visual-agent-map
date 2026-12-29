@@ -4,6 +4,7 @@ import { translate, type ContentLanguage } from "../i18n";
 import { wantsFullText } from "../core/full-text";
 import { inLanguage } from "../core/steps/_shared/fragments";
 import { renderTemplate } from "../core/step-runner";
+import { explainGuidance } from "../core/steps/card-question";
 import { DEEP_VIEWS, LOOKUP_RULES, SHALLOW_RESEARCH, SHALLOW_SEARCH } from "../core/steps/task/fragments";
 
 export function normalizeReasoningLevel(value: unknown): ReasoningLevel {
@@ -24,6 +25,18 @@ export const answersDepthQuestion = (context: TaskContext): boolean =>
   !context.intermediateDetail &&
   !context.countRepair;
 /**
+ * A card's own research that explains the card's summary first (`TaskContext.followSummary`). Not a run in which the model answers
+ * from its own knowledge (the web is off): that one may already explain.
+ */
+export const explainsCard = (context: TaskContext): boolean =>
+  context.followSummary === true &&
+  (context.mode ?? "task") === "task" &&
+  context.notePreview === true &&
+  !(context.mapAiMode === "quick" && context.researchMode === "local") &&
+  !answersDepthQuestion(context) &&
+  !context.intermediateDetail &&
+  !context.countRepair;
+/**
  * A 淺研究 that looks up and writes in one call. Not with a picture search, videos or the proofread turned on: those need what the
  * look-up hands over, and take the two calls as before.
  */
@@ -39,6 +52,7 @@ export const writesWhileSearching = (context: TaskContext): boolean =>
 export function researchDepthText(context: TaskContext, language: ContentLanguage): string {
   if (answersDepthQuestion(context))
     return inLanguage(isLightResearch(context) ? SHALLOW_RESEARCH : DEEP_VIEWS, language);
+  if (explainsCard(context)) return explainGuidance(language, isLightResearch(context) ? "shallow" : "deep");
   if (isLightResearch(context)) return translate(language, "research.light");
   return translate(
     language,

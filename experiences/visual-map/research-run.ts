@@ -13,6 +13,7 @@ import { rereadNote } from "./reread-note";
 import { justDoneOf } from "./just-done";
 import { cardsOverlapAny } from "../../map-layout";
 import { type AiResult, type TaskContext } from "../../ai/types";
+import { cardQuestion } from "../../core/steps/card-question";
 import { researchTopicTask } from "./steps/fragments";
 import { researchContext } from "./ai-mode";
 import { CardStopped } from "./expansion-batch";
@@ -436,6 +437,13 @@ export class ResearchRun {
       outputLanguage,
       book?.template
     );
+    // A chapter is written for its book, from the book's own instructions.
+    const followSummary = !book && this.plugin.settings.followSummary === true;
+    // The sentence the button put in the field is not the user's own, and the card's question says more.
+    const asked =
+      plan?.carriesRequirements || (followSummary && isCardTaskSentence("research", choices.requirements ?? ""))
+        ? ""
+        : choices.requirements;
     const request: ResearchStart["request"] = {
       runStyle,
       rules: "",
@@ -476,10 +484,19 @@ export class ResearchRun {
       !isCardTaskSentence("research", choices.requirements)
         ? { extraRequest: true as const }
         : {}),
-      task: [
-        note.prompt || researchTopicTask(outputLanguage, note.title),
-        plan?.carriesRequirements ? "" : choices.requirements
-      ]
+      ...(followSummary ? { followSummary: true as const } : {}),
+      task: (followSummary
+        ? [
+            note.prompt,
+            asked,
+            cardQuestion(outputLanguage, {
+              title: note.title,
+              depth: choices.researchDepth === "fast" ? "shallow" : "deep",
+              planned: !!plan?.brief
+            })
+          ]
+        : [note.prompt || researchTopicTask(outputLanguage, note.title), asked]
+      )
         .filter(Boolean)
         .join("\n\n")
     };

@@ -117,6 +117,7 @@ export class OutlineAiDraft {
             parent && parentNote && request.topic.trim() === parentNote.title.trim()
               ? {
                   noteDetail: parentNote.detail,
+                  ...this.summaryOf(parentNote),
                   existingChildren: (this.host.session.map?.nodes ?? [])
                     .filter(item => item.parentId === parent.id)
                     .map(item => this.host.session.notes.get(item.id)?.title ?? "")
@@ -211,6 +212,10 @@ export class OutlineAiDraft {
       task.summaries
     );
   }
+  /** What the card says now, for an expansion that starts from it (`Settings.followSummary`). */
+  private summaryOf(note: Pick<Note, "summary">): { noteSummary?: string } {
+    return this.host.plugin.settings.followSummary === true && note.summary.trim() ? { noteSummary: note.summary } : {};
+  }
   /** Quick outline for an expand from a chat: the same generator; its result is written under the topic with no review window (its only caller is `chatExpand`). */
   quickOutline(node: MapNode): QuickOutline {
     const session = this.host.captureSession();
@@ -239,6 +244,7 @@ export class OutlineAiDraft {
             ...(request.levels === 1 ? { levels: 1 as const } : {}),
             // The card's own note and its current subtopics, so the new subtopics follow the note and do not repeat (quoted as data).
             noteDetail: note.detail,
+            ...this.summaryOf(note),
             existingChildren: (this.host.session.map?.nodes ?? [])
               .filter(item => item.parentId === node.id)
               .map(item => this.host.session.notes.get(item.id)?.title ?? ""),

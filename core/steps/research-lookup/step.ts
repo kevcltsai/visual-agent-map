@@ -26,6 +26,7 @@ import mediaVideosBriefEn from "./media-videos-brief.en.md";
 import mediaVideosBriefZh from "./media-videos-brief.zh.md";
 import outlineFirstEn from "./outline-first.en.md";
 import outlineFirstZh from "./outline-first.zh.md";
+import { allowExplaining, OUTLINE_POINTS } from "../card-question";
 import outlineThinkEn from "./outline-think.en.md";
 import outlineThinkZh from "./outline-think.zh.md";
 import outlineValueEn from "./outline-value.en.md";
@@ -77,6 +78,8 @@ export interface ResearchLookupRequest {
   others?: string[];
   /** `scope` holds what the cards next to this one say: a doubt they raise about the same thing is looked up from both sides. */
   nearCards?: boolean;
+  /** Each thing the card's summary says gets a section of its own (`explainsCard`). */
+  explains?: true;
   /** The pages it may open; absent: the whole card's. */
   pages?: number;
   /** The most web searches this call may make, held by the program. Absent: a quick research's own limit, none for a full one. */
@@ -258,6 +261,11 @@ export function parseLookupReply(raw: string): LookupReply {
   };
 }
 
+const outlineThink = (request: ResearchLookupRequest, zh: boolean): string =>
+  [(zh ? outlineThinkZh : outlineThinkEn).trimEnd(), request.explains ? OUTLINE_POINTS[zh ? "zh" : "en"] : ""]
+    .filter(Boolean)
+    .join("\n");
+
 export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupReply> = {
   id: "research-lookup",
   version: 1,
@@ -294,7 +302,7 @@ export const researchLookupStep: StepDefinition<ResearchLookupRequest, LookupRep
     if (request.searchOnly && request.outline)
       return renderTemplate(zh ? outlineZh : outlineEn, {
         outline: renderTemplate(zh ? outlineFirstZh : outlineFirstEn, {
-          think: (zh ? outlineThinkZh : outlineThinkEn).trimEnd(),
+          think: outlineThink(request, zh),
           value: (zh ? outlineValueZh : outlineValueEn).trimEnd()
         }).trimEnd(),
         ...brief
@@ -342,7 +350,7 @@ export const researchLookupDraftStep: StepDefinition<ResearchLookupRequest, Look
   render: request => {
     const zh = instructionLanguageOf(request.contentLanguage ?? request.language) === "zh";
     return renderTemplate(zh ? draftZh : draftEn, {
-      think: (zh ? outlineThinkZh : outlineThinkEn).trimEnd(),
+      think: outlineThink(request, zh),
       title: JSON.stringify(request.title),
       scope: JSON.stringify(request.scope)
     });
@@ -456,9 +464,12 @@ export function lookupText(
   events: readonly unknown[],
   language: ContentLanguage,
   onlyFound = false,
-  searchLinks = false
+  searchLinks = false,
+  /** For a card that is explained first: the note does not tell its reader that nothing was opened. */
+  explains = false
 ): string {
   const labels = LABELS[instructionLanguageOf(language)];
+  const searchedLabel = explains ? allowExplaining(labels.searched, language) : labels.searched;
   const opened = new Map<string, string>();
   for (const url of openedUrlsFromEvents(events)) if (!opened.has(webUrlKey(url))) opened.set(webUrlKey(url), url);
   const searched = new Map(searchedUrlsFromEvents(events).map(url => [webUrlKey(url), url]));
@@ -490,7 +501,7 @@ export function lookupText(
   }
   const sections: Array<[string, string[]]> = [
     [labels.facts, confirmed],
-    [searchLinks ? labels.searched : labels.leads, leads],
+    [searchLinks ? searchedLabel : labels.leads, leads],
     [labels.pictures, pictures],
     [searchLinks ? labels.searchedVideos : labels.videos, videos],
     [labels.notFound, onlyFound ? [] : missing.map(item => `- ${item}`)]

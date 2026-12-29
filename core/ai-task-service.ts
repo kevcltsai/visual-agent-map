@@ -280,7 +280,7 @@ export class AiTaskService {
     const { reply, events } = found;
     const quotes = lookupQuotes(reply, events);
     const outline = settled || outlineText(reply, noteLanguage);
-    const text = lookupText(reply, events, noteLanguage, false, request.searchOnly);
+    const text = lookupText(reply, events, noteLanguage, false, request.searchOnly, request.explains);
     return {
       text: [outline, text].filter(Boolean).join("\n\n"),
       ...(outline ? { outlined: true as const } : {}),

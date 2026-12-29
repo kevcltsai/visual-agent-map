@@ -1227,6 +1227,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.card_task_nothing_changed": "卡片和筆記都沒有改動。",
   "ui.card_task_partly_changed": "結束前已寫好一部分筆記。",
   "ui.card_task_again": "再試一次",
+  "ui.card_task_research_0": "把這張卡片講懂：{0}。再說清楚各方差在哪、什麼情況不成立。",
   "ui.card_history_open": "看這張卡片以前的對話",
   "ui.card_history_title_0": "「{0}」以前的對話",
   "ui.card_depth_message_0_1_2":
@@ -2660,8 +2661,6 @@ export const zhTW: Record<TranslationKey, string> = {
   "note.sentence_unsourced": "（查不到來源）",
   "note.sentence_compare": "（請對照來源）",
   "note.searched_pages": "搜尋到的網頁",
-  "note.searched_pages_explained":
-    "淺研究沒有拿這些網頁核對內文，所以分不出哪句話出自哪一頁。要逐句核對，選卡片，按「AI」→「核對」。",
   "note.book_closing_title": "結語",
   "note.book_closing_summary": "收束全書，說出讀者讀完可以帶走什麼。",
   "note.year_not_given": "（來源沒寫年份）",
@@ -2674,6 +2673,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "note.conclusion_unexplained_0": "結論原本寫「{0}」，這次沒有留下，AI 沒有說明原因",
   "note.conclusion_cut_0": "結論放不下「{0}」，這次沒有留",
   "note.conclusion_kept_0_1": "AI 說結論的「{0}」該改（{1}），這次沒有改上去",
+  "note.conclusion_own_kept_0_1_2": "結論的「{0}」是你寫的，沒有改；這次查到的是「{1}」（{2}）",
   "note.log_joined_0_1": "{0}；{1}",
   "note.detail_example_removed_0_1": "內文不再寫「{0}」：{1}",
   "note.check_answer_0": "你要的檢查結果：{0}",

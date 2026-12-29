@@ -222,7 +222,9 @@ export class CardAi {
     }
     // The sentence stays in the field.
     if (this.refused(node)) return true;
-    void this.start(chat, node, task.kind, text, {});
+    // The sentence nobody changed only tells the user what will be done: it is no request beside the card's own question.
+    const asked = chat.cardBar.task.untouched(text) ? topicChatSuggestion(task.kind) : text;
+    void this.start(chat, node, task.kind, asked, {});
     return true;
   }
 

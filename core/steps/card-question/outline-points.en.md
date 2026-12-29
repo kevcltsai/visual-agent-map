@@ -1,0 +1,1 @@
+Every single thing the current understanding says is part of the question: each has a section that takes it up, close ones share a section, none is left out. One of them shows what it is good for. When several concepts are used together, the first section shows how they work together.

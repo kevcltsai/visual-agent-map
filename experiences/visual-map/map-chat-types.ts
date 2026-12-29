@@ -733,6 +733,8 @@ export interface MapChatHost {
   ownNotes?: OwnNotesPort;
   /** Title of a topic, or null when it is no longer on the map. */
   topicTitle(id: string): string | null;
+  /** The summary of a card ("" when it has none), for the sentence that says what a research will make understood; null when a research does not start from it (`Settings.followSummary`). */
+  topicSummary?(id: string): string | null;
   /** Why a comparison of `anchor`'s map cannot be saved as a new card now (read-only, merging, AIM, another map), or null. Absent: no save button. */
   comparisonSaveBlock?(comparison: MapChatComparison, anchor: { path: string; id: string | undefined }): string | null;
   /** The press of "save as a new card": makes the one card, or says why not. Absent: no save button. */

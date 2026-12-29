@@ -106,6 +106,11 @@ export interface Settings {
    * it waits for its comparison with real AI on cards nobody has seen (vam-ai-team research/2026-12-28-depth-questions).
    */
   depthQuestions?: true;
+  /**
+   * Whether 淺研究, 深度研究 and 展開 start from the card's summary: explained first, then what was found (core/steps/card-question). Not on
+   * the settings page and off: it waits for its comparison with real AI (vam-ai-team research/2026-12-29-follow-the-summary).
+   */
+  followSummary?: true;
   /** 「先做企劃再查」: every research lists each card's points first and looks them up one by one. Off by default. */
   planThenSearch: boolean;
   /** The most 字 a 深摘要 takes: a ceiling the AI may stay well under. One value for every map. */

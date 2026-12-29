@@ -317,7 +317,7 @@
     "merge-topics.cjs": 3,
     "notes-repository.cjs": 15,
     "outline-import.cjs": 3,
-    "topic-chat.cjs": 156,
+    "topic-chat.cjs": 40,
     "visual-map-view.cjs": 13,
     "workspace-folders.cjs": 2
   }

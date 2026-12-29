@@ -4,6 +4,8 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { fixture, load, obsidian, DEFAULT_SETTINGS } = require('./support.cjs');
 const { Repository } = load('repository.ts', { obsidian });
+const { NoteLoading } = load('experiences/visual-map/note-loading.ts', { obsidian });
+const { element, texts } = require('./support-dom.cjs');
 const { withCardBlock, readCardData } = load('core/card-data.ts', { obsidian });
 
 const AT_ONCE = 8;
@@ -66,4 +68,24 @@ test('the notes on no map (archived, taken off) are read some at a time before t
   for (let i = 0; i < 40; i++) await create(`${notes[0].slice(0, notes[0].indexOf('/Notes/'))}/Archive/Old ${i}.md`, text.replace(/^node-id:.*$/m, `node-id: old-${i}`));
   assert.equal(await disk.run(() => repo.adoptOrphanNodeNotes()), 0);
   assert.ok(disk.waits <= 40 / AT_ONCE + 4, `${disk.waits} waits for 40 notes`);
+});
+
+test('an empty tab says that the maps are being read, until the last open under way ends; a quick one and a drawn tab say nothing', async () => {
+  const contentEl = element('content'), later = ms => new Promise(done => setTimeout(done, ms));
+  const loading = new NoteLoading({ contentEl: () => contentEl, closed: () => false });
+  const said = () => [...texts(contentEl)].join(' ').includes('Reading your maps');
+  await loading.whileOpening(() => later(20));
+  assert.equal(said(), false, 'a quick open');
+  let endFirst, failSecond;
+  const first = loading.whileOpening(() => new Promise(done => { endFirst = done; }));
+  const second = loading.whileOpening(() => new Promise((_, fail) => { failSecond = fail; }));
+  await later(450);
+  assert.equal(said(), true, 'still empty after 0.4 s');
+  endFirst(); await first;
+  assert.equal(said(), true, 'the second map is still being read');
+  failSecond(new Error('gone')); await assert.rejects(second, /gone/);
+  assert.equal(contentEl.children.length, 0, 'nothing is left behind, also after a failure');
+  contentEl.createDiv({ text: 'a map' });
+  await loading.whileOpening(() => later(450));
+  assert.equal(contentEl.children.length, 1, 'a tab that shows something');
 });

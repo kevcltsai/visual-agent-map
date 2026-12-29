@@ -70,25 +70,30 @@ export class NoteLoading {
     return this.host.closed();
   }
   private opening = 0;
+  private openingTimer = 0;
+  private openingLine: HTMLElement | null = null;
   /**
    * Runs `work`, which ends with a map on this tab. Before the first one VAM reads every map of the vault, which takes long on a slow
-   * disk: a tab that is still empty then says so. The line goes with the first thing drawn, or when `work` ends.
+   * disk: a tab that is still empty then says so. The line goes with the first thing drawn, or when the last `work` ends.
    */
   async whileOpening<T>(work: () => Promise<T>): Promise<T> {
-    if (this.opening++) return work().finally(() => this.opening--);
-    const lines: HTMLElement[] = [];
-    const timer = window.setTimeout(() => {
-      if (this.closed || this.contentEl.children?.length !== 0) return;
-      const line = this.contentEl.createDiv({ cls: "vam-map-load-status", text: t("ui.map_search_all_loading") });
-      line.setAttr("role", "status");
-      lines.push(line);
-    }, OPENING_DELAY_MS);
+    if (!this.opening++)
+      this.openingTimer = window.setTimeout(() => {
+        if (this.closed || this.contentEl.children?.length !== 0) return;
+        this.openingLine = this.contentEl.createDiv({
+          cls: "vam-map-load-status",
+          text: t("ui.map_search_all_loading")
+        });
+        this.openingLine.setAttr("role", "status");
+      }, OPENING_DELAY_MS);
     try {
       return await work();
     } finally {
-      this.opening--;
-      window.clearTimeout(timer);
-      for (const line of lines) line.remove();
+      if (!--this.opening) {
+        window.clearTimeout(this.openingTimer);
+        this.openingLine?.remove();
+        this.openingLine = null;
+      }
     }
   }
   /** True while this map is a Finder copy of another map's folder: its cards are that map's notes, so nothing may be written. */

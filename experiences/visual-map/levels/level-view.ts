@@ -586,7 +586,7 @@ export class LevelView {
       this.flows,
       viewportEl.clientWidth,
       viewportEl.clientHeight,
-      [...this.trees.values()].map(({ at, layout }) => [at, layout?.zoom, layout?.folded, layout?.height]),
+      [...this.trees.values()].map(({ at, layout }) => [at, layout, ...(layout?.boxes ?? [])]),
       [...this.shownIds()].map(id => {
         const card = this.cards.of(id);
         const { own, picture, ...said } = card;

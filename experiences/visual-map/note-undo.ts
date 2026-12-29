@@ -33,12 +33,28 @@ const TRACKED: readonly (keyof Note)[] = [
   "titleSuggestion",
   "alignedTo"
 ];
+/** What of the preview a new summary changes, for both undos of a note: {@link noteUndoStep} and the map's own `noteChange`. */
+const PREVIEW = ["previewSection", "previewInitialized", "previewAutoHash"] as const;
+type PreviewPatch = Pick<NotePatch, (typeof PREVIEW)[number]>;
+/** The preview as `noteChange` puts it back: the merged text (callout and dropped pictures), since the write folds those into the callout. */
+export const previewBack = (before: Note): PreviewPatch => ({
+  previewSection: before.preview,
+  previewInitialized: before.previewInitialized,
+  previewAutoHash: before.previewAutoHash
+});
+/** `restore` without the preview when it no longer is what the write left (`after`): a later edit of it stays, and the rest goes back. */
+export function keepLaterPreview(restore: NotePatch, after: Note, latest: Note): NotePatch {
+  if (latest.preview === after.preview && latest.previewAutoHash === after.previewAutoHash) return restore;
+  const rest = { ...restore };
+  for (const field of PREVIEW) delete rest[field];
+  return rest;
+}
 /**
  * Fields whose write changes others, so they go back together: a new summary makes the preview follow it and ends the outline
  * mark, visual references are merged into the Detail, and `status: completed` removes the last error.
  */
 const TOGETHER: readonly (readonly [keyof Note, readonly (keyof Note)[]])[] = [
-  ["summary", ["previewSection", "previewInitialized", "previewAutoHash", "summaryTextHash", "researchOutline"]],
+  ["summary", [...PREVIEW, "summaryTextHash", "researchOutline"]],
   ["visualReferences", ["detail"]],
   ["status", ["lastError"]]
 ];

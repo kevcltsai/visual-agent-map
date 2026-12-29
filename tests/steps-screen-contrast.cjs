@@ -165,6 +165,14 @@ test('the measure itself sees a line, an arrow and a word that went dark on dark
   assert.deepEqual(good.faint.map(({ name }) => name), ['p「暗的字」']);
 });
 
+test('a bar is measured without the number written on it: a clear one passes, a faint one is found', { timeout: 60000 }, async t => {
+  if (!chromeOr(t)) return;
+  // The number is white, and its two letters meet a little beside the middle of the bar, as they do on a Mac.
+  const bar = (fill, x) => `<rect class="fig-bar-1" x="${x}" y="20" width="80" height="60" style="fill:${fill}"></rect><text x="${x + 40.25}" y="55" text-anchor="middle" style="fill:#fff;font-size:13px">40</text>`;
+  const { faint } = await bookPage(t, 'contrast-bars', ['--ebook'], 900, 900, async ({ send, reload }) => { await drawBlocks(send); await reload(); return tooFaint({ send }); }, undefined, () => `<!doctype html><meta charset="utf-8"><body style="background:#fcfaf7"><svg width="300" height="100">${bar('#a35f00', 20)}${bar('#eee4d6', 140)}</svg></body>`);
+  assert.deepEqual(faint.filter(({ kind }) => kind === '圖形').map(({ ratio }) => ratio < 1.3), [true], JSON.stringify(faint));
+});
+
 test('merge gate: the list of what is too faint only gets shorter', async () => {
   const { faintRefusal } = await import('../scripts/merge-pr.mjs'), was = JSON.stringify({ a: [2.3, 2], b: [4, 1] });
   for (const now of [{ a: [2.3, 2], b: [4, 1] }, { a: [2.3, 1] }, { a: [2.5, 2] }, {}]) assert.equal(faintRefusal(was, JSON.stringify(now)), '', JSON.stringify(now));

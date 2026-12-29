@@ -181,7 +181,8 @@ async function walkThrough({ page, note, look, opens, windows }) {
 /** The screens of the version in `from`: `{ <screen>: [<item>, …] }`; `only` one way through them; the rest goes to onAppPage. `look(page, <screen>)` may look at each of them on the way. */
 export async function listScreens({ chrome, from = root, pictures, look: alsoLook, only, ...more } = {}) {
   const { onAppPage } = require("../tests/support-app-page.cjs"), { inventoryVault, pictureVault } = require("../tests/support-inventory-map.cjs");
-  const given = { ...(await inventoryVault()), ...more }, picture = { ...(await pictureVault()), ...more }, screens = {};
+  // Without a mouse on every machine: CI has none, a Mac has one, and there ⋯ on a card being read waits for the pointer.
+  const same = { noMouse: true, ...more }, given = { ...(await inventoryVault()), ...same }, picture = { ...(await pictureVault()), ...same }, screens = {};
   if (pictures) mkdirSync(pictures, { recursive: true });
   const settingsOf = { 閱讀: { mapView: "levels" }, 原本的閱讀: { mapView: "levels", readingLook: "tabs" }, 編輯: { mapView: "all" }, 圖片展開: { mapView: "levels" }, [EXPORTED]: { mapView: "levels" } };
   // Several pages at once; the menus are shared out, as each of them starts the map anew.

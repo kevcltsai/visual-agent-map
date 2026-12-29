@@ -528,7 +528,9 @@ export class MapWrite {
     /** Told what an AI's text kept of the user's sentences. */
     kept?: (kept: KeptOfUser) => void,
     /** What the typed field showed when it opened: words written into the note meanwhile are not covered. */
-    seen?: SeenText
+    seen?: SeenText,
+    /** A write behind the screen: the note its patch was made from. Words typed there since are never covered. */
+    read?: Note
   ): Promise<"written" | "discarded"> {
     this.session.assertWritable(node.path);
     const current = await this.plugin.repo.readNote(node.path, this.map ?? undefined),
@@ -552,13 +554,13 @@ export class MapWrite {
     if (Object.keys(patch).every(key => current[key as keyof Note] === (patch as Partial<Note>)[key as keyof Note]))
       return "written";
     // A write the guarded commit discarded changed nothing: no undo step, no task stop, no cache update.
-    if (
-      (await this.plugin.repo.updateNoteGuarded(node.path, patch, {
+    const write = (expectedContent?: string): Promise<"written" | "discarded"> =>
+      this.plugin.repo.updateNoteGuarded(node.path, patch, {
         ...(rejectAiCard === "lock" ? { rejectAiLock: true } : { rejectAiCard }),
-        ...(kept ? { kept } : {})
-      })) === "discarded"
-    )
-      return "discarded";
+        ...(kept ? { kept } : {}),
+        ...(expectedContent === undefined ? {} : { expectedContent })
+      });
+    if ((read ? await this.writeOver(node.path, read, write) : await write()) === "discarded") return "discarded";
     const after = await this.plugin.repo.readNote(node.path, this.map ?? undefined);
     const written = followsSummary ? after : null;
     const marks = followingMarks(patch, current, after);
@@ -612,6 +614,19 @@ export class MapWrite {
     this.notes.set(node.id, after);
     this.render();
     return "written";
+  }
+  /** Writes only over the file just compared with `read`; a file changed at that very moment is looked at again. */
+  private async writeOver(
+    path: string,
+    read: Note,
+    write: (expectedContent: string) => Promise<"written" | "discarded">
+  ): Promise<"written" | "discarded"> {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { note, content } = await this.plugin.repo.readNoteSnapshot(path, this.map ?? undefined);
+      if ((["title", "summary", "detail", "preview"] as const).some(key => note[key] !== read[key])) break;
+      if ((await write(content)) === "written") return "written";
+    }
+    return "discarded";
   }
   /** The file of a renamed card gets the new name too; when it cannot, the card has its name all the same and only the log says so. */
   private async followName(node: MapNode, was: string, title: string): Promise<Action | undefined> {

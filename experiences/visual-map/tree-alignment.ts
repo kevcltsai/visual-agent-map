@@ -26,6 +26,7 @@ import { deepSummaryOf } from "../../core/deep-summary";
 import { type ResearchPlanSession } from "../../core/research-plan";
 import { supportLinesFor } from "./support-lines";
 import type { App } from "obsidian";
+import type { Action } from "./session/map-session";
 import type VisualAgentMapPlugin from "../../main";
 
 /** What the change marks and supports-lines need from the map view. */
@@ -192,6 +193,30 @@ export class TreeAlignment {
     } catch {
       // Not kept on this device.
     }
+  }
+  /**
+   * Makes the marks of the cards built on these summaries go back and forth with `step`, the undo step that wrote them. `then`: what
+   * follows after that, told whether it was a redo.
+   */
+  followInUndo<T extends Pick<Action, "undo" | "redo">>(
+    step: T,
+    map: MapDocument,
+    changes: ReadonlyArray<{ id: string; before: Note; after: Note }>,
+    then?: (redo: boolean) => void
+  ): T {
+    const { undo, redo } = step;
+    const back = changes.map(({ id, before, after }) => ({ id, before: after, after: before }));
+    step.undo = async scope => {
+      await undo(scope);
+      await this.followSummaries(map, back, scope);
+      then?.(false);
+    };
+    step.redo = async scope => {
+      await redo(scope);
+      await this.followSummaries(map, changes, scope);
+      then?.(true);
+    };
+    return step;
   }
   private baselineStore(map: MapDocument) {
     const storage = this.app as {

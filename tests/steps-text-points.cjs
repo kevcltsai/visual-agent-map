@@ -8,6 +8,7 @@ const { load, obsidian, plain } = require('./support.cjs');
 const { chatHarness } = require('./support-chat-harness.cjs');
 
 const core = load('core/text-points.ts');
+const core2 = load('core/quick-points.ts');
 const from = load('core/points-from.ts');
 const { summaryOwner, summaryTextHash } = load('core/detail-ai-hash.ts');
 const same = (actual, expected, message) => assert.deepEqual(plain(actual), expected, message);
@@ -64,7 +65,8 @@ test('the titles over a card go along, the nearest last, and a card without any 
   await h.view.conclude.wholeMapPoints(); h.asked[0].go(); await h.settled();
   const [sent] = cardsOf(h.calls[0]);
   const titles = []; for (let up = h.view.map.nodes.find(n => n.id === h.node('a').parentId); up; up = h.view.map.nodes.find(n => n.id === up.parentId)) titles.unshift((await h.repo.readNote(up.path)).title);
-  same(sent.above ?? [], titles.slice(-3));
+  same(sent.above ?? [], plain(core2.titlesAbove(titles)));
+  assert.equal(JSON.parse(h.calls[0].split('trees (JSON array):\n')[1].split('\n\nCards')[0])[0].topic, titles[0]);
   assert.ok(titles.length, 'this card has one over it');
 });
 

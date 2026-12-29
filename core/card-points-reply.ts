@@ -59,6 +59,15 @@ export const pointsAreTheirs = (note: Card): boolean => {
   return sentenceWithList(note.summary) ? summaryOwner(note) === "user" : previewIsTheirs(note);
 };
 
+/**
+ * The card as a 深度研究 reads it, which works as in 0.41.0: a 詳細摘要 was a paragraph alone then. With the points of the AI under it the
+ * request would ask for one short sentence and a list, and the paragraph would be gone.
+ */
+export const asBeforePoints = <T extends Card>(note: T): T =>
+  sentenceWithList(note.summary) && !pointsAreTheirs(note) && summaryWidth(summaryLead(note.summary)) > SUMMARY_LIMIT
+    ? { ...note, summary: summaryLead(note.summary), pointsFrom: undefined }
+    : note;
+
 /** What a request says of the points of a card: they are asked for anew, so the old ones are not sent, or the user's stay. */
 export const askForPoints = (note: Card, summary: string): { summary: string; cardPoints?: true } =>
   pointsAreTheirs(note) ? { summary } : { summary: summaryLead(summary), cardPoints: true };
@@ -96,4 +105,14 @@ export function summaryAfterProof(saved: Card, fixed: string): string {
   if (!summaryLeftByProof(saved)) return fixed;
   const points = pointsFromText(saved) && sentenceWithList(fixed)?.points;
   return points ? composeDeepSummary(summaryLead(saved.summary), points) : saved.summary;
+}
+
+/**
+ * Whose the summary is that the chat wrote over `note`. It copies the points it was not asked to change: a point the user wrote that
+ * stands there word for word is still theirs, so the next research must not take it for one of the AI.
+ */
+export function keepsTheirPoints(note: Card, summary: string): boolean {
+  const theirs = pointsAreTheirs(note) ? (sentenceWithList(note.summary)?.points ?? []) : [];
+  const now = new Set((sentenceWithList(summary)?.points ?? []).map(point => point.trim()));
+  return theirs.some(point => now.has(point.trim()));
 }

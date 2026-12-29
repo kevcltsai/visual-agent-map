@@ -3,7 +3,7 @@
  * charts, and the undo step of each. Whoever starts one (a batch, the chats, a picture book) hears the stages and gets one outcome.
  * It imports neither obsidian nor the view.
  */
-import { askForPoints, summaryOfReply } from "../../core/card-points-reply";
+import { asBeforePoints, askForPoints, summaryOfReply } from "../../core/card-points-reply";
 import { summaryLead } from "../../core/deep-summary";
 import { hasUncheckedPoints } from "../../core/unchecked-points";
 import { userWordsOf } from "../../core/user-words-write";
@@ -606,11 +606,11 @@ export class CardResearchRun {
         }
       });
     // Model text never makes a hidden callout (the stylesheet hides that type vault-wide); the pipeline writes its own after this.
-    const preview = result.preview || (own ? summaryLead(result.summary) : "");
+    const quick = context.researchDepth === "fast" && !options.pipeline;
+    const preview = result.preview || (own ? (quick ? summaryLead(result.summary) : result.summary) : "");
     const summaryOver = (latest: Note): Partial<NotePatch> => {
       const summary = neutralizeText(result.summary);
-      if (context.researchDepth === "fast" && !options.pipeline)
-        return summaryOfReply(latest, { summary, cardPoints: result.cardPoints === true }, own);
+      if (quick) return summaryOfReply(latest, { summary, cardPoints: result.cardPoints === true }, own);
       return {
         ...(options.pipeline?.keepSummary ? {} : { summary: own ? latest.summary : summary }),
         ...(own ? { summaryTextHash: SUMMARY_MANUAL } : {})
@@ -982,8 +982,8 @@ export class CardResearchRun {
         ...(writesPoints
           ? askForPoints(note, summaryForPrompt(note.summary, outputLanguage))
           : {
-              summary: summaryForPrompt(note.summary, outputLanguage),
-              ...(hasUncheckedPoints(note) ? { uncheckedPoints: true as const } : {})
+              summary: summaryForPrompt(asBeforePoints(note).summary, outputLanguage),
+              ...(hasUncheckedPoints(asBeforePoints(note)) ? { uncheckedPoints: true as const } : {})
             }),
         rules: "",
         detail: withoutEarlierText(note.detail),

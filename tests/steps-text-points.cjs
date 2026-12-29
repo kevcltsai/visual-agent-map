@@ -430,6 +430,24 @@ test('a card that came with a text and no sentence, as from an outline: it gets 
   assert.equal(summaryOwner(await bad.note('a')), 'none', 'a sentence with a number the text does not have is not used');
 });
 
+test('the chat changes the sentence and copies the points the user wrote: they stay the points of the user, and no research or 「補上」 takes them', async () => {
+  const mine = 'Mine.\n\n- One of mine\n- Two of mine';
+  const h = await built({ a: { ...RESEARCHED, summary: mine, summaryTextHash: 'manual' } });
+  const { pointsAreTheirs } = load('core/card-points-reply.ts');
+  const { standingOf } = load('experiences/visual-map/quick-points.ts', { obsidian });
+  const tell = async summary => {
+    h.control.reply = async () => ({ reply: 'Done', actions: [{ kind: 'update_summary', nodeId: h.ids.a, summary }], rejected: [], remaining: '' });
+    h.view.selection.selected = h.ids.a;
+    await h.send('Change the summary of this card'); await h.settled();
+    return h.note('a');
+  };
+  let now = await tell('Shorter.\n\n- One of mine\n- Two of mine');
+  same([now.summary, pointsAreTheirs(now), standingOf(now)], ['Shorter.\n\n- One of mine\n- Two of mine', true, 'theirs']);
+  now = await tell('Shorter.\n\n- Written by the AI\n- Another of the AI');
+  // What the user had written goes into the text, so that text is another one now.
+  same([pointsAreTheirs(now), from.pointsFromText(now), /One of mine/.test(now.detail)], [false, 'before', true], 'all of them asked anew: the words of the user are kept in the text');
+});
+
 test('the chat writes the points of a researched card anew: they take the place of what its preview or its conclusion showed, the rest stays, and one undo brings it back', async () => {
   const h = await built({ a: RESEARCHED, b: { ...RESEARCHED, autoPreview: undefined } });
   const steps = 'Machines can seem to think.\n\n- First ask it to explain\n- Then ask what it never saw';

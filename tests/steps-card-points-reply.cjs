@@ -99,6 +99,18 @@ for (const [had, notes] of Object.entries(CARDS)) test(`深度研究, ${had}: as
   }
 });
 
+test('深度研究 after 詳細摘要: the paragraph is sent alone and stays whole when the reply is one short sentence, as before the points stood under it', async () => {
+  const paragraph = '太酸多半不是豆子壞了，是味道沒帶出來。水太涼、粉太粗、時間太短，都會讓先跑出來的酸味留在杯子裡，後面的甜味還沒出來就沖完了。所以先別換豆子，一次只改一件，改到甜味蓋過酸味為止。';
+  const under = `${paragraph}\n\n- ${LINES.join('\n- ')}`;
+  for (const notes of [{ summary: paragraph }, { summary: under }, { summary: under, detail: DETAIL, status: 'completed' }]) {
+    const asked = [], h = await built({ ...notes, summaryTextHash: summaryTextHash(notes.summary) }, { asked });
+    await go(h, x => x.view.researchAll.startResearchAll(undefined, true));
+    for (const { context: sent } of asked.filter(entry => entry.context.mode === 'task')) assert.deepEqual([sent.summary, sent.uncheckedPoints], [paragraph, undefined]);
+    if (notes.detail) continue; // It leaves a researched card alone.
+    for (const node of h.kids) assert.equal((await h.note(node)).summary, paragraph);
+  }
+});
+
 test('a sentence the user wrote stays and the points stand under it; points the user wrote stay as they are', async () => {
   for (const run of [RUNS['淺研究 of one card'], RUNS['integration of one card']]) {
     const mine = await built({ summary: '我自己寫的一句。', summaryTextHash: 'manual' });

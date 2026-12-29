@@ -1,3 +1,5 @@
+import { keepsTheirPoints } from "../../core/card-points-reply";
+import { SUMMARY_MANUAL } from "../../core/detail-ai-hash";
 import { cardText, cardVault, editedCard, settledCard } from "../../core/card-vault";
 import { clip as clipLine } from "../../core/clip";
 import { summaryAtRisk, type KeptOfUser } from "../../core/user-words-write";
@@ -606,11 +608,13 @@ export class ChatActionWriter {
                   // The same words again are still whoever's they were.
                   ...(summary === now?.summary ? {} : { aiDetail: "result" as const, userSaid: said }),
                   // Points the chat writes for a card with a text are points of that text: nothing else has to write them, no page of a book says them again.
-                  ...(now &&
-                  (pointsFromText(now) || (now.detail.trim() && summary !== now.summary)) &&
-                  sentenceWithList(stored)
-                    ? { pointsFrom: pointsFromMark(stored, now.detail) }
-                    : {})
+                  ...(now && summary !== now.summary && keepsTheirPoints(now, stored)
+                    ? { summaryTextHash: SUMMARY_MANUAL }
+                    : now &&
+                        (pointsFromText(now) || (now.detail.trim() && summary !== now.summary)) &&
+                        sentenceWithList(stored)
+                      ? { pointsFrom: pointsFromMark(stored, now.detail) }
+                      : {})
                 }
               : { detail: stored, aiDetail: "rewrite", userSaid: said },
           found => (kept = found)

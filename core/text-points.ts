@@ -1,14 +1,12 @@
 import type { AiCalls } from "./ai-calls";
 import { detailAiHash } from "./detail-ai-hash";
-import { namedPoint } from "./deep-summary";
 import { estimateMapChatTokens } from "./map-chat-tokens";
 import { providerStepRunner } from "./provider-step-runner";
-import { goodName, goodPoints } from "./quick-points";
+import { saidPoints } from "./quick-points";
 import { prepareStep } from "./step-runner";
 import {
   TEXT_POINTS_TOKEN_BUDGET,
   textPointsStep,
-  type TextPoint,
   type TextPointsCard,
   type TextPointsReply,
   type TextPointsRequest
@@ -16,7 +14,7 @@ import {
 
 /**
  * The points beside a card that has a text but no conclusion of its own, mostly the chapters of a picture book: the AI reads the text and
- * writes the concepts a reader can take along (the owner, 2026-12-29: 「好 帶得走的概念很好」), as many as it has.
+ * writes what a reader of this map needs most of it: a conclusion, a concept to take along or the steps, as many as it has.
  * They are stored like those of 淺摘要 (core/quick-points.ts), with the mark of core/points-from.ts.
  */
 export interface TextPointsTarget {
@@ -26,7 +24,7 @@ export interface TextPointsTarget {
   now: string;
   /** What the AI reads of its text. */
   text: string;
-  /** The titles over it, the nearest last. */
+  /** The titles over it: its root topic first, the nearest last. */
   above: string[];
   /** The text as it was when the AI was asked. */
   hash: string;
@@ -38,8 +36,8 @@ export interface TextPointsCall {
 
 /** A chapter is long: more of them in one call are read less well. */
 export const TEXT_POINTS_CARDS = 4;
-/** Room for the instructions beside the cards. */
-const CARDS_BUDGET = TEXT_POINTS_TOKEN_BUDGET - 2_000;
+/** Room for the instructions and the trees beside the cards. */
+const CARDS_BUDGET = TEXT_POINTS_TOKEN_BUDGET - 8_000;
 /** Of one text; a chapter of 12,000 Chinese characters fits. */
 const TEXT_BUDGET = 16_000;
 /** What the answer costs for a card with five or six points, for the estimate. */
@@ -106,7 +104,7 @@ export const textPointsTokens = (calls: readonly { readonly cards: readonly unkn
   calls.reduce<number>(
     (sum, call) =>
       sum +
-      2_000 +
+      2_700 +
       REPLY_TOKENS * call.cards.length +
       call.cards.reduce<number>((all, card) => all + estimateMapChatTokens(JSON.stringify(card)), 0),
     0
@@ -114,23 +112,6 @@ export const textPointsTokens = (calls: readonly { readonly cards: readonly unkn
 
 /** A sentence of a concept may be longer than a point: it has to be understood alone (28 English words, as the prompt says). */
 const SAYS_WIDTH = 190;
-
-/** The concepts that may stand on the card, as they are stored: the name in bold, then its sentence. */
-function concepts(said: readonly TextPoint[], target: TextPointsTarget): string[] {
-  const kept: { name: string; says: string }[] = [];
-  for (const { name, says } of said) {
-    const [good] = goodPoints(
-      [says],
-      { ...target, above: [], under: [] },
-      target.text,
-      kept.map(one => one.says),
-      SAYS_WIDTH
-    );
-    const named = goodName(name, [target.title, target.now, target.text]);
-    if (good && !(named && kept.some(one => one.name === named))) kept.push({ name: named, says: good });
-  }
-  return kept.map(({ name, says }) => namedPoint(name, says));
-}
 
 /**
  * The points of a call by card. A number may stand in a point when the text has it. An empty list is the AI's own word that the text has
@@ -141,7 +122,7 @@ export function textPointsOfReply(reply: TextPointsReply, call: TextPointsCall):
   call.targets.forEach((target, index) => {
     const said = reply.get(call.cards[index].id);
     if (!said) return;
-    const good = concepts(said, target);
+    const good = saidPoints(said, { ...target, above: [], under: [] }, target.text, [], SAYS_WIDTH);
     if (good.length || !said.length) kept.set(target, good);
   });
   return kept;

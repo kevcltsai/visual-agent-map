@@ -19,7 +19,7 @@ preview 的寫法：
 - 不要用標題、程式碼區塊、連結、註腳、HTML 標籤或網址（圖片自己的位址可以）。
 - 只有 detail 沒有實質內容時才回傳空字串。
 
-上面的 JSON 還必須有欄位 points（排在 detail 後面、preview 前面），每次都要寫：這張卡右邊的重點。先寫完 detail，再從 detail 挑出讀的人最需要的幾條。summary、detail 和 preview 照原本的規定寫，不因為有 points 就變短。
+上面的 JSON 還必須有欄位 points（排在 detail 後面、preview 前面），每次都要寫：這張卡右邊的重點。先寫完 detail，再從 detail 挑出讀的人最需要的幾條。summary、detail 和 preview 照原本的規定寫，不因為有 points 就變短。preview 是另外打開才看到的濃縮，研究的數字和但書放那裡；points 是另一件事，不照抄 preview。
 
 下面說的「卡」就是這個議題；"trees" 和 "above" 指的是後面的「這篇筆記在地圖中的位置」和「整張地圖」，最上面那一個是根議題，沒有上層時這個議題自己就是根議題。
 

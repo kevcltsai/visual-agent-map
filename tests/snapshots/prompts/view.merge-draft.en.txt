@@ -19,7 +19,7 @@ How to write preview:
 - No headings, code blocks, links, footnotes, HTML tags or URLs (an image's own address is fine).
 - Return an empty string only when detail has no substantive content.
 
-The JSON above must also have the field points (after detail, before preview), written every time: the key points to the right of this card. Finish detail first, then pick from detail the few points the reader needs most. Write summary, detail and preview as their own rules say; they do not get shorter because of points.
+The JSON above must also have the field points (after detail, before preview), written every time: the key points to the right of this card. Finish detail first, then pick from detail the few points the reader needs most. Write summary, detail and preview as their own rules say; they do not get shorter because of points. preview is a condensed text read in another place, and the numbers and doubts of the research belong there; points are something else and do not copy it.
 
 Below, "the card" is this topic; "trees" and "above" mean the topic's place in the map and the whole map given further down. The one at the top is the root topic; without any level above, this topic is the root topic itself.
 

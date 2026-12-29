@@ -78,7 +78,7 @@ export class NoteLoading {
     if (this.opening++) return work().finally(() => this.opening--);
     const lines: HTMLElement[] = [];
     const timer = window.setTimeout(() => {
-      if (this.closed || this.contentEl.children.length) return;
+      if (this.closed || this.contentEl.children?.length !== 0) return;
       const line = this.contentEl.createDiv({ cls: "vam-map-load-status", text: t("ui.map_search_all_loading") });
       line.setAttr("role", "status");
       lines.push(line);

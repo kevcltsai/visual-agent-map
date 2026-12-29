@@ -420,10 +420,8 @@ export class LevelView {
     this.stop();
     this.pictures.take(this.layer, this.page);
     // Taken out from in front of the switches, or put back there, it would make the browser style every card again.
-    if (!this.active || !this.layer?.isConnected) {
-      this.layer?.remove();
-      this.layer = null;
-    }
+    if (!this.active) this.layer?.remove();
+    if (!this.layer?.isConnected) this.layer = null;
     this.page?.remove();
     this.page = null;
     this.faces.clear();
@@ -601,7 +599,7 @@ export class LevelView {
       page?.stamp()
     ]);
     // A name being typed: drawing anew would take its field away. Once it is typed the field only waits for this drawing.
-    const typing = !!this.host.cardTextEdit().namingCard && !!this.page?.querySelector(".vam-card-title-input");
+    const typing = this.host.cardTextEdit().namingCard && this.page?.querySelector(".vam-card-title-input");
     if (drawn !== this.drawn && !typing) {
       this.drawn = drawn;
       if (this.away || this.drawnAt !== this.at || this.drawnText !== this.readsText) this.pagePlace.clear();
@@ -1406,8 +1404,6 @@ export class LevelView {
     if (this.flows) for (const id of this.way.drawnIn(tree, this.at)) ids.add(id);
     return ids.add(this.at);
   }
-
-  // ---- What changes while it stands there ----
 
   /** The light of cards just finished, and what runs on a card now. */
   private paintLive(): void {

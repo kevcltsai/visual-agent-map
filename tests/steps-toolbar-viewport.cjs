@@ -621,7 +621,7 @@ test('the selection bar joins names with the localized list separator and reads 
 test('card title, map title, outline rows and parent-picker rows carry dir="auto"; rows align to the start edge', () => {
   const view = read('experiences/visual-map/view.ts');
   assert.match(view, /title\.setAttr\("dir", "auto"\)/);
-  assert.match(view, /cls: "vam-map-title", attr: \{ dir: "auto" \}/);
+  assert.match(read('experiences/visual-map/map-top.ts'), /cls: "vam-map-title", attr: \{ dir: "auto" \}/);
   assert.match(read('ui/outline-view.ts'), /button\.setAttr\("dir", "auto"\)/);
   assert.match(read('ui/topic-tree.ts'), /button\.setAttr\("dir", "auto"\)/);
   for (const sel of ['.vam-outline-note', '.vam-topic-tree-row']) {

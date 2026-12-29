@@ -1,0 +1,123 @@
+import { setIcon } from "obsidian";
+import { sanitizeGeneratedTitle } from "../../core/title-safety";
+import { t } from "../../i18n";
+import type VisualAgentMapPlugin from "../../main";
+import { type MapDocument } from "../../map-model";
+import { type CardRuns } from "./card-runs";
+import { type CardTextEdit } from "./card-text-edit";
+import { type MapFile } from "./session/map-file";
+import { type MapQueue } from "./map-queue";
+import { errorNotice } from "./note-style-picker";
+import { type MapFiles } from "./map-files";
+import { type NoteWriteRecord } from "./note-write-record";
+import { type ResearchStageClock } from "./research-stage-clock";
+import { type SelectionSynthesisRun } from "./selection-synthesis";
+import { type SynthesisDialog } from "./synthesis-dialog";
+import { type UiParts } from "./ui-parts";
+
+export interface MapSwitcherParts {
+  map: MapDocument | null;
+  edit: CardTextEdit;
+  queue: MapQueue;
+  file: MapFile;
+  render: () => void;
+  files: MapFiles;
+}
+/** The title ▾ opens the map menu (switch, rename, duplicate, delete); a rename edits the title in place. */
+export function mapSwitcher(toolbar: HTMLElement, { map, edit, files, queue, file, render }: MapSwitcherParts): void {
+  const switcher = toolbar.createDiv({ cls: "vam-map-switcher" });
+  const mapName = map?.title ?? "Visual Agent Map";
+  if (map && edit.inlineName?.target === "map") {
+    const field = edit.createInlineNameInput(switcher, "vam-map-title-input", t("ui.rename_mind_map"), value => {
+      const name = sanitizeGeneratedTitle(value ?? "").trim();
+      if (!name || name === map?.title) edit.renderAfterRelease();
+      else
+        queue.enqueue(async () => {
+          try {
+            await file.rename(name);
+          } catch (error) {
+            errorNotice(error);
+            render();
+          }
+        });
+    });
+    field.setAttr("size", String(Math.max(8, Math.min(40, [...field.value].length + 2))));
+  } else {
+    // The title ▾ is the one place to switch, rename, duplicate and delete maps.
+    const title = switcher.createEl("button", { cls: "vam-map-title-button" });
+    title.setAttr("aria-label", map ? t("ui.map_menu") : t("ui.switch_mind_map"));
+    title.setAttr("aria-haspopup", map ? "menu" : "dialog");
+    title.createSpan({ text: mapName, cls: "vam-map-title", attr: { dir: "auto" } });
+    setIcon(title.createSpan("vam-map-switcher-icon"), "chevron-down");
+    title.addEventListener("click", event => {
+      event.stopPropagation();
+      if (map) files.openMapTitleMenu(event);
+      else files.openMapSwitcher();
+    });
+  }
+}
+
+export interface SynthesisLineParts {
+  view: Parameters<VisualAgentMapPlugin["topicRuns"]["synthesis"]["syntheses"]>[0];
+  path: string;
+  plugin: VisualAgentMapPlugin;
+  parts: UiParts;
+  runs: CardRuns;
+  dialog: SynthesisDialog;
+  clock: ResearchStageClock;
+  record: NoteWriteRecord;
+  selection: SelectionSynthesisRun;
+}
+/** The line of a synthesis under the header: it runs, waits for a choice, or failed. */
+export function synthesisLine(top: HTMLElement, at: SynthesisLineParts): void {
+  const { view, path, plugin, parts, runs, dialog, clock, record, selection } = at;
+  const startingSelection = runs.startingTasks.get(dialog.selectionTaskKey());
+  const selectionTask = plugin.topicRuns.synthesis.syntheses(view).selection;
+  if (startingSelection && !(selectionTask?.mapPath === path && selectionTask.state === "running")) {
+    // The dialog hid itself and the run has not produced its task yet: the bar still shows it and offers Stop.
+    const state = top.createDiv("vam-integration-progress");
+    state.setAttr("aria-live", "polite");
+    state.createSpan({ text: t("ui.integration_running") });
+    parts.button(state, t("ui.stop_research"), () => runs.startingTasks.get(dialog.selectionTaskKey())?.abort());
+  }
+  if (selectionTask && selectionTask.mapPath === path && !(startingSelection && selectionTask.state !== "running")) {
+    const task = selectionTask,
+      state = top.createDiv("vam-integration-progress");
+    state.setAttr("aria-live", "polite");
+    state.createSpan({
+      text:
+        task.state === "running"
+          ? task.progress || t("ui.integration_running")
+          : task.state === "applying"
+            ? t("ui.integration_running")
+            : task.state === "directions"
+              ? t("ui.background_synthesis_directions_ready")
+              : task.state === "failed"
+                ? task.progress || t("ui.integration_failed")
+                : t("ui.research_stopped_existing_content_was_preserved")
+    });
+    if (task.state === "running")
+      clock.renderTaskProgress(state, top, record.taskProgressKey("integration", task.mapPath));
+    if (task.state === "running")
+      parts.button(state, t("ui.stop_research"), () => plugin.topicRuns.synthesis.stopSelection(view));
+    if (task.state === "directions")
+      parts
+        .button(state, t("ui.choose_synthesis_direction"), () => dialog.openSelectionSynthesis(task))
+        .addClass("vam-badge-new");
+    if (task.state === "failed" || task.state === "cancelled") {
+      parts.button(state, t("ui.try_again"), () => selection.retrySelectionSynthesis(task));
+      parts.button(state, t("ui.discard_synthesis"), () => selection.discardSelectionSynthesis());
+    }
+  }
+}
+
+/** Undo and redo while no map is open (the map was deleted): the header has no others then. */
+export function undoWithoutMap(
+  toolbar: HTMLElement,
+  parts: UiParts,
+  history: { canUndo: boolean; canRedo: boolean },
+  travel: (redo: boolean) => void
+): void {
+  parts.button(toolbar, t("ui.undo"), () => travel(false), !history.canUndo).dataset.history = "undo";
+  parts.button(toolbar, t("ui.redo"), () => travel(true), !history.canRedo).dataset.history = "redo";
+}

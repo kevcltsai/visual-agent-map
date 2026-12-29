@@ -36,6 +36,8 @@ export interface StepPaintHost {
   focusName(): void;
   /** Some new cards stand on the map; more may follow. */
   placed(): void;
+  /** The map stands behind another tab: it is drawn when it is shown. */
+  behind(): void;
   /** Every card is in place: the lines and what lists the cards follow. */
   finish(): void;
 }
@@ -194,6 +196,7 @@ export class StepPaint {
   }
   /** Follows a step of a run. False when only a redraw of the whole map can show it. */
   follow(): boolean {
+    if (this.behind()) return true;
     const shown = this.shown();
     if (!shown) return false;
     this.focus = this.host.mapCanvas().focusNodeId ?? this.focus;
@@ -206,6 +209,14 @@ export class StepPaint {
       this.next(0);
     }
     if (!this.busy()) this.guarded(() => this.begin(shown));
+    return true;
+  }
+  /** Behind another tab nobody sees the cards, and the map is drawn anew when it is shown: only what lists the cards elsewhere follows. */
+  private behind(): boolean {
+    const { host, built, map } = this;
+    if (!host.mapCanvas().hiddenTab() || !built || !map || map !== host.session().map) return false;
+    if (host.frame() !== this.frame) return false;
+    host.behind();
     return true;
   }
   /** A press or a word being typed goes first: what is replaced under it would lose it. */

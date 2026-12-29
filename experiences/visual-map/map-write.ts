@@ -67,11 +67,8 @@ export interface MapWriteHost {
   keptViewport(): MapDocument["viewport"] | null;
   syncHold(): number;
   syncPending(): boolean;
-  render(): void;
-  /** A change that failed: what was already shown of it is put back. */
-  renderWhole(): void;
-  /** Cards moved because one grew: shown without redrawing the others where that takes long (step-paint.ts). */
-  showMove(): void;
+  /** `whole`: a change failed, and what was already shown of it is put back; else only what changed is drawn (step-paint.ts). */
+  render(whole?: boolean): void;
   updateHistoryButtons(): void;
   captureViewSession(): () => boolean;
 }
@@ -306,7 +303,7 @@ export class MapWrite {
     };
     if (!quiet) this.history.follow(step);
     this.updateHistoryButtons();
-    this.host.showMove();
+    this.host.render();
     return { before, after, step };
   }
   private moveBatchPlaces(from: MapDocument, to: MapDocument): void {
@@ -376,7 +373,7 @@ export class MapWrite {
           tidy: map => this.host.crossMapPaste().sayLeft(this.carryBrackets(map, map)),
           restore: snapshot => {
             this.adoptSavedMap(snapshot);
-            this.host.renderWhole();
+            this.host.render(true);
           },
           changed: () => this.render()
         }
@@ -415,7 +412,7 @@ export class MapWrite {
         this.map.viewport = clone(after.viewport);
     } catch (error) {
       for (const card of cards) this.notes.delete(card.node.id);
-      this.host.renderWhole();
+      this.host.render(true);
       throw error;
     }
     await this.readMadeNotes(cards);
@@ -431,7 +428,7 @@ export class MapWrite {
           paths: [...new Set(changedNotePaths(before, after).concat(created))]
         });
     } catch (error) {
-      this.host.renderWhole();
+      this.host.render(true);
       throw error;
     }
     this.render();
@@ -493,7 +490,7 @@ export class MapWrite {
       await this.hydrate();
       this.render();
     } catch {
-      this.host.renderWhole();
+      this.host.render(true);
       new Notice(t("ui.change_saved_refresh_failed"));
     }
   }

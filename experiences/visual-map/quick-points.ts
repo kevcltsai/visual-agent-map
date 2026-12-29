@@ -23,12 +23,12 @@ import {
   textPointsTokens,
   type TextPointsTarget
 } from "../../core/text-points";
+import { joinSteps } from "../../map-history";
 import { isBookRoot, type MapDocument, type MapNode } from "../../map-model";
 import type { Note, NotePatch } from "../../repository";
 import { pointsOf } from "./levels/card-points";
 import {
   IDLE_CHECK_MS,
-  joined,
   type ConcludeOptions,
   type ConcludeResult,
   type OwnStep,
@@ -351,12 +351,12 @@ export class QuickPoints {
         });
       } finally {
         if (entries.length) {
-          if (joins) await reply.absorb(joined(entries, options.label));
+          if (joins) await reply.absorb(joinSteps(entries, options.label));
           // Another call of the same run: one undo takes back all of them, unless something was done in between.
           else if (own.step && history.undoEntry === own.step) own.entries.push(...entries);
           else {
             own.entries = entries;
-            own.step = joined(own.entries, options.label);
+            own.step = joinSteps(own.entries, options.label);
             history.push(own.step);
           }
           this.host.updateHistoryButtons();

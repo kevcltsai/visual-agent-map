@@ -218,6 +218,12 @@ export function withParentLink(content: string, parent: string | null, fallback:
   const before = content.slice(0, start);
   return rest ? before.replace(/\r?\n$/, "") + rest.replace(/^\r?\n/, "") : before.replace(/\r?\n\r?\n$/, "");
 }
+/** Whether a note says itself where it stands, all of it, as those of an old map do. */
+export function tellsPlace(content: string): boolean {
+  const start = content.indexOf(REFERENCE_START);
+  const end = content.indexOf(REFERENCE_END, start);
+  return start >= 0 && end >= 0 && /^- (?:所屬心智圖|Mind map)[：:]/m.test(content.slice(start, end));
+}
 /** The link to the card above that a note has, as it is written there: the block keeps its place while the rest is written anew. */
 export function writtenParent(content: string): string[] {
   const start = content.indexOf(REFERENCE_START);

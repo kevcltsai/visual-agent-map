@@ -75,6 +75,14 @@ export function newMapContent(
   const kept = writeCardData(withCardBlock(content), data ?? new Map());
   return writeMapContent(withParentLinks(kept, cards.linksParents()), map, hasNote);
 }
+/** The file of a map that keeps its own data with only its list written anew, and `on`: whether its notes link to the card above. */
+export function relinked(content: string, on: boolean, hasNote: (path: string) => boolean): string {
+  if (content.includes("\r\n")) {
+    const text = relinked(content.replace(/\r\n/g, "\n"), on, hasNote);
+    return /^[^\n]*\r\n/.test(content) ? text.replace(/\n/g, "\r\n") : text;
+  }
+  return writeMapPage(withParentLinks(content, on), mapCards(content), parseMap(content), hasNote);
+}
 /** The map file told whether the notes of its cards link to the card above; its list follows with {@link writeMapContent}. */
 export const withParentLinks = (content: string, on: boolean): string =>
   linksParents(content) === on ? content : setFrontmatterKeys(content, { [PARENT_LINKS_KEY]: on || null });

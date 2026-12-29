@@ -1,12 +1,11 @@
 import type { TFile } from "obsidian";
-import { parseMap } from "../map-model";
 import { mapCards, readCardData } from "./card-data";
 import type { CardStore } from "./card-store";
 import { isRecord } from "./is-record";
 import { NOTE_READS, writePool } from "./map-pool";
 import { linksParents } from "./map-page";
-import { withParentLinks, writeMapContent } from "./repository-map-content";
-import { canLink } from "./repository-note-references";
+import { relinked } from "./repository-map-content";
+import { canLink, tellsPlace } from "./repository-note-references";
 import type { UnfinishedWork } from "./unfinished-work";
 
 /**
@@ -84,14 +83,15 @@ export async function setLinks(ports: ParentLinkPorts, on: boolean): Promise<Lin
     ports.progress?.(index, maps.length);
     const said = await write(path, raw => {
       if (readCardData(raw).state !== "whole") return raw;
-      return writeMapContent(withParentLinks(raw, on), parseMap(raw), note => ports.hasNote(note));
+      return relinked(raw, on, note => ports.hasNote(note));
     });
     // A map file that could not be written: its notes stay as it says.
     if (count.left.includes(path)) continue;
     const before = count.notes;
     const { nodes } = mapCards(await cards.readFile(ports.file(path)!));
     await writePool(nodes, NOTE_READS, async node => {
-      if (await write(node.path, raw => cards.placed(node.path, raw))) count.notes++;
+      // One that VAM could not take its lines from (its properties cannot be read) links to the card above already.
+      if (await write(node.path, raw => (tellsPlace(raw) ? raw : cards.placed(node.path, raw)))) count.notes++;
     });
     if (said || count.notes > before) count.maps++;
   }

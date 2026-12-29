@@ -124,6 +124,36 @@ test('moved out with the switch on, the notes keep the line; put back, they say 
   await repo.readMap(s.path); assert.equal(repo.cards.knownState(s.path), 'notes');
 });
 
+test('a note that still says all of it itself, as VAM cannot read its properties, is left alone both ways', async () => {
+  const s = await setup({ old: true }), broken = s.notes[1]; s.contents.set(broken, s.contents.get(broken).replace(/^---\n/, '---\nbad: [a\n'));
+  const { getFileCache } = s.app.metadataCache; s.app.metadataCache.getFileCache = file => { try { return getFileCache(file); } catch { return {}; } };
+  const was = s.contents.get(broken), { move, ports } = session(s); await moveData(move, s.path, false); assert.equal(s.contents.get(broken), was);
+  const before = all(s); await setLinks(ports, true); assert.equal(s.contents.get(broken), was); assert.deepEqual(above(s, 2), ['乙']); await setLinks(ports, false); assert.deepEqual(all(s), before);
+});
+
+test('only the list of the map file is written: what stands in its data stays, also what this version does not know', async () => {
+  const s = await setup(), before = s.contents.get(s.path).replace('"title": "圖",', '"title": "圖",\n  "later": { "a":1 },'); s.contents.set(s.path, before); s.repo.cards.touch(s.path);
+  await setLinks(s.ports, true); assert.match(s.contents.get(s.path), /"later": \{ "a":1 \},/); await setLinks(s.ports, false); assert.equal(s.contents.get(s.path), before);
+});
+
+test('the switch: it says first how much changes, Cancel puts it back, and a control of Obsidian, which has a "then", holds nothing up', async () => {
+  const s = await setup(), notices = [], opened = []; let busy = false;
+  class Modal { constructor() { this.titleEl = this.contentEl = this.modalEl = el(); } open() { opened.push(this); this.onOpen(); } close() { this.onClose(); } }
+  const el = () => { const made = { children: [], text: '', setText(text) { made.text = text; }, createEl(_, o = {}) { const child = Object.assign(el(), { text: o.text ?? '' }); made.children.push(child); return child; }, createDiv() { return made.createEl(); }, addClass() {}, addEventListener(_, press) { made.press = press; } }; return made; };
+  class Notice { constructor(text) { notices.push(text); } setMessage(text) { notices.push(text); } hide() {} }
+  const { ParentLinksControl } = load('experiences/visual-map/parent-links-control.ts', { obsidian: { ...obsidian, Modal, Notice, normalizePath: path => path } });
+  s.app.vault.adapter = Object.assign(s.app.vault.adapter ?? {}, s.disk); const settings = { ...DEFAULT_SETTINGS };
+  const plugin = { app: s.app, repo: s.repo, settings, manifest: { dir: 'plugin' }, noteBackups: { computer: 'mac' }, ownData: { busy: async () => busy }, views: () => [], saveSettings: async () => {}, recordFailure() {}, mutate: work => work() };
+  const control = new ParentLinksControl(plugin); let shown, asked = 0;
+  const toggle = { setValue(on) { shown = on; return toggle; }, then(done) { if (++asked > 50) throw new Error('waits for the control without end'); done(toggle); } }, show = () => toggle.setValue(control.on);
+  const settled = async () => { for (let i = 0; i < 200; i++) await new Promise(done => setImmediate(done)); }, button = text => { const find = item => item.text === text ? item : item.children.map(find).find(Boolean); return find(opened.at(-1).contentEl); };
+  const words = () => JSON.stringify(opened.at(-1).contentEl, (key, value) => key === 'press' ? undefined : value);
+  busy = true; control.set(true, show); await settled(); assert.equal(shown, false); assert.equal(opened.length, 0); assert.equal(notices.length, 1); busy = false;
+  const before = all(s); control.set(true, show); await settled(); assert.match(words(), /1[^"]*3/); shown = undefined; button(load('i18n.ts', { obsidian }).t('ui.cancel')).press(); await settled(); assert.equal(shown, false); assert.deepEqual(all(s), before);
+  for (const [on, name] of [[true, 'ui.parent_links_turn_on'], [false, 'ui.parent_links_turn_off']]) { control.set(on, show); await settled(); button(load('i18n.ts', { obsidian }).t(name)).press(); await settled(); assert.equal(shown, on); assert.equal(settings.parentLinks, on); assert.equal(asked, 0); assert.deepEqual(tree(s), on ? ['', '甲', '乙', '甲', ''] : ['', '', '', '', '']); }
+  assert.deepEqual(all(s), before);
+});
+
 test('a card moved to a map of its own keeps saying what is above it there; one taken off its map says nothing of it', async () => {
   const s = await setup(), { repo, ports } = s; await setLinks(ports, true);
   const map = await repo.readMap(s.path), other = await repo.createMap('另一張'); assert.match(s.contents.get(other), /parent-links: true/);

@@ -24,7 +24,10 @@ export class ParentLinksControl {
     return this.plugin.repo.cards.linksParents();
   }
 
-  /** The user moved the switch: says what would change first. `show` puts the switch where things stand. */
+  /**
+   * The user moved the switch: says what would change first. `show` puts the switch where things stand; what it returns is never passed on,
+   * as a control of Obsidian has a `then` of its own, which a promise would wait for without end.
+   */
   set(on: boolean, show: () => void): void {
     if (on === this.on) return;
     void this.ask(on, show).catch(error => {
@@ -37,7 +40,8 @@ export class ParentLinksControl {
     if (!ports) throw new Error(t("ui.record_not_kept"));
     if (await this.busy()) {
       new Notice(t("ui.parent_links_busy"));
-      return show();
+      show();
+      return;
     }
     const count = await countLinks(ports, on);
     if (!count.maps) await this.save(on);
@@ -138,7 +142,7 @@ class ParentLinksModal extends Modal {
     actions.createEl("button", { text: start, cls: "mod-cta" }).addEventListener("click", () => {
       this.started = true;
       this.close();
-      void this.run().then(this.show);
+      void this.run().then(() => void this.show());
     });
   }
   onClose(): void {

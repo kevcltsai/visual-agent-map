@@ -7,6 +7,7 @@ import { pointsFromText } from "../../../core/points-from";
 import { hasUncheckedPoints } from "../../../core/unchecked-points";
 import { t } from "../../../i18n";
 import type { TextItem } from "../canvas-items";
+import type { CardRunShown } from "../card-run-chip";
 import { pressTag } from "../card-marks";
 import { marksOf, UNMARKED, UNRATED, type LevelCard } from "./level-face";
 import type { LevelTree } from "./level-tree";
@@ -27,10 +28,17 @@ export class LevelCards {
   /** What was worked out from the words of a card, with those words. */
   private own = new Map<string, { of: readonly unknown[]; is: unknown }>();
   /** While `still` runs nothing on the map changes: each card is read once. */
-  private seen: { cards: Map<string, LevelCard>; nodes: Map<string, MapNode> } | null = null;
+  private seen: {
+    cards: Map<string, LevelCard>;
+    nodes: Map<string, MapNode>;
+    runs: Map<string, CardRunShown | null>;
+  } | null = null;
   /** `treeOf`: the tree a card stands in. `flows`: the look read from top to bottom. */
   constructor(
-    private readonly host: Pick<LevelViewHost, "session" | "plain" | "mapCanvas" | "suggested" | "refs" | "pictureOf">,
+    private readonly host: Pick<
+      LevelViewHost,
+      "session" | "plain" | "mapCanvas" | "suggested" | "refs" | "pictureOf" | "runOf"
+    >,
     private readonly treeOf: (id: string) => LevelTree,
     private readonly flows: () => boolean,
     private readonly planned = new PlannedCards(),
@@ -47,7 +55,7 @@ export class LevelCards {
   /** Laying a map out and drawing it asks for the same cards many times; on a map of hundreds that is what takes long. */
   still<T>(run: () => T): T {
     if (this.seen) return run();
-    this.seen = { cards: new Map(), nodes: new Map(this.map?.nodes.map(node => [node.id, node])) };
+    this.seen = { cards: new Map(), nodes: new Map(this.map?.nodes.map(node => [node.id, node])), runs: new Map() };
     try {
       return run();
     } finally {
@@ -133,7 +141,7 @@ export class LevelCards {
       ...own,
       ...(picture ? { picture } : {}),
       why: drawn?.dataset.changeWhy ?? "",
-      ...marksOf(drawn, note?.status ?? "", pressTag),
+      ...marksOf(drawn, note?.status ?? "", this.runOf(id)?.failed ?? "", pressTag),
       // One quiet mark says it, not the whole card in its colour.
       ...(this.flows() ? { change: "" } : {}),
       kind: drawn?.querySelector(".vam-hypothesis-tag")?.textContent ?? "",
@@ -224,20 +232,25 @@ export class LevelCards {
   /** The most urgent mark on any of these cards, as a class, and how many have it. */
   private worstOf(ids: readonly string[]): { look: string; said: string } | null {
     const { cardEls } = this.host.mapCanvas();
-    const count = (selector: string): number => ids.filter(id => cardEls.get(id)?.querySelector(selector)).length;
-    const failed = count(":scope > .vam-card-error, .vam-node-header > :is(.vam-status-error, .vam-status-failed)");
+    const urgent = ids.map(id => this.runOf(id)?.urgent);
+    const failed = urgent.filter(is => is === "failed").length;
     if (failed) return { look: "is-failed", said: t("ui.level_hidden_failed_0", failed) };
-    const running = count(".vam-node-header > :is(.vam-status-running, .vam-status-queued, .vam-status-waiting)");
+    const running = urgent.filter(is => is === "running").length;
     if (running) return { look: "is-running", said: t("ui.level_hidden_running_0", running) };
-    const affected = count(":scope > .vam-change-tag");
+    const affected = ids.filter(id => cardEls.get(id)?.querySelector(":scope > .vam-change-tag")).length;
     return affected ? { look: "is-affected", said: t("ui.level_hidden_affected_0", affected) } : null;
   }
   /** The words of its mark on the map. */
   tagOf(id: string): string | undefined {
-    return marksOf(this.host.mapCanvas().cardEls.get(id), "", pressTag).tag?.text;
+    return marksOf(this.host.mapCanvas().cardEls.get(id), "", "", pressTag).tag?.text;
   }
-  chipOf(id: string): HTMLElement | null | undefined {
-    return this.host.mapCanvas().cardEls.get(id)?.querySelector<HTMLElement>(".vam-node-header > .vam-status");
+  /** What runs on it, or how its last run ended. */
+  runOf(id: string): CardRunShown | null {
+    const known = this.seen?.runs.get(id);
+    if (known !== undefined) return known;
+    const run = this.host.runOf(id);
+    this.seen?.runs.set(id, run);
+    return run;
   }
 }
 

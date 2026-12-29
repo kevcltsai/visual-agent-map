@@ -63,7 +63,7 @@ test('a text shows a picture: as a wikilink, with a size, or as a Markdown link 
 const picture = { src: 'app://a.jpg', key: 'Maps/a.jpg', frame: null };
 const cardOf = (flows, given) => {
   const note = { title: 'A', summary: 'So it is.', preview: 'So it is.', detail: 'Its text.\n\n![[a.jpg]]' };
-  const host = { session: () => ({ map: { nodes: [{ id: 'a', path: 'x/A.md' }] }, notes: { get: () => note } }), plain: () => ({ previewNote: (_, shown) => shown, lacksSummary: () => false }), mapCanvas: () => ({ cardEls: new Map() }), suggested: () => ({ cards: { textWithout: (_, text) => text } }), refs: () => ({ linked: { cardOf: () => undefined, titleOf: () => undefined } }), pictureOf: node => (node.id === 'a' ? given : undefined) };
+  const host = { session: () => ({ map: { nodes: [{ id: 'a', path: 'x/A.md' }] }, notes: { get: () => note } }), plain: () => ({ previewNote: (_, shown) => shown, lacksSummary: () => false }), runOf: () => null, mapCanvas: () => ({ cardEls: new Map() }), suggested: () => ({ cards: { textWithout: (_, text) => text } }), refs: () => ({ linked: { cardOf: () => undefined, titleOf: () => undefined } }), pictureOf: node => (node.id === 'a' ? given : undefined) };
   return new LevelCards(host, () => ({ kids: () => [], parent: () => null }), () => flows).of('a');
 };
 test('a card brings its picture and says when its own text shows it too; the look before this one stays without', () => {

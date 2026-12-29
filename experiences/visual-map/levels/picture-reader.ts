@@ -172,7 +172,7 @@ export class PictureReader {
       countNames: ids => cards.countNames(ids),
       partsOf: of => cards.partsOf(of),
       tagOf: id => cards.tagOf(id),
-      chipOf: id => cards.chipOf(id),
+      runOf: id => cards.runOf(id),
       markFolded: (face, id) => cards.markFolded(face, id),
       unchecked: id => !root(id) && cards.unchecked(id),
       of: id => (root(id) ? card(id) : cards.of(id)),

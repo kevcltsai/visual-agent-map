@@ -24,6 +24,7 @@ import { EmptyMap, restZoomButtons } from "./empty-map";
 import { CanvasChrome } from "./canvas-chrome";
 import { CardBookFace } from "./card-book-face";
 import { CardRunFace } from "./card-run-face";
+import { CardRunStates } from "./card-run-state";
 import { ImageDrop } from "./image-drop";
 import { ChatSources } from "./chat-sources";
 import { MapFiles } from "./map-files";
@@ -113,14 +114,14 @@ export { formatIssuesPatch };
 import { paintCardEdge, type CardEdgeEntry, type CardEdgeSide } from "./card-edge-entry";
 import { cardIndex } from "./card-index";
 export { COVER_MAX_HEIGHT_RATIO, coverFrameRatio } from "./cover-layout";
-import { TOPIC_KIND_SHAPES, renderShapeBackground, showsToResearch } from "./topic-kind-shape";
+import { TOPIC_KIND_SHAPES, renderShapeBackground } from "./topic-kind-shape";
 import type VisualAgentMapPlugin from "../../main";
-import { t, topicStatusLabel, type ContentLanguage } from "../../i18n";
+import { t, type ContentLanguage } from "../../i18n";
 import { ItemView, Menu, Modal, MarkdownView, Notice, Scope, TFile, WorkspaceLeaf } from "obsidian";
 import { ResearchAllRuns } from "./research-all";
 import { sourcesPorts, vaultScope } from "./cited-sources-port";
 import { MapSourcesControl, type MapSourcesControlPorts } from "./map-sources-control";
-import { collectFailure, paintCardError } from "./card-error";
+import { paintCardError } from "./card-error";
 import { UsageControl } from "./usage-panel";
 import { activeTitleSuggestion } from "../../core/title-suggestion";
 import { ComparisonCard } from "./chat-comparison-card";
@@ -1084,7 +1085,7 @@ export class VisualAgentMapView extends ItemView {
         if (this.plugin.detailsShown() && !this.noteLoading.notesLoading()) this.openDetails(node, "follow");
       },
       reading: on => this.layoutControls.legend.setReading(on),
-      ...readingPort(this, this.mapCanvas, this.selection, this.selectionState, this.plugin),
+      ...readingPort(this, this.cardRunStates, this.mapCanvas, this.selection, this.selectionState, this.plugin),
       relatedJumps: () => this.relatedJumps,
       refs: () => this.knowledgeRefLayer,
       suggested: () => this.suggested,
@@ -1424,20 +1425,31 @@ export class VisualAgentMapView extends ItemView {
       openCard: id => this.openDetails(this.cardPaintPass.mapNodeById(id)!)
     }));
   }
-  private cardRunFaceState?: CardRunFace;
-  /** What a running, queued or failed AI task adds to a card's face: its status, stop, retry and suggestion buttons (card-run-face.ts). */
-  get cardRunFace(): CardRunFace {
-    return (this.cardRunFaceState ??= new CardRunFace({
+  private cardRunStatesState?: CardRunStates;
+  /** What AI work on a card says of itself, for its face, 「閱讀」 and the chat (card-run-state.ts). */
+  get cardRunStates(): CardRunStates {
+    return (this.cardRunStatesState ??= new CardRunStates({
       session: () => this.session,
       plugin: () => this.plugin,
-      cardPaintPass: () => this.cardPaintPass,
       cardRuns: () => this.cardRuns,
+      words: () => this.researchStageClock,
+      batchWords: (...of) => this.researchStatus.batchProgressLabel(...of),
+      nodeById: id => this.cardPaintPass.mapNodeById(id),
+      loading: node => this.noteLoading.cardLoading(node),
+      picking: () => this.selection.state.multiSelectMode,
+      runOwner: () => this
+    }));
+  }
+  private cardRunFaceState?: CardRunFace;
+  /** Draws that on the map's card, with the buttons that start a run again (card-run-face.ts). */
+  get cardRunFace(): CardRunFace {
+    return (this.cardRunFaceState ??= new CardRunFace({
+      states: () => this.cardRunStates,
       researchStageClock: () => this.researchStageClock,
       researchStatus: () => this.researchStatus,
-      selection: () => this.selection,
       uiParts: () => this.uiParts,
-      runOwner: () => this,
-      cardShowsSources: (progress, note) => this.researchPaint.cardShowsSources(progress, note),
+      cardMarks: () => this.cardMarks,
+      kindOf: id => this.cardContext.topicKindOf(id),
       retrySynthesis: node => this.synthesisDialog.retrySynthesis(node),
       discardSynthesis: node => this.synthesisDialog.discardSynthesis(node)
     }));
@@ -2883,10 +2895,8 @@ export class VisualAgentMapView extends ItemView {
     renderShapeBackground(card, this.cardContext.topicKindOf(node.id));
     card.dataset.nodeId = node.id;
     // Research state drives the card's frame: frontier (idea), running, concluded, or failed.
-    const queued = this.cardRuns.has(node, "queued");
-    const merging = this.runAvailability.isMerging(node.id);
-    const active = this.cardRuns.holds(node, "paint");
-    card.dataset.status = active ? "running" : queued ? "queued" : loading ? "idea" : (note?.status ?? "error");
+    const run = this.cardRunStates.of(node);
+    card.dataset.status = run.frame ?? (loading ? "idea" : (note?.status ?? "error"));
     card.style.left = `${shownNode.x}px`;
     card.style.top = `${shownNode.y}px`;
     if (shownNode.width) card.style.width = `${shownNode.width}px`;
@@ -2930,8 +2940,7 @@ export class VisualAgentMapView extends ItemView {
         this.selectionState.applySelectionChange(this.selection.setChecked(node.id, select.checked));
       });
     }
-    const batch = this.plugin.expansionBatches.get(node.path);
-    const research = this.plugin.researchProgress?.get(node.path);
+    const { research } = run;
     // The selected card's toolbar floats beside the card, so showing it never moves the card's content. Only what must always
     // show (status, stop and review actions, a folded branch's count) stays in the header; every other action, the link count
     // and the model name live here and appear with the selection.
@@ -2943,13 +2952,9 @@ export class VisualAgentMapView extends ItemView {
     else this.researchStageClock.researchSigs.delete(node.path);
     const bookCard = this.cardBookFace.bookCardOf(node, note);
     if (!loading) {
-      const statusText = this.cardRunFace.paintStatus(header, note, research, merging, active, queued);
+      this.cardRunFace.paintStatus(header, run);
       this.cardBookFace.paintBookHeader(header, node, note, bookCard);
-      if (note) {
-        if (showsToResearch(kind, note.status))
-          this.cardMarks.labelCard(card, t("ui.topic_card_label_0_1", note.title, statusText));
-        else this.cardMarks.labelCard(card, note.title);
-      }
+      if (note) this.cardRunFace.nameCard(card, node, note, run.said);
     }
     this.cardBody.paintKind(card, header, node, note, kind, analysisRole);
     // Markers (done, warning, star, priority): decorative symbols in the header, named in the card's accessible name.
@@ -2960,21 +2965,7 @@ export class VisualAgentMapView extends ItemView {
     this.cardMarks.paintCardColor(card, note);
     this.cardMarks.paintCardStyle(card, note);
     if (header) this.aiLockControl.paintAiLock(card, header, node);
-    // Failure reasons are shown on the card, not only in a hover tooltip.
-    const errorDetails: string[] = [];
-    const technicalDetails: string[] = [];
-    collectFailure(this.plugin.topicRuns, node.path, note, errorDetails, technicalDetails);
-    this.cardRunFace.paintRuns(node, note, {
-      header,
-      tools,
-      errorDetails,
-      technicalDetails,
-      research,
-      batch,
-      merging,
-      active,
-      queued
-    });
+    this.cardRunFace.paintRuns(node, header, tools, run);
     // The link count and model name close the toolbar (after every action button above).
     const meta = toolsMetaCells.get(tools);
     if (meta) tools.appendChild(meta);
@@ -3015,8 +3006,8 @@ export class VisualAgentMapView extends ItemView {
       !this.noteLoading.notesLoading() &&
       !(this.cardTextEdit.inlineName?.target === "card" && this.cardTextEdit.inlineName.id === node.id) &&
       !research &&
-      !active &&
-      batch?.status !== "running" &&
+      run.frame !== "running" &&
+      run.again.batch?.status !== "running" &&
       !this.titleSuggest.titleSuggestionLocked(node, note) &&
       !this.titleSuggest.titleSuggestionBusy(node)
     )
@@ -3026,8 +3017,9 @@ export class VisualAgentMapView extends ItemView {
     // title or the picture) as the dblclick target.
     if (note && !this.selection.state.multiSelectMode)
       card.addEventListener("dblclick", event => this.cardKeys.onCardDoubleClick(event, card, title, node));
-    this.cardBody.paintBody(card, node, note, { research, loading, bookCard });
-    paintCardError(card, errorDetails, technicalDetails, this.uiParts, this.plugin.feedback);
+    this.cardBody.paintBody(card, node, note, { run, loading, bookCard });
+    // Failure reasons are shown on the card, not only in a hover tooltip.
+    paintCardError(card, run.failure, this.uiParts, this.cardRunStates.reportOf(run.failure));
     // A real press is handled by enableDrag's pointerup (which then holds back the click that follows), so the switch lives here too.
     this.enableDrag(
       card,
@@ -3187,24 +3179,8 @@ export class VisualAgentMapView extends ItemView {
       if (editable) summary?.addClass("is-inline-editable");
     }
     const header = card.querySelector<HTMLElement>(".vam-node-header");
-    const status = card.querySelector<HTMLElement>(".vam-node-header > .vam-status:not(.vam-aim-question-status)");
-    if (!this.cardRuns.holds(node, "paintOrQueued")) {
-      // A running card keeps its running frame and chip until the next full render.
-      const label =
-        note.status === "completed" ? t("ui.researched") : topicStatusLabel(note.status, this.plugin.settings.language);
-      card.dataset.status = note.status;
-      if (showsToResearch(this.cardContext.topicKindOf(node.id), note.status))
-        this.cardMarks.labelCard(card, t("ui.topic_card_label_0_1", note.title, label));
-      else this.cardMarks.labelCard(card, note.title);
-      if (note.status === "idea" || note.status === "completed") status?.remove();
-      else if (status) {
-        status.className = `vam-status vam-status-${note.status}`;
-        status.setText(label);
-      } else if (header) {
-        const chip = header.createSpan({ cls: `vam-status vam-status-${note.status}`, text: label });
-        if (header.firstChild && header.firstChild !== chip) header.insertBefore(chip, header.firstChild);
-      }
-    }
+    // A running card keeps its running frame and chip until the next full render.
+    if (!this.cardRuns.holds(node, "paintOrQueued")) this.cardRunFace.refreshStatus(card, node, note);
     // The label above was rewritten from the title and status; a typed topic keeps its type (a hypothesis its strength) in the accessible name.
     const kind = this.cardContext.topicKindOf(node.id);
     if (kind !== "topic") {
@@ -3431,7 +3407,7 @@ export class VisualAgentMapView extends ItemView {
       uiParts: () => this.uiParts,
       hoverPreview: () => this.hoverPreview,
       noteCheck: () => this.noteCheck,
-      researchStageClock: () => this.researchStageClock
+      cardRunStates: () => this.cardRunStates
     }));
   }
   /** What the topic chat run needs of this view; every port reads the view when called (tests patch it). */
@@ -3761,7 +3737,7 @@ export class VisualAgentMapView extends ItemView {
       steer: () => this.topicChatWindows.cardAi.steer() || turns.steer(),
       cardHistory: id => this.topicChatRequest.pastTurns(id),
       models: modelMenuSource(this.plugin),
-      cardStage: id => this.researchStageClock.cardStage(id),
+      cardStage: id => this.cardRunStates.stage(id),
       ...(this.plugin.feedback?.available
         ? { reportProblem: message => this.plugin.feedback.report(message.technical ?? message.text) }
         : {}),

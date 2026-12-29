@@ -3,7 +3,6 @@ import { type MapSession } from "./session/map-session";
 import { type CardTaskContext } from "./card-task-context";
 import { type ResearchAllControl } from "./research-all-control";
 import { type HoverCard } from "./hover-card";
-import { type ResearchProgress } from "./research-progress";
 import { type bookCardView } from "./book-pipeline-ui";
 import { type CardMarks } from "./card-marks";
 import { type MapLayout } from "./map-layout";
@@ -15,6 +14,7 @@ import { type PlainView } from "./plain-view";
 import { type MapNode } from "../../map-model";
 import { type Note } from "../../repository";
 import { t } from "../../i18n";
+import type { CardRunState } from "./card-run-state";
 import { hypothesisTagText, renderHypothesisTag } from "./hypothesis-label";
 import { TOPIC_KIND_SHAPES } from "./topic-kind-shape";
 
@@ -34,7 +34,7 @@ export interface CardBodyHost {
 
 /** What one paint of the card already worked out. */
 export interface CardBodyPaint {
-  research: ResearchProgress | undefined;
+  run: Pick<CardRunState, "instead">;
   loading: boolean;
   bookCard: ReturnType<typeof bookCardView>;
 }
@@ -115,7 +115,8 @@ export class CardBody {
     }
   }
   paintBody(card: HTMLElement, node: MapNode, note: Note | undefined, paint: CardBodyPaint): void {
-    const { research, loading, bookCard } = paint;
+    const { loading, bookCard } = paint;
+    const { instead } = paint.run;
     // An unresearched topic's placeholder summary repeats its status, so the frontier card stays quiet.
     // While a run streams its answer, the unsaved summary preview takes the place of the stored summary.
     // The summary text (and, for a card with none, the faint "add a summary" line) opens its field on a plain click.
@@ -126,15 +127,11 @@ export class CardBody {
     const textEditable = !!note && this.cardTextEdit.cardTextEditable();
     if (textEditable && this.cardTextEdit.inlineSummary?.id === node.id)
       this.cardTextEdit.paintCardSummaryEdit(card, node);
-    else if (research?.preview?.summary) {
-      this.hoverPreview.fillCardPreview(
-        card.createEl("p", { cls: "vam-card-summary" }),
-        research.preview.summary,
-        false
-      );
+    else if (instead?.kind === "preview") {
+      this.hoverPreview.fillCardPreview(card.createEl("p", { cls: "vam-card-summary" }), instead.text, false);
       this.researchPaint.paintPreviewLabel(card, true);
-    } else if (this.researchPaint.cardShowsSources(research, note)) {
-      this.hoverPreview.fillCardSources(card.createEl("ul", { cls: "vam-card-sources" }), research);
+    } else if (instead) {
+      this.hoverPreview.fillCardSources(card.createEl("ul", { cls: "vam-card-sources" }), instead.progress);
     } else if (loading) {
       const bars = card.createDiv({ cls: "vam-card-loading-bars" });
       bars.setAttr("aria-hidden", "true");
@@ -164,7 +161,7 @@ export class CardBody {
     if (note && bookCard.issueText && this.runAvailability.hasBookPipelineFor(node.id))
       card.createEl("p", { cls: "vam-card-book-issue", text: bookCard.issueText });
     // Shown (by the stylesheet) only while the card is selected.
-    if (textEditable && !research?.preview?.summary && this.cardTextEdit.inlineSummary?.id !== node.id && noSummary)
+    if (textEditable && instead?.kind !== "preview" && this.cardTextEdit.inlineSummary?.id !== node.id && noSummary)
       card.createEl("p", { cls: "vam-card-summary-add", text: t("ui.card_summary_add_hint") });
     else if (this.cardTextEdit.inlineSummary?.id === node.id && !textEditable) this.cardTextEdit.inlineSummary = null;
     this.cardMarks.paintCardImageRelations(card, node.id);

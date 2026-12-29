@@ -28,7 +28,7 @@ test('laying a map out reads each card once, and a text is worked out again only
   const note = { title: 'A', summary: 'So it is.', preview: 'So it is.', detail: '## Why\nBecause of this and that.' };
   const notes = { get: id => (reads++, id === 'a' ? note : undefined) };
   const plainTexts = { previewNote: (_, shown) => shown, lacksSummary: () => false };
-  const host = { session: () => ({ map: { nodes: [{ id: 'a', path: 'x/A.md' }] }, notes }), plain: () => plainTexts, mapCanvas: () => ({ cardEls: new Map() }), suggested: () => ({ cards: { textWithout: (_, text) => text } }), refs: () => ({ linked: { cardOf: () => undefined, titleOf: () => undefined } }) };
+  const host = { session: () => ({ map: { nodes: [{ id: 'a', path: 'x/A.md' }] }, notes }), plain: () => plainTexts, runOf: () => null, mapCanvas: () => ({ cardEls: new Map() }), suggested: () => ({ cards: { textWithout: (_, text) => text } }), refs: () => ({ linked: { cardOf: () => undefined, titleOf: () => undefined } }) };
   const cards = new LevelCards(host, () => ({ kids: () => [], parent: () => null }), () => true);
   cards.still(() => {
     const first = cards.of('a'), once = reads;
@@ -51,8 +51,8 @@ test('the third level folded: the tree is laid out without it, and a card says h
 
   const { LevelCards } = replay.load(`${base}/level-cards.ts`, { obsidian });
   let marks = {};
-  const els = { get: id => ({ querySelector: selector => (marks[id] && selector.includes(marks[id]) ? {} : null) }) };
-  const cards = new LevelCards({ mapCanvas: () => ({ cardEls: els }) }, () => tree, () => true);
+  const els = { get: id => ({ querySelector: selector => (selector.includes('vam-change-tag') && marks[id] === 'affected' ? {} : null) }) };
+  const cards = new LevelCards({ mapCanvas: () => ({ cardEls: els }), runOf: id => ({ urgent: ['failed', 'running'].includes(marks[id]) ? marks[id] : null }) }, () => tree, () => true);
   const shows = given => {
     marks = given;
     const face = dom.element('div'), more = face.createDiv('vam-level-more');
@@ -64,9 +64,9 @@ test('the third level folded: the tree is laid out without it, and a card says h
     return look;
   };
   assert.equal(shows({}), undefined);
-  assert.equal(shows({ c: 'vam-change-tag' }), 'is-affected');
-  assert.equal(shows({ c: 'vam-change-tag', d: 'vam-status-running' }), 'is-running', 'cards further down count too');
-  assert.equal(shows({ c: 'vam-status-running', d: 'vam-status-error' }), 'is-failed');
+  assert.equal(shows({ c: 'affected' }), 'is-affected');
+  assert.equal(shows({ c: 'affected', d: 'running' }), 'is-running', 'cards further down count too');
+  assert.equal(shows({ c: 'running', d: 'failed' }), 'is-failed');
 });
 
 test('folding the third level never makes a map higher: it gives way to the screen as it does with three levels', () => {

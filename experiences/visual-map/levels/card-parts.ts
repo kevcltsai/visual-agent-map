@@ -1,7 +1,7 @@
 // What the reading screen has of the map's own card: its texts, buttons, markers and list, its state now, and the links in its text.
 // level-view.ts says which card it is and where a press leads.
 import type { MapDocument } from "../../../map-model";
-import { mirrorRun, statusOf } from "./level-face";
+import { drawRunButtons, statusOf } from "./level-face";
 import type { CardSource, LevelViewHost } from "./level-host";
 import { t } from "./level-words";
 import { showFootnote } from "./reading-flow";
@@ -36,7 +36,7 @@ export function cardActions(
     },
     marks: (into, id) => host.cardMarks().paintCardMarkers(into, into, id),
     again: id => host.researchAgain(id),
-    report: id => host.reportFailure(id),
+    report: id => host.runOf(id)?.report,
     naming: (into, id) => {
       const node = nodeOf(id);
       const note = host.session().notes.get(id);
@@ -128,22 +128,20 @@ export function paintChips(
   const head = page?.querySelector<HTMLElement>(".vam-read-head");
   if (head && at) chips.push([at, head]);
   for (const [id, into] of chips) {
-    const from = cards.chipOf(id);
+    const run = cards.runOf(id);
     let chip = into.querySelector<HTMLElement>(":scope > .vam-level-status");
-    if (!from) {
+    if (!run?.chip) {
       chip?.remove();
       continue;
     }
     chip ??= into.createSpan();
     if (into === head) head.querySelector(":scope > .vam-level-dots")?.before(chip);
     into.querySelector(":scope > .vam-level-title")?.after(chip);
-    statusOf(from, chip);
+    statusOf(run.chip, run.slow, chip);
   }
   if (head) paintRun(host, head, at);
 }
-/** The buttons of a run stand on the card behind, out of reach: the ones here press them. */
+/** The buttons of the run on the card being read. */
 export function paintRun(host: LevelViewHost, head: HTMLElement, at: string | null): void {
-  mirrorRun(head, button =>
-    at ? host.mapCanvas().cardEls.get(at)?.querySelector(`.vam-node-header > ${button}`) : null
-  );
+  drawRunButtons(head, () => (at ? host.runOf(at) : null));
 }

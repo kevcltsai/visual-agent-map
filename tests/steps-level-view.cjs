@@ -978,55 +978,55 @@ test('a card with a text is read without buttons to edit it; one without a text 
   assert.deepEqual(drawn({ text: true }), [], 'a text block of the map has no note');
 });
 
-test('a research on the card being read can be stopped there, and a slow one sent again: the buttons of the hidden card stand beside its state, once, and go with it', async () => {
-  const h = await harness(), { levels } = h.view, a = h.id('A'), head = dom.element('div'), pressed = [], here = {};
-  h.text('A');
-  levels.settle();
-  levels.open(a);
-  const behind = { '.vam-node-stop': { textContent: 'Stop research', click: () => pressed.push('stop') } };
-  h.view.mapCanvas.cardEls = new Map([[a, { querySelector: selector => behind[selector.split(' > ')[1]] ?? null }]]);
+test('a research on the card being read can be stopped there, and a slow one sent again: the buttons stand beside its state, once, and go with it', () => {
+  const head = dom.element('div'), pressed = [], here = {}, press = what => () => pressed.push(what);
   const { paintRun } = replay.load(`${base}/card-parts.ts`, { obsidian });
+  let run = { slow: '', stop: { text: 'Stop research', press: press('stop') } };
+  const host = { runOf: id => (id === 'a' ? run : null) };
   const made = head.createEl.bind(head);
   head.createEl = (tag, options) => (here[options.cls] = Object.defineProperty(Object.assign(made(tag, options), { remove() { delete here[options.cls]; } }), 'textContent', { value: '', writable: true }));
   head.querySelector = selector => here[selector.split('> .')[1]] ?? null;
-  paintRun(levels.host, head, a);
+  paintRun(host, head, 'a');
   const first = here['vam-read-stop'];
   assert.deepEqual(Object.keys(here), ['vam-read-stop'], 'nothing is slow yet');
-  behind['.vam-node-resend'] = { textContent: 'Send again', click: () => pressed.push('resend') };
-  behind['.vam-research-slow'] = { textContent: 'Slow, still waiting' };
-  paintRun(levels.host, head, a);
+  run = { ...run, slow: 'Slow, still waiting', resend: { text: 'Send again', press: press('resend') } };
+  paintRun(host, head, 'a');
   assert.equal(here['vam-read-stop'], first, 'the same button stays, so a press on it is not lost');
   assert.equal(first.textContent, 'Stop research');
   assert.deepEqual([here['vam-read-resend'].textContent, here['vam-read-resend'].title], ['Send again', 'Slow, still waiting']);
   first.click();
   here['vam-read-resend'].click();
   assert.deepEqual(pressed, ['stop', 'resend']);
-  delete behind['.vam-node-resend'];
-  paintRun(levels.host, head, a);
+  run = { slow: '', stop: { text: 'Stop research', press: press('stop the next one') } };
+  first.click();
+  assert.equal(pressed.at(-1), 'stop the next one', 'a press stops what runs now, not what ran when the button was drawn');
+  paintRun(host, head, 'a');
   assert.deepEqual(Object.keys(here), ['vam-read-stop'], 'sent again: the button goes, stop stays');
-  delete behind['.vam-node-stop'];
-  paintRun(levels.host, head, a);
-  assert.deepEqual(here, {}, 'nothing runs, no button');
+  run = null;
+  first.click();
+  paintRun(host, head, 'a');
+  assert.deepEqual([here, pressed.length], [{}, 3], 'nothing runs, no button');
 });
 
 test('the state of a research keeps its parts apart: step, stage and time do not run together', () => {
   const { statusOf } = replay.load(`${base}/level-face.ts`, { obsidian });
   /** What stands in the chip, and what is on screen as one line. */
-  const drawn = (children, textContent, slow) => {
+  const drawn = (run, slow = '') => {
     const chip = { parts: [], createSpan(options) { this.parts.push(options); } };
-    statusOf({ className: 'vam-status', children: children.map(([cls, text]) => ({ className: cls, textContent: text })), textContent, parentElement: { querySelector: selector => (selector.endsWith('> .vam-research-slow') && slow ? { className: 'vam-status vam-research-slow', textContent: slow } : null) } }, chip);
+    statusOf({ kind: 'chip', state: 'running', ...run }, slow, chip);
     return chip;
   };
   const said = (...args) => { const chip = drawn(...args); return chip.textContent || chip.parts.map(part => part.text).join(''); };
-  const running = [['vam-research-step', '0/2 done'], ['vam-research-stage', 'Waiting'], ['vam-research-elapsed', ' ・0:12']];
-  assert.equal(said(running, '0/2 doneWaiting ・0:12'), '0/2 done · Waiting · 0:12');
-  assert.deepEqual(drawn(running, '').parts.map(part => part.cls), ['vam-research-step', 'vam-research-stage', 'vam-research-elapsed'], 'each keeps its own place: on a narrow card the stage gives way, not the time');
-  assert.equal(said([['vam-research-stage', 'Waiting'], ['', '']], 'Waiting'), 'Waiting');
-  assert.equal(said([], 'Queued'), 'Queued');
-  assert.equal(said(running, '', 'Still waiting'), '0/2 done · Waiting · 0:12 · Still waiting', 'an AI that does not answer is said here too, not only on the free map');
-  assert.match(drawn(running, '', 'Still waiting').className, /\bis-slow\b/, 'only then may the line go on over the next one');
-  assert.doesNotMatch(drawn(running, '').className, /\bis-slow\b/, 'the state itself stays on one line: a break would leave a dot at its start');
-  assert.equal(drawn(running, '', 'Still waiting').parts.at(-1).cls, 'vam-research-slow', 'a part of the chip, without a dot of its own');
+  const research = { step: '0/2 done', stage: 'Waiting', elapsed: ' ・0:12', startedAt: 0 }, running = { text: '0/2 doneWaiting ・0:12', research };
+  assert.equal(said(running), '0/2 done · Waiting · 0:12');
+  assert.deepEqual(drawn(running).parts.map(part => part.cls), ['vam-research-step', 'vam-research-stage', 'vam-research-elapsed'], 'each keeps its own place: on a narrow card the stage gives way, not the time');
+  assert.equal(said({ ...running, research: { ...research, step: '' } }), 'Waiting · 0:12', 'work that counts no steps');
+  assert.equal(said({ state: 'queued', text: 'Queued' }), 'Queued');
+  assert.equal(drawn({ state: 'queued', text: 'Queued' }).className, 'vam-status vam-status-queued vam-level-status');
+  assert.equal(said(running, 'Still waiting'), '0/2 done · Waiting · 0:12 · Still waiting', 'an AI that does not answer is said here too, not only on the free map');
+  assert.match(drawn(running, 'Still waiting').className, /\bis-slow\b/, 'only then may the line go on over the next one');
+  assert.doesNotMatch(drawn(running).className, /\bis-slow\b/, 'the state itself stays on one line: a break would leave a dot at its start');
+  assert.equal(drawn(running, 'Still waiting').parts.at(-1).cls, 'vam-research-slow', 'a part of the chip, without a dot of its own');
 });
 
 test('⋯ on the card being read opens the list its right button has, and the press does not open the card again', async () => {
@@ -1182,7 +1182,7 @@ test('the card read before is not picked along: picking starts with the card tha
   const { TopicSelection } = replay.load('experiences/visual-map/topic-selection.ts', { obsidian });
   const start = () => {
     const selection = new TopicSelection(), touched = [];
-    const port = readingPort({ app: {}, contentEl: {} }, {}, selection, { canSelectTopics: () => true, applySelectionChange: change => touched.push(...change.touched) });
+    const port = readingPort({ app: {}, contentEl: {} }, {}, {}, selection, { canSelectTopics: () => true, applySelectionChange: change => touched.push(...change.touched) });
     return { selection, port, touched, ids: () => [...selection.state.multiSelected] };
   };
   const { selection, port, touched, ids } = start();

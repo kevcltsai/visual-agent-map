@@ -83,6 +83,38 @@ test('every point and every name of a section on the whole map can be pressed, a
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 
+test('while the summary of a research is being written, 「閱讀」 goes on saying its step, stage and time, and that it is slow', { timeout: 120000 }, async t => {
+  // 2026-12-30: the label 「預覽・尚未寫入」 of the map's card stood there alone, because it came first in the header behind.
+  const chrome = findChrome();
+  assert.ok(chrome || !process.env.CI, 'CI has no Chrome to look at the screens with');
+  if (!chrome) return t.skip('no Chrome on this machine; CI has one');
+  const { onAppPage } = require('./support-app-page.cjs'), { inventoryVault } = require('./support-inventory-map.cjs');
+  const given = await inventoryVault(), directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-preview-'));
+  try {
+    await onAppPage(chrome, directory, { ...given, settings: { ...given.settings, language: 'zh-TW', mapView: 'levels' } }, async page => {
+      const said = await page.evaluate(`(async () => {
+        const { view } = app.workspace.activeLeaf, store = view.plugin.researchProgress, wait = ms => new Promise(done => setTimeout(done, ms));
+        const { path } = view.map.nodes.find(node => node.id === 'guess'), said = {};
+        await view.revealPath(path);
+        const see = async when => { await wait(700); said[when] = [...document.querySelectorAll('.vam-level-status.vam-research-chip, .vam-level-status.vam-status-preview')].filter(chip => chip.offsetWidth).map(chip => chip.textContent.replace(/\\d+:\\d+/, 'time')); };
+        store.begin(path, 'x', Date.now() - 32000, 'claude:haiku', undefined, { list: ['lookup', 'write', 'image'] });
+        store.stage(path, 'x', 'writing', Date.now()); await see('writing');
+        store.preview(path, 'x', { summary: '正在寫的摘要' }); await see('streaming');
+        said.map = view.mapCanvas.cardEls.get('guess').querySelector('.vam-status-preview')?.textContent;
+        store.markSlow(path, 'x', true, () => {}); await see('slow');
+        store.end(path); await see('over');
+        return said;
+      })()`);
+      assert.ok(said.writing.length, 'the state of a research is on the screen');
+      assert.match(said.writing[0], /1／3.*撰寫中.*time/);
+      assert.deepEqual(said.streaming, said.writing);
+      assert.equal(said.map, '預覽・尚未寫入', 'the card of the map still says that nothing is saved yet');
+      assert.deepEqual(said.slow, said.writing.map(words => `${words} · 回應較慢，仍在等待`));
+      assert.deepEqual(said.over, []);
+    });
+  } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+});
+
 test('that the AI is slow is said whole wherever a card says it, in a narrow window and in the longest language too', { timeout: 120000 }, async t => {
   // 2026-12-29: the whole map said 「回應較慢…」 and left out 「仍在等待」; the topic showed not even the seconds.
   const chrome = findChrome();

@@ -1,7 +1,7 @@
 // How tall the cards of 逐層看 are with their words, which only the page itself can say, and the whole map laid out with that.
 import type { MapDocument } from "../../../map-model";
 import type { LayoutKind } from "../../../map-layout";
-import { drawFace, slowBeside, statusOf, type LevelCard } from "./level-face";
+import { drawFace, statusOf, type LevelCard } from "./level-face";
 import type { CardSource } from "./level-host";
 import type { LevelTree } from "./level-tree";
 import { smallPictureRoom } from "./level-picture";
@@ -262,7 +262,7 @@ export class WholeMeasure {
       const beside =
         20 +
         (more.length ? 34 : 0) +
-        (status || failed || this.cards.chipOf(kid.id) ? 20 : 0) +
+        (status || failed || this.cards.runOf(kid.id)?.chip ? 20 : 0) +
         (tag ? tagRoom(tag) : 0) +
         (picture ? smallPictureRoom(tight) : 0);
       return { title, key: `name|${title}`, beside };
@@ -378,9 +378,9 @@ export class WholeMeasure {
     const cardKey = (id: string): string => {
       const { title, line, look, tag, picture } = this.of(id);
       const root = isTopic(id);
-      const chip = root && this.cards.chipOf(id);
+      const run = root ? this.cards.runOf(id) : null;
       // That the AI is slow can take a second line.
-      const status = !!chip && (slowBeside(chip) ? "slow" : "on time");
+      const status = !!run?.chip && (run.slow ? "slow" : "on time");
       return JSON.stringify([
         root,
         root ? topic : card,
@@ -422,8 +422,8 @@ export class WholeMeasure {
       const box = { x: 0, y: 0, w: root ? topic! : card, h: 0 };
       probe(cardKey(id), () => {
         const face = drawFace(this.layer(), this.of(id), { ...look, box });
-        const chip = root && this.cards.chipOf(id);
-        if (chip) face.querySelector(".vam-level-title")?.after(statusOf(chip, face.createSpan()));
+        const run = root ? this.cards.runOf(id) : null;
+        if (run?.chip) face.querySelector(".vam-level-title")?.after(statusOf(run.chip, run.slow, face.createSpan()));
         return face;
       });
       if (!root && !tree.kids(id).length)

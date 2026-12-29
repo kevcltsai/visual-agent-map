@@ -1,7 +1,6 @@
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
 import { researchStepOf, type ResearchProgress } from "./research-progress";
-import type { CardStage } from "./chat-live-stage";
 import { MapCanvas } from "./map-canvas";
 import { MapSession } from "./session/map-session";
 
@@ -119,22 +118,6 @@ export class ResearchStageClock {
       ? t("ui.progress_stage_with_model_0_1", stage, this.plugin.modelLabel(progress.model))
       : stage;
     return progress.style ? `${withModel} · ${progress.style}` : withModel;
-  }
-  /** What the card `id` says of the research that runs on it, for the chat window; null while none does. */
-  cardStage(id: string): CardStage | null {
-    const card = this.session.map?.nodes.find(node => node.id === id);
-    if (!card) return null;
-    const progress = this.plugin.researchProgress?.get(card.path);
-    if (!progress)
-      return this.plugin.topicRuns.noteRuns.has(card.path, "queued")
-        ? { text: t("ui.research_queued"), pages: 0, startedAt: Date.now() }
-        : null;
-    const { pages = 0, startedAt, slow, resend } = progress;
-    return { text: this.chatStageText(progress), pages, startedAt, slow, resend };
-  }
-  /** The same stage and model for the chat window: no search words and no note style, its line is short. */
-  private chatStageText(progress: ResearchProgress): string {
-    return this.researchStageText({ ...progress, style: undefined }, false);
   }
   private researchStageName(progress: ResearchProgress, withQuery = true): string {
     // Looking up is one long step of the count: the pages say that it moves.

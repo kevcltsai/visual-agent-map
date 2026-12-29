@@ -3525,6 +3525,27 @@ integrationTest('status pill: an old AIM idea card, like a plain idea card, has 
     assert.equal(rendered.length, expected.length, `${aimKind ?? 'plain'} idea card pill count`);
   }
 });
+integrationTest('status pill: a card refreshed while the charts of its research are still made keeps their stage, and loses it once they are done', () => {
+  const f = heFixture({ notes: heNotes([['fact', { status: 'completed' }], ['hyp', {}], ['other', {}]]) });
+  const node = f.view.map.nodes[0], { ResearchProgressStore } = load('experiences/visual-map/research-progress.ts', { obsidian });
+  const store = f.view.plugin.researchProgress = new ResearchProgressStore({ now: () => 0, setTimeout: () => 0, clearTimeout() {} });
+  store.begin(node.path, 'x', 0); store.stage(node.path, 'x', 'charts', 0);
+  f.view.researchStageClock.researchTick = 0; // the clock runs already
+  f.view.mapCanvas.stageEl = hePatch(dom.element('stage')); f.view.mapCanvas.cardEls = new Map(); f.view.renderNode(node);
+  const card = f.view.mapCanvas.stageEl.children[0];
+  f.view.mapCanvas.stageEl.querySelector = () => card; f.view.edgeLayer.drawEdges = () => {};
+  const header = dom.find(card, c => (c.cls ?? '').split(/\s+/).includes('vam-node-header'));
+  const pills = () => header.children.filter(c => (c.cls ?? '').split(/\s+/).includes('vam-status'));
+  const plainQuery = card.querySelector.bind(card);
+  card.querySelector = sel => (sel.includes('> .vam-status') ? pills()[0] ?? null : plainQuery(sel));
+  const [drawn] = pills();
+  assert.ok(drawn, 'the stage is drawn');
+  f.view.refreshCard(node, false);
+  assert.equal(pills()[0], drawn, 'its clock goes on in the same place');
+  store.end(node.path);
+  f.view.refreshCard(node, false);
+  assert.deepEqual(pills(), []);
+});
 integrationTest('topic-markers: refreshCard keeps the marker row where it was (after the type tag), and the row carries the tag style', () => {
   const f = heFixture({ notes: heNotes([['fact', { topicKind: 'evidence', markers: ['done'] }], ['hyp', {}], ['other', {}]]) });
   f.view.mapCanvas.stageEl = hePatch(dom.element('stage')); f.view.mapCanvas.cardEls = new Map(); f.view.renderNode(f.view.map.nodes[0]);

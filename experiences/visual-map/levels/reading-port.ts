@@ -3,6 +3,7 @@ import { getLinkpath, ItemView, Keymap, MarkdownRenderer, Notice } from "obsidia
 import type VisualAgentMapPlugin from "../../../main";
 import type { CardCoverLayer } from "../card-cover-layer";
 import type { CardMarks } from "../card-marks";
+import type { CardRunStates } from "../card-run-state";
 import { previewCoverOf } from "../hover-card";
 import { justDoneOf } from "../just-done";
 import type { MapCanvas } from "../map-canvas";
@@ -33,7 +34,7 @@ export type ReadingPort = Pick<
   | "showAll"
   | "readPicking"
   | "keysAreLoose"
-  | "reportFailure"
+  | "runOf"
   | "pictures"
 >;
 
@@ -44,6 +45,7 @@ export function readingPort(
     readonly mapCamera: Pick<MapCamera, "showAll" | "reveal">;
     readonly treeProof: Pick<TreeProofControl, "pictureTones" | "pictureTabs">;
   },
+  runs: Pick<CardRunStates, "shown">,
   mapCanvas: Pick<MapCanvas, "mapWindowIsActive" | "cardEls">,
   selection: Pick<
     TopicSelection,
@@ -92,11 +94,8 @@ export function readingPort(
     reveal: card => view.mapCamera.reveal(card),
     selectNone: () => selectionState.applySelectionChange(selection.setSelected(null), { keepChatImage: true }),
     readPicking: id => void selection.setSelected(id),
-    // The map's own card knows every reason and its raw text: its button does it.
-    reportFailure: id => {
-      const button = mapCanvas.cardEls.get(id)?.querySelector<HTMLElement>(":scope > .vam-card-error-report");
-      return button ? () => button.click() : undefined;
-    },
+    // Only of a card the map draws: this screen follows what changes there.
+    runOf: id => (mapCanvas.cardEls.has(id) ? runs.shown(id) : null),
     keysAreLoose: () => {
       const active = view.contentEl.ownerDocument?.activeElement;
       const loose = active === view.contentEl || active === active?.ownerDocument.body;

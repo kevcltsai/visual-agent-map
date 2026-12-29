@@ -667,9 +667,7 @@ export class LevelView {
           at: id => nodes.get(id) ?? { x: 0, y: 0 },
           // As wide as the title and what stands beside it.
           title: id =>
-            [this.cards.titleOf(id), this.cards.tagOf(id), this.cards.chipOf(id)?.textContent]
-              .filter(Boolean)
-              .join("  "),
+            [this.cards.titleOf(id), this.cards.tagOf(id), this.cards.runOf(id)?.chip?.text].filter(Boolean).join("  "),
           count: id => t("ui.level_cards_0", tree.there(id).length)
         });
       const cards = this.host.canvasNodes().filter(node => tree.has(node.id));

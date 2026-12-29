@@ -1,217 +1,96 @@
-import { type MapSession } from "./session/map-session";
-import { type CardPaintPass } from "./card-paint-pass";
-import { type CardRuns } from "./card-runs";
+import { type CardMarks } from "./card-marks";
+import { runChipClass, runChipParts, type RunButton, type RunChip } from "./card-run-chip";
+import { type CardRunState, type CardRunStates } from "./card-run-state";
 import { type ResearchStageClock } from "./research-stage-clock";
 import { type ResearchStatus } from "./research-status";
-import { type TopicSelection } from "./topic-selection";
+import { showsToResearch } from "./topic-kind-shape";
 import { type UiParts } from "./ui-parts";
-import { type ResearchProgress } from "./research-progress";
 import { type Note } from "../../repository";
-import { type MapNode, type MapDocument } from "../../map-model";
-import { t, topicStatusLabel } from "../../i18n";
-import { cardFailure } from "../../ai/plain-error";
-import type VisualAgentMapPlugin from "../../main";
+import { type MapNode } from "../../map-model";
+import { t } from "../../i18n";
 
 export interface CardRunFaceHost {
-  session(): MapSession;
-  plugin(): VisualAgentMapPlugin;
-  cardPaintPass(): CardPaintPass;
-  cardRuns(): CardRuns;
-  researchStageClock(): ResearchStageClock;
-  researchStatus(): ResearchStatus;
-  selection(): TopicSelection;
-  uiParts(): UiParts;
-  /** Who the runner's synthesis state is kept for: the view this card is drawn in. */
-  runOwner(): object;
-  cardShowsSources(progress: ResearchProgress | undefined, note: Note | undefined): progress is ResearchProgress;
+  states(): Pick<CardRunStates, "noteStatus" | "of">;
+  researchStageClock(): Pick<ResearchStageClock, "trackResearchElapsed">;
+  researchStatus(): Pick<ResearchStatus, "renderRetryFailedButton" | "renderOtherProviderButton">;
+  uiParts(): Pick<UiParts, "button">;
+  cardMarks(): Pick<CardMarks, "labelCard">;
+  kindOf(id: string): Parameters<typeof showsToResearch>[0];
   retrySynthesis(node: MapNode): void;
   discardSynthesis(node: MapNode): void;
 }
 
-/** What one paint of the card already worked out, and the lists the card shows its failures from. */
-export interface CardRunPaint {
-  header: HTMLElement;
-  tools: HTMLElement;
-  errorDetails: string[];
-  technicalDetails: string[];
-  research: ResearchProgress | undefined;
-  batch: ReturnType<VisualAgentMapPlugin["expansionBatches"]["get"]>;
-  merging: boolean;
-  active: boolean;
-  queued: boolean;
-}
-
-/** What AI work on a topic adds to its card: the status pill, and the stop, retry and suggestion buttons. */
+/** Draws on the map's card what card-run-state.ts says of the AI work on it: the statuses, and the stop, resend and retry buttons. */
 export class CardRunFace {
   constructor(private readonly host: CardRunFaceHost) {}
-  private get map(): MapDocument | null {
-    return this.host.session().map;
+
+  /** The status that stands first in the header. */
+  paintStatus(header: HTMLElement, { first, slow }: CardRunState): void {
+    if (first) this.paintChip(header, first);
+    if (slow) header.createSpan({ cls: "vam-status vam-research-slow", text: slow });
   }
-  private get path(): string {
-    return this.host.session().path;
+  /** The card's name for a screen reader; its status is part of it only where the card shows what there is to research. */
+  nameCard(card: HTMLElement, node: MapNode, note: Note, status: string): void {
+    const named = showsToResearch(this.host.kindOf(node.id), note.status);
+    this.host.cardMarks().labelCard(card, named ? t("ui.topic_card_label_0_1", note.title, status) : note.title);
   }
-  private get notes(): Map<string, Note> {
-    return this.host.session().notes;
-  }
-  private get plugin(): VisualAgentMapPlugin {
-    return this.host.plugin();
-  }
-  private get cardPaintPass(): CardPaintPass {
-    return this.host.cardPaintPass();
-  }
-  private get cardRuns(): CardRuns {
-    return this.host.cardRuns();
-  }
-  private get researchStageClock(): ResearchStageClock {
-    return this.host.researchStageClock();
-  }
-  private get researchStatus(): ResearchStatus {
-    return this.host.researchStatus();
-  }
-  private get selection(): TopicSelection {
-    return this.host.selection();
-  }
-  private get uiParts(): UiParts {
-    return this.host.uiParts();
-  }
-  private cardShowsSources(
-    progress: ResearchProgress | undefined,
-    note: Note | undefined
-  ): progress is ResearchProgress {
-    return this.host.cardShowsSources(progress, note);
-  }
-  private retrySynthesis(node: MapNode): void {
-    this.host.retrySynthesis(node);
-  }
-  private discardSynthesis(node: MapNode): void {
-    this.host.discardSynthesis(node);
-  }
-  /** Draws the status pill and returns its words, which the card's accessible name repeats. */
-  paintStatus(
-    header: HTMLElement,
-    note: Note | undefined,
-    research: ResearchProgress | undefined,
-    merging: boolean,
-    active: boolean,
-    queued: boolean
-  ): string {
-    const statusText = research
-      ? this.researchStageClock.researchStageText(research, !this.cardShowsSources(research, note))
-      : merging
-        ? t("ui.merging")
-        : active
-          ? t("ui.ai_running")
-          : queued
-            ? t("ui.research_queued")
-            : note?.status === "completed"
-              ? t("ui.researched")
-              : note
-                ? topicStatusLabel(note.status, this.plugin.settings.language)
-                : t("ui.note_missing");
-    // An unresearched topic (idea, not running or queued) has nothing to say, so it earns no pill; researched, running,
-    // queued, error and the rest do. Screen readers hear the status through the card label either way.
-    if (research) {
-      const chip = header.createSpan({ cls: "vam-status vam-status-running vam-research-chip" });
-      // The step stands apart from the stage text, so a narrow card cuts the stage, never the count.
-      const step = this.researchStageClock.researchStepText(research);
-      if (step) chip.createSpan({ cls: "vam-research-step", text: step });
-      // Not a live region: this card is rebuilt on every render. Stage changes go through the view's announcer.
-      const stageEl = chip.createSpan({ cls: "vam-research-stage", text: statusText });
-      stageEl.setAttr("title", statusText);
-      const elapsedEl = chip.createSpan({
-        cls: "vam-research-elapsed",
-        text: this.researchStageClock.researchElapsedText(research.startedAt)
-      });
-      elapsedEl.setAttr("aria-hidden", "true");
-      this.researchStageClock.trackResearchElapsed(elapsedEl, research.startedAt);
-      if (research.slow)
-        header.createSpan({ cls: "vam-status vam-research-slow", text: t("ui.research_slow_waiting") });
-      return this.researchStageClock.withStep(research, statusText);
-    } else if (!note || (note.status !== "idea" && note.status !== "completed") || active || queued) {
-      const chip = header.createSpan({
-        cls: `vam-status vam-status-${active ? "running" : queued ? "queued" : (note?.status ?? "error")}`,
-        text: statusText
-      });
-      if (active) chip.setAttr("role", "status");
+  private paintChip(header: HTMLElement, mark: RunChip): HTMLElement {
+    const { research, title } = mark;
+    const chip = header.createSpan({ cls: runChipClass(mark), ...(research ? {} : { text: mark.text }) });
+    if (title !== undefined) chip.setAttr("title", title);
+    if (mark.live) chip.setAttr("role", "status");
+    if (!research) return chip;
+    // Not a live region: this card is rebuilt on every render. Stage changes go through the view's announcer.
+    for (const { cls, text } of runChipParts(mark)) {
+      const part = chip.createSpan({ cls, text });
+      if (cls === "vam-research-stage") part.setAttr("title", text);
+      if (cls !== "vam-research-elapsed") continue;
+      part.setAttr("aria-hidden", "true");
+      this.host.researchStageClock().trackResearchElapsed(part, research.startedAt);
     }
-    return statusText;
+    return chip;
   }
-  paintRuns(node: MapNode, note: Note | undefined, paint: CardRunPaint): void {
-    const { header, tools, errorDetails, technicalDetails, research, batch, merging, active, queued } = paint;
-    if (batch) {
-      const currentNode = batch.currentPath ? this.map?.nodes.find(item => item.path === batch.currentPath) : undefined;
-      const currentTitle = currentNode ? this.notes.get(currentNode.id)?.title : undefined;
-      const label = this.researchStatus.batchProgressLabel(
-        t("ui.shallow_research_counts", batch.succeeded, batch.total),
-        batch,
-        currentTitle ? t("ui.shallow_research_current", currentTitle) : undefined
-      );
-      // A batch that finished without a failure says nothing: the card face carries no success label.
-      if (batch.status === "running" || batch.failures.length)
-        header.createSpan({
-          cls: `vam-status vam-status-${batch.status === "running" ? "running" : "error"}`,
-          text: label
-        });
-      if (batch.status === "running")
-        this.uiParts
-          .button(header, t("ui.stop_research"), () => this.plugin.expansionCoordinator.stop(node.path))
-          .addClass("vam-node-stop");
-      if (batch.failures.length) {
-        const failure = header.createSpan({
-          cls: "vam-status vam-status-error",
-          text: `${batch.failures.length} ${t("ui.failed")}`
-        });
-        failure.setAttr("title", batch.failures.join("\n"));
-        for (const raw of batch.failures) {
-          const failure = cardFailure(raw);
-          errorDetails.push(failure.text);
-          if (failure.technical) technicalDetails.push(failure.technical);
-        }
-      }
-      this.researchStatus.renderRetryFailedButton(tools, node.path, batch);
+  /** What follows in the header, and what starts a run that ended once more, in the card's toolbar. */
+  paintRuns(node: MapNode, header: HTMLElement, tools: HTMLElement, { marks, again }: CardRunState): void {
+    for (const mark of marks) {
+      if (mark.kind === "chip") this.paintChip(header, mark);
+      else this.paintButton(header, mark);
     }
-    const parentNode = node.parentId ? this.cardPaintPass.mapNodeById(node.parentId) : undefined;
-    const batchChild = !!parentNode && !!this.plugin.expansionCoordinator?.isRunning(parentNode.path);
-    const stop = this.cardRuns.headerStop(node, batchChild);
-    if (stop) this.uiParts.button(header, t(stop.label), stop.abort).addClass("vam-node-stop");
-    if (research?.slow && research.resend)
-      this.uiParts
-        .button(header, t("ui.research_resend"), () => this.plugin.researchProgress.get(node.path)?.resend?.())
-        .addClass("vam-node-resend");
-    if (research?.stage === "charts")
-      this.uiParts
-        .button(header, t("ui.stop_adding_charts"), () => this.plugin.abortChartJobs(node.path))
-        .addClass("vam-node-stop");
-    // A research that failed with a provider error (quota, login, unavailable model) offers one retry on the other provider.
-    if (
-      note?.status === "error" &&
-      !this.selection.state.multiSelectMode &&
-      !active &&
-      !queued &&
-      !research &&
-      !merging
-    )
-      this.researchStatus.renderOtherProviderButton(tools, [node]);
-    const synthesis = this.plugin.topicRuns.synthesis.syntheses(this.host.runOwner()).topics.get(node.path);
-    if (synthesis && synthesis.mapPath === this.path && !this.selection.state.multiSelectMode) {
-      if (synthesis.state === "running") {
-        if (synthesis.progress) header.createSpan({ cls: "vam-status vam-status-running", text: synthesis.progress });
-        this.uiParts
-          .button(header, t("ui.stop_research"), () =>
-            this.plugin.topicRuns.synthesis.stopSynthesis(this.host.runOwner(), node.path)
-          )
-          .addClass("vam-node-stop");
-      } else {
-        header.createSpan({
-          cls: "vam-status vam-status-error",
-          text: synthesis.state === "cancelled" ? t("ui.ai_task_cancelled") : t("ui.failed"),
-          attr: { title: synthesis.progress }
-        });
-        this.uiParts.button(tools, t("ui.try_again"), () => this.retrySynthesis(node));
-        this.uiParts.button(tools, t("ui.discard_synthesis"), () => this.discardSynthesis(node));
-      }
+    const { batch, otherProvider, synthesis } = again;
+    if (batch?.failures.length) this.host.researchStatus().renderRetryFailedButton(tools, node.path, batch);
+    if (otherProvider) this.host.researchStatus().renderOtherProviderButton(tools, [node]);
+    if (synthesis) {
+      this.host.uiParts().button(tools, t("ui.try_again"), () => this.host.retrySynthesis(node));
+      this.host.uiParts().button(tools, t("ui.discard_synthesis"), () => this.host.discardSynthesis(node));
     }
     // The overview title makes room under a Stop button: the card says whether it shows one.
-    header.parentElement?.toggleClass("has-run-stop", !!header.querySelector(".vam-node-stop"));
+    header.parentElement?.toggleClass(
+      "has-run-stop",
+      marks.some(({ kind }) => kind === "stop")
+    );
+  }
+  private paintButton(header: HTMLElement, { kind, text, press }: RunButton): void {
+    this.host
+      .uiParts()
+      .button(header, text, press)
+      .addClass(kind === "stop" ? "vam-node-stop" : "vam-node-resend");
+  }
+  /** The note of a card that stays as it is drawn was written: its status alone is drawn anew. */
+  refreshStatus(card: HTMLElement, node: MapNode, note: Note): void {
+    const { first, said } = this.host.states().noteStatus(note);
+    const header = card.querySelector<HTMLElement>(".vam-node-header");
+    const drawn = card.querySelector<HTMLElement>(".vam-node-header > .vam-status:not(.vam-aim-question-status)");
+    card.dataset.status = note.status;
+    this.nameCard(card, node, note, said);
+    // The charts come after the note is written: their stage and its time stay.
+    if (drawn && this.host.states().of(node).research) return;
+    if (!first) drawn?.remove();
+    else if (drawn) {
+      drawn.className = runChipClass(first);
+      drawn.setText(first.text);
+    } else if (header) {
+      const chip = this.paintChip(header, first);
+      if (header.firstChild && header.firstChild !== chip) header.insertBefore(chip, header.firstChild);
+    }
   }
 }

@@ -221,7 +221,7 @@ export class MapFile {
     // The trash holds notes that say everything themselves; a map that keeps its own data takes it out of them again. Each card reads
     // the same either way, so a map file that cannot be written now holds back nothing.
     await host.plugin.repo.cards
-      .takeAgain(deleted.path, withoutPlaceLines)
+      .takeAgain(deleted.path, (note, path) => host.plugin.repo.cards.placed(path, withoutPlaceLines(note)))
       .catch(error => debugLog.appendLog("error", `Restored notes keep their record: ${String(error)}`));
     host.session.open(deleted.path, clone(deleted.map));
     await host.plugin.rebuildDerivedData(ofMap(deleted.map));

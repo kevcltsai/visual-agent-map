@@ -40,7 +40,7 @@ const DOUBT_AFTER = new RegExp(
 );
 /** The user wants more than a quick look. */
 const MORE =
-  /完整|深入|深度研究|詳細|详细|仔細|仔细|徹底|彻底|認真|认真|細一點|细一点|重做|補來源|补来源|核對|核对|查證|查证|\bfull(?= (?:research|one|version|look|check|report)\b)|\bin full\b|\b(?:deep|deeper|thorough|thoroughly|properly|careful|carefully|detailed|in[- ]depth|more detail|check (?:the |its )?sources)\b/i;
+  /完整|深入|深度研究|詳細|详细|仔細|仔细|徹底|彻底|認真|认真|細一點|细一点|重做|補來源|补来源|核對|核对|查證|查证|交叉比對|交叉比对|\bfull(?= (?:research|one|version|look|check|report)\b)|\bin full\b|\b(?:deep|deeper|thorough|thoroughly|properly|careful|carefully|detailed|in[- ]depth|more detail|check (?:the |its )?sources)\b/i;
 /** A sentence part that only turns down what came before it: 「快速研究，不用」. */
 const REFUSED =
   /^\s*(?:先|還是|还是|就)?(?:不要|不用|不必|不需要|算了|取消)(?:了|吧|啦)?\s*$|^\s*(?:no|nope|no thanks|never mind)\s*$/i;
@@ -89,35 +89,40 @@ const PICTURES = mediaWords("圖片|图片|照片", "pictures?|images?|photos?",
 const VIDEOS = mediaWords("影片|视频", "videos?");
 /**
  * Words that ask for what is written to be compared with its pages: a full research does that only when asked (the owner, 2026-12-29).
- * The word may also be the subject (「AI 怎麼查證假新聞」, 「驗證碼」), so what comes after it has to be the text, its facts or nothing.
+ * The same words are often the subject (「AI 怎麼查證假新聞」) or turned down in one of many ways, so the sentence is cut at its
+ * joints and a piece counts only when it opens with the check, as an order does: 「（請再）核對…」, 「數字要核對」. Everything else does not:
+ * the button stands under what a research wrote, while a check nobody asked for takes time and changes sentences.
  */
-const CHECKED = new RegExp(
-  [
-    "(?:核對|核对|查證|查证|核實|核实|查核)(?=[过過]?\\s*(?:$|一[下次遍]|清楚|[裡里]面|每|全部|所有|文章|引用|日期|年份|[價价]格|金[額额]|[這这每所那]|[數数][字據据]|[來来]源|[內内]容|事[實实]|[資资]料|正[確确]|真假|[對对]不[對对]|[網网][頁页]))",
-    "(?:再|並|并|請|请)\\s*(?:核對|核对|查證|查证|核實|核实|查核)",
-    "(?:審核|审核|檢查|检查|驗證|验证|確認|确认)[^，,。.！!？?\\n]{0,12}(?:對不對|对不对|正確|正确|來源|来源|數字|数字|事實|事实|真假)",
-    "[和跟與与]\\s*(?:原)?[網网][頁页]\\s*(?:一句一句)?(?:比對|比对|核對|核对|對|对)",
-    "\\b(?:verify|audit|fact[- ]?check|double[- ]check)\\b(?=\\s*(?:$|and\\b|it\\b|this\\b|these\\b|them\\b|that\\b|the\\b|its\\b|my\\b|every|all\\b|each\\b|numbers?\\b|figures?\\b|facts?\\b|sources?\\b|claims?\\b|against\\b|with\\b))",
-    "\\bcheck\\b[^,.!?\\n]{0,20}\\b(?:against|sources|facts|numbers|figures)\\b",
-    "\\bcompare\\b[^,.!?\\n]{0,20}\\bwith (?:the |its )?(?:web ?)?pages\\b"
-  ].join("|"),
+const PIECES =
+  /[，,。.;；：:！!？?、+＋\n]|(?<=\p{Script=Han})\s+(?=\p{Script=Han})|(?<!合)(?:並且|并且|並|并)|然後|然后|而且|但是?|同時|同时|(?=順便|顺便|[請请])|(?<![不用要必需別别想])(?=再)|加上?(?=核|查[證证核]|交叉)|\b(?:and|but|then|plus|with(?= (?:a )?(?:fact|double|cross)[- ]?check))\b/u;
+const POLITE =
+  "(?:請|请|幫[我忙]|帮[我忙]|替我|麻煩你?|麻烦你?|順便|顺便|能不能|可不可以|可以|最好|務必|务必|一定|記得|记得|需要|我想|想|我|你|也|要|都|還|还|先|再|仔[細细]|好好|最[後后]|(?:研究|查|[寫写]|做)(?:完|好)了?[之以]?[後后]?|之[後后]|做(?:[一個个次]|一次)?|全部|把(?:[數数]字|[來来]源|[內内]容))*";
+/** 「數字要核對」, 「這張和網頁比對」: a few words that name what is checked may stand first. */
+const NAMED = "[^不沒没別别免研究怎如何哪什麼么誰谁跳略取]{0,8}";
+const CHECKING =
+  "(?:交叉(?:比[對对]|核[對对]|[驗验][證证])|核[對对]|查[證证]|核[實实]|(?:事[實实])?查核|" +
+  "(?:審核|审核|檢查|检查|驗證|验证|確認|确认)(?=[^\\n]{0,12}(?:[對对]不[對对]|正[確确]|[來来]源|[數数]字|事[實实]|真假)))";
+const WITH_PAGES = "[和跟與与]\\s*原?[網网][頁页]\\s*(?:一句一句)?(?:比[對对]|核[對对]|[對对])";
+const ORDER = new RegExp(
+  `^${POLITE}(?:${CHECKING}|${WITH_PAGES})|^${NAMED}(?:要|需要)再?${CHECKING}|^${NAMED}${WITH_PAGES}`
+);
+const ORDER_EN = new RegExp(
+  "^(?:please|also|just|now|finally|afterwards?|carefully|always|(?:can|could|would) you|i(?: want| need|['’]d like) you to|you should|(?:make|be) sure to|help me|let['’]?s|do an?|with an?|\\s)*" +
+    "(?:(?:verify|audit)(?=\\s*(?:$|please|it|this|these|them|that|the|its|my|your|every\\w*|all|each|numbers?|figures?|facts?|sources?|claims?|against|with)\\b|\\s*$)|" +
+    "(?:fact|double|cross)[- ]?check(?:ing)?|check\\b.{0,20}\\b(?:against|sources|facts|numbers|figures)|compare\\b.{0,20}\\bwith (?:the |its )?(?:web ?)?pages)\\b",
   "i"
 );
-/** Before the word, in the same part: it is turned down. */
-const NOT_CHECKED =
-  /不|無需|无需|無須|无须|[沒没]必要|[別别]|免|跳過|跳过|取消|略過|略过|\b(?:no|not|never|\w+n['’]?t|without|skip|cancel|avoid)\b/i;
-/** Before the word: how checking is done is what the research is about. A wish joined on after the question is a wish: 「怎麼選咖啡機並核對數字」. */
-const ABOUT_CHECKING = /如何|怎|為什麼|为什么|什麼是|什么是|\b(?:how|why|what)\b/i;
-const JOINED =
-  /^.*(?:並|并|然後|然后|而且|順便|顺便|再|\b(?:and|then)\b(?=\s+(?:then\s+)?[\w-]+\s+(?:the|its|it|all|every|each|this|these|them)\b))/i;
-/** After the word, or right before it: checking is the subject, 「驗證來源的方法」, 「研究事實查核」. */
-const CHECK_SUBJECT = /^.{0,8}(?:方法|技巧|流程|工具|步驟|步骤|方式|機構|机构|平台|制度|標準|标准|的重要)/;
-const RESEARCHED = /(?:研究|research(?: on)?)\s*(?:事[實实])?\s*$/i;
+/** After the word: it is the subject, already done, or turned down. */
+const NO_ORDER =
+  /^(?:[過过碼码]|的(?!話|话))|[清名]單|[清名]单|方法|技巧|流程|工具|步驟|步骤|方式|機構|机构|機制|机制|平台|制度|標準|标准|怎|如何|不[用要必需]|算了|\b(?:methods?|techniques?|process|tools?|organi[sz]ations?|is|are|how)\b/i;
+/** Joined on after a question, what is checked has to be the text's own facts: not 「如何採訪並查證新聞」. */
+const QUESTION = /如何|怎|為什麼|为什么|\b(?:how|why|what)\b/i;
+const OWN_FACTS = /[數数]字|[來来]源|[內内]容|[資资]料|事[實实]|\b(?:the|its|it|all|every|each|these|this|them)\b/i;
 /** The kind of research the user's own words ask for; null when they only say to research. The name 快速研究 with a doubt beside it asks for a full one. */
 export function askedResearchKind(userWords: string): ResearchKind | null {
   if (asksQuickResearch(userWords)) return "quick";
   const words = plainWords(userWords);
-  return QUICK.test(words) || MORE.test(words) || FULL.test(words) ? "full" : null;
+  return QUICK.test(words) || MORE.test(words) || FULL.test(words) || asksForCheck(userWords) ? "full" : null;
 }
 /** A message that only goes on with what was said before it: a yes, or another try. */
 const FOLLOWS =
@@ -153,25 +158,18 @@ const meant = (messages: readonly string[]): string => messages.find(message => 
 
 /** Whether the user's words ask for what is written to be compared with its pages. */
 export function asksForCheck(userWords: string): boolean {
-  // 「不要花太多時間核對」 says no to the check too, so that "no" is kept.
-  const words = userWords
+  const pieces = userWords
     .replace(AFTERWARDS, "")
     .replace(QUOTED, " ")
-    .replace(HARMLESS, said => (/花/.test(said) ? said : " "));
-  const parts = words.split(/[，,。.;；：:！!？?\n]/).map(part => part.trimEnd());
-  return parts.some((part, index) => {
-    const asked = CHECKED.exec(part);
-    if (!asked) return false;
-    const before = part.slice(0, asked.index);
-    const after = part.slice(asked.index + asked[0].length);
-    const joined = JOINED.exec(part)?.[0].length ?? 0;
-    return (
-      !NOT_CHECKED.test(before) &&
-      !ABOUT_CHECKING.test(joined > asked.index + asked[0].length ? before : before.slice(joined)) &&
-      !CHECK_SUBJECT.test(after) &&
-      !(!after && RESEARCHED.test(before)) &&
-      !REFUSED.test(parts[index + 1] ?? "")
-    );
+    .split(PIECES)
+    .map(piece => (piece ?? "").trim())
+    .filter(Boolean);
+  return pieces.some((piece, index) => {
+    const order = (ORDER.exec(piece) ?? ORDER_EN.exec(piece))?.[0];
+    if (!order) return false;
+    const after = piece.slice(order.length);
+    if (NO_ORDER.test(after) || REFUSED.test(pieces[index + 1] ?? "")) return false;
+    return !QUESTION.test(pieces[index - 1] ?? "") || OWN_FACTS.test(piece);
   });
 }
 

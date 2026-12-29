@@ -275,7 +275,7 @@ export class MultiResearch {
           ...(request.noOwnRequest ? { noOwnRequest: true as const } : {}),
           ...(request.noteStyle ? { noteStyle: request.noteStyle } : {}),
           ...(rewrite ? { rewrite: true } : {}),
-          ...(request.check ? { check: true as const } : {}),
+          ...(request.check || request.superseded ? { check: true as const } : {}),
           ...(request.referenceGroups?.length ? { referenceGroups: request.referenceGroups } : {}),
           // A brief (全部研究預覽) tried again stays a brief.
           ...(light ? { settled: request.settled } : {}),

@@ -191,7 +191,7 @@ export class ResearchStatus {
         ...(kept?.noOwnRequest ? { noOwnRequest: true as const } : {}),
         ...(kept?.noteStyle ? { noteStyle: kept.noteStyle } : {}),
         ...(sameBatch && kept?.rewrite ? { rewrite: true } : {}),
-        ...(kept?.check ? { check: true as const } : {}),
+        ...(sameBatch && kept?.check ? { check: true as const } : {}),
         ...(sameBatch && kept?.settled ? { settled: kept.settled } : {}),
         ...(referenceGroups?.length ? { referenceGroups } : {}),
         model

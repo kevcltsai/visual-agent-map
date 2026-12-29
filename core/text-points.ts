@@ -112,6 +112,9 @@ export const textPointsTokens = (calls: readonly { readonly cards: readonly unkn
     0
   );
 
+/** A sentence of a concept may be longer than a point: it has to be understood alone (28 English words, as the prompt says). */
+const SAYS_WIDTH = 190;
+
 /** The concepts that may stand on the card, as they are stored: the name in bold, then its sentence. */
 function concepts(said: readonly TextPoint[], target: TextPointsTarget): string[] {
   const kept: { name: string; says: string }[] = [];
@@ -120,7 +123,8 @@ function concepts(said: readonly TextPoint[], target: TextPointsTarget): string[
       [says],
       { ...target, above: [], under: [] },
       target.text,
-      kept.map(one => one.says)
+      kept.map(one => one.says),
+      SAYS_WIDTH
     );
     const named = goodName(name, [target.title, target.now, target.text]);
     if (good && !(named && kept.some(one => one.name === named))) kept.push({ name: named, says: good });

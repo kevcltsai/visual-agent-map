@@ -176,7 +176,8 @@ export function goodPoints(
   said: readonly string[],
   target: Pick<PointsTarget, "title" | "now" | "above" | "under">,
   asked: string,
-  elsewhere: readonly string[] = []
+  elsewhere: readonly string[] = [],
+  most = MAX_WIDTH
 ): string[] {
   const under = target.under.flatMap(card => [card.title, card.now]);
   // A number the AI knows by itself was looked up nowhere, and a card shows it like a fact.
@@ -186,7 +187,7 @@ export function goodPoints(
   for (const one of said) {
     const text = one.replace(/^(?:[-*•・]|\d+[.)、])\s*/, "").replace(/[。.]$/, "");
     const words = bare(text);
-    if (!words || used.has(words) || /[\r\n]/.test(text) || MARKUP.test(text) || widthOf(text) > MAX_WIDTH) continue;
+    if (!words || used.has(words) || /[\r\n]/.test(text) || MARKUP.test(text) || widthOf(text) > most) continue;
     if (!amountsIn(text).every(amount => known.has(amount))) continue;
     if (repeated(text, [target.now, ...under, ...elsewhere, ...good]) >= sameFrom(text)) continue;
     used.add(words);

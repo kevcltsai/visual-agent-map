@@ -311,9 +311,19 @@ function withNames(points: readonly string[], summary: string): string[] {
   return named.size ? points.map(point => named.get(letters(point)) ?? point) : [...points];
 }
 
+/** A preview that is a list and nothing else is the points of the card, not a text of its own. */
+export const isPointList = (preview: string): boolean =>
+  !!preview.trim() && !/!\[/.test(preview) && preview.split("\n").every(line => !line.trim() || LIST.test(line));
+/** Those that a text does not have in the same words. */
+export function notIn(text: string, points: readonly string[]): string[] {
+  if (!points.length) return [];
+  const said = letters(unmarked(plain(tidyText(text).replace(/\n/g, " "))));
+  return points.filter(point => !said.includes(letters(point)));
+}
+
 /**
  * The points of a card: the list under its sentence, else what its preview says, else its conclusion (pointsOfText). They stand beside
- * the card alone; its page has the text.
+ * the card; the page of its text begins with the text (LevelCards.of, `over`).
  */
 export function pointsOf(summary: string, preview: string, detail: string): string[] {
   const line = sentenceWithList(summary)?.lead ?? summary;

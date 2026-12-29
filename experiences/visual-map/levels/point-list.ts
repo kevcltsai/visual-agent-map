@@ -16,7 +16,13 @@ export const FEW_NAMES = 3;
 // Cut: says ui.level_points_more_0
 export const MOST_NAMES = 7;
 
-/** One left over is said itself: "1 more" takes the same line. `press`: what a point leads to; without it the card around the list answers. */
+/** One left over is said itself: "1 more" takes the same line. */
+const shownOf = (points: readonly string[], most: number): readonly string[] =>
+  points.length === most + 1 ? points : points.slice(0, most);
+/** The points that stand nowhere but over the text: those beyond what a card shows, and all of a card without a card above it. */
+export const withoutPlace = (points: readonly string[], top: boolean): readonly string[] =>
+  top ? points : points.slice(shownOf(points, MOST_POINTS).length);
+/** `press`: what a point leads to; without it the card around the list answers. */
 export function drawPoints(
   into: HTMLElement,
   points: readonly string[],
@@ -24,7 +30,7 @@ export function drawPoints(
   press?: (event: MouseEvent, point: string) => void
 ): HTMLElement {
   const list = into.createEl("ul", { cls: "vam-point-list" });
-  const shown = points.length === most + 1 ? points : points.slice(0, most);
+  const shown = shownOf(points, most);
   for (const point of shown) {
     const item = list.createEl("li", { attr: { dir: "auto" } });
     const [says, name = ""] = point.split(AFTER_NAME).reverse();

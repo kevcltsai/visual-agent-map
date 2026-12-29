@@ -203,6 +203,9 @@ function textsWith(
       kind: drawn?.querySelector(".vam-node-header > .vam-hypothesis-tag:not(.vam-card-markers)")?.textContent ?? "",
       below,
       bullets: bulletsIn(says, summary),
+      ...(Array.isArray(says.over) && !host.translated()
+        ? { over: (says.over as unknown[]).filter(each => typeof each === "string") }
+        : {}),
       parts: below.length ? [] : partsIn(id, says.beside),
       trust: ([1, 2, 3] as unknown[]).includes(item.trust) ? item.trust : undefined,
       depth: ([1, 2] as unknown[]).includes(item.depth) ? (item.depth as CardDepth) : 0,

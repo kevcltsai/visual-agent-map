@@ -201,6 +201,7 @@ function drawText(root: HTMLElement, card: LevelCard, actions: ReadingActions): 
   showTrust(paper, card.trust);
   const inside = paper.createDiv("vam-read-paper-in vam-hover-markdown");
   inside.dataset.vamCheckText = card.id;
+  if (card.over?.length) drawPoints(inside.createDiv("vam-read-points"), card.over);
   if (card.before) actions.markdown(card.before, inside.createDiv("vam-read-points"), card.id);
   if (card.body) actions.markdown(card.body, inside.createDiv("vam-read-body"), card.id);
   if (card.before || card.body || card.text) return;

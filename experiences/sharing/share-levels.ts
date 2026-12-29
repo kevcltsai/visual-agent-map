@@ -47,6 +47,7 @@ export function shareReadings(
     ])
   );
   const below = new Map<string, string[]>();
+  const above = new Map<string, string>();
   for (const { id, parentId } of [
     ...map.nodes,
     ...treeTextNodes(
@@ -54,7 +55,10 @@ export function shareReadings(
       map.nodes.map(({ id }) => id)
     ).attached
   ])
-    if (parentId) below.set(parentId, [...(below.get(parentId) ?? []), id]);
+    if (parentId) {
+      below.set(parentId, [...(below.get(parentId) ?? []), id]);
+      above.set(id, parentId);
+    }
   const host = {
     session: () => ({ map, notes: given, path: "" }),
     plain: () => ({ previewNote: (_id: string, note: Note) => note, lacksSummary: () => false }),
@@ -64,7 +68,11 @@ export function shareReadings(
   } as unknown as LevelViewHost;
   const cards = new LevelCards(
     host,
-    () => ({ kids: (id: string) => below.get(id) ?? [] }) as unknown as LevelTree,
+    () =>
+      ({
+        kids: (id: string) => below.get(id) ?? [],
+        parent: (id: string) => above.get(id) ?? null
+      }) as unknown as LevelTree,
     () => !tabs
   );
   // The trees of a picture book are not shown there, nor are one or two topics that stand alone: their names do not count.
@@ -94,6 +102,7 @@ export function shareReadings(
         ...(card.body && repeats(note.detail) ? { repeats: true as const } : {}),
         ...(card.points && repeats(note.preview) ? { previewRepeats: true as const } : {}),
         ...(card.bullets.length ? { bullets: [...card.bullets] } : {}),
+        ...(card.over ? { over: [...card.over] } : {}),
         ...(parts.length ? { parts } : {}),
         ...(beside.length ? { beside } : {})
       };

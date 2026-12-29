@@ -34,6 +34,8 @@ export interface LevelCard {
   below: ReadonlyArray<{ id: string; title: string }>;
   /** What stands on the right of it, a line each, in plain words (card-points.ts). */
   bullets: readonly string[];
+  /** Those of them that no place beside a card has room for: they stand over its text. */
+  over?: readonly string[];
   /** What stands before its text on the older page: the preview, never the points that stood on its right. */
   before?: string;
   /** What its own text has inside, by names that say something about it, for a card with nothing below it (card-words.ts). */

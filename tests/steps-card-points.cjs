@@ -126,10 +126,10 @@ test('what someone wrote as a list, or in a line or two, stands there as it is',
   assert.deepEqual(plain(pointsOf('X', '', '## 背景\n\n人少吃一餐。\n\n## 效果\n\n瘦 8 公斤。')), ['背景：人少吃一餐', '效果：瘦 8 公斤']);
 });
 
-const cardOf = note => {
+const cardOf = (note, { top = false } = {}) => {
   const notes = { get: id => (id === 'a' ? { title: 'A', detail: '', preview: '', ...note } : undefined) };
   const host = { session: () => ({ map: { nodes: [{ id: 'a', path: 'x/A.md' }] }, notes }), plain: () => ({ previewNote: (_, shown) => shown, lacksSummary: () => false }), mapCanvas: () => ({ cardEls: new Map() }), suggested: () => ({ cards: { textWithout: (_, text) => text } }), refs: () => ({ linked: { cardOf: () => undefined, titleOf: () => undefined } }) };
-  return new LevelCards(host, () => ({ kids: () => [] }), () => true).of('a');
+  return new LevelCards(host, () => ({ kids: () => [], parent: () => (top ? null : 'up') }), () => true).of('a');
 };
 const all = (root, name) => [...(root.classList?.contains(name) ? [root] : []), ...(root.children ?? []).flatMap(child => all(child, name))];
 const words = el => [el.textContent ?? el.text ?? '', ...(el.children ?? []).map(words)].join('');
@@ -179,6 +179,19 @@ test('the page of a text begins with the text: the points that stood on the righ
     assert.doesNotMatch(asked.join('\n'), /只限制時間/, `${name}, the older look`);
   }
   assert.match(cardOf({ summary: listed }).own, /只限制時間/, 'a card without a text has nothing else to read');
+});
+
+test('points without any other place stay over the text: those beyond what a card shows, and those of the top card; a preview that is a list is points', () => {
+  const list = n => `${LINE}\n\n${Array.from({ length: n }, (_, i) => `- 第${'一二三四五六七八九'[i]}件事`).join('\n')}`;
+  const over = (note, at) => plain(cardOf({ detail: RESEARCH, ...note }, at).over ?? []);
+  assert.deepEqual(over({ summary: list(7) }), [], 'seven stand on the card');
+  assert.deepEqual(over({ summary: list(9) }), ['第七件事', '第八件事', '第九件事']);
+  assert.deepEqual(over({ summary: list(9), detail: `${RESEARCH}\n\n第八件事` }), ['第七件事', '第九件事'], 'what the text has is not said over it');
+  assert.deepEqual(over({ summary: list(2) }, { top: true }), ['第一件事', '第二件事']);
+  const flow = page(cardOf({ summary: list(9), detail: RESEARCH }), { show: 'text', beside: 'text' });
+  assert.equal(all(all(flow, 'vam-read-points')[0], 'vam-point-list')[0].children.length, 3);
+  const outline = cardOf({ summary: LINE, preview: '- 只限制時間而且每天都要一樣\n- 不是人人適合，先問醫生', detail: '我想先試。' });
+  assert.deepEqual([outline.own.trim(), outline.bullets.length], ['我想先試。', 2]);
 });
 
 test('over a text stands the sentence of the card above, in the way back', () => {

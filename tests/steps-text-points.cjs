@@ -53,6 +53,8 @@ test('a name that cannot stand on a card is left out and its sentence stays; two
   for (const name of ['', 'x'.repeat(60), 'Rule of 73', 'See [[Private]]', 'Two\nlines', '!!']) same(used([{ name, says: said }]), [said], JSON.stringify(name));
   same(used([{ name: '**Blind spot**:', says: said }]), [`**Blind spot**: ${said}`], 'its own marks are not doubled');
   same(used([SAID[0], { ...SAID[1], name: SAID[0].name }]), LINES.slice(0, 1));
+  const long = `A sentence of a concept may be as long as this one here, because ${'it must stand '.repeat(6)}alone`;
+  same(used([{ name: 'Long', says: long }]), [`**Long**: ${long}`], 'as long as the prompt allows');
   const { parse } = load('core/steps/text-points/step.ts', { obsidian }).textPointsStep;
   same([...parse(JSON.stringify({ cards: [{ id: 'c1', points: [SAID[0], 'only words', { name: 'No sentence' }] }] }), { cards: [{ id: 'c1' }] }).values()], [[SAID[0]]]);
 });

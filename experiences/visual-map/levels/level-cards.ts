@@ -11,7 +11,8 @@ import { pressTag } from "../card-marks";
 import { marksOf, UNMARKED, UNRATED, type LevelCard } from "./level-face";
 import type { LevelTree } from "./level-tree";
 import type { LevelViewHost } from "./level-host";
-import { pointsOf } from "./card-points";
+import { isPointList, notIn, pointsOf } from "./card-points";
+import { withoutPlace } from "./point-list";
 import { MapWords, readWords, type CardPart, type NoteWords } from "./card-words";
 import type { LevelPicture } from "./level-picture";
 import { PlannedCards } from "./planned-cards";
@@ -112,11 +113,17 @@ export class LevelCards {
         : "";
     // The points stand on the right of the card; a page that has the text does not say them again over it (the owner, 2026-12-29:
     // 「點入內文，那一些大綱就會重複在 內文最上層。應該要隱藏」).
-    const before = body ? (said ? "" : preview) : points;
+    const before = body ? (said || isPointList(preview) ? "" : preview) : points;
     const own = this.once(`${id}|own`, [before, body], () => ownOf(before, body));
     const picture = this.pictureOf(id, own.own);
     const texts = [summary, said ? "" : (shown?.preview ?? ""), body ? note!.detail : ""] as const;
-    const bullets = this.once(`${id}|bullets`, texts, () => pointsOf(...texts));
+    const top = !tree.parent(id);
+    const { bullets, over } = this.once(`${id}|bullets`, [...texts, own.own, top], () => {
+      const given = pointsOf(texts[0], texts[1], "");
+      const bullets = given.length ? given : pointsOf(...texts);
+      // What has no place on the right would be gone without this.
+      return { bullets, over: body ? notIn(own.own, withoutPlace(given, top)) : [] };
+    });
     return {
       id,
       title: this.titleOf(id),
@@ -132,6 +139,7 @@ export class LevelCards {
       kind: drawn?.querySelector(".vam-hypothesis-tag")?.textContent ?? "",
       below,
       bullets,
+      ...(over.length ? { over } : {}),
       parts: this.template.beside(this.wordsOf(id, note?.detail ?? ""), this.titleOf(id)),
       trust: trustLevel(note),
       depth: cardDepth(note),

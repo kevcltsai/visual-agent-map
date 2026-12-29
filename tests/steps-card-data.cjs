@@ -106,7 +106,7 @@ test('1,000 made-up notes: the same text back, with CRLF and with a byte order m
 test('every property VAM reads or writes on a card has a place', () => {
   const known = new Set([...props.KEPT_PROPS, ...props.MOVED_PROPS, ...props.DROPPED_PROPS]);
   // Not on a card's note: the map file's own, words of other lists, and the marks of old AI cards (see isLegacyAiProps).
-  const other = new Set(['visual-agent-map', 'agent-map-cards-back', 'map-sources', 'ai-card', 'ai-update-mode', 'aliases', 'tags', 'cssclass']);
+  const other = new Set(['visual-agent-map', 'agent-map-cards-back', 'agent-map-parent-links', 'map-sources', 'ai-card', 'ai-update-mode', 'aliases', 'tags', 'cssclass']);
   const missing = new Set();
   const walk = dir => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap(item => ['node_modules', 'tests', 'scripts'].includes(item.name) || item.name.startsWith('.') ? [] : item.isDirectory() ? walk(path.join(dir, item.name)) : item.name.endsWith('.ts') ? [path.join(dir, item.name)] : []);
   for (const file of walk('.')) {

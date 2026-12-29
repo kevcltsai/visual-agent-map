@@ -56,11 +56,11 @@ async function settled(send, capMs) {
   clearTimeout(timer);
 }
 
-/** Runs headless Chrome over CDP with the colour scheme pinned to light, so the DOM does not depend on the OS appearance. */
-async function dumpDomLight(chrome, directory, url, timeoutMs = 60000, drive = undefined) {
+/** Runs headless Chrome over CDP with the colour scheme pinned to light, so the DOM does not depend on the OS appearance. `flags`: more switches for Chrome. */
+async function dumpDomLight(chrome, directory, url, timeoutMs = 60000, drive = undefined, flags = []) {
   const profile = path.join(directory, 'profile');
   const env = chromeEnv();
-  const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--use-mock-keychain', '--password-store=basic', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--window-size=1280,800', 'about:blank'], { stdio: 'ignore', detached: true, env }); // own process group, so cleanup can end Chrome's helper processes too
+  const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--use-mock-keychain', '--password-store=basic', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--window-size=1280,800', ...flags, 'about:blank'], { stdio: 'ignore', detached: true, env }); // own process group, so cleanup can end Chrome's helper processes too
   let timer;
   let stopped = false;
   let exitInfo = null;

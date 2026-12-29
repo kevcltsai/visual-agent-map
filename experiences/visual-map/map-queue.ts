@@ -75,14 +75,19 @@ export class MapQueue {
   }
   /**
    * A card dropped while notes are still being read is written after the read (the queue holds it). By then the view may be
-   * closed or showing another map, and the card is not where the drop saw it: the write is dropped, never applied to the wrong map.
+   * closed or showing another map: `later` then writes the new places into the map the card was dropped on, never into another one.
    */
-  enqueueDrop(work: () => Promise<void>): void {
+  enqueueDrop(work: () => Promise<void>, later?: () => () => Promise<void>): void {
     if (!this.notesLoading()) {
       this.enqueue(work);
       return;
     }
-    this.enqueueMapSession(work);
+    const isCurrent = this.captureMapSession(),
+      write = later?.();
+    this.enqueue(async () => {
+      if (isCurrent()) await work();
+      else await write?.();
+    });
   }
   captureViewSession(): () => boolean {
     const path = this.path;

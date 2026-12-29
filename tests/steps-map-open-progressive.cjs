@@ -882,3 +882,21 @@ test('while Obsidian starts, the tab says it is there once the cards are drawn; 
   assert.deepEqual(order, ['shown', 'read']);
   end(); await later;
 });
+
+test('a card dropped while reading keeps its place when the tab is closed at once: each drop counts, what moved since stays', async () => {
+  const h = await harness(), { view } = h;
+  const done = h.open();
+  await tick(); fireFrame();
+  const { path } = view, stored = JSON.parse(JSON.stringify(view.map)), [a, b, c] = stored.nodes;
+  view.plugin.repo.readableMaps = async () => [];
+  view.plugin.repo.updateMap = async (at, change) => { assert.equal(at, path); h.writes.push('late'); change(stored); };
+  const move = (id, x, y) => map => { Object.assign(map.nodes.find(node => node.id === id), { x, y }); };
+  const drop = edit => view.mapQueue.enqueueDrop(async () => { h.writes.push('drop'); }, () => view.mapWrite.laterPlaces(edit));
+  drop(move(a.id, 500, 600)); drop(move(b.id, 700, 800)); drop(move(a.id, 510, 610)); drop(move(c.id, 1, 2));
+  c.x = 9000;
+  view.closed = true; view.mapQueue.mapOpenEpoch++;
+  h.release(0, 1, 2);
+  await done; await h.chainDone();
+  assert.deepEqual(h.writes, ['late'], 'one write, not from the closed tab');
+  assert.deepEqual([a.x, a.y, b.x, b.y, c.x], [510, 610, 700, 800, 9000]);
+});

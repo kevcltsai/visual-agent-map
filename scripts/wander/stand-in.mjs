@@ -39,8 +39,9 @@ export function pointsFor(input) {
   try { const { content } = JSON.parse(input.split("\n")[0]).message; text = typeof content === "string" ? content : content.map(part => part.text ?? "").join("\n"); } catch { /* Sent as plain text. */ }
   const sent = JSON.parse(text.trimEnd().split("\n").findLast(line => line.startsWith("[{")) ?? "[]");
   const said = sent.map(({ id, title }, i) => ({ id, points: [`先抓${title}的上限`, "多看幾間再決定", "留三個月的現金", "合約先給懂的人讀過", "旺季前完成試營運", "每週對一次帳"].slice(0, [6, 1, 0][i % 3]) }));
-  // The points of a text have a name.
-  return sent.some(card => "text" in card) ? said.map(({ id, points }) => ({ id, points: points.map((says, i) => ({ name: `概念${"一二三四五六"[i]}`, says })) })) : said;
+  // Of a text every point is a concept here, and has a name.
+  const named = sent.some(card => "text" in card);
+  return said.map(({ id, points }) => ({ id, points: points.map((says, i) => ({ name: named ? `概念${"一二三四五六"[i]}` : "", says })) }));
 }
 function answer(input) {
   const out = fill(schema), keys = Object.keys(schema?.properties ?? {});

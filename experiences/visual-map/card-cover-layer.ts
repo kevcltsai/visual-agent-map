@@ -26,7 +26,7 @@ import { arrangeCover, coverFrameRatio, placeCoverFrame, sizeCoverBox } from "./
 import { type MapCanvas } from "./map-canvas";
 import { type CardFit } from "./card-fit";
 import { type TransactionEntry } from "./map-transaction";
-import { type MapWrite } from "./map-write";
+import { type MapWrite, type SeenText, keepNoteWords } from "./map-write";
 import { type MapSession } from "./session/map-session";
 /** The cover frame and image drawn on each card, so a redraw can remove them without searching the card. */
 const cardCovers = new WeakMap<HTMLElement, { frame: HTMLElement; img: HTMLImageElement; position: CoverPosition }>();
@@ -134,7 +134,8 @@ export class CardCoverLayer {
     frame: CoverFrame | null,
     look: Omit<CoverLook, "frame"> = {},
     width?: number,
-    text: Pick<NotePatch, "title" | "summary"> = {}
+    text: Pick<NotePatch, "title" | "summary"> = {},
+    seen?: SeenText
   ): Promise<TransactionEntry | null> {
     if (!this.map || !this.host.markersEditable(node)) return null;
     const link = this.coverLinked(node) ? undefined : this.coverPictureOf(node)?.path;
@@ -147,6 +148,7 @@ export class CardCoverLayer {
         await scoped.app.vault.process(file, content => withCoverLook(content, write));
         if (Object.keys(text).length) {
           const current = await scoped.readNote(path, this.map ?? undefined);
+          if (seen) text = keepNoteWords(current, text, seen);
           if (Object.keys(text).some(key => current[key as "title" | "summary"] !== text[key as "title" | "summary"])) {
             const typed = text.summary !== undefined && text.summary !== current.summary;
             await scoped.updateNote(path, {
@@ -181,14 +183,15 @@ export class CardCoverLayer {
     frame: CoverFrame | null,
     look: Omit<CoverLook, "frame">,
     width: number | undefined,
-    text: { title?: string; summary?: string }
+    text: { title?: string; summary?: string },
+    seen?: SeenText
   ): Promise<void> {
     const patch: Pick<NotePatch, "title" | "summary"> = {};
     // An empty title is never written (the dialog refuses it too); the old title stays.
     if (text.title?.trim() && !titleProblemText(text.title)) patch.title = text.title.trim();
     if (text.summary !== undefined) patch.summary = text.summary;
     // Both changes belong to the same transaction and share its exact write journal.
-    await this.changeTopicCoverFrame(node, frame, look, width, patch);
+    await this.changeTopicCoverFrame(node, frame, look, width, patch, seen);
     this.host.updateHistoryButtons();
   }
   /** The topic's cover picture (resource path) and its valid frame; null when it has no picture or the cover is off. */

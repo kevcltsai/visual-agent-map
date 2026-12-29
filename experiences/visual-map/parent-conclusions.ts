@@ -37,7 +37,13 @@ export interface ParentConclusionsHost {
   chatBusy(): boolean;
   mutate(work: () => Promise<void>): Promise<unknown>;
   freshNotesOf(ids: readonly string[]): Promise<Map<string, Note>>;
-  noteChange(node: MapNode, patch: NotePatch, sink: (entry: Action) => void): Promise<"written" | "discarded">;
+  /** `read`: the note the patch was made from; words typed there since stay. */
+  noteChange: (
+    node: MapNode,
+    patch: NotePatch,
+    sink: (entry: Action) => void,
+    read?: Note
+  ) => Promise<"written" | "discarded">;
   /** Other points of the same sentence and text are nothing new for the cards built on these: their marks follow, also in the undo. */
   pointsChanged(step: Action, changes: readonly PointsChange[]): Promise<Action>;
   /** An AI run or a merge holds the card, or it stands on a tab. */
@@ -242,8 +248,11 @@ export class ParentConclusions {
             }
             if (!stillAs(target, now, written) || !this.writable(node, notes, byId)) continue;
             const summary = accepted.get(target.id)!;
-            const outcome = await this.host.noteChange(node, { summary, aiDetail: "result" }, entry =>
-              entries.push(entry)
+            const outcome = await this.host.noteChange(
+              node,
+              { summary, aiDetail: "result" },
+              entry => entries.push(entry),
+              notes.get(node.id)
             );
             if (outcome === "written") {
               saved.add(target.id);

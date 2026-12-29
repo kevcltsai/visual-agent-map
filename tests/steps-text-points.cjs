@@ -448,6 +448,36 @@ test('the chat changes the sentence and copies the points the user wrote: they s
   same([pointsAreTheirs(now), from.pointsFromText(now), /One of mine/.test(now.detail)], [false, 'before', true], 'all of them asked anew: the words of the user are kept in the text');
 });
 
+test('every way an AI writes the sentence of a card and copies the points the user wrote leaves them the points of the user: a plain write, 「照改」, an edit of the file', async () => {
+  const mine = 'Mine.\n\n- One of mine\n- Two of mine', next = 'Shorter.\n\n- One of mine\n- Two of mine';
+  const { pointsAreTheirs } = load('core/card-points-reply.ts');
+  const { standingOf } = load('experiences/visual-map/quick-points.ts', { obsidian });
+  const { keptKey } = load('experiences/visual-map/chat-action-writer.ts', { obsidian });
+  const ways = {
+    result: (h, path) => h.repo.updateNote(path, { summary: next, aiDetail: 'result' }),
+    rewrite: (h, path) => h.repo.updateNote(path, { summary: next, aiDetail: 'rewrite' }),
+    letGo: async h => {
+      const seen = await h.note('a');
+      assert.equal(await h.view.chatTurns.writer.letGo({ nodeId: h.ids.a, patch: { summary: next }, seen: keptKey(seen) }), true);
+    },
+    file: async (h, path) => {
+      await h.app.vault.process(h.app.vault.getAbstractFileByPath(path), was => {
+        assert.ok(was.includes('Mine.'));
+        return h.repo.userWords.inEdit(path, was, was.replaceAll('Mine.', 'Shorter.'), { said: 'Make the sentence shorter' });
+      });
+    }
+  };
+  for (const [way, write] of Object.entries(ways)) for (const detail of ['', STORY]) {
+    const h = await built({ a: { summary: mine, summaryTextHash: 'manual', ...(detail ? { detail } : {}) } });
+    await write(h, h.node('a').path);
+    const now = await h.note('a');
+    same([now.summary, pointsAreTheirs(now), standingOf(now)], [next, true, detail ? 'theirs' : null], `${way}, ${detail ? 'with' : 'without'} a text`);
+  }
+  const h = await built({ a: { ...ours(mine), detail: STORY } });
+  await h.repo.updateNote(h.node('a').path, { summary: next, aiDetail: 'result' });
+  assert.equal(summaryOwner(await h.note('a')), 'ai', 'points of the AI stay those of the AI');
+});
+
 test('the chat writes the points of a researched card anew: they take the place of what its preview or its conclusion showed, the rest stays, and one undo brings it back', async () => {
   const h = await built({ a: RESEARCHED, b: { ...RESEARCHED, autoPreview: undefined } });
   const steps = 'Machines can seem to think.\n\n- First ask it to explain\n- Then ask what it never saw';

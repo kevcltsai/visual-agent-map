@@ -85,7 +85,8 @@ export class ConcludeMap {
       chatBusy: () => host.chatBusy(),
       mutate: work => host.plugin().mutate(work),
       freshNotesOf: ids => runs().freshNotesOf(ids),
-      noteChange: (node, patch, sink) => host.mapWrite().noteChange(node, patch, sink, true),
+      noteChange: (node, patch, sink, read) =>
+        host.mapWrite().noteChange(node, patch, sink, true, undefined, undefined, read),
       pointsChanged: async (step, changes) => {
         const { map } = host.session();
         if (!map) return step;

@@ -221,6 +221,25 @@ test('a card that went onto a tab meanwhile is left as it is', async () => {
   assert.equal(await h.said('Water'), whole(TREE[2].summary, 'Water'));
 });
 
+test('words typed at the very moment of the write stay: a new sentence keeps the card as it is, words elsewhere in the note are kept with the points', async () => {
+  const MINE = 'A line of my own.';
+  const h = await during(async h2 => {
+    const { vault } = h2.app, write = vault.process.bind(vault), typed = new Set();
+    const [beans, water] = ['Beans', 'Water'].map(title => h2.node(title).path);
+    vault.process = async (file, change) => {
+      if (!typed.has(file.path) && [beans, water].includes(file.path)) {
+        typed.add(file.path);
+        await write(file, text => (file.path === beans ? text.replaceAll(TREE[1].summary, 'Typed just now.') : `${text}\n${MINE}\n`));
+      }
+      return write(file, change);
+    };
+  });
+  assert.equal(await h.said('Beans'), 'Typed just now.');
+  assert.equal(await h.said('Water'), whole(TREE[2].summary, 'Water'));
+  const { vault } = h.app;
+  assert.ok((await vault.read(vault.getAbstractFileByPath(h.node('Water').path))).includes(MINE));
+});
+
 test('Stop and a closed map end the call; a failure leaves the cards, and the chat says so and how to try again', async () => {
   const waits = (_prompt, signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('stopped'))));
   for (const end of [h => h.view.conclude.points.stop(), h => { h.view.closed = true; }]) {

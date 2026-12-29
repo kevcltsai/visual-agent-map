@@ -57,6 +57,8 @@ export class CardTextEdit {
     left?: () => boolean;
     /** Where the caret goes on the next focus (a click in the text puts it there); cleared by typing. */
     caret?: number | null;
+    /** A card's title as its note had it when the field was first drawn. */
+    was?: string;
   } | null = null;
   /** The card summary being typed in place. `original` is what the card showed when the edit opened (blank for a placeholder). */
   inlineSummary: {
@@ -359,6 +361,7 @@ export class CardTextEdit {
   /** Draws the card title's field in place of the title text. */
   paintCardNameEdit(card: HTMLElement, node: MapNode, note: Note): HTMLInputElement {
     const edit = this.inlineName;
+    if (edit) edit.was ??= note.title;
     const input = this.createInlineNameInput(card, "vam-card-title-input", "", value => {
       // Esc on a topic that this field's own add just made: the add is cancelled, so no card and no note are left.
       if (value === null && edit?.created && edit.createdStep) {
@@ -392,7 +395,7 @@ export class CardTextEdit {
         this.saveTyped(
           node,
           input,
-          () => this.mapWrite.noteChange(node, { title: name }),
+          () => this.mapWrite.noteChange(node, { title: name }, undefined, false, undefined, { title: edit?.was }),
           () => this.notes.get(node.id)?.title === name,
           () => {
             this.inlineName = {
@@ -516,7 +519,15 @@ export class CardTextEdit {
           async () => {
             // A tab's text is no map change: nothing else asks for the paint that takes the field away.
             if (tab) await tab.save(value).then(() => this.renderAfterRelease());
-            else await this.mapWrite.noteChange(node, { summary: value, summaryTextHash: value ? SUMMARY_MANUAL : "" });
+            else
+              await this.mapWrite.noteChange(
+                node,
+                { summary: value, summaryTextHash: value ? SUMMARY_MANUAL : "" },
+                undefined,
+                false,
+                undefined,
+                { summary: state.original }
+              );
           },
           () => !tab && this.notes.get(node.id)?.summary === value,
           () => {

@@ -51,11 +51,11 @@ const everyRoute = run => {
     run(language, depth, `${language} ${depth} ${name}`, more);
 };
 
-test('off for everyone until the comparison with real AI has passed', () => {
-  assert.equal(S.DEFAULT_SETTINGS.followSummary, undefined);
-  assert.equal(M.settingsFromSaved(null).followSummary, undefined);
-  assert.equal(M.settingsFromSaved({ followSummary: 'yes' }).followSummary, undefined);
-  assert.equal(M.settingsFromSaved({ followSummary: true }).followSummary, true);
+test('on for everyone, also in a vault saved before it; only a saved false switches it off', () => {
+  assert.equal(S.DEFAULT_SETTINGS.followSummary, true);
+  assert.equal(M.settingsFromSaved(null).followSummary, true);
+  assert.equal(M.settingsFromSaved({ cliModel: 'm' }).followSummary, true);
+  assert.equal(M.settingsFromSaved({ followSummary: false }).followSummary, false);
 });
 
 test('every sentence the switch replaces still stands in a rule file: a reworded rule would quietly forbid the explanation again', () => {
@@ -176,7 +176,7 @@ function rig({ on = true, note = {}, settings = {} } = {}) {
   const view = Object.assign(Object.create(VisualAgentMapView.prototype), {
     plugin: {
       currentModelChoice: () => ({ model: 'm', reasoning: 'low' }),
-      settings: { ...S.DEFAULT_SETTINGS, language: 'en', cliModel: 'm', ...(on ? { followSummary: true } : {}), ...settings },
+      settings: { ...S.DEFAULT_SETTINGS, language: 'en', cliModel: 'm', followSummary: on, ...settings },
       repo: { readNote: async () => NOTE, readPlanBlock: async () => ({ kind: 'none' }) },
       topicRuns: { noteRuns: { holds: () => false }, start: async (_p, _k, { request }) => { calls.push(request); return { kind: 'written', result: {} }; } },
       confirmAiUsage: async (_model, run) => { await run(); return true; }

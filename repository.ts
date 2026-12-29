@@ -2105,7 +2105,7 @@ export class Repository {
    * the watch recognises exactly that write and puts VAM's version back.
    */
   readonly renameWatch = new RenameRepairWatch({
-    read: async path => this.cards.inFile(path, await this.app.vault.read(this.file(path))),
+    read: async path => (this.hasNote(path) ? this.app.vault.read(this.file(path)) : null),
     process: (path, change) =>
       this.app.vault.process(this.file(path), text => {
         const raw = this.cards.inFile(path, text);

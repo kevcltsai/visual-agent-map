@@ -54,7 +54,11 @@ export function truncateSummary(value: string, limit = SUMMARY_LIMIT): string {
     if (prefix[index + 1] > limit || prefix[index + 1] < floor) continue;
     const character = characters[index];
     if (SENTENCE_END.test(character) || (character === "." && /\s/.test(characters[index + 1] ?? "")))
-      return characters.slice(0, index + 1).join("");
+      // Nothing follows any more: a semicolon would say that the text broke off.
+      return characters
+        .slice(0, index + 1)
+        .join("")
+        .replace(/[；;]$/, mark => (mark === "；" ? "。" : "."));
   }
   // Room for the ellipsis (one unit) is kept inside the limit.
   let count = 0;

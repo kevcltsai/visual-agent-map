@@ -26,7 +26,7 @@ export interface CardAiHost extends TopicChatWindowHost {
   chatTurns(): Pick<ChatTurns, "applying" | "takeOver">;
   uiParts(): UiParts;
   hoverPreview(): Pick<HoverCard, "close">;
-  noteCheck(): Pick<NoteCheckHere, "off" | "last" | "start" | "open">;
+  noteCheck(): Pick<NoteCheckHere, "off" | "last" | "start" | "open" | "unchecked">;
 }
 
 /** Starts one card's work (TopicChatWindows.submitTopicChatNow): true when it started. */
@@ -414,7 +414,16 @@ export class CardAi {
         ? step.label === t("ui.synthesize_subtopics")
         : work.kind === "expand" && !unfinished);
     if (own) chat.markTurn({ replyUndo: { token: step } });
-    if (!unfinished) return;
+    if (!unfinished) {
+      // The card is open beside this reply, so the count of cards just done does not offer it.
+      if (work.kind === "research" && this.host.noteCheck().unchecked([entry.nodeId]).length)
+        chat.showChoices({
+          prompt: "",
+          picked: false,
+          options: [{ label: t("ui.note_check"), pick: () => void this.host.noteCheck().start(entry.nodeId) }]
+        });
+      return;
+    }
     if (own || work.kind !== "research" || !wrote)
       chat.appendLines([
         { status: "skipped", text: t(own ? "ui.card_task_partly_changed" : "ui.card_task_nothing_changed") }

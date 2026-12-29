@@ -3916,7 +3916,7 @@ export const en = {
   "ui.note_check_pick": "Check these sentences",
   "ui.note_check_pick_none": "The selection holds no whole sentence to check. Select a little more text.",
   "ui.note_check_pick_open_map": "Check these sentences (open the card's map first)",
-  "ui.note_check_many_title": "Check the selected cards",
+  "ui.note_check_many_title": "Check these cards",
   "ui.note_check_many_intro": "Only compares them with web pages and rewrites nothing.",
   "ui.note_check_many_start_0": "Check ({0})",
   "ui.note_check_many_skipped_0": "Left out: {0}",

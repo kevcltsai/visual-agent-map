@@ -3649,7 +3649,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.note_check_pick": "核对这几句",
   "ui.note_check_pick_none": "这段选不到完整的句子，请多选几个字。",
   "ui.note_check_pick_open_map": "核对这几句（先打开这张卡的思维导图）",
-  "ui.note_check_many_title": "核对选中的卡片",
+  "ui.note_check_many_title": "核对这些卡片",
   "ui.note_check_many_intro": "只对网页，不重写。",
   "ui.note_check_many_start_0": "核对 {0} 张",
   "ui.note_check_many_skipped_0": "这次不核对：{0}",

@@ -3649,7 +3649,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.note_check_pick": "核對這幾句",
   "ui.note_check_pick_none": "這段選不到完整的句子，請多選幾個字。",
   "ui.note_check_pick_open_map": "核對這幾句（先打開這張卡的心智圖）",
-  "ui.note_check_many_title": "核對選起來的卡片",
+  "ui.note_check_many_title": "核對這些卡片",
   "ui.note_check_many_intro": "只對網頁，不重寫。",
   "ui.note_check_many_start_0": "核對 {0} 張",
   "ui.note_check_many_skipped_0": "這次不核對：{0}",

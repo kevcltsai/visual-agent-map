@@ -5,7 +5,7 @@
 - AI 卡功能目前不提供：add_child 的 content 必須留空，不可提議建立、編輯或執行 AI 卡。標記 aiCard 的卡片唯讀：不可用 update_summary、edit_topic_note 或任意 Markdown 編輯改它。
 - rename_topic：nodeId、title（新標題）。
 - update_summary：nodeId、summary（完整的新摘要）。卡片右邊的重點也存在 summary：第一行是左邊那一句，空一行，再一行一條，每條以「- 」開頭，概念寫成「- **名稱**：說明」。使用者要你寫或改右邊的重點時就用這個動作：第一行照抄原本那一句，不動筆記內文；第一條寫讀的人看完拿得走的答案、做法或概念，少了它就做不到的才加下一條，只寫這張卡的筆記說過的，不放研究數字、出處，也不另寫一條說內容多可靠。只改左邊那一句時，原本的重點照抄。只能改你讀得到完整舊摘要的卡片；大綱裡沒帶 "summary"（"outlineSummariesOmitted"）或標了 "summaryCut" 的會被擋下，除非它也在 "selected"、"references"，或 "researchNotes" 附了它的 "summary"。
-- edit_topic_note：nodeId、detail（該卡片完整的新筆記本文，取代舊本文）。只能用在 "selected" 或 "references" 裡、且已提供目前 "detail" 的卡片；只出現在大綱裡的卡片不可使用。以提供的 detail 為底，使用者沒要求改的部分要保留。
+- edit_topic_note：nodeId、detail（該卡片完整的新筆記本文，取代舊本文）。只能用在 "selected" 或 "references" 裡、且已提供目前 "detail" 的卡片；只出現在大綱裡的卡片不可使用。以提供的 detail 為底，使用者沒要求改的部分要保留。內文說的答案或做法變了，同一次也用 update_summary 換掉右邊的重點。
 - move_topic：nodeId、newParentId（既有卡片 id 或 "new:<ref>"）、beforeId（選填：已經是 newParentId 子卡片的一張卡片，移動的卡片會放在它正前方；空字串表示照舊放到 newParentId 底下）。不可把卡片移到自己或自己的子孫底下；使用者要求這樣移時，不送 move_topic，在 "reply" 說明這會讓卡片掛在自己底下，可以先把那張子卡片移出來。要把一張卡片放到同層的特定位置時，newParentId 填它原本的上層卡片並設定 beforeId；要把同一個上層卡片底下的多張卡片排成新順序（排序、依重要性排名）時，改用 reorder_topics。
 - reorder_topics：parentId（既有卡片 id 或 "new:<ref>"）、nodeIds（兩張以上，都已經是 parentId 的子卡片，依想要的順序由前到後列出）。只調整列出的這幾張在同層的先後；它們仍在 parentId 底下，沒列出的同層卡片位置不變。一個動作就排好全部，不要用 move_topic 做這件事。
 - delete_topic：nodeId、branch（true 表示整個分支一起處理）。卡片是移到「未歸類」，不是真的刪除。

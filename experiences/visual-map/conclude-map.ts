@@ -55,7 +55,7 @@ export interface ConcludeMapHost {
   cardContext(): CardTaskContext;
   cardRuns(): CardRuns;
   mapWrite(): MapWrite;
-  treeAlignment(): Pick<TreeAlignment, "followSummaries">;
+  treeAlignment(): Pick<TreeAlignment, "followSummaries" | "followInUndo">;
   onTab(node: MapNode): boolean;
   repaints(): HeldRepaints;
   selection(): Pick<TopicSelection, "state">;
@@ -86,9 +86,11 @@ export class ConcludeMap {
       mutate: work => host.plugin().mutate(work),
       freshNotesOf: ids => runs().freshNotesOf(ids),
       noteChange: (node, patch, sink) => host.mapWrite().noteChange(node, patch, sink, true),
-      pointsChanged: async (changes, scope) => {
+      pointsChanged: async (step, changes) => {
         const { map } = host.session();
-        if (map) await host.treeAlignment().followSummaries(map, changes, scope);
+        if (!map) return step;
+        await host.treeAlignment().followSummaries(map, changes);
+        return host.treeAlignment().followInUndo(step, map, changes);
       },
       held: node =>
         host.cardRuns().holds(node, "write") || runs().isMerging(node.id) || runs().treeRunActive() || host.onTab(node),

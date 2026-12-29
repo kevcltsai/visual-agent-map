@@ -13,7 +13,7 @@ import {
 import type { ContentLanguage } from "../../i18n";
 import { joinSteps } from "../../map-history";
 import { isBookRoot, type MapDocument, type MapNode } from "../../map-model";
-import type { Note, NotePatch, Repository } from "../../repository";
+import type { Note, NotePatch } from "../../repository";
 import type { ModelChoice } from "../../ai/model-resolution";
 import type { ChatReplyStep } from "./merge-drafts";
 import type { Action, MapSession } from "./session/map-session";
@@ -38,8 +38,8 @@ export interface ParentConclusionsHost {
   mutate(work: () => Promise<void>): Promise<unknown>;
   freshNotesOf(ids: readonly string[]): Promise<Map<string, Note>>;
   noteChange(node: MapNode, patch: NotePatch, sink: (entry: Action) => void): Promise<"written" | "discarded">;
-  /** Other points of the same sentence and text are nothing new for the cards built on these: their marks follow. */
-  pointsChanged(changes: readonly PointsChange[], scope?: Repository): Promise<void>;
+  /** Other points of the same sentence and text are nothing new for the cards built on these: their marks follow, also in the undo. */
+  pointsChanged(step: Action, changes: readonly PointsChange[]): Promise<Action>;
   /** An AI run or a merge holds the card, or it stands on a tab. */
   held(node: MapNode): boolean;
   /** The AI may not write the card (AI lock, an old argument map). */

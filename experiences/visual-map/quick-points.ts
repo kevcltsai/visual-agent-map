@@ -354,14 +354,8 @@ export class QuickPoints {
           }
         });
       } finally {
-        if (changes.length) {
-          await this.host.pointsChanged(changes);
-          const back = changes.map(({ id, before, after }) => ({ id, before: after, after: before }));
-          entries.push({
-            undo: scope => this.host.pointsChanged(back, scope),
-            redo: scope => this.host.pointsChanged(changes, scope)
-          });
-        }
+        if (changes.length)
+          entries.splice(0, Infinity, await this.host.pointsChanged(joinSteps([...entries]), changes));
         if (entries.length) {
           if (joins) await reply.absorb(joinSteps(entries, options.label));
           // Another call of the same run: one undo takes back all of them, unless something was done in between.

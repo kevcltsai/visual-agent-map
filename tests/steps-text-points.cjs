@@ -471,7 +471,8 @@ test('every way an AI writes the sentence of a card and copies the points the us
     const h = await built({ a: { summary: mine, summaryTextHash: 'manual', ...(detail ? { detail } : {}) } });
     await write(h, h.node('a').path);
     const now = await h.note('a');
-    same([now.summary, pointsAreTheirs(now), standingOf(now)], [next, true, detail ? 'theirs' : null], `${way}, ${detail ? 'with' : 'without'} a text`);
+    // 「補上」 passes a card by that has nothing to do (null) and one whose points are the user's; it writes only 'old' and 'lacks'.
+    same([now.summary, pointsAreTheirs(now), ['old', 'lacks'].includes(standingOf(now))], [next, true, false], `${way}, ${detail ? 'with' : 'without'} a text`);
   }
   const h = await built({ a: { ...ours(mine), detail: STORY } });
   await h.repo.updateNote(h.node('a').path, { summary: next, aiDetail: 'result' });

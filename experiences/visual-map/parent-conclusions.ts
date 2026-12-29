@@ -31,13 +31,13 @@ export interface ParentConclusionsHost {
   chatBusy(): boolean;
   mutate(work: () => Promise<void>): Promise<unknown>;
   freshNotesOf(ids: readonly string[]): Promise<Map<string, Note>>;
-  noteChange(
+  /** `read`: the note the patch was made from; words typed there since stay. */
+  noteChange: (
     node: MapNode,
     patch: NotePatch,
     sink: (entry: Action) => void,
-    /** The note the patch was made from: words typed there since stay. */
     read?: Note
-  ): Promise<"written" | "discarded">;
+  ) => Promise<"written" | "discarded">;
   /** An AI run or a merge holds the card, or it stands on a tab. */
   held(node: MapNode): boolean;
   /** The AI may not write the card (AI lock, an old argument map). */

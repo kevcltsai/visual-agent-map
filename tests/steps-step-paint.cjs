@@ -96,18 +96,22 @@ test('what VAM itself wrote late into Map.md takes no undo step away; a change f
         const reread = async () => { view.mapSync.changed(repo.file(view.path)); await wait(900); return { undo: view.history.canUndo, paints }; };
         await repo.saveMap(view.path, structuredClone(view.map));
         const own = await reread();
+        await repo.writeMapSources(view.path, [{ kind: 'folder', path: '〔資料夾〕' }]);
+        const sources = await reread(), count = view.mapSourcesControl.mapSources.length; paints = 0;
         const other = structuredClone(view.map); other.nodes[1].x += 300;
         await repo.saveMap(view.path, other);
-        return { own, outside: await reread(), x: view.map.nodes[1].x === other.nodes[1].x };
+        return { own, sources, count, outside: await reread(), x: view.map.nodes[1].x === other.nodes[1].x };
       })()`);
       assert.deepEqual(seen.own, { undo: true, paints: 0 });
+      assert.ok(seen.sources.undo && seen.sources.paints > 0, 'the data sources changed: the header says so, the undo step stays');
+      assert.equal(seen.count, 1);
       assert.equal(seen.outside.undo, false);
       assert.ok(seen.outside.paints > 0 && seen.x, 'a card moved outside is shown where it stands now');
     });
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });
 
-test('a step of a run leaves the keyboard where it is and waits while the user presses', { timeout: 120000 }, async t => {
+test('a step of a run leaves the keyboard where it is and waits while the user presses or types a name', { timeout: 120000 }, async t => {
   const chrome = findChrome();
   assert.ok(chrome || !process.env.CI, 'CI has no Chrome to look at the map with');
   if (!chrome) return t.skip('no Chrome on this machine; CI has one');
@@ -123,12 +127,22 @@ test('a step of a run leaves the keyboard where it is and waits while the user p
         card().focus();
         const first = card(); await write('〔第一次〕'); canvas.renderForRun(); await wait(700);
         const focus = { replaced: card() !== first, kept: document.activeElement === card() };
+        const button = () => view.contentEl.querySelector('.vam-toolbar button'), pressed = button();
         const second = card(); view.cardTextEdit.pointerHeld = true;
         await write('〔第二次〕'); canvas.renderForRun(); await wait(700);
-        const held = card() === second; view.cardTextEdit.pointerHeld = false; await wait(700);
-        return { focus, held, after: card() !== second && card().textContent.includes('〔第二次〕') };
+        const held = card() === second && button() === pressed; view.cardTextEdit.pointerHeld = false; await wait(700);
+        const after = card() !== second && card().textContent.includes('〔第二次〕');
+        const label = () => view.contentEl.querySelector('.vam-boundary-label-input');
+        view.summaries.editBoundaryLabel('frame'); label().value = '〔打到一半〕';
+        await write('〔第三次〕'); canvas.renderForRun(); await wait(700);
+        const typed = [label()?.value, document.activeElement === label(), view.map.canvasItems.find(item => item.id === 'frame').label];
+        label().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); view.render(); await wait(250);
+        // A step that fails half way must not leave the map waiting for it for ever.
+        const place = view.levels.hideCards; view.levels.hideCards = () => { view.levels.hideCards = place; throw new Error('〔壞掉〕'); };
+        await write('〔第四次〕'); canvas.renderForRun(); await wait(700);
+        return { focus, held, after, typed, failed: !view.stepPaint.sweep && card().textContent.includes('〔第四次〕'), told: window.wrong.length };
       })()`);
-      assert.deepEqual(seen, { focus: { replaced: true, kept: true }, held: true, after: true });
+      assert.deepEqual(seen, { focus: { replaced: true, kept: true }, held: true, after: true, typed: ['〔打到一半〕', true, '〔外框的名字〕'], failed: true, told: 1 });
     });
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });

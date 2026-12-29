@@ -35,6 +35,8 @@ export interface MapSyncHost {
   bookStructurePanel(): BookStructurePanel;
   deletedMap(): DeletedMap | null;
   render(): void;
+  /** The map's own data sources: they stand in Map.md and are read with the notes. */
+  mapSources(): readonly unknown[];
 }
 
 /** Follows what happens to the open map's files from outside: a change, a move or rename, a deletion. */
@@ -145,7 +147,8 @@ export class MapSync {
           });
         }
         if (!isCurrent()) return;
-        const shown = (): string => JSON.stringify(Array.from(this.session.notes));
+        const shown = (): string =>
+          JSON.stringify([Array.from(this.session.notes), own ? this.host.mapSources() : null]);
         const before = only || own ? shown() : null;
         await this.mapWrite.hydrate(isCurrent, undefined, undefined, only);
         if (!isCurrent() || before === shown()) return;

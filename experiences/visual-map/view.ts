@@ -1040,7 +1040,7 @@ export class VisualAgentMapView extends ItemView {
         !this.cardTextEdit.namingCard &&
         !this.textNodes.editingTextId &&
         !this.textNodes.linkingTextId &&
-        !this.summaries.pendingSummary &&
+        !this.summaries.drawing &&
         !this.imageAnchors.placing &&
         !this.imageAnchors.picking &&
         !this.canvasImageLayer.noteEdit &&
@@ -1470,6 +1470,7 @@ export class VisualAgentMapView extends ItemView {
       chapterReview: () => this.chapterReview,
       bookStructurePanel: () => this.bookStructurePanel,
       deletedMap: () => this.deletedMap,
+      mapSources: () => this.mapSourcesControl?.mapSources ?? [],
       render: () => this.render()
     }));
   }
@@ -2566,6 +2567,7 @@ export class VisualAgentMapView extends ItemView {
   private finishStep(): void {
     this.plugin.syncOutline(this.map, this.notes, this);
     this.edgeLayer.drawEdges();
+    this.mapCamera.painted();
     this.guide.refresh();
     this.afterPaint();
   }

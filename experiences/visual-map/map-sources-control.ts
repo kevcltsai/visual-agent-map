@@ -56,7 +56,7 @@ export interface MapSourcesControlPorts {
 
 export class MapSourcesControl {
   /** This map's saved data sources (`map-sources`), loaded with the map; the toolbar button and its panel draw from it. */
-  private mapSources: MapSource[] = [];
+  mapSources: MapSource[] = [];
   /** Folders outside the vault for the open map (device-local list; never shown with their paths). */
   private externalSources: ExternalSource[] = [];
   private externalStatuses = new Map<string, ExternalRowStatus>();

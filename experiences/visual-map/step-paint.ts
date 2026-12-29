@@ -39,6 +39,8 @@ interface Built {
   top: string;
 }
 interface Sweep {
+  /** The header is still to be drawn, and what moved to be put in its place. */
+  begin: boolean;
   /** The cards still to compare. */
   left: MapNode[];
   /** Those that came out different, by id. */
@@ -161,16 +163,36 @@ export class StepPaint {
   follow(): boolean {
     const shown = this.shown();
     if (!shown) return false;
-    this.shift(shown);
     if (this.sweep) {
       const now = new Map(shown.map(node => [node.id, node]));
       this.sweep.left = this.sweep.left.flatMap(node => now.get(node.id) ?? []);
-      return (this.again = true);
+      this.again = this.sweep.begin = true;
+    } else {
+      this.sweep = { begin: true, left: shown, changed: [], replaced: false, worked: 0 };
+      this.next(0);
     }
-    this.sweep = { left: shown, changed: [], replaced: false, worked: 0 };
-    this.header();
-    this.next(0);
+    if (!this.busy()) this.guarded(() => this.begin(shown));
     return true;
+  }
+  /** A press or a word being typed goes first: what is replaced under it would lose it. */
+  private busy(): boolean {
+    const canvas = this.host.mapCanvas();
+    return canvas.pointerHeld || canvas.typingNow();
+  }
+  private begin(shown: MapNode[]): void {
+    if (!this.sweep) return;
+    this.sweep.begin = false;
+    this.shift(shown);
+    this.header();
+  }
+  /** Something that fails half way leaves cards nobody follows any more: the whole map is drawn instead, and the error is told. */
+  private guarded(work: () => void): void {
+    try {
+      work();
+    } catch (error) {
+      this.redraw();
+      throw error;
+    }
   }
   /** The cards to compare; null when a redraw of the whole map is needed. */
   private shown(): MapNode[] | null {
@@ -194,16 +216,20 @@ export class StepPaint {
     this.timer = window.setTimeout(() => {
       this.timer = null;
       if (this.host.closed()) this.stop();
-      else this.step();
+      else this.guarded(() => this.step());
     }, wait);
   }
   private step(): void {
     const { sweep, host } = this;
     if (!sweep) return;
     const canvas = host.mapCanvas();
-    // A press or a word being typed goes first: a card replaced under it would lose it.
-    if (canvas.pointerHeld || canvas.typingNow()) return this.next(LOOK_AGAIN_MS);
+    if (this.busy()) return this.next(LOOK_AGAIN_MS);
     const from = performance.now();
+    if (sweep.begin) {
+      const shown = this.shown();
+      if (!shown) return this.redraw();
+      this.begin(shown);
+    }
     if (sweep.left.length) this.compare(sweep, from + SLICE_MS);
     if (sweep.changed.length >= PLACED_AT_ONCE || (!sweep.left.length && sweep.changed.length)) {
       const shown = this.shown();
@@ -243,10 +269,14 @@ export class StepPaint {
           const fits = pass.pendingCardFits ?? [];
           const { length } = fits;
           this.last = null;
-          host.renderNode(node, cut);
-          const fresh = canvas.cardEls.get(node.id);
-          canvas.cardEls.set(node.id, old);
-          fits.length = length;
+          let fresh: HTMLElement | undefined;
+          try {
+            host.renderNode(node, cut);
+          } finally {
+            fresh = canvas.cardEls.get(node.id);
+            canvas.cardEls.set(node.id, old);
+            fits.length = length;
+          }
           if (fresh && fresh !== old) {
             host.cardCoverLayer().releaseCardCover(fresh);
             fresh.remove();

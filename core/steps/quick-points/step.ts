@@ -3,8 +3,8 @@ import { instructionLanguageOf, type ContentLanguage } from "../../../i18n";
 import { clip } from "../../clip";
 import { estimateMapChatTokens } from "../../map-chat-tokens";
 import { renderTemplate, type StepDefinition } from "../../step-runner";
-import aimEn from "../_shared/points-aim.en.md";
-import aimZh from "../_shared/points-aim.zh.md";
+import aimEn from "./aim.en.md";
+import aimZh from "./aim.zh.md";
 import promptEn from "./prompt.en.md";
 import promptZh from "./prompt.zh.md";
 

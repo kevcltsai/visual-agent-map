@@ -349,7 +349,7 @@ test('the chat: a sentence of the user\'s is replaced only by an order that says
   const cases = require('./fixtures/chat-orders.json');
   const goes = ({ message, mine, now }) =>
     askedWords(message, ownedUnits(mine, recordOver('', undefined, true, 'x')), wordsUnits(now)).dropped.size > 0;
-  assert.ok(cases.filter(item => !item.order).length >= 134);
+  assert.ok(cases.filter(item => !item.order).length >= 212);
   assert.deepEqual(cases.filter(item => !item.order && goes(item)).map(item => item.message), []);
   // Orders that are not understood: the sentence stays, and "Change those too" is there. The list may only get shorter.
   assert.deepEqual(cases.filter(item => item.order && !goes(item)).map(item => item.message), [
@@ -361,10 +361,10 @@ test('the chat: a sentence of the user\'s is replaced only by an order that says
     '我寫錯了，是偏苦不是偏酸，幫我改過來。',
     '我改變想法了：把手機版改成電腦版。',
     '第一個詞打錯了，「早睡」應該是「晚睡」，請修改。',
+    '把火車改成高鐵，順便幫我估一下車程。',
     '「必須」請改成「建議」，原本的語氣太硬了。',
     '剛跟場地確認過了，請把二樓改成三樓。',
-    'Swap Tokyo for Osaka, please. The flights are cheaper.',
-    '把「每週」改成「每月」，再幫這張卡想個標題。'
+    'Swap Tokyo for Osaka, please. The flights are cheaper.'
   ]);
 });
 

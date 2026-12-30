@@ -61,44 +61,46 @@ const TAIL =
   /(?:\s*(?:吧|喔|哦|啦|就好了?|就可以了?|就行了?|即可|謝謝|谢谢|please|thanks|thank you|instead|in (?:this|that|the|my) (?:card|note|sentence|line|text)|for me)\s*)+$/i;
 const POLITE_TAIL = /\s*(?:好嗎|好吗|可以嗎|可以吗|嗎|吗)$/;
 
-// What another clause may be and leave the order standing. One that is none of these may take it back, so nothing is replaced.
+// What another clause may be and leave the order standing: whole clauses, from a short list. Any other may take it back, so nothing is replaced.
 const HERE = "(?:這|这|那|此)一?(?:[句段行][話话]?|裡|里|邊|边|張(?:卡片?)?|张(?:卡片?)?)";
-/** "The sentence on the rent, ...": what the order is about. */
-const TOPIC = new RegExp(`^[^]{0,16}${HERE}(?:裡面?|里面?|的話|的话)?$`);
+/** "The sentence on the rent, change A to B": what the order is about. Only right before it, where it is held against the sentence. */
+const TOPIC = new RegExp(`^[^不沒没別别誰谁]{0,16}${HERE}(?:裡面?|里面?|的話|的话)?$`);
 const REST_STAYS =
   /^(?:(?:但是?|而|至於|至于)?(?:其[他餘余]|別的|别的|剩下)(?:的|字|句子?|段落?|部分|內容|内容|地方|文字)*(?:都|就|請|请|一律|全部|先)*(?:不要?[動动改變变]|[別别][動动改]|不用[動动改]|照[舊旧]|照原[樣样]|[維维]持原?[樣样]?|保留|保持(?:原[樣样]|不[變变])|一[樣样])(?:它|了|到|就好|即可)*|(?:but |and )?(?:please )?(?:leave|keep) (?:all )?(?:the rest|everything else|the others?)(?: (?:alone|as (?:it )?is|as they are|the same|unchanged|untouched))?|(?:but |and )?(?:please )?(?:don['’]?t|do not) (?:change|touch) (?:the rest|anything else|the others?))$/i;
+/** "I got that wrong", "the rise in this sentence is wrong". That somebody else did is a report. */
 const MISTAKEN =
-  /^([^]*?)是?我?(?:剛剛|刚刚|剛才|刚才|前面|不小心)?(?:[寫写打弄搞說说講讲記记看][錯错反]|筆誤|笔误)了?$/;
-/** Whose mistake it was is said of the sentence or by the one who wrote it; "the editor got it wrong, changed A to B" is a report. */
+  /^([^不沒没別别他她你您]*?)是?我?(?:剛剛|刚刚|剛才|刚才|前面|不小心)?(?:[寫写打弄搞說说講讲記记看][錯错反]|筆誤|笔误)了?$/;
 const wasMistaken = (text: string): boolean =>
   MISTAKEN.test(text) &&
-  (/^(?:剛|刚|前面|不小心|[寫写打弄搞說说講讲記记看筆笔]|是?我)|我[寫写打弄搞說说講讲記记看]/.test(text) ||
-    new RegExp(HERE).test(text));
+  (/^(?:剛|刚|前面|不小心|[寫写打弄搞說说講讲記记看筆笔])|我/.test(text) || new RegExp(HERE).test(text));
 /** "Let me correct something: change A to B". */
 const OPENS = /^(?:我|幫我|帮我|請|请)?(?:要|想)?再?(?:改|修改|更正|修正)(?:一下|一個地方|一个地方|這句|这句)?$/;
 const BECAUSE = /^(?:因為|因为|畢竟|毕竟|because\b|since\b)/i;
 const BETTER =
   /^(?:這樣|这样|改完)?[會会]?(?:比較|比较|才|更)(?:清楚|好|順|顺|通順|通顺|準確|准确|正確|正确|對|对|合理|精準|精准|符合事實|符合事实)$/;
 const THEN = /^(?:(?:並且?|并且?|然後|然后|順便|顺便|另外|還有|还有|再|也)[\s，,]*)+|^(?:and|then|also)\s+/i;
+/** One more piece of work that has nothing to do with whether the change is right. */
 const REQUEST =
-  /^(?:在[^]{1,8})?(?:補|补|加|寫[一個]|写[一个]|下[一個个]|檢查|检查|校對|校对|潤|润|順一?[下過]|顺一?[下过]|翻[譯译成]|縮短|缩短|精簡|精简|整理|排版|想[一個个]|估|列[出成]|重寫|重写)|^[幫帮]?[整這这][張张][^]{0,3}(?:下|加|補|补|寫|写)|^(?:add|check|proofread|shorten|translate|tidy|polish|rewrite)\b/i;
-/** An account of the change itself is asked beside an order only when it is tied to it: "and say why". */
-const TELL = /^(?:說明|说明|解釋|解释|告訴我|告诉我|寫出|写出|explain|tell me|say)/i;
-/** What makes a clause something else than a request: a doubt, an objection, a question. */
+  /^[幫帮]?(?:在?(?:[整這这]張卡?片?|[整这]张卡?片?|下面|後面|后面|最後|最后))?(?:再|也)?(?:補上?|补上?|加上?|寫|写|下|檢查|检查|校對|校对|找|想|列|改|重寫|重写)(?:出|一下)?(?:[一兩两三]?[個个段張张份句])?(?:新的?|簡短的?|简短的?)?(?:標題|标题|例子|錯字|错字|標點|标点|圖|图|圖表|图表|表格|摘要|重點|重点|清單|清单|背景|背景說明|背景说明)(?:就好)?$|^(?:順一?下|顺一?下|潤一?下|润一?下|翻[譯译]?成(?:英文|中文|日文)|縮短(?:一點)?|缩短(?:一点)?|精簡(?:一點|一下)?|精简(?:一点|一下)?)(?:其他段落|其他部分)?$|^(?:add|check|fix|write)(?: for)?(?: me)?(?: (?:a|an|the|one|two|any))?(?: (?:short|new))? (?:title|heading|example|examples|summary|checklist|table|typos|spelling|grammar)(?: below| too| as well)?$/i;
+/** An account of the change is asked beside an order only when it is tied to it: "and say why". */
+const TELL =
+  /^(?:(?:說明|说明|解釋|解释|寫出|写出|告訴我|告诉我)(?:一下)?(?:原因|理由|為什麼|为什么|出處|出处|來源|来源)?|(?:explain|say|tell me) (?:why|the reason))$/i;
+/** What makes a reason something else than one. */
 const DOUBT =
-  /不|沒|没|別|别|勿|未|無|无|反對|反对|誰|谁|什麼|什么|哪|是否|如果|假如|要是|[回還还][來来原]|之前|\b(?:not?|never|who|what|whether|which|if|back|before|against|instead)\b|n['’]t\b/i;
+  /反對|反对|同意|說|说|誰|谁|什麼|什么|哪|是否|如果|假如|要是|\b(?:who|what|whether|which|if|said|says?)\b/i;
 
 /** Whether a clause beside an order leaves it standing. `bare`: that order could as well report a change, so less is taken for granted. */
-function harmless({ text, asks }: Clause, bare: boolean): boolean {
-  if (REST_STAYS.test(text) || TOPIC.test(text) || wasMistaken(text) || OPENS.test(text) || BETTER.test(text))
-    return true;
+function harmless({ text, asks }: Clause, bare: boolean, ahead: boolean): boolean {
   if (asks) return false;
+  if (REST_STAYS.test(text) || wasMistaken(text) || OPENS.test(text) || BETTER.test(text)) return true;
+  if (TOPIC.test(text)) return ahead;
   const said = text.replace(PLEASE, "").replace(THEN, "").replace(PLEASE, "").replace(TAIL, "");
-  if (ordersOf(said, false).some(order => !(order.kind === "change" && order.bare && !bare))) return true;
-  if (!bare && BECAUSE.test(text)) return true;
-  if (DOUBT.test(said.replace(/[「『“"][^「」『』“”"]*[」』”"]/g, ""))) return false;
   if (THEN.test(text) && (TELL.test(said) || REQUEST.test(said))) return true;
-  return !bare && REQUEST.test(said);
+  if (bare) return false;
+  if (BECAUSE.test(text)) return !DOUBT.test(text);
+  return (
+    REQUEST.test(said) || ordersOf(said, false).some(order => order.kind === "change" && !order.bare && !!order.from)
+  );
 }
 
 const TAKE = "(?:把|將|将)";
@@ -174,7 +176,8 @@ export function ordersIn(message: string): Order[] {
     const about = TOPIC.test(before) ? before : "";
     const wrong = MISTAKEN.exec(before)?.[1] ?? "";
     for (const order of ordersOf(text.trim(), !others.length)) {
-      if (!others.every(item => harmless(item, order.kind === "change" && !!order.bare))) continue;
+      if (!others.every(item => harmless(item, order.kind === "change" && !!order.bare, item === clauses[index - 1])))
+        continue;
       orders.push(
         order.kind === "change" ? { ...order, from: order.from || wrong, ...(about ? { about } : {}) } : order
       );

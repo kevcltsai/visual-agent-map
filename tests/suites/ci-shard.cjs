@@ -232,6 +232,7 @@ test('merge-pr: nothing merges without the pass of a checker on this very conten
   assert.match(checkerRefusal(7, 'h', code, { old: '過' }, none), /other content/);
   assert.equal(checkerRefusal(7, 'h', code, { old: '過' }, commit => commit === 'old'), '');
   assert.match(checkerRefusal(7, 'h', code, { a: '過', b: '不過' }, () => true), /did not pass/);
+  assert.equal(checkerRefusal(7, 'h', code, { a: '不過', b: '過' }, () => true), '');
   assert.match(checkerRefusal(7, 'h', ['CLAUDE.md'], {}, none), /no checker/);
   assert.equal(checkerRefusal(7, 'h', ['docs/a.md', 'README.md'], {}, none), '');
   assert.match(checkerRefusal(7, 'h', code, null, none), /cannot be read/);
@@ -251,6 +252,8 @@ test('merge-pr: nothing merges without the pass of a checker on this very conten
     git('checkout', '-q', 'main'); save('c.txt', 'three\n'); git('update-ref', 'refs/remotes/origin/main', 'main');
     git('checkout', '-q', 'work'); git('merge', '-q', '--no-edit', 'main'); const synced = git('rev-parse', 'HEAD');
     assert.equal(sameChange(dir, seen, synced), true, 'merging main keeps the pass');
+    assert.equal(sameChange(dir, seen, save('b.txt', '  two\n')), false, 'spaces count too');
+    git('reset', '-q', '--hard', synced);
     assert.equal(wayBack(dir, synced), false);
     git('checkout', '-q', 'main'); save('c.txt', 'worse\n'); git('update-ref', 'refs/remotes/origin/main', 'main');
     git('revert', '--no-edit', 'HEAD'); assert.equal(wayBack(dir, 'HEAD'), true, 'a plain revert needs no checker');

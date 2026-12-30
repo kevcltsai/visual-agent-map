@@ -229,21 +229,23 @@ export function goodName(name: string, given: readonly string[]): string {
 /**
  * The points that may stand on the card, in their order: how many is for the AI to say, by what a reader would get wrong without them
  * (the owner, 2026-12-29: 「我不要寫死三句重點」). Numbers: only those in `asked` and on the cards. `elsewhere`: the points of the cards
- * written with it.
+ * written with it. `lead`: `said` starts with the point the AI wrote first, what the card is after (steps/quick-points/aim): an answer
+ * shares the words of the sentence beside it, so only the very words of the title or the sentence take it away (not likeness).
  */
 export function goodPoints(
   said: readonly string[],
   target: Pick<PointsTarget, "title" | "now" | "above" | "under">,
   asked: string,
   elsewhere: readonly string[] = [],
-  most?: number
+  most?: number,
+  lead = true
 ): string[] {
   const under = target.under.flatMap(card => [card.title, card.now]);
   // A number the AI knows by itself was looked up nowhere, and a card shows it like a fact.
   const known = new Set([target.title, target.now, asked, ...target.above, ...under].flatMap(amountsIn));
   const used = new Set([bare(target.title), bare(target.now)]);
   const good: string[] = [];
-  for (const one of said) {
+  for (const [at, one] of said.entries()) {
     const text = one.replace(/^(?:[-*•・]|\d+[.)、])\s*/, "").replace(/[。.]$/, "");
     const words = bare(text);
     if (
@@ -256,7 +258,8 @@ export function goodPoints(
       continue;
     if (!amountsIn(text).every(amount => known.has(amount))) continue;
     const beside = [...elsewhere, ...good].filter(point => !mirrored(text, point));
-    if (repeated(text, [target.now, ...under, ...beside]) >= sameFrom(text)) continue;
+    const left = lead && at === 0 ? [] : [target.now];
+    if (repeated(text, [...left, ...under, ...beside]) >= sameFrom(text)) continue;
     used.add(words);
     good.push(text);
   }
@@ -272,8 +275,9 @@ export function saidPoints(
   most?: number
 ): string[] {
   const kept: SaidPoint[] = [];
-  for (const { name, says } of said) {
-    const [good] = goodPoints([says], target, given, [...elsewhere, ...kept.map(one => one.says)], most);
+  for (const [at, { name, says }] of said.entries()) {
+    const beside = [...elsewhere, ...kept.map(one => one.says)];
+    const [good] = goodPoints([says], target, given, beside, most, at === 0);
     const named = goodName(name, [target.title, target.now, given]);
     if (good && !(named && kept.some(one => one.name === named))) kept.push({ name: named, says: good });
   }

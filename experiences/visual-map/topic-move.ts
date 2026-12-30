@@ -694,6 +694,8 @@ export class TopicMove {
     if (node) this.mapCamera.focusNode(node);
   }
   private async copySelected(target: MapNode): Promise<void> {
-    await this.crossMapPaste.copyBranches(this.topicRemoval.selectedRoots(), target, {});
+    // The relations between two copied cards come along, as in a paste; copyBranches leaves out the others.
+    const relations = this.map?.topicRelations ?? [];
+    await this.crossMapPaste.copyBranches(this.topicRemoval.selectedRoots(), target, { relations });
   }
 }

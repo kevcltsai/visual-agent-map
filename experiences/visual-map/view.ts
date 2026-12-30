@@ -2427,13 +2427,10 @@ export class VisualAgentMapView extends ItemView {
         copied: !!sessionFor(this.plugin).getReference()
       },
       splitOffered: () => !!node && this.knowledgeRefLayer.split.offered(node),
-      analysisRole: id => analysisRoles(this.map?.nodes ?? []).get(id) ?? null,
-      note: id => this.notes.get(id),
+      ...this.cardContext.cardFacts(),
       isMerging: id => this.runAvailability.isMerging(id),
       aiWriting: id => this.topicRemoval.aiWriting(id),
-      titles: ids => ids.map(id => this.notes.get(id)?.title ?? id).join(t("ui.list_separator")),
       stylesEditable: !!node && this.topicProperties.markersEditable(node),
-      aimMap: !!this.map?.aim,
       summaryFieldOffered: () => {
         const note = node ? this.notes.get(node.id) : undefined;
         return (
@@ -3383,6 +3380,7 @@ export class VisualAgentMapView extends ItemView {
       anchorContextText: (...args) => this.anchorContextText(...args),
       planBlocks: () => this.planBlocks,
       topicIntegration: () => this.topicIntegration,
+      quickResearch: () => this.treeProof.levels,
       render: step => this.renderChanged(step),
       closed: () => this.closed
     }));
@@ -3403,8 +3401,7 @@ export class VisualAgentMapView extends ItemView {
       backgroundHooks: (key, node) => this.backgroundHooks(key, node),
       startSynthesis: (...args) => this.synthesisDialog.startSynthesis(...args),
       mapWrite: () => this.mapWrite,
-      noteRecord: () => this.noteRecord,
-      researchAll: () => this.researchAll
+      noteRecord: () => this.noteRecord
     }));
   }
   private topicChatWindowsState?: TopicChatWindows;
@@ -3427,6 +3424,7 @@ export class VisualAgentMapView extends ItemView {
       chat: () => this.chat,
       chatTurns: () => this.chatTurns,
       uiParts: () => this.uiParts,
+      cardActionContext: node => this.cardActionContext(node),
       hoverPreview: () => this.hoverPreview,
       noteCheck: () => this.noteCheck,
       researchStageClock: () => this.researchStageClock
@@ -3818,7 +3816,9 @@ export class VisualAgentMapView extends ItemView {
           moveTopic: (...args) => this.topicMove.moveTopic(...args),
           chatMoveBefore: (...args) => this.topicMove.chatMoveBefore(...args),
           chatReorderChildren: (...args) => this.topicMove.chatReorderChildren(...args),
-          removeToUnassignedEntry: (...args) => this.topicRemoval.removeToUnassignedEntry(...args)
+          removeToUnassignedEntry: (...args) => this.topicRemoval.removeToUnassignedEntry(...args),
+          removalHeldBy: (...args) => this.topicRemoval.removalHeldBy(...args),
+          setFolded: (...args) => this.layoutControls.setFolded(...args)
         }),
         locks: () => this.runAvailability,
         history: () => this.historyTravel,

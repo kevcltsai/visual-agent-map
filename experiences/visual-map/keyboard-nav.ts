@@ -310,11 +310,10 @@ export class KeyboardNav {
       // The key is taken (F2 would otherwise rename the open file) and says why.
       if (entry.availability.reasonKey === CARD_ACTION_REASONS.plainTab)
         return () => void (event?.repeat || new Notice(t("ui.card_action_off_plain_tab")));
-      // The picked cards stay picked, so the key would look dead.
-      if (id === "remove-selected") {
-        const { reasonKey, reasonArgs = [] } = entry.availability;
+      // The picked cards stay picked, and a card AI is writing stays on the map: the key would look dead.
+      const { reasonKey, reasonArgs = [] } = entry.availability;
+      if (id === "remove-selected" || reasonKey === "ui.remove_selected_ai_writing_0")
         return () => void new Notice(t(reasonKey, ...reasonArgs));
-      }
       return null;
     }
     return () => entry.action.run({ ...this.host.cardActionContext(target), surface: "key" }, options);

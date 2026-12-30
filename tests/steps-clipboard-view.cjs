@@ -373,6 +373,19 @@ test('P4 Copy to…: the copy keeps the "copy" suffix; only a paste keeps the ti
   assert.match(h.contents.get(kept.path), /title: Leaf\n/);
 });
 
+test('Copy to… takes the relation between two copied cards along, like a paste; one to a card that stays behind is left out', async () => {
+  const h = await harness();
+  const { leaf, other, root } = h.ids;
+  h.map().topicRelations = [{ kind: 'supports', from: leaf, to: other, description: 'why' }, { kind: 'supports', from: leaf, to: root }];
+  await h.repo.saveMap(MAP, h.map());
+  h.view.selection.replaceMulti([leaf, other]);
+  const before = new Set(h.map().nodes.map(n => n.id));
+  await h.view.topicMove.copySelected(h.map().nodes.find(n => n.id === root));
+  const copy = title => h.map().nodes.find(n => !before.has(n.id) && h.notes().get(n.id).title === title).id;
+  const made = h.map().topicRelations.filter(r => !before.has(r.from) || !before.has(r.to));
+  assert.deepEqual(JSON.parse(JSON.stringify(made)), [{ kind: 'supports', from: copy('Leaf copy'), to: copy('Other copy'), description: 'why' }]);
+});
+
 test('hypothesis-leaning: pasting writes the leaning and strength with the note; an old v1 hypothesis without leaning pastes as undecided; a topic carrying one stays plain', async () => {
   const h = await harness();
   h.view.selection.setSelected(h.ids.root);

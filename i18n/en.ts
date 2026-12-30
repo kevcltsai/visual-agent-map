@@ -1027,6 +1027,7 @@ export const en = {
     'The AI rewrote the summary of "{0}". You can undo it; the old note is kept until you close Obsidian.',
   "ui.summary_rewrite_failed_0": 'The summary of "{0}" was not rewritten; your text is unchanged.',
   "ui.summary_rewrite_changed_meanwhile_0": '"{0}" changed meanwhile, so the new summary was not saved.',
+  "ui.summary_rewrite_stopped_0": "Stopped. The summary of “{0}” was not changed.",
   "ui.summary_unsure_backed_up_0":
     '{0} summary(ies) of unknown origin were updated. To get the old text back, right-click the card before you close Obsidian and choose More > "Open the earlier version".',
   "ui.export_or_share_map": "Export or share map",
@@ -1063,9 +1064,9 @@ export const en = {
   "ui.tree_change_why_below_0": 'Below: "{0}" changed',
   "ui.tree_change_why_below_0_1": 'Below: "{0}" and {1} cards in all changed',
   "ui.tree_change_why_basis": "A card below was added or removed",
-  "ui.tree_change_next_synthesize_0": 'Next: run "Synthesize" on "{0}", or press "Proofread all"',
+  "ui.tree_change_next_synthesize_0": 'Next: run "Synthesize into this card" on "{0}", or press "Proofread all"',
   "ui.tree_change_next_proof": 'Next: press "Proofread all"',
-  "ui.tree_change_next_self": 'Next: run "Synthesize" on this card, or press "Proofread all"',
+  "ui.tree_change_next_self": 'Next: press "Synthesize into this card", or press "Proofread all"',
   "ui.tree_change_next_below_0": 'Next: handle "{0}" below first, or press "Proofread all"',
   "ui.tree_change_next_unlock": 'Next: to let AI change it, click "Locked" on the card',
   "ui.tree_change_next_edit": "Next: open the card and edit the text yourself",
@@ -1091,8 +1092,8 @@ export const en = {
   "ui.remove": "Remove",
   "ui.move_to": "Move to…",
   "ui.copy_to": "Copy to…",
-  "ui.synthesize": "Synthesize",
-  "ui.synthesize_0_topics": "Synthesize {0} cards",
+  "ui.synthesize": "Synthesize into a new card",
+  "ui.synthesize_0_topics": "Synthesize {0} cards into a new card",
   "ui.merge": "Merge",
   "ui.merge_needs_two": "Select at least 2 cards to merge",
   "ui.merge_needs_same_parent": "Only cards under the same parent (or all top-level cards) can be merged",
@@ -1142,7 +1143,8 @@ export const en = {
   "ui.research_one_topic": "Research 1 card",
   "ui.delete_selected": "Delete selected",
   "ui.remove_selected_topics": "Remove selected cards",
-  "ui.remove_selected_ai_writing_0": '"{0}" is being researched; remove it when that finishes',
+  "ui.remove_selected_ai_writing_0":
+    'AI is still working on "{0}". Wait until it finishes, or stop it first, then remove the card.',
   "ui.selected_branches_leave_the_map_their_notes_move_to_unassign":
     "Selected branches leave the map; their notes move to the Unassigned folder and can be restored.",
   "ui.confirm_removal": "Confirm removal",
@@ -1302,6 +1304,7 @@ export const en = {
   "ui.card_ask_ai": "Ask AI about the selected card",
   "ui.card_ai_expand_note": "Split it into subcards",
   "ui.card_ai_synthesize_note": "Turn the subcards' findings into a conclusion, written into this card's note",
+  "ui.card_ai_synthesize": "Synthesize into this card",
   "ui.card_ai_merge": "Merge",
   "ui.card_ai_merge_note_0": "Hold {0}, click another card under the same parent, then press Merge",
   "ui.card_ai_no_children": "No subcards yet: use Expand above first",
@@ -1422,7 +1425,7 @@ export const en = {
     "The AI task exceeded {0} minutes. VAM attempts to interrupt it to avoid prolonged resource use. Incomplete results are not applied; try a smaller task, or raise the limit in Settings → Advanced → AI task time limit.",
   "ui.synthesize_0_source_topics_ai_reads_their_full_knowledge_and":
     "Synthesize {0} selected cards. Choose full content or summaries below in this window; the new top-level card is created directly and you can undo it.",
-  "ui.synthesize_setup": "Synthesize, choose a direction first…",
+  "ui.synthesize_setup": "Synthesize into a new card, choose a direction first…",
   "ui.delete_0": "Delete “{0}”",
   "ui.delete_map_intro": "You can undo this until you close this Obsidian tab; after that, look in the trash.",
   "ui.delete_map_only": "Delete only the map",
@@ -1810,7 +1813,7 @@ export const en = {
   "ui.map_chat_do_move_before_0_1": "Move “{0}” in front of “{1}”",
   "ui.map_chat_do_reorder_0_1": "Put {1} cards under “{0}” in a new order",
   "ui.map_chat_skip_not_sibling": "the card to go in front of is not under that parent",
-  "ui.map_chat_do_delete_0": "Move “{0}” to Unassigned",
+  "ui.map_chat_do_delete_0": "Remove “{0}” from the map; its note goes to Unassigned",
   "ui.map_chat_do_edit_book_plan_0": "Change the plan of {0} cards",
   "ui.map_chat_do_edit_book_structure_0": "Change the structure of the book plan: {0} changes",
   "ui.map_chat_do_edit_book_thread": "Change the thread of the book plan",
@@ -1939,7 +1942,8 @@ export const en = {
   "ui.map_chat_do_select_0": "Select {0} cards",
   "ui.map_chat_do_research": "Start a full research of the selected cards",
   "ui.map_chat_do_expand_0": "Add new subcards to {0} cards with AI",
-  "ui.map_chat_do_synthesize": "Synthesize the selected cards (your message is the direction; no dialog opens)",
+  "ui.map_chat_do_synthesize_into_0": "Synthesize the cards below “{0}” into that card",
+  "ui.map_chat_do_synthesize_new_0": "Synthesize {0} cards into a new card",
   "ui.map_chat_model_suffix_0": " ({0})",
   "ui.map_chat_model_separator": ", ",
   "ui.map_chat_do_merge_0": "Merge the selected cards into “{0}”",
@@ -2323,10 +2327,6 @@ export const en = {
   "ui.shallow_research_did_not_start": "Quick research did not start.",
   "ui.shallow_research_progress": "Quick research",
   "ui.shallow_research_stopped": "stopped",
-  "ui.shallow_research_top_left_0": 'Only the subcards were researched; "{0}" was not part of it.',
-  "ui.shallow_research_done_0": "Quick research updated cards: {0}.",
-  "ui.shallow_research_retry_0":
-    "To try them again, select “{0}” and press “Retry failed cards” in the toolbar next to it.",
   "ui.research_task": "Research task",
   "ui.codex_cli_path": "Codex CLI path",
   "ui.vam_uses_this_executable_to_start_codex_app_server": "VAM uses this executable to start codex app-server.",
@@ -3613,6 +3613,8 @@ export const en = {
   "ui.map_chat_pictures_blocked_0":
     ". Pictures not shown, because the file is missing or VAM could not confirm where they come from: {0}",
   "ui.map_chat_code_blocked": ". Some code blocks or web tags are kept as plain text",
+  "ui.map_chat_synthesize_bare_0":
+    "{0} of the subcards have not been researched, so only what they say now is used. To research them first, use “Synthesize into this card” in the card’s AI menu.",
   "ui.map_growing_0_1": "{0} cards so far. Writing the branch “{1}”",
   "ui.map_growing_stopped_0": "Stopped. The {0} finished cards stay on the map; it is not complete.",
   "ui.map_growing_done_0": "{0} cards written. Finishing…",
@@ -3693,7 +3695,6 @@ export const en = {
   "ui.topic_chat_close": "Close card chat",
   "ui.topic_chat_research": "Research",
   "ui.topic_chat_expand": "Expand",
-  "ui.topic_chat_synthesize": "Synthesize",
   "ui.topic_chat_you_0": "You · {0}",
   "ui.topic_chat_suggest_research":
     "Research this card: add the viewpoints, counterexamples and recent facts it does not cover yet.",
@@ -3771,6 +3772,7 @@ export const en = {
     "This is the final question: it is answered by synthesizing the other cards, so it is not researched itself.",
   "ui.topic_chat_source_text":
     "This answer drew on your data sources, so you see its changes before they are made; please use the AI chat in the left sidebar.",
+  "ui.topic_chat_synthesize": "Synthesize",
   "ui.exchange_reason_invalid_line_0": "it is not a valid OPML or FreeMind outline (line {0})",
   "ui.exchange_reason_note_too_long_0_1": "the note on line {0} is longer than {1} characters",
   "ui.exchange_reason_note_start_0":
@@ -4738,7 +4740,6 @@ export const en = {
   "ui.research_skip_filled_0": "have content but no web source {0}",
   "ui.research_failed_cards_0": "Failed: {0}.",
   "ui.research_failed_cards_0_1": "Failed: {0} and others, {1} cards in all.",
-  "ui.research_cards_stopped_0": "You stopped {0}; its content is as it was.",
   "ui.research_summary_max_title_0_1":
     "Detailed summary limit ({0}–{1} Chinese characters; in English, 0.6 words each)",
   "ui.research_summary_max_problem_0_1": "Enter a whole number from {0} to {1}",

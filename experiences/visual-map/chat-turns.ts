@@ -13,6 +13,7 @@ import type VisualAgentMapPlugin from "../../main";
 import type { MapSession } from "./session/map-session";
 import type { MapWrite } from "./map-write";
 import type { MapLayout } from "./map-layout";
+import type { LayoutControls } from "./layout-controls";
 import type { MapCamera } from "./map-camera";
 import type { TopicCreate } from "./topic-create";
 import type { TopicMove } from "./topic-move";
@@ -47,7 +48,7 @@ import { ChatReplyBatch } from "./chat-reply-batch";
 import { ChatReplyLater } from "./chat-reply-later";
 import { ChatReplyLayout } from "./chat-reply-layout";
 import { ChatReplyLoop } from "./chat-reply-loop";
-import { ChatTurnState } from "./chat-turn-state";
+import { ChatTurnState, type TurnHandOver } from "./chat-turn-state";
 import { ChatUndo } from "./chat-undo";
 import { ChatWriteBatch, type ChatWriteBatchHost } from "./chat-write-batch";
 import { ChatWriteGate, type ChatWriteGateHost } from "./chat-write-gate";
@@ -98,7 +99,8 @@ export interface ChatTurnMap {
     ReturnType<ChatCombineHost["cards"]>;
   tree(): Pick<TopicCreate, "addNode"> &
     Pick<TopicMove, "moveTopic" | "chatMoveBefore" | "chatReorderChildren"> &
-    Pick<TopicRemoval, "removeToUnassignedEntry">;
+    Pick<TopicRemoval, "removeToUnassignedEntry" | "removalHeldBy"> &
+    Pick<LayoutControls, "setFolded">;
   /** Which cards may be written now, and their notes as the vault has them. */
   locks(): Pick<
     RunAvailability,
@@ -553,6 +555,11 @@ export class ChatTurns {
   apply(...args: Parameters<ChatReplyLoop["applyMapChatActions"]>): ReturnType<ChatReplyLoop["applyMapChatActions"]> {
     return this.replyLoop.applyMapChatActions(...args);
   }
+  /** The rest of a reply of another tab, with what its turn had. */
+  applyFrom(turn: TurnHandOver, ...args: Parameters<ChatTurns["apply"]>): ReturnType<ChatTurns["apply"]> {
+    this.state.takeOver(turn);
+    return this.apply(...args);
+  }
   /** What was typed while a reply was applied is sent now, or given back. */
   flushSteers(send: boolean): void {
     this.conversation.flushSteers(send);
@@ -924,9 +931,11 @@ export class ChatTurns {
           ),
       moveTopic: (node, parent) => map.tree().moveTopic(node, parent),
       removeToUnassignedEntry: (node, branch, adopterId) => map.tree().removeToUnassignedEntry(node, branch, adopterId),
+      removalHeldBy: (node, branch) => map.tree().removalHeldBy(node, branch),
       chatMoveBefore: (node, parent, before) => map.tree().chatMoveBefore(node, parent, before),
       chatReorderChildren: (parent, ids) => map.tree().chatReorderChildren(parent, ids),
       arrangeAll: target => show.layout().arrangeAll(target),
+      setFolded: (id, folded) => map.tree().setFolded(id, folded),
       focusNode: target => show.camera().focusNode(target),
       flushChatRender: () => show.flushRender(),
       readChatFile: path => map.readFile(path),

@@ -301,9 +301,13 @@ export interface ChatWriterPorts {
   noteChange(node: MapNode, patch: NotePatch, kept?: (kept: KeptOfUser) => void): Promise<"written" | "discarded">;
   moveTopic(node: MapNode, parent: MapNode): Promise<void>;
   removeToUnassignedEntry(node: MapNode, branch: boolean, adopterId?: string): Promise<TransactionEntry | undefined>;
+  /** Why the card (or its branch) may not leave the map now: AI is writing one of them. Null when it may. */
+  removalHeldBy(node: MapNode, branch: boolean): string | null;
   chatMoveBefore(node: MapNode, parent: MapNode, before: MapNode): Promise<boolean>;
   chatReorderChildren(parent: MapNode, ids: string[]): Promise<void>;
   arrangeAll(map: MapDocument): void;
+  /** Folds or unfolds a card the way its own button does. */
+  setFolded(id: string, folded: (node: MapNode) => boolean): Promise<void>;
   focusNode(target: MapNode): void;
   flushChatRender(): void;
   readChatFile(path: string): Promise<{ file: TFile; text: string; editor: Editor | null } | null>;
@@ -524,11 +528,8 @@ export class ChatActionWriter {
         if (!node) return gone;
         if (!this.map.nodes.some(item => item.parentId === node.id)) return skipped("ui.map_chat_skip_no_children");
         const collapsed = action.kind === "collapse_topic";
-        await this.ports.mapChange(map => {
-          const target = map.nodes.find(item => item.id === node.id);
-          if (target) target.collapsed = collapsed;
-          this.ports.arrangeAll(map);
-        });
+        if (!!node.collapsed === collapsed) return done;
+        await this.ports.setFolded(node.id, () => collapsed);
         return done;
       }
       case "auto_layout":
@@ -683,6 +684,9 @@ export class ChatActionWriter {
         const sourceRefusal = sourceFileRefusal(node);
         if (sourceRefusal) return sourceRefusal;
         if (this.ports.isMerging(node.id)) return skipped("ui.map_chat_skip_merge_locked");
+        // Before the check for a changed card: what the AI writes there now changes it too, and "send it again" would not help.
+        const busy = this.ports.removalHeldBy(node, action.branch);
+        if (busy) return { status: "skipped", reason: busy };
         const changed = await this.chatTopicStale(node.id, baseline.topicHashes);
         if (changed) return changed;
         const removed = await this.ports.removeToUnassignedEntry(node, action.branch);

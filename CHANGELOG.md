@@ -3,13 +3,24 @@
 ## [Unreleased]
 
 - "Research all" and "Re-research all" are one window now. It opens on the cards nobody researched yet; "All" is the row below. Before you start, it says how many cards already have content and are rewritten, how many keep their text, and where the old version is.
-- The "AI" menu of a card says what a quick or full research does with the text the card already has.
+- The "AI" menu and the right-click menu of a card say what a research does with the text the card already has.
 - Deleting a map right after one of its notes was renamed or moved no longer says that the map file can't be found. The map was deleted all along.
 - When the system's trash refuses one note, deleting a map takes nothing away and says which note it was. Before, the map and the other notes were gone and could not be put back.
 - Back on a map whose linked card changed while you were on another tab, its lines and tree frames are where they belong.
 - A copy of a tree takes the pictures along whose lines lead to its cards.
 - In the chat, two ways of asking for a better text no longer let the AI turn a sentence of yours round: "I don't think this reads well, change it" and "make clear why up turned into down".
 - Exporting a card with a very long title: the note opens with the whole title, because the file name can only hold part of it.
+
+### The same function does the same, wherever you start it
+
+- Quick research is one thing everywhere: right-click, the "AI" menu, "Research all", an outline import and every retry. From the "AI" menu it no longer opens the chat, so several cards can run at once. An import now follows your picture and video switches and adds charts, and a retry stays a quick one.
+- "Synthesize" says where the result goes before you press it: "Synthesize into this card", or "Synthesize 3 cards into a new card". In the chat it also says when subcards were not researched yet.
+- "Rewrite summary with AI" can be stopped, and offers Undo when it is done.
+- When you ask the chat for a new mind map while AI is working on this one, the new map opens in its own tab and the work goes on.
+- Folding a card from the chat leaves the other cards where you put them.
+- A card AI is still writing is not removed, whoever asks; you are told to wait or stop it first.
+- "Copy to…" keeps the relations between the copied cards.
+- "Open as mind map" on a file replaces the map you are looking at, not the first tab.
 
 ### Your notes and Obsidian's graph
 

@@ -1,3 +1,4 @@
+import { onceRequest, onceWords } from "./multi-research-request";
 import { providerReason } from "../../ai/plain-error";
 import { summaryOwner } from "../../core/detail-ai-hash";
 import { errorMessage } from "../../core/error-message";
@@ -61,6 +62,8 @@ export interface ResearchBatch {
   chartOwner?: AbortSignal;
   /** `referenceGroups` holds the map's sources as read just now: the batch does not read them again. */
   sourcesRead?: boolean;
+  /** Shared with the caller, which may have told of an unreadable template block already. */
+  gate?: { shown: boolean };
   /** Hears each card as it comes out (succeeded, failed or stopped); a throw here never touches the batch. */
   onCard?: (topic: ChatWorkTopic) => void;
 }
@@ -274,6 +277,8 @@ export class MultiResearch {
           requirements: request.requirements,
           ...(request.noOwnRequest ? { noOwnRequest: true as const } : {}),
           ...(request.noteStyle ? { noteStyle: request.noteStyle } : {}),
+          // What the user asked for this once goes along, so a retry does the same job.
+          ...onceRequest(onceWords(request)),
           ...(rewrite ? { rewrite: true } : {}),
           ...(request.check || request.superseded ? { check: true as const } : {}),
           ...(request.referenceGroups?.length ? { referenceGroups: request.referenceGroups } : {}),
@@ -532,7 +537,7 @@ export class MultiResearch {
             }
           : undefined;
         try {
-          const gate = { shown: false };
+          const gate = batch.gate ?? { shown: false };
           markStarted();
           // However a card ends, the cards that wait for it hear it.
           const heard =

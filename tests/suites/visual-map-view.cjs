@@ -740,15 +740,15 @@ integrationTest('select mode: the narrow bar names Merge / Research by count, ke
   const countBar = view.selectionBar.renderSelectionBar(selectionDom()('div'));
   assert.equal(countBar.children[0].text, '3 selected'); assert.match(countBar.children[0].attrs['aria-label'], /^Selected 3: /, 'the names moved to the aria-label');
   const { translate } = load('i18n.ts');
-  assert.equal(translate('zh-TW', 'ui.synthesize_0_topics', 3), '整合 3 張卡片'); assert.equal(translate('zh-TW', 'ui.research_0_topics', 3), '研究 3 張卡片');
+  assert.equal(translate('zh-TW', 'ui.synthesize_0_topics', 3), '把 3 張整合成一張新卡片'); assert.equal(translate('zh-TW', 'ui.research_0_topics', 3), '研究 3 張卡片');
   // Everything the old panel had that the bar does not show is in More.
   view.selectionState.applySelectionChange(view.selection.replaceMulti(['a', 'b', 'c']));
   const bar = view.selectionBar.renderSelectionBar(selectionDom()('div'));
   const entries = recordMenus(view)(bar.children.find(child => child.classes.has('vam-selection-more')));
-  assert.deepEqual(entries.map(entry => entry.title), ['Synthesize 3 cards', 'Synthesize, choose a direction first…', 'Join them as they are, without AI', 'Copy to…', 'Add frame', 'Add summary bracket', 'Lock from AI', 'Delete notes, keep titles and summaries', 'Delete selected']);
+  assert.deepEqual(entries.map(entry => entry.title), ['Synthesize 3 cards into a new card', 'Synthesize into a new card, choose a direction first…', 'Join them as they are, without AI', 'Copy to…', 'Add frame', 'Add summary bracket', 'Lock from AI', 'Delete notes, keep titles and summaries', 'Delete selected']);
   view.selectionState.applySelectionChange(view.selection.replaceMulti(['a']));
   const single = recordMenus(view)(view.selectionBar.renderSelectionBar(selectionDom()('div')).children.find(child => child.classes.has('vam-selection-more')));
-  assert.equal(single.find(entry => entry.title === 'Synthesize').disabled, true, 'integration needs two topics');
+  assert.equal(single.find(entry => entry.title === 'Synthesize into a new card').disabled, true, 'integration needs two topics');
 });
 integrationTest('select mode toggles cards in place, keeps checkboxes out of the tab order and survives a full render', () => {
   const { view, renders, cards, build } = (() => { const fixture = selectionView(load); fixture.view.selection.toggleMultiSelect(); fixture.build(); return fixture; })();
@@ -1345,7 +1345,7 @@ integrationTest('collapse control: sets the flags, fits the map and is a single 
   assert.equal(saved, writes + 1, 'one write'); assert.equal(at('b').x, at('a').x + 360, 'auto layout re-arranges the map'); assert.notEqual(at('c').y, -9999);
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/layout-controls.ts'), 'utf8');
   // A9：P1.4 局部推開取代整圖重排（決策 A9-UI）。舊：收合鈕在同一次變更 arrangeAll；新：局部 layout 下收合不動卡、展開只推開被覆蓋者，只有整圖 layout（radial／timeline／fishbone／argument）才 arrangeAll。
-  assert.match(source, /n\.collapsed = !n\.collapsed;(?:\s*\/\/[^\n]*)*\s*this\.host\.plain\(\)\.asOriginal\(\(\) => \{\s*if \(tidy \|\| !this\.mapLayout\.placesLocally\(map\)\) this\.mapLayout\.arrangeAll\(map\);/, 'the card collapse button re-arranges whole only where the layout is whole-map or the tidy-after-fold switch is on; otherwise it places locally');
+  assert.match(source, /n\.collapsed = collapsed;(?:\s*\/\/[^\n]*)*\s*this\.host\.plain\(\)\.asOriginal\(\(\) => \{\s*if \(tidy \|\| !this\.mapLayout\.placesLocally\(map\)\) this\.mapLayout\.arrangeAll\(map\);/, 'the card collapse button re-arranges whole only where the layout is whole-map or the tidy-after-fold switch is on; otherwise it places locally');
 });
 integrationTest('Layout menu offers collapse all, expand all, levels 1 to 3, a separator, the eight arrangements, a separator, the three spacings and Auto layout', () => {
   const menus = [];

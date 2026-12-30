@@ -1422,31 +1422,30 @@ integrationTest('M1: an outline import with shallow research and an unreadable t
   assert.equal(h.contexts.length, 2, 'the shallow research really ran for both children');
   assert.equal(blockNotices(h.notices).length, 1, 'one operation, one Notice');
 });
-integrationTest('a research after an import that failed for a card ends in a Notice: the counts, the failed card and that the top topic was no part of it', async () => {
+integrationTest('a research after an import that failed for a card says so like every quick research: the card is in the list of what is left, and nothing is told twice', async () => {
   const h = await templateHarness({ language: 'en', reply: context => { if (context.title === 'Two') throw new Error('broken reply'); return { summary: 'S', detail: 'D', visualReferences: [], suggestions: [] }; } });
   h.plugin.confirmAiUsage = async (_model, run) => { await run(); return true; };
   const nodes = [{ title: 'Root', level: 1, parent: null, line: 1 }, { title: 'One', level: 2, parent: 0, line: 2 }, { title: 'Two', level: 2, parent: 0, line: 3 }];
-  const ended = () => h.notices.filter(text => /^Quick research updated cards/.test(text));
+  const left = watchDone(h.view), ended = () => left().left;
   await h.view.outlineImport.importOutline({ nodes, source: null, shallowResearch: true, placement: { kind: 'tree' } });
   await until(() => h.contexts.length === 2 && ended().length);
-  assert.deepEqual(plain(ended()), ['Quick research updated cards: 1. Failed: Two. Only the subcards were researched; "Root" was not part of it. To try them again, select “Root” and press “Retry failed cards” in the toolbar next to it.']);
+  assert.deepEqual(plain(ended()).length, 1);
+  assert.deepEqual(h.notices.filter(text => /Two/.test(text)), [], 'not in a notice too');
+  assert.equal([...h.plugin.expansionBatches.values()].flatMap(batch => h.view.researchStatus.retryableFailures(batch)).length, 1, 'and it can be tried again');
   h.notices.length = 0; h.contexts.length = 0;
   await h.view.outlineImport.importOutline({ nodes: nodes.slice(0, 2), source: null, shallowResearch: true, placement: { kind: 'tree' } });
   await until(() => h.contexts.length === 1 && !h.plugin.running.size);
-  assert.deepEqual(plain(ended()), [], 'nothing failed: no such Notice');
+  assert.deepEqual(plain(ended()).length, 0, 'nothing failed: nothing is left');
   h.notices.length = 0; h.contexts.length = 0;
   await h.view.outlineImport.importOutline({ nodes: [{ title: 'Two', level: 1, parent: null, line: 1 }], source: null, shallowResearch: true, placement: { kind: 'tree' } });
-  await until(() => h.notices.some(text => /^Failed: Two/.test(text)));
-  assert.ok(h.notices.includes('Failed: Two. To try again, select this card and research it.'), 'a card alone has no retry button of its batch');
+  await until(() => ended().length === 1);
 });
-integrationTest('a card changed while several are researched is no failed card: its Notice says a draft waits, and it is not in 「retry failed cards」 until the draft is dropped', async () => {
+integrationTest('a card changed while several are researched is no failed card: a draft waits, and it is not in 「retry failed cards」 until the draft is dropped', async () => {
   let h; h = await templateHarness({ language: 'en', reply: async context => { if (context.title === 'Two') { const node = h.view.map.nodes.find(item => h.view.notes.get(item.id)?.title === 'Two'); await h.repo.updateNote(node.path, { detail: 'My own words' }); } return { summary: 'S', detail: 'D', visualReferences: [], suggestions: [] }; } });
   h.plugin.confirmAiUsage = async (_model, run) => { await run(); return true; };
   const nodes = [{ title: 'Root', level: 1, parent: null, line: 1 }, { title: 'One', level: 2, parent: 0, line: 2 }, { title: 'Two', level: 2, parent: 0, line: 3 }];
-  const ended = () => h.notices.filter(text => /^Quick research updated cards/.test(text));
   await h.view.outlineImport.importOutline({ nodes, source: null, shallowResearch: true, placement: { kind: 'tree' } });
-  await until(() => h.contexts.length === 2 && ended().length);
-  assert.deepEqual(plain(ended()), ['Quick research updated cards: 1. AI finished, but you changed a card meanwhile. What it wrote waits as a draft. Only the subcards were researched; "Root" was not part of it.']);
+  await until(() => h.contexts.length === 2 && !h.plugin.running.size && h.view.noteRecord.justDone.draftsOn(h.view.map.id, h.view.map.nodes).size);
   const batch = [...h.plugin.expansionBatches.values()].find(item => item.failedPaths.length);
   assert.equal(h.view.researchStatus.retryableFailures(batch).length, 0);
   h.view.noteRecord.justDone.dropDraft(h.view.map.id);
@@ -2153,15 +2152,16 @@ test('S5: the card preview is not a live region and the throttle keeps updates t
   assert.equal(walk(card).some(e => e.live || e.role), false, 'the preview adds no aria-live or role attributes');
 });
 
-integrationTest('L4 (D-2026-12-02): startShallowResearch is always the brief overview whatever depth it is handed: no chart job; the web is optional in every case', async () => {
-  for (const [depth, expected] of [['fast', false], ['normal', false], ['deep', false]]) {
+integrationTest('L4 (D-2026-12-02): startShallowResearch is always the quick research whatever depth it is handed, with its charts as on every entry; the web is optional in every case', async () => {
+  for (const [depth, expected] of [['fast', true], ['normal', true], ['deep', true]]) {
     const h = await templateHarness({ language: 'en', reply: () => ({ summary: 'Sum', detail: 'Body paragraph.', visualReferences: [], suggestions: [] }) });
+    h.plugin.confirmAiUsage = async (_model, run) => { await run(); return true; };
     const child = await h.repo.createNote('Child', 'model-a', h.doc, h.mapPath, 'workspace', h.topic.id);
     await h.repo.updateNote(child.path, { prompt: 'Research the child' });
     h.doc.nodes.push(child);
     const dialog = { ...load('experiences/visual-map/ai-mode.ts').aiModeOptions(true, true, depth), referenceGroups: [], shallowResearch: true, outputLanguage: 'en' };
     await h.view.researchRun.startShallowResearch(h.topic, [child], dialog);
-    await until(() => h.plugin.expansionBatches.get(h.topic.path).status !== 'running');
+    await until(() => (h.plugin.expansionBatches.get(h.topic.path)?.status ?? 'running') !== 'running');
     assert.equal(h.contexts.at(-1).researchMode, 'research'); assert.equal(h.contexts.at(-1).mapAiMode, 'standard'); assert.equal(h.contexts.at(-1).searchOptional, true);
     assert.equal(h.contexts.at(-1).addCharts === true, expected, `depth ${depth}`);
     const { AiTaskService } = load('core/ai-task-service.ts');
@@ -2775,14 +2775,13 @@ integrationTest('map sources: multi research (dialog, other-provider retry) send
   await until(() => h.runs.length === 2);
   for (const run of h.runs) assert.ok(hasMapSource(run.options.referenceGroups), 'the switch-model retry carries the sources'); assert.equal(h.runs[0].runOnce.model, 'model-b');
 });
-integrationTest('map sources: shallow research (import outline, create subtopics) reads the sources once for the whole batch and keeps the dialog picks', async () => {
+integrationTest('map sources: shallow research (import outline) reads the sources once for the whole batch', async () => {
   const h = await multiResearchHarness(['Parent', 'A', 'B']);
   let reads = 0; h.view.cardContext.readMapSourceGroups = async () => { reads++; return [mapSourceGroup]; };
-  const own = { id: 'picked', name: 'Picked', location: '', documents: [{ path: 'P.md', content: 'p' }] };
-  const pending = h.view.researchRun.startShallowResearch(h.nodes[0], h.nodes.slice(1), { researchMode: 'local', researchDepth: 'fast', visualMode: 'off', referenceGroups: [own] });
+  const pending = h.view.researchRun.startShallowResearch(h.nodes[0], h.nodes.slice(1), {});
   await until(() => h.runs.length === 2);
   assert.equal(reads, 1);
-  for (const run of h.runs) assert.deepEqual(plain(run.options.referenceGroups.map(group => group.id)), ['map-source', 'picked']);
+  for (const run of h.runs) assert.deepEqual(plain(run.options.referenceGroups.map(group => group.id)), ['map-source']);
   for (const finish of h.finish.values()) finish(); await pending;
 });
 integrationTest('map sources: a batch whose sources need condensing condenses once, shares the findings, and sends no external absolute path', async () => {

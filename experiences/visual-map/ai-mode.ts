@@ -112,8 +112,7 @@ export function researchContext(
     mapAiMode: run.mapAiMode,
     ...(run.searchOptional ? { searchOptional: true } : {}),
     ...(run.switches ? { switches: run.switches } : {}),
-    // "normal" and "deep" follow the diagrams setting (chartEligible); depth "fast" adds charts only for 快速研究 itself (briefCharts),
-    // never for the overview of a newly expanded card.
+    // "normal" and "deep" follow the diagrams setting (chartEligible); depth "fast" adds charts only for 快速研究 itself (briefCharts).
     addCharts: charts && (run.researchDepth !== "fast" || run.switches?.briefCharts === true)
   };
 }

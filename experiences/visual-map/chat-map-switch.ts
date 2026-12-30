@@ -8,6 +8,8 @@ import type VisualAgentMapPlugin from "../../main";
 import { errorMessage } from "../../core/error-message";
 import { chatFailureReason, skipped, type ChatOutcome } from "./chat-action-writer";
 import type { MapChatRecordTarget, MapChatRecordWriter } from "./map-chat-record-writer";
+import type { ChatReplyLoop } from "./chat-reply-loop";
+import type { TurnHandOver } from "./chat-turn-state";
 import type { MapSource } from "./map-sources";
 import type { MapSession } from "./session/map-session";
 
@@ -28,6 +30,9 @@ export interface ChatMapSwitchHost {
   recordTarget(): MapChatRecordTarget;
   flushSteers(send: boolean): void;
 }
+
+/** Writes a reply's actions on the map of another tab. */
+export type BuildInTab = ChatReplyLoop["applyMapChatActions"];
 
 /**
  * The maps a chat conversation creates, renames and opens (create_map, rename_map, open_map and the pick of several maps). It
@@ -71,6 +76,46 @@ export class ChatMapSwitch {
     return made.created
       ? { status: "skipped", reason: t("ui.map_chat_skip_map_not_opened"), created: true }
       : skipped("ui.map_chat_skip_map_changed");
+  }
+  /** Other AI work runs on this map: opening another map here would stop it, so a new map gets a tab of its own. */
+  get mapStays(): boolean {
+    return this.host.runningWorkBesideTurn();
+  }
+  /**
+   * create_map while other AI work runs on this map: like 「新增心智圖」 at the top, the map opens in a new tab and this one goes
+   * on. `build` writes the rest of the reply there. Never called inside mutate (the new tab opens its map through it).
+   */
+  async createInNewTab(
+    title: string,
+    same: () => boolean,
+    turn: TurnHandOver
+  ): Promise<{ outcome: ChatOutcome; build: BuildInTab | null; created: boolean }> {
+    const name = sanitizeModelTitle(title).trim();
+    if (!name) return { outcome: skipped("ui.map_chat_skip_unavailable"), build: null, created: false };
+    let mapPath = "";
+    try {
+      await this.host.plugin.mutate(async () => {
+        if (!same()) return;
+        mapPath = await this.host.plugin.repo.createMap(name);
+        await this.carryOwnNotes(this.host.session.path, mapPath);
+      });
+      if (!mapPath) return { outcome: skipped("ui.map_chat_skip_map_changed"), build: null, created: false };
+      const view = await this.host.plugin.openMapInNewTab(mapPath);
+      if (!view)
+        return {
+          outcome: { status: "skipped", reason: t("ui.map_chat_skip_map_not_opened"), created: true },
+          build: null,
+          created: true
+        };
+      return {
+        outcome: { status: "done", label: t("ui.map_chat_open_map_new_tab_0", name) },
+        build: (...args) => view.chatTurns.applyFrom(turn, ...args),
+        created: true
+      };
+    } catch (error) {
+      const created = !!mapPath;
+      return { outcome: { status: "failed", reason: chatFailureReason(error), created }, build: null, created };
+    }
   }
   /** The message that asked for the user's own notes may ask for another map too: that map goes on reading them. */
   private async carryOwnNotes(from: string, to: string): Promise<void> {

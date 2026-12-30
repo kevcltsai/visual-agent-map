@@ -114,7 +114,7 @@ test('「再研究」 of one card whose quick research did not come out makes a 
   h.write.open(); await alone; await settled();
   assert.deepEqual(h.left().left, ['changed:Kid1']);
   const quick = [], full = [];
-  h.view.treeProof.levels.card = async id => void quick.push(id);
+  h.view.treeProof.levels.cards = async ids => void quick.push(...ids);
   h.view.researchStatus.openMultiResearch = () => void full.push(1);
   h.view.researchStatus.researchAgain(h.kids[0].id);
   assert.deepEqual([quick, full], [[h.kids[0].id], []]);

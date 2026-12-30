@@ -10,6 +10,8 @@ import { type ExpansionBatchState } from "./expansion-batch";
 import { type MultiResearch } from "./multi-research";
 import { MultiResearchModal } from "./multi-research-modal";
 import { type NoteLoading } from "./note-loading";
+import type { ResearchLevels } from "./research-levels";
+import { briefKey } from "./multi-research-request";
 import { type RunAvailability } from "./run-availability";
 import { type MapSession } from "./session/map-session";
 import { type TopicSelection } from "./topic-selection";
@@ -31,7 +33,7 @@ export interface ResearchStatusHost {
   noteLoading(): NoteLoading;
   owner(): {
     readonly noteCheck: Pick<NoteCheckHere, "off" | "startPickedCards">;
-    readonly treeProof: { readonly levels: { card(id: string): unknown } };
+    readonly treeProof: { readonly levels: Pick<ResearchLevels, "cards"> };
   };
   closed(): boolean;
   render(): void;
@@ -144,26 +146,44 @@ export class ResearchStatus {
       .map(path => this.map!.nodes.find(node => node.path === path))
       .filter((node): node is MapNode => !!node);
   }
-  renderRetryFailedButton(parent: HTMLElement, batchKey: string, batch: ExpansionBatchState): void {
+  /**
+   * What 「重試失敗的卡片」 takes of a batch. Each card counts by its own last research: those whose 快速研究 failed are tried again
+   * as one, without the cards that came out since or had a full research after it.
+   */
+  private toRetry(batchKey: string, batch: ExpansionBatchState): { nodes: MapNode[]; quick: boolean } {
     const failed = this.retryableFailures(batch);
+    const nodes = failed.filter(node => this.wasQuickBatch(batchKey, [node]));
+    if (nodes.length) return { nodes, quick: true };
+    const fast = this.multiResearch.batchRequests.get(batchKey)?.settled?.researchDepth === "fast";
+    return { nodes: fast ? failed.filter(node => this.notes.get(node.id)?.status === "error") : failed, quick: false };
+  }
+  renderRetryFailedButton(parent: HTMLElement, batchKey: string, batch: ExpansionBatchState, close?: () => void): void {
+    const { nodes: failed } = this.toRetry(batchKey, batch);
     if (failed.length) {
-      this.uiParts.button(parent, t("ui.retry_failed_topics", failed.length), () => this.retryFailed(batchKey));
-      this.renderOtherProviderButton(parent, failed, batchKey);
+      this.uiParts.button(parent, t("ui.retry_failed_topics", failed.length), () => {
+        close?.();
+        this.retryFailed(batchKey);
+      });
+      this.otherProviderButton(parent, failed, model => {
+        close?.();
+        void this.retryWithOtherProvider(failed, model, batchKey);
+      });
     }
   }
   /** "Retry with <other provider>": only when {@link otherProviderTarget} has one. Never an automatic switch. */
   renderOtherProviderButton(parent: HTMLElement, nodes: MapNode[], retryBatchKey?: string): void {
+    this.otherProviderButton(parent, nodes, model => void this.retryWithOtherProvider(nodes, model, retryBatchKey));
+  }
+  private otherProviderButton(parent: HTMLElement, nodes: MapNode[], run: (model: string) => void): void {
     const target = this.runAvailability.otherProviderTarget(nodes);
     if (!target) return;
-    this.uiParts.button(
-      parent,
-      t("ui.retry_with_other_provider_0", this.plugin.modelLabel(target)),
-      () => void this.retryWithOtherProvider(nodes, target, retryBatchKey)
-    );
+    this.uiParts.button(parent, t("ui.retry_with_other_provider_0", this.plugin.modelLabel(target)), () => run(target));
   }
   /** Retries `nodes` with `model` for this run only (through the batch's run-once model): no setting or frontmatter is written. */
   private async retryWithOtherProvider(nodes: MapNode[], model: string, retryBatchKey?: string): Promise<void> {
     if (this.noteLoading.notesLoading()) return;
+    const batchKey = retryBatchKey ?? this.quickBatchOf(nodes);
+    if (batchKey && this.wasQuickBatch(batchKey, nodes)) return this.retryQuick(nodes, batchKey, model);
     this.selection.replaceMulti(nodes.map(node => node.id));
     // D4: only the model changes; the batch's requirements, sources, note style and rewrite flag are kept (each topic still
     // runs in the mode its own note stores). A batch from before this view has none kept: the map's sources are read afresh.
@@ -201,39 +221,91 @@ export class ResearchStatus {
       sourcesRead
     });
   }
+  /** The 快速研究 every one of these cards failed in last; the button on one card names none. */
+  private quickBatchOf(nodes: readonly MapNode[]): string | undefined {
+    const found = [...this.plugin.expansionBatches].filter(
+      ([key, batch]) => nodes.every(node => batch.failedPaths.includes(node.path)) && this.wasQuickBatch(key, nodes)
+    );
+    return found.at(-1)?.[0];
+  }
+  /** These cards failed in this 快速研究, and it was the last research of each. Never over a full research that came in between. */
+  private wasQuickBatch(batchKey: string, nodes: readonly MapNode[]): boolean {
+    const { map } = this;
+    const ids = nodes.map(node => node.id);
+    const kept = this.multiResearch.batchRequests.get(batchKey);
+    if (!kept) return this.wereQuick(ids);
+    return (
+      kept.settled?.researchDepth === "fast" && !!map && ids.every(id => justDoneOf(this.plugin).wasQuick(map.id, id))
+    );
+  }
+  private wereQuick(ids: readonly string[]): boolean {
+    const { map } = this;
+    if (!map || !ids.length) return false;
+    return ids.every(id => {
+      const note = this.notes.get(id);
+      return !!note && cardDepth(note) < 2 && justDoneOf(this.plugin).wasQuick(map.id, id);
+    });
+  }
+  /** A 快速研究 that did not come out is tried again as one, with all it was asked for; `model`: with that one instead. */
+  private async retryQuick(nodes: readonly MapNode[], batchKey: string, model?: string): Promise<void> {
+    const ids = nodes.map(node => node.id);
+    const kept = this.multiResearch.batchRequests.get(batchKey);
+    await this.host.owner().treeProof.levels.cards(ids, {
+      key: briefKey(this.session.path, ids),
+      again: { requirements: "", ...kept, ...(model ? { model } : {}) },
+      retryOf: batchKey,
+      ...(kept?.referenceGroups?.length ? { referenceGroups: kept.referenceGroups } : {})
+    });
+  }
   /** Selects the failed topics and opens the multi-research dialog so the owner can pick another model. */
   private retryFailed(batchKey: string): void {
     const batch = this.plugin.expansionBatches.get(batchKey);
     if (!batch) return;
-    const failed = this.retryableFailures(batch);
+    const { nodes: failed, quick } = this.toRetry(batchKey, batch);
     if (!failed.length) return;
+    if (quick) return void this.retryQuick(failed, batchKey);
     this.selection.retryFailed(failed.map(node => node.id));
     if (!this.host.closed()) this.host.render();
     this.openMultiResearch(batchKey);
   }
-  /** 「再研究」 of one card: a quick research again when that is what did not come out, else the research window with that card, or with all of several. */
+  /** 「再研究」: a quick research again when that is what did not come out, else the research window with that card, or with all of several. */
   researchAgain(...ids: string[]): void {
-    const [id] = ids;
-    const note = this.notes.get(id);
-    // Never over a full research that came in between.
-    if (
-      ids.length === 1 &&
-      this.map &&
-      note &&
-      cardDepth(note) < 2 &&
-      justDoneOf(this.plugin).wasQuick(this.map.id, id)
-    )
-      return void this.host.owner().treeProof.levels.card(id);
+    if (this.wereQuick(ids))
+      return void this.host.owner().treeProof.levels.cards(ids, { key: briefKey(this.session.path, ids) });
     this.selection.retryFailed(ids);
     if (!this.host.closed()) this.host.render();
     this.openMultiResearch();
   }
-  /** The ways to try the failed cards of the last research on a selection again. */
+  /**
+   * The ways to try the failed cards of the list again. Cards that failed in a 快速研究 have them from wherever it was started: several
+   * together, each with all that was asked for it. `close`: the list goes away, as the work is on the cards now.
+   */
   renderRetry(parent: HTMLElement, close: () => void): void {
     const key = this.runAvailability.multiResearchKey();
     const batch = this.plugin.expansionBatches.get(key);
-    if (!batch) return;
-    parent.addEventListener("click", close);
-    this.renderRetryFailedButton(parent, key, batch);
+    const own = batch && this.toRetry(key, batch);
+    if (batch && own?.nodes.length && !own.quick) return this.renderRetryFailedButton(parent, key, batch, close);
+    const taken = new Set<string>();
+    // The newest batch first: a card that failed in two of them is tried again once, as it was asked for last.
+    const failed = [...this.plugin.expansionBatches].reverse().flatMap(([batchKey, one]) => {
+      const { nodes, quick } = this.toRetry(batchKey, one);
+      // One that came out since is no failure any more.
+      const still = nodes.filter(
+        node => !taken.has(node.id) && (batchKey === key || this.notes.get(node.id)?.status === "error")
+      );
+      if (!quick || !still.length) return [];
+      for (const { id } of still) taken.add(id);
+      return [{ batchKey, nodes: still }];
+    });
+    const all = failed.flatMap(({ nodes }) => nodes);
+    if (!all.length) return;
+    // One card has its 「再研究」 in its own row.
+    if (all.length < 2 && !failed.some(({ batchKey }) => batchKey === key)) return;
+    const again = (model?: string): void => {
+      close();
+      for (const { batchKey, nodes } of failed) void this.retryQuick(nodes, batchKey, model);
+    };
+    this.uiParts.button(parent, t("ui.retry_failed_topics", all.length), () => again());
+    this.otherProviderButton(parent, all, again);
   }
 }

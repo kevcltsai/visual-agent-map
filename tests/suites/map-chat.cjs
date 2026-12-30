@@ -994,6 +994,16 @@ integrationTest('map chat: P2.2d: with one card selected, a research action that
   assert.equal(started.length, 1); eq(started[0].selected, [h.ids.b], 'only the one selected card is researched');
 });
 
+integrationTest('map chat: 快速研究 of a card that is researched already from its own menu is told as skipped, not as done', async () => {
+  const h = await harness(); await h.view.mapWrite.hydrate();
+  const seen = [];
+  h.view.multiResearch.startMultiResearch = batch => { seen.push(batch); return openBatch(); };
+  h.view.plugin.topicRuns.noteRuns.holds = (path, kind) => kind === 'research' && path === h.view.map.nodes.find(node => node.id === h.ids.a).path;
+  const ask = nodeIds => apply(h, [{ kind: 'run_map_action', action: 'research_standard', nodeIds, title: '', goal: '', direction: '', quick: true }]);
+  const [line] = await ask([h.ids.a]);
+  assert.equal(line.status, 'skipped'); assert.equal(seen.length, 0);
+  assert.equal((await ask([h.ids.a, h.ids.b]))[0].status, 'done', 'another card with it: that one starts');
+});
 integrationTest('map chat: select_topics(all) then research_standard starts the research once on every topic (Quick when nothing names a mode), outside any mutate', async () => {
   const h = await harness(); await h.view.mapWrite.hydrate();
   const started = [];
@@ -2894,6 +2904,46 @@ integrationTest('B16 map: open_map while other AI work runs on this map opens it
   assert.equal(chat.transcript().at(-1).text, 'Opening it.');
   const line = chat.transcript().at(-1).lines[0];
   assert.equal(line.status, 'done'); assert.match(line.text, /This map still has AI running; opened “Coffee industry” in a new Obsidian tab/);
+});
+
+integrationTest('create_map while other AI work runs on this map: the new map and its cards go to a new tab, the work and the conversation stay here', async () => {
+  const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open();
+  const running = new AbortController(); h.view.cardRuns.startingTasks.set(h.ids.a, running);
+  const before = JSON.stringify(await h.saved()), tabs = [];
+  h.plugin.openMapInNewTab = async path => {
+    assert.equal(h.control.depth, 0, 'outside the write queue');
+    const tab = new h.view.constructor({ app: h.app }, h.plugin);
+    tab.path = path; tab.contentEl = page().root; tab.render = () => {};
+    tab.map = await h.repo.readMap(path);
+    tab.mapWrite.hydrate = async () => { tab.notes = new Map(await Promise.all(tab.map.nodes.map(async n => [n.id, await h.repo.readNote(n.path)]))); };
+    tabs.push(tab); h.setOtherViews(tabs);
+    return tab;
+  };
+  h.control.reply = async () => ({ reply: 'plan', actions: [{ kind: 'create_map', title: 'Quantum' }, addRoot('r', 'Quantum'), addRoot('q', 'Qubits', 'new:r')], rejected: [] });
+  h.type('new map on quantum'); await h.view.chatTurns.control.sendMapChat();
+  Object.assign(h.view.chatTurns.state, { chatTurnReferences: [{ id: 'file' }], notesRefused: true, chatReadsSources: true });
+  planButton(h, 'apply').click(); await until(() => !h.view.chatTurns.conversation.applying && chat.transcript().at(-1).lines.length > 0);
+  // What the user attached, and their word not to use their notes, hold for what the reply starts there too.
+  const { state } = tabs[0].chatTurns; eq([state.chatTurnReferences, state.notesRefused, state.chatReadsSources], [[{ id: 'file' }], true, true]);
+  const lines = chat.transcript().at(-1).lines;
+  eq(lines.slice(0, 3).map(l => l.status), ['done', 'done', 'done'], JSON.stringify(lines));
+  assert.match(lines[0].text, /This map still has AI running; opened “Quantum” in a new Obsidian tab/);
+  assert.equal(h.view.path, MAP); assert.equal(running.signal.aborted, false); assert.equal(h.view.cardRuns.startingTasks.has(h.ids.a), true);
+  assert.equal(JSON.stringify(await h.saved()), before, 'nothing of the reply lands on this map');
+  assert.equal(tabs.length, 1); const [root, child] = (await h.repo.readMap(tabs[0].path)).nodes;
+  assert.equal(root.parentId ?? null, null); assert.equal(child.parentId, root.id);
+  assert.equal(h.view.chatTurns.undo.chatReplyEntry(), undefined, 'no "Undo this reply" here');
+  await tabs[0].historyTravel.travel(false);
+  assert.equal((await h.repo.readMap(tabs[0].path)).nodes.length, 0, 'one undo step in the new tab');
+});
+integrationTest('create_map while other AI work runs: a new tab that does not open leaves this map alone and says where the map is', async () => {
+  const h = await harness(); await h.view.mapWrite.hydrate(); h.open();
+  h.view.cardRuns.startingTasks.set(h.ids.a, new AbortController());
+  h.plugin.openMapInNewTab = async () => null; const before = JSON.stringify(await h.saved());
+  const lines = await apply(h, [{ kind: 'create_map', title: 'Quantum' }, addRoot('r', 'Quantum')]);
+  eq(lines.map(l => l.status), ['skipped', 'skipped']);
+  for (const line of lines) assert.match(line.text, /open it from the map list|from the list of maps|map list/);
+  assert.equal(JSON.stringify(await h.saved()), before); assert.equal(h.view.path, MAP);
 });
 
 integrationTest('B1 view operations: collapse, expand, auto layout and focus each write one result line; collapse and expand are saved in Map.md', async () => {

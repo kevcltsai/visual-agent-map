@@ -155,6 +155,29 @@ for (const dir of DIRS) {
     assert.ok(Math.max(Math.abs(now.x - at[0]), Math.abs(now.y - at[1])) <= 180, 'the selected card moves at most one card height');
   });
 
+  for (const tidy of [false, true])
+  test(`folding in the AI chat leaves every card, and what is in view, where the card's own button does (${dir}, tidy after fold ${tidy ? 'on' : 'off'})`, async () => {
+    const places = [];
+    for (const way of ['button', 'chat']) {
+      const h = await fixtureHarness(dir);
+      h.view.plugin.settings.autoTidyOnFold = tidy;
+      // A card the user moved by hand: a new layout of the whole map would take it back.
+      Object.assign(h.named('perf-b4'), { x: h.named('perf-b4').x + 37, y: h.named('perf-b4').y + 900 });
+      const seen = [], name = node => h.view.notes.get(node.id ?? node).title;
+      h.view.mapCamera.showBeside = id => seen.push(['beside', name(id)]);
+      h.view.mapCamera.focusNode = node => seen.push(['on', name(node)]);
+      const fold = async kind => {
+        if (way === 'chat') assert.equal((await chatApply(h, [{ kind, nodeId: h.id('perf-b2') }]))[0].status, 'done');
+        else h.view.layoutControls.toggleCollapsed(h.named('perf-b2'));
+        await h.settled(); await h.settled();
+        return h.view.map.nodes.map(n => [h.view.notes.get(n.id).title, n.x, n.y, !!n.collapsed]);
+      };
+      places.push([await fold('collapse_topic'), await fold('expand_topic'), seen]);
+      assert.ok(seen.length, 'the camera shows it');
+    }
+    assert.equal(JSON.stringify(places[1]), JSON.stringify(places[0]));
+  });
+
   test(`A9 fix (${dir}): a card that grew pushes only what it covers and its later siblings, not the whole map`, async () => {
     const h = await fixtureHarness(dir);
     const grown = h.id('perf-b2-l3');
@@ -485,16 +508,15 @@ test('the end of a brief research batch lays its cards out in the usual space, a
     view.mapLayout.cardHeightOf = tall;
     view.render = () => { view.mapCanvas.cardEls = new Map(view.map.nodes.map(n => [n.id, { isConnected: false, get offsetHeight() { return tall(n.id); } }])); view.cardFit.settleCardHeights(); };
     let finish;
-    h.view.plugin.expansionBatches = new Map();
     h.view.plugin.quickExpandPending = new Set();
-    h.view.plugin.expansionCoordinator = { start: (key, _children, _run, changed) => { h.view.plugin.expansionBatches.set(key, { status: 'running', failures: [] }); finish = () => { h.view.plugin.expansionBatches.get(key).status = 'completed'; changed(); }; } };
+    view.treeProof.levels.cards = () => new Promise(resolve => { finish = resolve; });
     const cards = ['a', 'b'].map(title => h.named(title));
-    await view.researchRun.startShallowResearch(h.named('r'), cards, {});
+    const ended = view.researchRun.startShallowResearch(h.named('r'), cards, {});
     view.render(); await h.still();
     assert.deepEqual(h.ys(), { a: 0, b: 208, c: 416 }, 'precondition: they were moved while they ran');
     if (dragged) { h.named('b').y = 150; await view.mapWrite.persist(); }
     running.clear(); await h.write('a', 'tall 140');
-    finish(); await h.still();
+    finish(); await ended; await h.still();
     const { a, b, c } = h.ys();
     assert.ok(b >= a + 140 && c >= b + 100, `no overlap: ${JSON.stringify(h.ys())}`);
     if (!dragged) assert.equal(b - a, 164, 'the usual space');

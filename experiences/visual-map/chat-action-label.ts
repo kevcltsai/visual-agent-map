@@ -158,8 +158,15 @@ export function chatActionLabel(
           return t(action.quick ? "ui.map_chat_do_quick_research" : "ui.map_chat_do_research") + chatModelSuffix(map);
         case "expand":
           return t("ui.map_chat_do_expand_0", targets(action.nodeIds).length) + chatModelSuffix(map);
-        case "synthesize":
-          return t("ui.map_chat_do_synthesize") + chatModelSuffix(map);
+        case "synthesize": {
+          const ids = targets(action.nodeIds);
+          // One card gets it from the cards below it; several make a card of their own.
+          return (
+            (ids.length === 1
+              ? t("ui.map_chat_do_synthesize_into_0", title(ids[0]))
+              : t("ui.map_chat_do_synthesize_new_0", ids.length)) + chatModelSuffix(map)
+          );
+        }
         case "merge":
           return t("ui.map_chat_do_merge_0", action.title);
         case "find_covers": {

@@ -1,4 +1,5 @@
-import { type MultiResearch, type ResearchBatchResult } from "./multi-research";
+import { type MultiResearch, type ResearchBatch, type ResearchBatchResult } from "./multi-research";
+import { briefKey, onceRequest, type OnceWords } from "./multi-research-request";
 import { type ResearchStatus } from "./research-status";
 import { StructureReviewControl } from "./structure-review-control";
 import { quickOptions } from "./ai-mode";
@@ -63,14 +64,20 @@ export interface ResearchAllControlHost {
 }
 
 /** What one 快速研究 does its own way; what is absent follows the settings. `choice`: the model and level it was asked with. */
-interface BriefOwn {
-  pictures?: "search" | "none";
-  videos?: boolean;
+export interface BriefOwn extends OnceWords {
   choice?: ReturnType<RunAvailability["runChoice"]>;
   /** The user said not to use their notes: the map's sources stay out. */
   noSources?: boolean;
   /** Read for this request already: these go along and nothing more is read. */
   referenceGroups?: ReferenceGroup[];
+  /** The note style chosen for this run only. */
+  noteStyle?: string;
+  /** Tried again with another provider: what it was asked for before, all of it; only the model is another. */
+  again?: ResearchBatch["request"] & Pick<ResearchBatch, "userWords">;
+  /** The batch it tries again, whose failures it replaces. */
+  retryOf?: string;
+  /** The caller's gate when it already told the user about an unreadable template block. */
+  gate?: { shown: boolean };
 }
 /** 全部研究 on this map: which trees it can run, the chain from the leaves up, and its stop. */
 export class ResearchAllControl {
@@ -598,22 +605,27 @@ export class ResearchAllControl {
     key = this.runAvailability.researchAllKnowledgeKey(),
     /** The user's own words for the research, sent with every card. */
     requirements = "",
-    { pictures, videos, choice, noSources, referenceGroups }: BriefOwn = {}
+    { choice, noSources, referenceGroups, noteStyle, again, retryOf, gate, ...once }: BriefOwn = {}
   ): Promise<ResearchBatchResult> {
+    const { userWords, ...before } = again ?? {};
     return this.multiResearch.startMultiResearch({
       request: {
         requirements,
-        settled: quickOptions(this.plugin.settings, pictures === "none"),
-        ...(pictures === "search" ? { imagesRequired: true } : {}),
-        ...(videos === undefined ? {} : videos ? { videosRequired: true } : { videosOff: true }),
+        settled: quickOptions(this.plugin.settings, once.pictures === "none"),
         // A card that holds the user's own text keeps it.
         rewrite: false,
+        ...onceRequest(once),
         ...(referenceGroups ? { referenceGroups } : {}),
-        ...(choice ? { batchModel: choice.model, batchReasoning: choice.reasoning } : {})
+        ...(choice ? { batchModel: choice.model, batchReasoning: choice.reasoning } : {}),
+        ...(noteStyle ? { noteStyle } : {}),
+        ...before
       },
+      ...(userWords ? { userWords } : {}),
       signal,
       ids,
       key,
+      ...(gate ? { gate } : {}),
+      ...(retryOf ? { retryOf } : {}),
       ...(noSources || referenceGroups ? { sourcesRead: true } : {}),
       outline: this.cardContext.subtreePlanNodes(),
       chartOwner: signal
@@ -621,7 +633,7 @@ export class ResearchAllControl {
   }
   /** 快速研究 of one card with the user's words, in a batch of its own that ends when `signal` does. */
   async briefCard(node: MapNode, signal: AbortSignal, text: string, own?: BriefOwn): Promise<ResearchBatchResult> {
-    const key = `brief:${this.session.path}:${node.id}`;
+    const key = briefKey(this.session.path, [node.id]);
     const stop = (): void => this.plugin.expansionCoordinator.stop(key);
     signal.addEventListener("abort", stop, { once: true });
     try {

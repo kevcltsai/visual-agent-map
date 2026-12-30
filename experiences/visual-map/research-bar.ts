@@ -1,3 +1,4 @@
+import { briefKey } from "./multi-research-request";
 import { withoutBookTrees } from "../../core/book-tree";
 import { groupByRoot } from "../../core/research-plan";
 import { t } from "../../i18n";
@@ -311,10 +312,17 @@ export class ResearchBar {
         settings: this.host.plugin().settings,
         start: (depth, ids) =>
           void (depth === "quick"
-            ? this.host.treeProof().levels.start("preview", roots, undefined, new Set(ids))
+            ? this.startQuick(ids, roots)
             : researchAll.startResearchAll(roots, false, new Set(ids)))
       })
     );
+  }
+  /** 快速研究 from the window. While 全部研究 runs, these cards are a batch of their own beside it, as from a card's menu. */
+  private startQuick(ids: readonly string[], roots: readonly string[]): Promise<unknown> {
+    const { levels } = this.host.treeProof();
+    return this.researchAllRunning()
+      ? levels.cards(ids, { key: briefKey(this.host.session().path, ids) })
+      : levels.start("preview", roots, undefined, new Set(ids));
   }
   /** A 全部研究 or 全部校對 run is on for this map. */
   researchAllRunning(): boolean {

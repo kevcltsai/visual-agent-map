@@ -5,6 +5,7 @@ import { t, type ContentLanguage } from "../../i18n";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { bottomUpOrder, quickOrder, subtreeStats, unresearchedLeaves, type IntegrationDepth } from "./subtree-plan";
 import type { ResearchSteer } from "../../ai/research-observer";
+import { justDoneOf } from "./just-done";
 import type { ResearchRun } from "./research-run";
 import type { AiResult } from "../../ai/types";
 import type { ReferenceGroup } from "../../ai/reference-materials";
@@ -291,6 +292,7 @@ export class TopicChatWork {
       images: once.visualMode !== undefined,
       videos: once.videoMode !== undefined
     });
+    const mapId = this.map?.id;
     const outcome = await this.researchRun.researchCard(node, {
       choices: {
         ...run,
@@ -303,7 +305,9 @@ export class TopicChatWork {
       charts,
       offlineMedia: "asAsked",
       onStage: ({ step }) => {
-        if (step === "accepted") accepted?.();
+        if (step !== "accepted") return;
+        if (mapId) justDoneOf(this.plugin).startedFull(mapId, node.id);
+        accepted?.();
       },
       steer
     });

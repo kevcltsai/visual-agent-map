@@ -1,0 +1,713 @@
+{
+  "about": [
+    "One function does the same whichever entry starts it (the owner, 2026-12-30: 「未來要寫成一個規則, 所有的功能, 不管入口是什麼 功能應該都要一樣」, cmsg_019FpzVaC7q4FXLaoAXCBhwVQrLCi2sXrP8mQiGQjzdS3d).",
+    "Read by scripts/check-entries.mjs, part of `npm run lint`. entries: `card:` an id of CARD_ACTIONS, `chat:` an action of the AI chat, `command:` a command id; the others are named in words.",
+    "start: the methods they all go through, each with the only files that may call it. test: what presses the entries and compares them. differs: kind `scope` (one card or many), `asks` (it asks before it starts, or not) or `owner` (his words, quoted in `said` with their cmsg_ id).",
+    "alone: the only entry of what it does. old: differences from before 2026-12-30 that nobody has explained, or that the owner put off (`until`: the release that may not go out with it); the list may only get shorter."
+  ],
+  "functions": [
+    {
+      "name": "Quick research (淺研究)",
+      "start": {
+        "startMultiResearch": [
+          "chat-research-run.ts",
+          "chat-turns.ts",
+          "research-all-control.ts",
+          "research-status.ts",
+          "trust-research.ts",
+          "view.ts"
+        ],
+        "runBriefs": [
+          "research-levels.ts",
+          "research-all-control.ts"
+        ]
+      },
+      "entries": [
+        "card:brief-research",
+        "chat:research_standard",
+        "card AI menu",
+        "research window",
+        "outline import",
+        "再研究",
+        "retry failed",
+        "retry with another provider"
+      ],
+      "differs": [
+        {
+          "entry": "research window",
+          "kind": "asks",
+          "why": "several cards at once: the window says what it takes before it starts"
+        },
+        {
+          "entry": "再研究",
+          "kind": "asks",
+          "why": "a card whose quick research failed is done again at once; one that came out but found no web page opens the window, as there is a text to decide about"
+        },
+        {
+          "entry": "chat:research_standard",
+          "kind": "scope",
+          "why": "one card or many; the user's words in the message (pictures, sources) go with that run only; a card asked for together with the cards below it is written from them (chat-research-run.ts, quickPlan)"
+        }
+      ],
+      "test": [
+        "tests/steps-same-function.cjs",
+        "tests/steps-provider-error-retry.cjs",
+        "tests/suites/map-chat.cjs"
+      ]
+    },
+    {
+      "name": "Full research (深度研究)",
+      "start": {
+        "startMultiResearch": [
+          "chat-research-run.ts",
+          "chat-turns.ts",
+          "research-all-control.ts",
+          "research-status.ts",
+          "trust-research.ts",
+          "view.ts"
+        ],
+        "startResearchAll": [
+          "research-bar.ts"
+        ],
+        "runTopicChatResearch": [
+          "topic-chat-request.ts",
+          "topic-chat-turn.ts",
+          "topic-chat-work.ts"
+        ]
+      },
+      "entries": [
+        "card:research",
+        "card:multi-research",
+        "command:map-ai-explore-selected",
+        "chat:research_standard",
+        "research window",
+        "再研究",
+        "retry failed",
+        "card AI menu",
+        "retry with another provider"
+      ],
+      "differs": [
+        {
+          "entry": "card AI menu",
+          "kind": "owner",
+          "why": "a sentence waits in the AI chat until it is sent, instead of the window",
+          "said": "「全部都要修」 to the ten, with this entry shown as it stays, cmsg_019FpzVaC7q4FXLaoAXCBhwVPuPze8mJNM1VB3Gsd22GR8. The program names him for it on 2026-12-23 (card-ai.ts); those words were not found again"
+        },
+        {
+          "entry": "chat:research_standard",
+          "kind": "asks",
+          "why": "started by a sentence the user typed: nothing is left to choose, so no window opens"
+        }
+      ],
+      "test": [
+        "tests/steps-entry-parity.cjs",
+        "tests/steps-provider-error-retry.cjs"
+      ]
+    },
+    {
+      "name": "Rewrite a summary (重寫摘要)",
+      "start": {
+        "rewriteSummary": [
+          "card-actions.ts",
+          "research-levels.ts"
+        ],
+        "writeOutline": [
+          "outline-draft.ts",
+          "research-levels.ts"
+        ]
+      },
+      "entries": [
+        "card:rewrite-summary",
+        "research level 詳細摘要"
+      ],
+      "differs": [
+        {
+          "entry": "card:rewrite-summary",
+          "kind": "scope",
+          "why": "one card the user pointed at: its summary is replaced whoever wrote it, after a backup; the whole tree keeps the user's own"
+        }
+      ],
+      "test": [
+        "tests/steps-same-function.cjs"
+      ]
+    },
+    {
+      "name": "Synthesize into a card (整合進這張卡片)",
+      "entries": [
+        "card AI menu",
+        "chat:synthesize"
+      ],
+      "differs": [
+        {
+          "entry": "card AI menu",
+          "kind": "asks",
+          "why": "it asks how deep when there is more than one level or a subcard is not researched; the chat says the same in its result line"
+        }
+      ],
+      "test": [
+        "tests/steps-same-function.cjs"
+      ]
+    },
+    {
+      "name": "Synthesize into a new card (整合成一張新卡片)",
+      "start": {
+        "startSelectionSynthesis": [
+          "synthesis-dialog.ts",
+          "chat-combine.ts",
+          "topic-run.ts",
+          "selection-synthesis.ts"
+        ]
+      },
+      "entries": [
+        "card:synthesize",
+        "card:synthesize-setup",
+        "chat:synthesize"
+      ],
+      "differs": [
+        {
+          "entry": "card:synthesize-setup",
+          "kind": "asks",
+          "why": "the user picks the direction first; its name says so"
+        }
+      ],
+      "test": [
+        "tests/steps-same-function.cjs"
+      ]
+    },
+    {
+      "name": "New mind map (新增心智圖)",
+      "entries": [
+        "chat:create_map",
+        "new map button"
+      ],
+      "differs": [
+        {
+          "entry": "chat:create_map",
+          "kind": "owner",
+          "why": "the conversation goes with the user to the new map in the same tab, unless work is running there: then it opens a tab like the button",
+          "said": "Kevin 2026-12-30 「全部都要修」 with the report's proposal for item 2 (cmsg_019FpzVaC7q4FXLaoAXCBhwVPuPze8mJNM1VB3Gsd22GR8)"
+        },
+        {
+          "entry": "chat:create_map",
+          "kind": "asks",
+          "why": "what the AI made out of a sentence is shown first and starts with 「套用」; the button names one thing only"
+        }
+      ],
+      "test": [
+        "tests/suites/map-chat.cjs"
+      ]
+    },
+    {
+      "name": "Fold and unfold (收合／展開)",
+      "start": {
+        "setFolded": [
+          "layout-controls.ts",
+          "chat-turns.ts",
+          "chat-action-writer.ts",
+          "view.ts"
+        ]
+      },
+      "entries": [
+        "card:toggle-collapse",
+        "command:map-toggle-collapse-selected",
+        "chat:collapse_topic",
+        "chat:expand_topic"
+      ],
+      "differs": [
+        {
+          "entry": "chat:collapse_topic",
+          "kind": "scope",
+          "why": "on a tree that shows another tab the button folds in this view only; the chat changes the map itself, so it skips the card and says why"
+        },
+        {
+          "entry": "chat:expand_topic",
+          "kind": "scope",
+          "why": "as chat:collapse_topic"
+        }
+      ],
+      "test": [
+        "tests/steps-layout-local.cjs"
+      ]
+    },
+    {
+      "name": "Remove a card (移除卡片)",
+      "start": {
+        "removeToUnassignedEntry": [
+          "topic-removal.ts",
+          "chat-turns.ts",
+          "chat-action-writer.ts",
+          "view.ts"
+        ]
+      },
+      "entries": [
+        "card:remove",
+        "card:remove-selected",
+        "chat:delete_topic"
+      ],
+      "test": [
+        "tests/steps-removed-branch.cjs"
+      ]
+    },
+    {
+      "name": "Copy cards (複製卡片)",
+      "start": {
+        "copyBranches": [
+          "topic-move.ts",
+          "cross-map-paste.ts"
+        ]
+      },
+      "entries": [
+        "card:copy-to",
+        "copy and paste"
+      ],
+      "differs": [
+        {
+          "entry": "card:copy-to",
+          "kind": "scope",
+          "why": "one card or a branch, put where the user says; its copy is called 「… 副本」, a paste 「… 2」"
+        }
+      ],
+      "test": [
+        "tests/steps-clipboard-view.cjs"
+      ]
+    },
+    {
+      "name": "Expand (展開)",
+      "entries": [
+        "card AI menu",
+        "chat:expand",
+        "outline import"
+      ],
+      "differs": [
+        {
+          "entry": "outline import",
+          "kind": "asks",
+          "why": "the outline is shown for review before it goes on the map, so it may be several levels at once"
+        }
+      ],
+      "test": [
+        "tests/suites/outline-import.cjs"
+      ]
+    },
+    {
+      "name": "Open a mind map (開啟心智圖)",
+      "entries": [
+        "command:open-map",
+        "chat:open_map",
+        "map menu",
+        "file menu"
+      ],
+      "test": [
+        "tests/steps-new-map-tab.cjs"
+      ]
+    },
+    {
+      "name": "Merge cards (合併)",
+      "entries": [
+        "card:merge",
+        "card:merge-plain",
+        "chat:merge"
+      ],
+      "differs": [
+        {
+          "entry": "card:merge-plain",
+          "kind": "scope",
+          "why": "without AI, and its name says so"
+        }
+      ]
+    },
+    {
+      "name": "Add a card (新增卡片)",
+      "entries": [
+        "card:add-topic",
+        "card:add-child",
+        "card:edge-add-topic",
+        "card:add-sibling",
+        "card:add-other",
+        "command:map-add-topic",
+        "command:map-add-subtopic",
+        "command:map-add-sibling",
+        "chat:add_child"
+      ]
+    },
+    {
+      "name": "Rename a card (改標題)",
+      "entries": [
+        "card:rename",
+        "command:map-rename-selected",
+        "chat:rename_topic"
+      ]
+    },
+    {
+      "name": "Edit a summary (改摘要)",
+      "entries": [
+        "card:add-summary-field",
+        "typing on the card",
+        "chat:update_summary"
+      ],
+      "differs": [
+        {
+          "entry": "chat:update_summary",
+          "kind": "owner",
+          "why": "the chat never writes over the user's own words",
+          "said": "「照理來說, 應該是要優先採用自己寫的」 (2026-12-27), cmsg_019FpzVaC7q4FXLaoAXCBhwV88uA8XcmCCwQYnqQZCMopk"
+        }
+      ]
+    },
+    {
+      "name": "Move cards (移動卡片)",
+      "entries": [
+        "card:move-to",
+        "card:reorder-sibling",
+        "dragging",
+        "chat:move_topic",
+        "chat:reorder_topics"
+      ]
+    },
+    {
+      "name": "Colour, style and size (顏色、樣式、大小)",
+      "entries": [
+        "card:style",
+        "card:batch-color",
+        "card:batch-size",
+        "chat:set_appearance"
+      ]
+    },
+    {
+      "name": "Card type (卡片類型)",
+      "entries": [
+        "card:card-settings",
+        "chat:set_topic_kind",
+        "chat:ask_topic_kind"
+      ],
+      "differs": [
+        {
+          "entry": "chat:ask_topic_kind",
+          "kind": "asks",
+          "why": "the AI proposes the type and the user confirms"
+        }
+      ]
+    },
+    {
+      "name": "AI lock (鎖定)",
+      "entries": [
+        "card:ai-lock-selected",
+        "card:card-settings",
+        "lock icon"
+      ],
+      "differs": [
+        {
+          "entry": "lock icon",
+          "kind": "scope",
+          "why": "it is only there on a locked card, so it only unlocks"
+        }
+      ]
+    },
+    {
+      "name": "Relations between cards (關係)",
+      "entries": [
+        "card:related",
+        "chat:add_relation",
+        "chat:remove_relation"
+      ]
+    },
+    {
+      "name": "Open a note (開啟筆記)",
+      "entries": [
+        "card:open-note",
+        "command:map-open-selected-details"
+      ]
+    },
+    {
+      "name": "Focus on a branch (聚焦此分支)",
+      "entries": [
+        "card:focus-branch",
+        "card:leave-focus",
+        "command:map-focus-branch"
+      ]
+    },
+    {
+      "name": "Summary bracket (摘要括號)",
+      "entries": [
+        "card:summary-add",
+        "card:summary-add-selected",
+        "command:add-summary-bracket"
+      ]
+    },
+    {
+      "name": "Delete notes (刪除筆記)",
+      "entries": [
+        "card:delete-notes",
+        "card:delete-notes-branch",
+        "card:delete-notes-selected"
+      ],
+      "differs": [
+        {
+          "entry": "card:delete-notes-branch",
+          "kind": "scope",
+          "why": "one card, its branch, or the picked cards"
+        }
+      ]
+    },
+    {
+      "name": "Tidy the map (整理)",
+      "entries": [
+        "card:tidy-branch",
+        "layout menu",
+        "chat:auto_layout"
+      ],
+      "differs": [
+        {
+          "entry": "card:tidy-branch",
+          "kind": "scope",
+          "why": "one branch, not the whole map; its name says so"
+        }
+      ]
+    },
+    {
+      "name": "Check against the web (核對)",
+      "entries": [
+        "card:multi-check",
+        "card AI menu",
+        "可信度",
+        "N 件要看"
+      ],
+      "differs": [
+        {
+          "entry": "card:multi-check",
+          "kind": "asks",
+          "why": "several cards: the window says what it takes first"
+        }
+      ]
+    },
+    {
+      "name": "Search (搜尋)",
+      "entries": [
+        "card:search",
+        "command:map-search"
+      ]
+    },
+    {
+      "name": "Zoom (縮放)",
+      "entries": [
+        "card:zoom-fit",
+        "card:zoom-reset",
+        "command:map-zoom-to-fit",
+        "command:map-zoom-reset",
+        "chat:focus_topic"
+      ]
+    },
+    {
+      "name": "Keyboard shortcuts (快捷鍵說明)",
+      "entries": [
+        "card:shortcuts",
+        "command:map-keyboard-shortcuts"
+      ]
+    },
+    {
+      "name": "Copy as a new mind map (複製成新的心智圖)",
+      "entries": [
+        "card:copy-as-map",
+        "card:copy-as-map-bare",
+        "map menu"
+      ],
+      "differs": [
+        {
+          "entry": "card:copy-as-map-bare",
+          "kind": "scope",
+          "why": "without the notes' texts, and its name says so"
+        }
+      ]
+    },
+    {
+      "name": "Export as notes (匯出成筆記)",
+      "entries": [
+        "card:export-notes",
+        "share menu"
+      ],
+      "differs": [
+        {
+          "entry": "card:export-notes",
+          "kind": "scope",
+          "why": "one branch; the share menu takes the whole map"
+        }
+      ]
+    },
+    {
+      "name": "Note style (筆記風格)",
+      "entries": [
+        "card:note-style",
+        "card:card-settings"
+      ]
+    },
+    {
+      "name": "Open an old version (開啟舊版)",
+      "entries": [
+        "card:open-old-version",
+        "command:open-old-version"
+      ],
+      "differs": [
+        {
+          "entry": "command:open-old-version",
+          "kind": "scope",
+          "why": "the command lists the versions of every note, the card's row opens the newest of its own"
+        }
+      ]
+    },
+    {
+      "name": "Import an outline (匯入大綱)",
+      "entries": [
+        "command:import-outline",
+        "command:import-outline-exchange",
+        "start screen"
+      ],
+      "differs": [
+        {
+          "entry": "command:import-outline-exchange",
+          "kind": "scope",
+          "why": "a file of another program is a whole map of its own"
+        }
+      ]
+    },
+    {
+      "name": "Picture book (圖文書)",
+      "entries": [
+        "card:book",
+        "command:book-pipeline",
+        "command:build-book-tree",
+        "chat:edit_book_plan",
+        "chat:edit_book_thread"
+      ]
+    },
+    {
+      "name": "Question tree (問題樹)",
+      "entries": [
+        "command:build-analysis-tree",
+        "start screen"
+      ]
+    },
+    {
+      "name": "Find pictures (找圖)",
+      "entries": [
+        "chat:find_images",
+        "chat:find_covers",
+        "chat:place_image",
+        "card settings"
+      ]
+    },
+    {
+      "name": "Key points and conclusions (重點、結論)",
+      "entries": [
+        "command:quick-points",
+        "research menu ▾ and ⋯",
+        "command:parent-conclusions",
+        "after a map is made"
+      ],
+      "differs": [
+        {
+          "entry": "after a map is made",
+          "kind": "scope",
+          "why": "only the new cards; the command takes the whole map and asks first"
+        }
+      ]
+    },
+    {
+      "name": "Share as a web page (分享成網頁)",
+      "entries": [
+        "command:share-map",
+        "top bar"
+      ]
+    },
+    {
+      "name": "Rename a mind map (心智圖改名)",
+      "entries": [
+        "chat:rename_map",
+        "map menu"
+      ],
+      "differs": [
+        {
+          "entry": "chat:rename_map",
+          "kind": "owner",
+          "why": "a name the user gave the map stays",
+          "said": "「照理來說, 應該是要優先採用自己寫的」 (2026-12-27), cmsg_019FpzVaC7q4FXLaoAXCBhwV88uA8XcmCCwQYnqQZCMopk"
+        }
+      ]
+    },
+    {
+      "name": "Pictures and their marks (圖片標記)",
+      "entries": [
+        "chat:add_anchor",
+        "chat:link_anchor",
+        "chat:move_anchor",
+        "chat:set_image_note",
+        "picture panel"
+      ]
+    },
+    {
+      "name": "AI chat (AI 對話)",
+      "entries": [
+        "command:toggle-map-chat",
+        "top bar"
+      ]
+    },
+    {
+      "name": "Card outline (卡片大綱)",
+      "entries": [
+        "command:open-topic-outline",
+        "map menu"
+      ]
+    }
+  ],
+  "alone": [
+    "card:ai",
+    "card:refit",
+    "card:split",
+    "card:select-subtopics",
+    "card:knowledge-ref-copy",
+    "card:knowledge-ref-paste",
+    "card:impact",
+    "card:add-frame",
+    "card:finish-selection",
+    "chat:edit_topic_note",
+    "chat:edit_md_file",
+    "chat:create_md_file",
+    "chat:read_md_file",
+    "chat:select_topics",
+    "command:book-refind-image",
+    "command:book-dedupe-pictures",
+    "command:book-note-add",
+    "command:book-note-apply",
+    "command:book-note-undo",
+    "command:markdown-selection-ai",
+    "command:markdown-annotations-run",
+    "command:add-text-node",
+    "command:record-back",
+    "command:record-out",
+    "command:preview-full-prompt",
+    "command:maintenance",
+    "command:open-note-styles-folder"
+  ],
+  "old": [
+    {
+      "function": "Full research (深度研究)",
+      "what": "The entries of 深度研究 open three different windows (the selection bar and 「重試失敗的卡片」, 全部研究, a tag's 「再研究一次」), only the first has fields for the user's words, and the same card is written anew from one and added to from another.",
+      "why": "The owner put it off: 「深度研究先不要修」, cmsg_019FpzVaC7q4FXLaoAXCBhwVW2HBH9fU8KLdJVjU9uCnAr. A version that makes them the same is commit c67f628.",
+      "until": "0.42.0"
+    },
+    {
+      "function": "Move cards (移動卡片)",
+      "what": "The chat does not say which summary brackets stayed behind when it moves cards; dragging does.",
+      "why": "no reason found (inventory 2026-12-30)"
+    },
+    {
+      "function": "Colour, style and size (顏色、樣式、大小)",
+      "what": "The selection bar changes only the colour and the size, a single card also its style.",
+      "why": "no reason found (inventory 2026-12-30)"
+    },
+    {
+      "function": "Tidy the map (整理)",
+      "what": "The chat does not say how many cards moved; the layout menu does.",
+      "why": "no reason found (inventory 2026-12-30)"
+    }
+  ]
+}

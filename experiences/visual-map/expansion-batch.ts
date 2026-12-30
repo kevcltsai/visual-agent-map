@@ -123,6 +123,8 @@ export class ShallowExpansionCoordinator {
     const abortFromOwner = (): void => controller.abort();
     if (externalSignal?.aborted) controller.abort();
     else externalSignal?.addEventListener("abort", abortFromOwner, { once: true });
+    // Last in the list, also when these cards ran before: who asks what a card failed in last reads the order.
+    this.states.delete(parentPath);
     this.states.set(parentPath, state);
     changed();
     let acceptFirst: () => void = () => {};

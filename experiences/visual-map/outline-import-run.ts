@@ -333,11 +333,7 @@ export class OutlineImportRun {
         this.researchRun.startShallowResearch(
           top,
           children,
-          {
-            ...this.runAvailability.modeOptions(),
-            referenceGroups: [],
-            ...(request.noteStyle ? { noteStyle: request.noteStyle } : {})
-          },
+          request.noteStyle ? { noteStyle: request.noteStyle } : {},
           noticeGate
         )
       )

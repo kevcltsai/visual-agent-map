@@ -168,6 +168,41 @@ test('an AI edit of a Markdown file that is a card keeps the user\'s words too',
   allThere(detail, 'file edit');
 });
 
+/** The user's sentence turned round by the AI, through every way in that asks the message whether that was ordered. */
+const MESSAGE_WAYS = {
+  'the text of a card': { kind: 'edit_topic_note', text: true },
+  'the conclusion of a card with a text': { kind: 'update_summary', text: true },
+  'the conclusion of a card without one': { kind: 'update_summary', text: false },
+  'the file of a card': { kind: 'edit_md_file', text: true },
+  'the reader\'s notes of a chapter': { kind: 'notes', text: true }
+};
+for (const [way, { kind, text }] of Object.entries(MESSAGE_WAYS))
+  for (const [message, order] of [['改一下，講清楚為什麼上漲變成下跌', false], ['把上漲變成下跌這件事改清楚', false], ['為什麼上漲變成下跌？幫我改清楚', false], ['把「上漲」改成「下跌」', true]])
+    test(`${way}: ${order ? 'an order changes the user\'s sentence' : 'no order, so it stays'} (${message})`, async () => {
+      const mine = '明年房價會上漲。', now = '明年房價會下跌。';
+      const h = await chatWorld(`${reply('AI-ZERO')}\n\n${kind === 'update_summary' ? '' : mine}`);
+      const { path } = h.node('a');
+      if (kind === 'update_summary') {
+        await h.repo.updateNote(path, { summary: mine, summaryTextHash: SUMMARY_MANUAL, ...(text ? {} : { detail: '' }) });
+        await h.write.hydrate();
+      }
+      const { detail } = await h.note('a');
+      const said = { message };
+      if (kind === 'edit_topic_note') await apply(h, [{ kind, nodeId: h.ids.a, detail: detail.replace(mine, now) }], {}, undefined, undefined, said);
+      else if (kind === 'update_summary') await apply(h, [{ kind, nodeId: h.ids.a, summary: now }], {}, undefined, undefined, said);
+      else if (kind === 'edit_md_file') await apply(h, [{ kind, path, find: mine, replace: now }], h.hashes(path), undefined, undefined, said);
+      else {
+        const before = h.contents.get(path);
+        h.contents.set(path, h.repo.userWords.inEdit(path, before, before.replace(mine, now), { said: message, noted: true }));
+      }
+      const after = await h.note('a');
+      const all = `${after.summary}\n${after.detail}`;
+      assert.equal(all.includes(mine), !order, all);
+      // With no text to keep it in, the user's conclusion is not replaced at all.
+      assert.equal(all.includes(now), order || text, all);
+      if (!order && text) assert.ok(after.detail.includes('What you wrote'), after.detail);
+    });
+
 test('a card the AI wrote alone gets exactly the new text, and no word of a record is ever in the note', async () => {
   const h = await chatWorld(reply('AI-ZERO'));
   assert.ok(isPureAiDetail(await h.note('a')));

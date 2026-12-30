@@ -343,3 +343,38 @@ test('a note on a whole sentence lets it go only when it asks for nothing but th
   for (const note of ['刪掉', '刪', '請把這句刪掉', '刪掉這一句', '整句拿掉', 'Delete this', 'remove', 'please delete this sentence']) assert.ok(asksToGo(note), note);
   for (const note of ['把多餘的字刪掉', '刪短一點', '不要刪', '去年的數字', 'delete the extra words', 'drop the tone', '白話一點']) assert.ok(!asksToGo(note), note);
 });
+
+test('the chat: a sentence of the user\'s is replaced only by an order that says exactly that; every other message leaves it', () => {
+  // Written by two AIs that had seen the rule and no program, and a few of ours. `order`: a sensible person takes the message as that order.
+  const cases = require('./fixtures/chat-orders.json');
+  const goes = ({ message, mine, now }) =>
+    askedWords(message, ownedUnits(mine, recordOver('', undefined, true, 'x')), wordsUnits(now)).dropped.size > 0;
+  assert.ok(cases.filter(item => !item.order).length >= 72);
+  assert.deepEqual(cases.filter(item => !item.order && goes(item)).map(item => item.message), []);
+  // Orders that are not understood: the sentence stays, and "Change those too" is there. The list may only get shorter.
+  assert.deepEqual(cases.filter(item => item.order && !goes(item)).map(item => item.message), [
+    '我打錯了，不是升息是降息，幫我改過來',
+    'Swap "tea" for "coffee" in the first line, please.',
+    '首頁的負責人換成阿哲',
+    '我寫錯了，是偏苦不是偏酸，幫我改過來。',
+    '我改變想法了：把手機版改成電腦版。',
+    '第一個詞打錯了，「早睡」應該是「晚睡」，請修改。'
+  ]);
+});
+
+test('the chat: an order names its sentence, by a word, a place or nothing at all, and only that one goes', () => {
+  const card = '房價會上漲。租金會上漲。';
+  const old = ownedUnits(card, recordOver('', undefined, true, 'x'));
+  const gone = (message, now) => {
+    const { dropped } = askedWords(message, old, wordsUnits(now));
+    return Array.from(old.filter(unit => dropped.has(unit.code)), unit => unit.raw.trim());
+  };
+  const rent = '房價會上漲。租金會下跌。', both = '房價會下跌。租金會下跌。';
+  assert.deepEqual(gone('把租金那句的上漲改成下跌', rent), ['租金會上漲。']);
+  assert.deepEqual(gone('把第二句的上漲改成下跌', rent), ['租金會上漲。']);
+  assert.deepEqual(gone('把房價的上漲改成下跌', rent), [], 'the AI changed another one than was named');
+  assert.deepEqual(gone('把第一句的上漲改成下跌', rent), []);
+  assert.deepEqual(gone('把上漲改成下跌', both), ['房價會上漲。', '租金會上漲。']);
+  assert.deepEqual(gone('把租金那句刪掉', '房價會上漲。'), ['租金會上漲。']);
+  assert.deepEqual(gone('為什麼把「租金會上漲」刪掉？', '房價會上漲。'), []);
+});

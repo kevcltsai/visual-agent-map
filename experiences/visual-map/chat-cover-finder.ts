@@ -307,7 +307,7 @@ export class ChatCoverFinder {
       })
     );
     const { choice, search } = host.models();
-    const file = async (candidate: CoverCandidate): Promise<CoverFile | null> => {
+    const file = async (candidate: CoverCandidate, signal: AbortSignal): Promise<CoverFile | null> => {
       const wikimedia = host.sources().commonsFile(candidate.url, signal);
       const data = await (wikimedia ?? host.sources().webFile(candidate.url, signal));
       const accepted = data && acceptImage({ mime: "image/*", size: data.byteLength, bytes: data });
@@ -319,14 +319,14 @@ export class ChatCoverFinder {
     return huntCovers<CoverFile>(cards, {
       signal,
       now: () => Date.now(),
-      sleep: ms => abortableSleep(ms, signal),
-      ask: group =>
+      sleep: abortableSleep,
+      ask: (group, signal) =>
         untilAborted(signal, host.sources().ask({ ...host.usageMapField(), wish, cards: group, ...choice }, signal)),
-      commons: async (phrase, skip) => {
+      commons: async (phrase, skip, signal) => {
         const answer = await untilAborted(signal, host.sources().commons(phrase, skip, signal));
         return "found" in answer ? { ...answer, found: answer.found.filter(item => !shown.has(item.source)) } : answer;
       },
-      web: async words => {
+      web: async (words, signal) => {
         if (!search) return [];
         const query = cleanImageQuery(words);
         if (!query) return [];

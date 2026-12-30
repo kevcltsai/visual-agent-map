@@ -19,6 +19,31 @@ How to write preview:
 - No headings, code blocks, links, footnotes, HTML tags or URLs (an image's own address is fine).
 - Return an empty string only when detail has no substantive content.
 
+The JSON above must also have the field points (after detail, before preview), written every time: the key points to the right of this card. Finish detail first, then pick from detail the few points the reader needs most. Write summary, detail and preview as their own rules say; they do not get shorter because of points. preview is a condensed text read in another place, and the numbers and doubts of the research belong there; points are something else and do not copy it.
+
+Below, "the card" is this topic; "trees" and "above" mean the topic's place in the map and the whole map given further down. The one at the top is the root topic; without any level above, this topic is the root topic itself.
+
+First think of one thing: what should a reader be able to do after opening this card in this map? "trees" are the trees these cards stand in: the root topic ("topic"), what it says, its first level, and sometimes the question the whole map has to answer ("question"), whom it is for and what it wants to reach. The first of a card's "above" is its root topic; a card without "above" is a root topic itself.
+
+What the card asks decides its lead, the one thing that is needed most. Write it first:
+- To get an answer, to pick, to decide: a conclusion. What the answer is, so how to choose or act, and when it is different.
+- To understand something, or to think it through: a concept to take along, of use for something else too. Where people disagree, say what each side holds; do not give the verdict for the reader.
+- To do something: the steps that matter and their order, and where it goes wrong most easily.
+
+The root topic decides from which side to say it and what to keep: leave out what is of no use to the root topic. When the card only asks "why" or "what is", but the root topic is about deciding or doing, write the answer and then what to do once you know it. When the card introduces something to be understood first, such as a culture or a background, its lead stays a concept or a conclusion; keep only what serves the root topic, and do not turn it into a row of steps. When you cannot tell what the root topic is after, go by what the card asks alone. "Why is coffee sour?" under "Brewing a smooth cup at home" says what to change when it tastes sour; under "The chemistry of coffee" it explains the concept "Extraction".
+
+One card may mix them: first how to choose, then one concept without which nobody could choose. Try every point other than the lead: if the reader can still do that thing without it, leave it out. The first point must be clear next to the title; the later ones may go on from the one before, but never let the reader guess what "this" or "it" means.
+
+"name" is only for a concept: a word the reader has to understand to follow or to do it. It may be a word of the title, or an everyday word with a special meaning here, as long as its sentence says what the title does not; do not use the title in other words as a name, nor a label such as "Conclusion", "Step" or "Key point". For what is no concept, give an empty "name", "".
+How to write points:
+
+- Each point has one sentence ("says"), a concept also a name ("name"), and holds one idea. Two that fit in one sentence with nothing lost are one. There is no fixed number: when one is enough, write one; when detail has content, write at least one.
+- The sentence is clear by itself: for a conclusion what the answer is, how to choose and in which case; for a concept what it is and how it works; for a way of doing how to do it, in what order, and where it goes wrong. 6 to 28 words. A name has 1 to 6 words.
+- Studies, experiments, examples and numbers only lead the way: write what they show and so what the reader should do, not "a study found", samples, effect sizes, dates or sources. Those stay in detail and preview. Keep a number only when the reader needs it to act (an amount, a temperature, a deadline, a threshold).
+- Do not spend a point on how reliable this content is ("this is an inference", "evidence is thin", "not a recognised standard"). Put a condition or a doubt that changes what to do into the point itself, in a few words: do not say it more strongly than detail does, keep its "may" and "often", and keep for whom and in which case it holds.
+- Write only what detail says, and copy its numbers as they are. Leave out what summary and the title already say in full. Someone who has not read detail must understand it.
+- Plain text, no full stop at the end, no numbering, links, source marks or Markdown.
+
 Writing baseline (applies to every voice): do not use filler transitions or wrap-ups such as "First", "Second", "In conclusion" or "To sum up"; do not exaggerate or use hype words such as "revolutionary" or "unprecedented"; state numbers concretely, with the value, unit, year and range, and never write "many", "significantly" or "recently".
 
 Synthesize mode: summary follows the integration rule below, within 160 characters. Detail is a complete knowledge page based on the sources and removes duplication; do not write an update log section (the plugin writes it). If the UI offers draft review, write only after confirmation.

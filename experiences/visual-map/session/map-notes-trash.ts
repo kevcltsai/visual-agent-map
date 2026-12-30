@@ -1,6 +1,7 @@
 import { type App, TFile, TFolder } from "obsidian";
 import type { MapDocument } from "../../../map-model";
 import { isManagedMapPath, type Repository } from "../../../repository";
+import { t } from "../../../i18n";
 import { visibleKnowledgeRefs } from "../knowledge-refs";
 import type { MapSource } from "../map-sources";
 import { cardVault, takeAway } from "../../../core/card-vault";
@@ -52,13 +53,18 @@ export async function ownNotesOf(repo: Repository, mapPath: string, map: MapDocu
   return { own: [...new Set(own.map(node => node.path))], shared: cards.length - own.length };
 }
 
-/** Moves a file to the trash. Someone who set Obsidian to delete for good still gets it in the vault's own trash here. */
+/**
+ * Moves a file to the trash, or fails: Obsidian only shows a message when the system refuses a file (a name too long for its trash), and
+ * the caller would take a file that is still there for gone. Someone who set Obsidian to delete for good still gets it in the vault's own
+ * trash here.
+ */
 export async function toTrash(app: App, file: TFile | TFolder): Promise<void> {
   const vault = app.vault as unknown as { getConfig?: (key: string) => unknown };
   // The dialog promises a trash and that setting has none, so the file goes to the vault's own .trash folder.
   if (vault.getConfig?.("trashOption") === "none")
     await takeAway(app, file, () => app.vault.adapter.trashLocal(file.path));
   else await app.fileManager.trashFile(file);
+  if (await app.vault.adapter.exists(file.path)) throw new Error(t("error.trash_refused_0", file.name));
 }
 
 /** Trashes these files, each added to `gone` with its text as it goes, so a failure half-way can be put back. */

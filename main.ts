@@ -226,7 +226,7 @@ import { startFirstTasks } from "./experiences/visual-map/guide/guide-list";
 import { PluginFeedback } from "./ui/feedback/plugin-feedback";
 import { hasLegacyChatModel, settingsFromSaved } from "./settings-from-saved";
 import { cardVault } from "./core/card-vault";
-import { readWholeNote, startCardStore, wholeNoteViews } from "./experiences/visual-map/card-store-host";
+import { fetchMaps, readWholeNote, startCardStore, wholeNoteViews } from "./experiences/visual-map/card-store-host";
 
 export {
   hasLegacyChatModel,
@@ -1179,7 +1179,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     // Unmigrated: once in `ready`, and again after the layout (notes not scanned yet). `orphansAdopted` is the last of these.
     const firstAdopt = this.settings.migrated ? Promise.resolve() : adopt();
     const layoutReady = new Promise<void>(resolve => this.app.workspace.onLayoutReady(resolve));
-    this.orphansAdopted = firstAdopt.then(() => layoutReady).then(adopt);
+    this.orphansAdopted = firstAdopt.then(() => layoutReady).then(() => fetchMaps(this.repo).then(adopt));
     const initialize = (
       this.settings.migrated
         ? Promise.resolve()

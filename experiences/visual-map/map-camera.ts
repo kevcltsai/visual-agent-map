@@ -697,6 +697,12 @@ export class MapCamera {
     this.cameraWhenShown = move;
     return true;
   }
+  /** The tab is shown again: makes the camera move that waited for it. */
+  moveWhenShown(): void {
+    const move = this.cameraWhenShown;
+    this.cameraWhenShown = null;
+    move?.();
+  }
   /** The last camera move (fit, focus) asked of a hidden tab: its pane measures 0, so it waits for drawWhenShown. */
   cameraWhenShown: (() => void) | null = null;
   /** Where the cards stand with `open` unfolded for the search, on a copy of the map. */

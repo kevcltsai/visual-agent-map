@@ -110,7 +110,7 @@ export class HeaderLayout {
                     .pressResearchAll(header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header)
               }
         );
-    // After it, what the arrow beside 全部研究 lists, in its order (tree-proof-menu.ts): the levels, 全部校對, 研究設定….
+    // After it, what the arrow beside 全部研究 lists, in its order (tree-proof-menu.ts): the levels, 全部校對, 補上每張卡的重點, 研究設定….
     const anchor = header.querySelector<HTMLElement>(".vam-map-actions-button") ?? header;
     const idle = runs && !this.host.researchBar().researchAllRunning();
     if (idle)
@@ -122,6 +122,10 @@ export class HeaderLayout {
         icon: "check-check",
         action: () => this.host.researchBar().pressResearchAll(anchor, true)
       });
+    }
+    if (idle) {
+      const { title, icon, run } = this.host.researchBar().pointsItem();
+      items.push({ title, icon, action: run });
     }
     // 「研究設定…」, last under the arrow beside 全部研究 too.
     if (runs) {

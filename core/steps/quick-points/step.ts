@@ -59,12 +59,15 @@ const listOf = (properties: Record<string, unknown>) => ({
   type: "array",
   items: { type: "object", additionalProperties: false, properties, required: Object.keys(properties) }
 });
-export const POINTS_SCHEMA = {
+const schemaOf = (more: Record<string, unknown>) => ({
   type: "object",
   additionalProperties: false,
-  properties: { cards: listOf({ id: text, points: listOf({ name: text, says: text }) }) },
+  properties: { cards: listOf({ id: text, ...more, points: listOf({ name: text, says: text }) }) },
   required: ["cards"]
-};
+});
+const POINTS_SCHEMA = schemaOf({});
+/** Of a card that has a text; `now` is the sentence of one that came without any, else "". */
+export const TEXT_POINTS_SCHEMA = schemaOf({ now: text });
 
 const pointOf = (value: unknown): SaidPoint | undefined => {
   const { name, says } = (value ?? {}) as { name?: unknown; says?: unknown };

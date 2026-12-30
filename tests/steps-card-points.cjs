@@ -16,7 +16,24 @@ const LINE = '能，效果和一般少吃差不多。';
 const PROSE = '把熱量固定以後，體重差別不大：限時間的瘦 8.0 公斤，不限的瘦 6.3 公斤。這表示原因是少吃。\n\n真正的好處是規則簡單。試驗平均只做 12 週，長期還不清楚。';
 const RESEARCH = `### 核心結論\n\n${LINE}[^1]\n\n### 為什麼會瘦\n\n時間變短，少掉一餐。熱量就變少。\n\n### 來源\n\n- [NEJM](https://example.com/a)\n- [BMJ](https://example.com/b)`;
 
-test('each depth of a card has its points on the right, whichever way they were written', () => {
+// What stands on the right (the owner, 2026-12-29: 「現在右邊不應該都是 拿得走的概念嗎??」): what a reader can take along. The weights
+// and weeks of a study are in the preview and the text of the same card, and never come here once the card has points.
+const TAKE = `${LINE}\n\n- 挑一段你守得住的時間，每天一樣\n- **熱量赤字**：吃進去比用掉的少，才會瘦`;
+test('a card with points of its own shows those alone, whatever numbers and doubts its preview and its text have', () => {
+  const { pointsOf } = points();
+  for (const [preview, detail] of [[PROSE, RESEARCH], [PROSE, ''], ['- 瘦 8.0 公斤\n- 只做 12 週', RESEARCH], ['', RESEARCH]])
+    assert.deepEqual(plain(pointsOf(TAKE, preview, detail)), ['挑一段你守得住的時間，每天一樣', '熱量赤字\n吃進去比用掉的少，才會瘦']);
+});
+test('sentences out of a preview or a text are no points: such a card is offered new ones by 「補上每張卡的重點」, a card with points is not', () => {
+  const { standingOf } = replay.load('experiences/visual-map/quick-points.ts', { obsidian });
+  const { pointsFromMark } = replay.load('core/points-from.ts', { obsidian });
+  const { summaryTextHash } = replay.load('core/detail-ai-hash.ts', { obsidian });
+  const card = (summary, more) => ({ title: 'A', summary, preview: '', detail: RESEARCH, status: 'completed', summaryTextHash: summaryTextHash(summary), ...more });
+  assert.equal(standingOf(card(LINE, { preview: PROSE, previewInitialized: true })), 'old');
+  assert.equal(standingOf(card(TAKE, { preview: PROSE, pointsFrom: pointsFromMark(TAKE, RESEARCH) })), null);
+});
+// A card made before has no points yet. Until they are written, the words it has stay in sight; these are not what a point should be.
+test('until its points are written, a card shows the words it has, whichever way they were written', () => {
   const { pointsOf } = points();
   const depths = { 'a short or a detailed summary': [`${LINE}\n\n- 只限制時間\n- 少一餐，熱量就變少\n- 不是人人適合`, '', ''], 'a paragraph for a preview': [LINE, PROSE, RESEARCH], 'a list for a preview': [LINE, '- 第一點\n- 第二點', RESEARCH], 'a text alone': [LINE, '', RESEARCH] };
   const said = Object.fromEntries(Object.entries(depths).map(([depth, texts]) => [depth, plain(pointsOf(...texts))]));
@@ -142,12 +159,12 @@ const page = (card, more = {}) => {
 };
 
 test('a researched card in a group shows its points as a list on the right, all of them, and of a very long list how many more there are', () => {
-  const kid = cardOf({ summary: LINE, preview: PROSE, detail: RESEARCH });
+  const kid = cardOf({ summary: `${LINE}\n\n- 挑一段守得住的時間\n- 每天一樣\n- 晚餐提早，不是不吃\n- 吃藥的人先問醫生`, preview: PROSE, detail: RESEARCH });
   const [list] = all(page(cardOf({ summary: 'Top.' }), { kids: [kid] }), 'vam-read-inside');
   assert.ok(list, 'the place on the right is there');
   const rows = all(list, 'vam-point-list')[0].children;
   assert.deepEqual(rows.map(row => row.tag), ['li', 'li', 'li', 'li']);
-  assert.match(words(list), /8\.0 公斤/);
+  assert.doesNotMatch(words(list), /公斤|週/, 'the numbers of a study stay in the preview');
   assert.match(words(rows[3]), /./, 'the fourth itself');
   const many = { ...kid, bullets: Array.from({ length: 9 }, (_, i) => `Point ${i + 1}`) };
   const shown = all(page(cardOf({ summary: 'Top.' }), { kids: [many] }), 'vam-point-list')[0].children;

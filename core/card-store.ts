@@ -23,6 +23,7 @@ import { linksParents } from "./map-page";
 import type { NoteLanguage } from "../i18n";
 import { isMarkedMap } from "./map-file-in";
 import { mapPool, NOTE_READS } from "./map-pool";
+import { readAhead, readOneOfMany } from "./read-ahead";
 import { frontmatter } from "./repository-frontmatter";
 import { differOnlyInPlace, withParentLink } from "./repository-note-references";
 import { withUsersSummary } from "./users-summary";
@@ -113,6 +114,9 @@ export class CardStore {
   /** Files to look at again; null: all of them. */
   private touched: Set<string> | null = null;
   private looking: Promise<void> | null = null;
+  /** The maps that open first and the notes of their cards, which can be read before all others were (see {@link lookFirst}): each with its map. */
+  private readonly shownFirst = new Map<string, string>();
+  private lookedAll = false;
   /** Files that could not be read the last time. */
   private readonly unread: string[] = [];
   spare?: SpareCards;
@@ -140,7 +144,11 @@ export class CardStore {
   get active(): boolean {
     return this.on;
   }
-  touch(path: string): void {
+  /** The file at `path` is another one now, or (`indexed`) the same one of which Obsidian just learned what is in it. */
+  touch(path: string, indexed = false): void {
+    // Not as it was read any more: its next read waits for the look at everything, which is on the way.
+    if (!indexed)
+      for (const [file, map] of this.shownFirst) if (file === path || map === path) this.shownFirst.delete(file);
     this.touched?.add(path);
   }
 
@@ -193,7 +201,7 @@ export class CardStore {
 
   /** The text of a file as the program reads it. `raw` reads the file itself. */
   async read(file: TFile, raw: () => Promise<string>): Promise<string> {
-    await this.look();
+    if (!this.shownFirst.has(file.path)) await this.look();
     if (!this.maps.size) return raw();
     const card = this.cardAt(file.path);
     const text = await raw();
@@ -741,6 +749,22 @@ export class CardStore {
     }
   }
 
+  /**
+   * The map at `path` is to be shown and nothing was looked at yet: it and its cards can be read right after this, while the other maps
+   * of the vault are still to come. Only read: a write waits for all of them, as another map may have the data of one of these cards.
+   */
+  async lookFirst(path: string): Promise<void> {
+    if (!this.on || this.lookedAll || this.shownFirst.has(path)) return;
+    const file = this.app.vault.getAbstractFileByPath(path);
+    if (!(file instanceof TFile) || !this.mayBeMap(file)) return;
+    await readAhead(this.app, file, true);
+    const content = await this.app.vault.cachedRead(file);
+    await this.lookAt(path, content);
+    if (this.lookedAll) return;
+    this.shownFirst.set(path, path);
+    for (const node of mapCards(content).nodes) this.shownFirst.set(node.path, path);
+  }
+
   /** Reads the map files that changed since the last time. */
   private async look(): Promise<void> {
     if (!this.looking) for (const path of this.unread.splice(0)) this.touch(path);
@@ -752,18 +776,33 @@ export class CardStore {
     }
   }
   private async lookNow(): Promise<void> {
-    const paths = this.touched ?? this.app.vault.getMarkdownFiles().map(file => file.path);
+    const paths = [...(this.touched ?? this.app.vault.getMarkdownFiles().map(file => file.path))];
     this.touched = new Set();
-    for (const path of paths) {
+    // At a start these are all the maps of the vault, and a file not read since the computer has it may take a second. So they are read
+    // some at a time, and taken over one after the other, in the order of `paths`: of two maps with the same note, the last one has it.
+    const texts = await mapPool(paths, NOTE_READS, async path => {
+      const file = this.app.vault.getAbstractFileByPath(path);
+      if (!(file instanceof TFile) || !this.mayBeMap(file)) return null;
+      return readOneOfMany(this.app, file).catch(() => null);
+    });
+    for (const [index, path] of paths.entries()) {
       try {
-        await this.lookAt(path);
+        await this.lookAt(path, this.touched.has(path) ? null : texts[index]);
       } catch {
         // Tried again with the next read or write; the other maps are not held up by it.
         this.unread.push(path);
       }
     }
+    this.lookedAll = true;
+    // Another map has the data of these: they were shown without it.
+    const others = [...this.shownFirst]
+      .filter(([note, mapPath]) => (this.byNote.get(note)?.mapPath ?? mapPath) !== mapPath)
+      .map(([note]) => note);
+    this.shownFirst.clear();
+    if (others.length) this.changed?.(others);
   }
-  private async lookAt(path: string): Promise<void> {
+  /** `text` is what the file held a moment ago; one that changed since is in `touched` and looked at again. */
+  private async lookAt(path: string, text: string | null): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(path);
     const known = this.maps.get(path);
     if (!(file instanceof TFile)) {
@@ -775,7 +814,7 @@ export class CardStore {
       if (known) this.forget(path);
       return;
     }
-    const content = await this.app.vault.cachedRead(file);
+    const content = text ?? (await this.app.vault.cachedRead(file));
     const { id, nodes } = mapCards(content);
     if (id === undefined) {
       // Nobody can tell its cards: as they were, or as the copy has them, only to be read from.

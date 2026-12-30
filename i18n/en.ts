@@ -2946,6 +2946,7 @@ export const en = {
     "Your API credit is used up. Add credit in the Claude Console, or go back to the account Claude Code is signed in to.",
   "error.claude_too_old_for_key":
     "This version of Claude Code cannot use the API key safely. Update Claude Code, then try again.",
+  "error.trash_refused_0": "“{0}” could not be moved to the trash, so it is still where it was",
   "ui.technical_details": "Technical details",
   "ui.copy_technical_details": "Copy technical details",
   "ui.copy_as_map": "Copy to a new mind map",
@@ -3640,6 +3641,7 @@ export const en = {
   "ui.map_rescue_offers_0_1":
     "The files of {0} mind maps are damaged and cannot be opened ({1}). VAM kept the full content of each.",
   "ui.map_rescue_done_0": "{0} mind maps are back.",
+  "ui.map_switch_waits_0": "Still reading or saving. “{0}” opens right after.",
   "ui.settings_preview_size_desc": "Size of the preview card when you hover a card.",
   "ui.settings_map_folder_desc_0": "Inside {0}/. Renaming moves existing files too.",
   "ui.settings_advanced_name": "Advanced",
@@ -5685,6 +5687,16 @@ export const en = {
     "AI answered, but no card got a point: they need none, or none was good enough to use. Your cards are unchanged; run it again to retry.",
   "ui.quick_points_cleared_0":
     "{0} cards: their text was changed and AI finds no key points in it, so the old ones were taken away. One undo brings them back.",
+  "ui.quick_points_which":
+    "AI reads the text of each card and writes what a reader needs of it. The sentences beside those cards give way to the new points; the texts and previews are not changed, and one undo takes all of it back.",
+  "ui.quick_points_theirs_0":
+    "{0} cards stay as they are: you wrote what stands there, VAM cannot tell who did, or the summary has more than one paragraph.",
+  "ui.quick_points_picked_0": "Only the selected cards ({0})",
+  "ui.quick_points_missing_0": "Only cards without key points ({0})",
+  "ui.quick_points_every_0": "The whole map ({0} cards)",
+  "ui.quick_points_offer_0_1_2":
+    "{0} of them get new points in place of old ones. {1} calls, about {2}M tokens (an estimate, not a limit).",
+  "ui.quick_points_hint": "rewrites old ones too",
   "ui.saved_card_0": "Saved as a new card: {0}",
   "ui.saved_card_failed_0": "New card not saved: {0}",
   "ui.saved_chat_0": "Chat saved as a note: {0}",

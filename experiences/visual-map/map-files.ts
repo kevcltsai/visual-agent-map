@@ -3,12 +3,12 @@ import { type MapActionsMenu } from "./map-actions-menu";
 import { type MapSession } from "./session/map-session";
 import { type MapQueue } from "./map-queue";
 import { type UiParts } from "./ui-parts";
-import { type App, type TFile, type View, type WorkspaceLeaf, Notice } from "obsidian";
+import { type App, TFile, type View, type WorkspaceLeaf, Notice } from "obsidian";
 import { type MapDocument } from "../../map-model";
 import { uniqueDefaultName } from "../../core/default-names";
 import { t } from "../../i18n";
 import { errorNotice } from "./note-style-picker";
-import { MapSwitcherModal } from "../../ui/modals/map-switcher-modal";
+import { MapSwitcherModal, type MapSwitcherItem } from "../../ui/modals/map-switcher-modal";
 import { isManagedMapPath } from "../../repository";
 import { NoteCollectionModal } from "./modals";
 import { ChoiceModal } from "../../ui/modals/choice-modal";
@@ -16,6 +16,8 @@ import type VisualAgentMapPlugin from "../../main";
 
 /** Kept per device and vault: what was looked at last here. */
 const LAST_MAP_SLOT = "vam-last-map";
+/** How long a press may stay without an answer. */
+const WAIT_NOTICE_MS = 300;
 function lastMapSaved(app: App): { id?: string; path?: string } | null {
   const saved: unknown = app.loadLocalStorage?.(LAST_MAP_SLOT);
   return saved && typeof saved === "object" ? saved : null;
@@ -86,7 +88,8 @@ export class MapFiles {
   private hasRunningWork(): boolean {
     return this.host.hasRunningWork();
   }
-  private openMapInMutation(path: string): Promise<void> {
+  private async openMapInMutation(path: string): Promise<void> {
+    await this.plugin.repo.cards?.lookFirst(path);
     return this.host.openMapInMutation(path);
   }
   private startMapTitleEdit(): void {
@@ -142,6 +145,52 @@ export class MapFiles {
   rememberLast(): void {
     if (this.map) this.app.saveLocalStorage?.(LAST_MAP_SLOT, { id: this.map.id, path: this.path });
   }
+  /** The map a tab without one shows by itself: null when the vault has none, undefined when `stale` says so meanwhile. */
+  async firstMap(stale: () => boolean): Promise<string | null | undefined> {
+    const { repo } = this.plugin;
+    const last = lastMapSaved(this.app);
+    // The one looked at last is found with this one read; what the other maps hold can wait.
+    if (last?.path && repo.workspaceExists() && this.app.vault.getAbstractFileByPath(last.path) instanceof TFile) {
+      await repo.cards?.lookFirst(last.path);
+      const map = await repo.readMap(last.path).catch(() => null);
+      if (stale()) return undefined;
+      if (map?.id !== undefined && map.id === last.id) return last.path;
+    }
+    if (!last && repo.cards) {
+      const first = await this.firstReadable(stale);
+      if (stale()) return undefined;
+      if (first) return first;
+    }
+    const files = repo.workspaceExists() ? await repo.mapFiles() : [];
+    if (!files.length) return null;
+    return stale() ? undefined : ((await this.defaultMap(files, stale)) ?? undefined);
+  }
+  /** The maps as Obsidian's index has them; before there is one, those known by their name. No file is read. */
+  private async nearFiles(): Promise<TFile[]> {
+    const { vault, metadataCache } = this.app;
+    const notes = vault.getMarkdownFiles();
+    if (notes.every(file => metadataCache.getFileCache(file))) return this.plugin.repo.mapFiles();
+    return notes
+      .filter(file => file.name === "Map.md" && file.path.startsWith(`${this.plugin.settings.workspaceFolder}/`))
+      .sort((a, b) => a.path.localeCompare(b.path));
+  }
+  /**
+   * The map {@link defaultMap} finds where none was looked at yet, as in a vault last used with an older version, when it is among the
+   * first few: they are read by themselves. Null when it is not.
+   */
+  private async firstReadable(stale: () => boolean): Promise<string | null> {
+    const { repo } = this.plugin;
+    if (!repo.workspaceExists()) return null;
+    const files = await this.nearFiles();
+    // Cut: inside, the maps after these are looked through by `defaultMap`, together with all others.
+    for (const file of files.slice(0, 4)) {
+      await repo.cards?.lookFirst(file.path);
+      const map = await repo.readMap(file.path).catch(() => null);
+      if (stale()) return null;
+      if (map && !map.aim) return file.path;
+    }
+    return null;
+  }
   /**
    * The map a view without one opens: the one looked at last (found by its id when it moved), else the first that is not an old
    * AIM map, else the first. Null when `stale` says so meanwhile.
@@ -162,24 +211,61 @@ export class MapFiles {
   }
   /** "Switch mind map": a searchable list (type to filter) whose rows say how the maps differ. */
   openMapSwitcher(): void {
-    this.mapQueue.enqueue(async () => {
-      const items = await this.plugin.repo.mapSwitcherItems();
+    let open = false;
+    const show = (items: MapSwitcherItem[]): void => {
+      if (open) return;
+      open = true;
       this.uiParts.openMapModal(
-        new MapSwitcherModal(this.app, items, this.path, item => this.switchToMap(item.mapPath))
+        new MapSwitcherModal(this.app, items, this.path, item => this.switchToMap(item.mapPath, item.title))
       );
+    };
+    // The queue may be held by a map that is still being read: the list comes with what is known without reading any.
+    const soon = window.setTimeout(() => void this.knownMaps().then(show, () => {}), WAIT_NOTICE_MS);
+    this.mapQueue.enqueue(async () => {
+      try {
+        show(await this.plugin.repo.mapSwitcherItems());
+      } finally {
+        window.clearTimeout(soon);
+      }
     });
   }
+  /** The rows of the switcher without a read: the title from Obsidian's index, else the name of the map's folder. */
+  private async knownMaps(): Promise<MapSwitcherItem[]> {
+    const { repo } = this.plugin;
+    return (await this.nearFiles()).map(file => {
+      const root = repo.topicRoot(file.path);
+      const heading = this.app.metadataCache.getFileCache(file)?.headings?.find(item => item.level === 1)?.heading;
+      return {
+        title: heading?.trim() || root.slice(root.lastIndexOf("/") + 1),
+        mapPath: file.path,
+        modified: file.stat.mtime,
+        folder: root.includes("/") ? root.slice(0, root.lastIndexOf("/")) : ""
+      };
+    });
+  }
+  /** Opens `path` once what is before it in the queue is done, and says so when that takes a moment. The last one asked for counts. */
+  private openWhenFree(path: string, title: string): void {
+    const turn = (this.waiting = {});
+    let notice: Notice | undefined;
+    const say = window.setTimeout(() => (notice = new Notice(t("ui.map_switch_waits_0", title), 0)), WAIT_NOTICE_MS);
+    this.mapQueue.enqueue(async () => {
+      window.clearTimeout(say);
+      notice?.hide();
+      if (this.waiting === turn) await this.openMapInMutation(path);
+    });
+  }
+  private waiting: object | null = null;
   /**
    * Choosing a map in the switcher: a map that is open in another tab is shown there; while this tab has running work the map
    * opens in a new tab (swapping would stop that work); otherwise it replaces this tab's map.
    */
-  private switchToMap(path: string): void {
+  private switchToMap(path: string, title: string): void {
     const open = path === this.path ? undefined : this.plugin.findMapLeaf(path);
     // Deferred: the switcher is still closing and would take the focus back from the pane it is about to show.
     if (open) window.setTimeout(() => void this.plugin.showLeaf(open), 0);
     else if (path !== this.path && this.hasRunningWork())
       void this.plugin.openMapInNewTab(path).catch(error => errorNotice(error));
-    else this.mapQueue.enqueue(() => this.openMapInMutation(path));
+    else this.openWhenFree(path, title);
   }
   /** The title ▾ menu: switch, rename, duplicate and delete maps. Adding a map is the header button beside it. */
   openMapTitleMenu(event?: MouseEvent): void {

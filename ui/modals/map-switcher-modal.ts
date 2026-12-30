@@ -1,13 +1,15 @@
 import { App, FuzzySuggestModal, type FuzzyMatch } from "obsidian";
 import { getUiLanguage, t } from "../../i18n";
-import type { MapSwitcherItem } from "../../repository";
+import type { MapSwitcherItem as ReadMap } from "../../repository";
 
-export type { MapSwitcherItem };
+/** A map in the list; without its count when it is not read yet. */
+export type MapSwitcherItem = Omit<ReadMap, "topicCount"> & { topicCount?: number };
 
 /** The row's second line: topic count, last edit, and the folder only when the maps live in more than one. */
 export function mapSwitcherDetail(item: MapSwitcherItem, showFolder: boolean, now = Date.now()): string {
-  const count = item.topicCount === 1 ? t("ui.map_switcher_one_topic") : t("ui.map_switcher_topics_0", item.topicCount);
-  const parts = [count];
+  const parts: string[] = [];
+  if (item.topicCount === 1) parts.push(t("ui.map_switcher_one_topic"));
+  else if (item.topicCount !== undefined) parts.push(t("ui.map_switcher_topics_0", item.topicCount));
   if (item.modified > 0) parts.push(t("ui.map_switcher_edited_0", editedText(item.modified, now)));
   if (showFolder && item.folder) parts.push(item.folder);
   return parts.join(" · ");

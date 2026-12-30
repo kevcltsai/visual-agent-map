@@ -24,7 +24,8 @@ import {
   checkAnswerWanted,
   unfoundWanted,
   claimsWanted,
-  wantsNotePreview
+  wantsNotePreview,
+  cardPointsWanted
 } from "./prompt-policy";
 import { MAX_PICTURE_SLOTS } from "../../picture-slots";
 import baseResponseSchema from "../../../response-schema.json";
@@ -77,6 +78,17 @@ const TREE_PROPOSALS_SCHEMA = {
       reason: { type: "string" }
     },
     required: ["kind", "ref", "toRef", "titles", "reason"]
+  }
+};
+
+/** The points on the right of the card; a concept has a name, "" for everything else. */
+export const CARD_POINTS_SCHEMA = {
+  type: "array",
+  items: {
+    type: "object",
+    additionalProperties: false,
+    properties: { name: { type: "string" }, says: { type: "string" } },
+    required: ["name", "says"]
   }
 };
 
@@ -221,6 +233,7 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
   // Required, because models skip an optional field; the parser still accepts a reply without it
   // (the note falls back to the summary), though a CLI that checks the schema first makes the model send the reply again.
   const preview = wantsNotePreview(context);
+  const points = cardPointsWanted(context);
   // Research editor: the figures this card owns.
   const names = [...new Set(context.planFigureNames ?? [])];
   const pictures = pictureSlotsWanted(context);
@@ -253,6 +266,7 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
         // Optional (not in `required`): a reply without it keeps the note; the proofread then finds no sentence to check.
         ...(quotes ? { sourceQuotes: SOURCE_QUOTES_SCHEMA } : {}),
         ...(claims ? { claims: CLAIMS_SCHEMA } : {}),
+        ...(points ? { points: CARD_POINTS_SCHEMA } : {}),
         ...(preview ? { preview: previewSchema(context, language) } : {}),
         ...(tree ? { treeProposals: TREE_PROPOSALS_SCHEMA } : {}),
         ...(pictures ? { pictureSlots: PICTURE_SLOTS_SCHEMA } : {}),
@@ -275,6 +289,7 @@ export function taskResponseShape(context: TaskContext, language: ContentLanguag
         ...responseSchema.required,
         ...(changes ? ["changes"] : []),
         ...(check ? ["checkAnswer"] : []),
+        ...(points ? ["points"] : []),
         ...(preview ? ["preview"] : []),
         ...(tree ? ["treeProposals"] : []),
         ...(pictures ? ["pictureSlots"] : []),

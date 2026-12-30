@@ -1,6 +1,11 @@
 import { descendants, type MapNode } from "../../map-model";
 import { sanitizeGeneratedTitle, sanitizeModelTitle } from "../../core/title-safety";
 import { bodyStateRaw, readBodyRecord, stampDetail, stampRaw } from "../../core/book-pipeline/body-integrity";
+import { pointsAreTheirs } from "../../core/card-points-reply";
+import { composeDeepSummary, sentenceWithList } from "../../core/deep-summary";
+import { SUMMARY_MANUAL, summaryOwner, summaryTextHash } from "../../core/detail-ai-hash";
+import { pointsFromText } from "../../core/points-from";
+import type { Note, NotePatch } from "../../repository";
 import type { TopicColor, TopicStyle } from "../../topic-colors";
 import type { TopicMarker } from "../../topic-markers";
 
@@ -91,13 +96,48 @@ export function mergedStatus(detail: string): "completed" | "idea" {
   return detail.trim() ? "completed" : "idea";
 }
 
-/** The new card's summary after a merge by hand: the sources' own ones, one per line, so none is left behind in a parked note. */
+/**
+ * The new card's summary after a merge by hand: the sources' own ones, so none is left behind in a parked note. Their sentences come after
+ * each other and all their points under them, as on any card; a source with a text of another form keeps them one per line.
+ */
 export function mergedSummary(
   sources: readonly { summary: string }[],
   isPlaceholderSummary: (summary: string) => boolean
 ): string {
   const summaries = sources.map(source => source.summary.trim());
-  return [...new Set(summaries.filter(text => text && !isPlaceholderSummary(text)))].join("\n");
+  const said = [...new Set(summaries.filter(text => text && !isPlaceholderSummary(text)))];
+  const parts = said.map(text => sentenceWithList(text) ?? { lead: text, points: [] });
+  if (parts.some(({ lead }) => /[\r\n]/.test(lead))) return said.join("\n");
+  const lead = parts.reduce((all, part) => {
+    if (!all) return part.lead;
+    const han = /\p{Script=Han}/u.test(all);
+    return `${all}${/[。．.!?！？…」』”"）)]$/.test(all) ? "" : han ? "。" : "."}${han ? "" : " "}${part.lead}`;
+  }, "");
+  const points = [...new Set(parts.flatMap(part => part.points))];
+  return points.length ? composeDeepSummary(lead, points) : lead;
+}
+
+/**
+ * Whose that summary is: the user's when they wrote a part of it, the AI's when it wrote all of it, else nobody can tell. Points that all
+ * were read from the texts now joined are points of the new text too.
+ */
+export function mergedOwner(
+  sources: readonly Note[],
+  summary: string
+): Pick<NotePatch, "summaryTextHash" | "pointsRead"> {
+  const said = sources.filter(note => summaryOwner(note) !== "none");
+  const owners = said.map(summaryOwner);
+  const listed = said.filter(note => sentenceWithList(note.summary));
+  return {
+    ...(owners.includes("user")
+      ? { summaryTextHash: SUMMARY_MANUAL }
+      : owners.length && owners.every(owner => owner === "ai")
+        ? { summaryTextHash: summaryTextHash(summary) }
+        : {}),
+    ...(listed.length && listed.every(note => pointsFromText(note) === "now") && !said.some(pointsAreTheirs)
+      ? { pointsRead: true as const }
+      : {})
+  };
 }
 
 /**

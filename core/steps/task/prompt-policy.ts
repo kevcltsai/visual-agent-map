@@ -17,6 +17,10 @@ export function wantsNotePreview(context: TaskContext): boolean {
   return context.notePreview === true && readerFacingDetail(context) && !context.countRepair;
 }
 
+/** Whether the reply writes the points on the right of the card (core/card-points-reply.ts). */
+export const cardPointsWanted = (context: TaskContext): boolean =>
+  context.cardPoints === true && wantsNotePreview(context);
+
 /** Whether Detail returns only new findings (update mode `top`; a merge has no such mode) and there is an existing note, so the preview is also written from that note. */
 export function previewCoversExistingNote(context: TaskContext): boolean {
   return context.updateMode === "top" && context.mode !== "merge" && Boolean(context.detail.trim());

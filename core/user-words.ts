@@ -785,7 +785,9 @@ export function askedWords(message: string, before: readonly OwnedUnit[], next: 
         { words, start: 0, end: at },
         { words, start: at + unit.words.length, end: words.length }
       ].filter(part => part.end > part.start);
-      return rest.length > 0 && rest.every(part => placesOf(said, part).length > 0);
+      if (!rest.length || !rest.every(part => placesOf(said, part).length > 0)) return false;
+      // "Change it a bit" asks for no new words: "I don't think this reads well, change it" says that of the card, not of the sentence.
+      return ADD.test(message) || said.includes(words) || rest.some(part => placesOf(said, part).some(asTarget(said)));
     });
     if (!now) continue;
     dropped.add(unit.code);
@@ -848,11 +850,22 @@ function placesOf(said: string, { words, start, end }: Piece): { from: number; t
 const TURN = "(?:[改換换變变][成為为到]|成為|成为|to|into|with|by)";
 const TURNS = new RegExp(`^${TURN}`);
 const BETWEEN = new RegExp(`^.{0,12}${TURN}.{0,12}$`);
+const TURNED = new RegExp(`${TURN}$`);
+const asTarget =
+  (said: string) =>
+  ({ from }: { from: number }): boolean =>
+    TURNED.test(said.slice(0, from));
 /** Whether the message says to change the one piece into the other: "35% 改成 40%", "from 35% to 40%". Both words in it alone say nothing. */
 const turnsInto = (said: string, from: Piece, to: Piece): boolean => {
   const targets = placesOf(said, to);
   return placesOf(said, from).some(old =>
-    targets.some(now => now.from >= old.to && BETWEEN.test(said.slice(old.to, now.from)))
+    targets.some(
+      now =>
+        now.from >= old.to &&
+        BETWEEN.test(said.slice(old.to, now.from)) &&
+        // "The reason why up turned into down" speaks of the change and does not ask for it.
+        (said[now.to] !== "的" || to.words[to.end] === "的")
+    )
   );
 };
 /** Whether the reader's note on a sentence asks to take it out, and says nothing else ("把多餘的字刪掉" is about a part of it). */

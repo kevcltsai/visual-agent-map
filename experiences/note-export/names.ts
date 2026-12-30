@@ -3,8 +3,9 @@ const RESERVED = /^(?:con|prn|aux|nul|com\d|lpt\d)(?:\..*)?$/i;
 /** Room for ".md", a date and a number behind a name of the longest kind (255 bytes on most disks, less inside iCloud). */
 const MOST_BYTES = 200;
 
-export function fileName(title: string): string {
-  let name = title
+/** A title as a file name, before it is cut to length. */
+function wholeName(title: string): string {
+  const name = title
     .normalize("NFC")
     .replace(/[\\/]/g, "／")
     .replace(/\s*:\s*/g, "：")
@@ -13,7 +14,13 @@ export function fileName(title: string): string {
     .replace(/[*"<>|#^[\]\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\ufeff]/g, " ")
     .replace(/\s+/g, " ")
     .replace(/^[.\s]+|[.\s]+$/g, "");
-  if (RESERVED.test(name)) name = `${name} -`;
+  return RESERVED.test(name) ? `${name} -` : name;
+}
+/** True when a file name is too short for this title: the note then says the whole of it. */
+export const nameIsCut = (title: string): boolean => new TextEncoder().encode(wholeName(title)).length > MOST_BYTES;
+
+export function fileName(title: string): string {
+  const name = wholeName(title);
   const encoder = new TextEncoder();
   let kept = "";
   let size = 0;

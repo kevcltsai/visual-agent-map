@@ -36,6 +36,8 @@ test('laying a map out reads each card once, and a text is worked out again only
     assert.equal(reads, once);
   });
   assert.match(cards.of('a').body, /this and that/);
+  const unread = new LevelCards({ ...host, session: () => ({ ...host.session(), notes: new Map() }), titleBefore: () => 'A real name' }, () => ({ kids: () => [], parent: () => null }), () => true);
+  assert.equal(unread.titleOf('a'), 'A real name', 'a card whose note is not read yet has its title, not the name of its file');
   note.detail = '## Why\nFor another reason.';
   assert.match(cards.of('a').body, /another reason/, 'a new text is read');
   note.summary = 'For another reason.';

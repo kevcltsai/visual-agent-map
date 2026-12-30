@@ -2,6 +2,7 @@
 import { deepSummaryOf, summaryLead } from "../../core/deep-summary";
 import type { NoteAuthor, NoteProof } from "../../core/note-export/author";
 import type { BodyPart } from "./clean";
+import { nameIsCut } from "./names";
 import { joinParts, type ExportCard, type ExportOptions, type NoteParts, type NoteRecord } from "./types";
 
 /** The words the program puts in a note, in the language of the interface. */
@@ -200,7 +201,8 @@ export function noteParts(
 ): NoteParts {
   const card = scene.tree.card(id);
   return {
-    head: headOf(card, scene.words),
+    // A long title stands in the file's name only in part: its whole text opens the note.
+    head: [nameIsCut(card.title) && `# ${oneLine(card.title)}`, headOf(card, scene.words)].filter(Boolean).join("\n\n"),
     beside: beside ? scene.words.beside(`[[${beside}]]`) : "",
     main: mainOf(card, scene, options),
     list: listOf(id, scene),

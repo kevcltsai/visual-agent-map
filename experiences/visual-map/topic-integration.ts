@@ -1,4 +1,4 @@
-import { hasUncheckedPoints } from "../../core/unchecked-points";
+import { askForPoints } from "../../core/card-points-reply";
 import { withoutEarlierText } from "../../core/earlier-text";
 import { userWordsOf } from "../../core/user-words-write";
 import { type RunStyle } from "../../ai/note-style-store";
@@ -602,8 +602,7 @@ export class TopicIntegration {
         return withThinkingOrigin(
           {
             title: note.title,
-            summary: summaryForPrompt(note.summary, options?.outputLanguage ?? language),
-            ...(hasUncheckedPoints(note) ? { uncheckedPoints: true as const } : {}),
+            ...askForPoints(note, summaryForPrompt(note.summary, options?.outputLanguage ?? language)),
             rules: "",
             detail: ownDetail,
             task: [task, options?.requirements].filter(Boolean).join("\n\n"),

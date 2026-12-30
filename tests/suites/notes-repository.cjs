@@ -1866,7 +1866,7 @@ integrationTest('a merge into a new card brings along the summary of a card that
   const before = new Set((await h.repo.readMap(h.path)).nodes.map(node => node.id));
   await h.view.mergeFlow.mergeSelected('Merged', { path: h.path, mapId: h.mapDoc.id, sources: kids.map(n => ({ id: n.id, path: n.path })) });
   const note = await h.repo.readNote((await h.repo.readMap(h.path)).nodes.find(node => !before.has(node.id)).path);
-  assert.deepEqual(note.summary.split('\n').sort(), ['Found a', 'My own guess']);
+  assert.ok(['Found a. My own guess', 'My own guess. Found a'].includes(note.summary), note.summary);
   assert.equal(trustLevel(note), 1);
 });
 integrationTest('parent merge (structure): a new name changes only the title, never the path or id', async () => {

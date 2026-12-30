@@ -431,3 +431,14 @@ test('P31: Obsidian\'s stale write followed at once by VAM\'s derived rebuild is
   await modified(h);
   assert.ok(whole(h.contents.get(h.note.path)), h.contents.get(h.note.path));
 });
+
+test('a file deleted before its check gets its turn: no error, and the watch ends', async () => {
+  const h = await harness();
+  await rename(h, 'Sources/Src0.md', 'Sources/S1.md');
+  assert.equal(h.repo.renameWatch.watching(h.note.path), true, 'precondition: the rename is watched');
+  h.contents.delete(h.note.path);
+  h.files.delete(h.note.path);
+  await modified(h);
+  assert.equal(h.repo.renameWatch.watching(h.note.path), false);
+  assert.deepEqual(h.lines, []);
+});

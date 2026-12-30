@@ -5,6 +5,7 @@
  * of. A sentence with neither is one the user added or changed. An AI write that leaves such a sentence out gets it back, word for word, from
  * the program: nothing here depends on the AI doing as it was told.
  */
+import { ordersIn, type Order } from "./asked-orders";
 import { isNewSourcesHeading, isResearchNotesHeading } from "../ai/section-aliases";
 import { NOTE_LANGUAGES, translateNote, type ContentLanguage } from "../i18n";
 import { NOTE_PARTS } from "./book-pipeline/book-notes";
@@ -694,7 +695,6 @@ function intoBox(
 
 const KEEP =
   /不要|不准|不必|不用|(?<![特個分類級性識差區])別(?!的|人|處)|(?<![特个分类级性识差区])别(?!的|人|处)|勿|保留|留著|留着|don['’]?t|do not|never|keep|leave|without/i;
-const ADD = /加|補|补|放|接|add|append|put|insert|include/i;
 const TAKE_AWAY = /刪|删|拿掉|去掉|移除|remove|delete|drop|take out/i;
 const CHANGE =
   /改|換|换|翻(?:譯|译|成)|縮|缩|精簡|精简|短|潤|润|rephrase|reword|change|replace|translate|short|condense|simplif|trim|correct|fix|edit/i;
@@ -713,33 +713,6 @@ const COUNT: Record<string, number> = {
   十: 10
 };
 const nth = (text: string | undefined): number => (text ? (COUNT[text] ?? Number(text)) : 0);
-
-/** A piece of a sentence: where it begins and ends in it. */
-interface Piece {
-  words: string;
-  start: number;
-  end: number;
-}
-/** The one changed piece between two sentences, numbers whole; undefined when they are not one replacement apart. */
-function replacement(old: string, now: string): { from: Piece; to: Piece } | undefined {
-  let start = 0;
-  while (start < old.length && start < now.length && old[start] === now[start]) start++;
-  let end = 0;
-  while (
-    end < old.length - start &&
-    end < now.length - start &&
-    old[old.length - 1 - end] === now[now.length - 1 - end]
-  )
-    end++;
-  const number = /[\d.%]/;
-  if (number.test(old.slice(start, old.length - end)) || number.test(now.slice(start, now.length - end))) {
-    while (start > 0 && number.test(old[start - 1])) start--;
-    while (end > 0 && number.test(old[old.length - end])) end--;
-  }
-  const from = { words: old, start, end: old.length - end };
-  const to = { words: now, start, end: now.length - end };
-  return from.end > start && to.end > start ? { from, to } : undefined;
-}
 
 /** The unit a message points at by its place ("最後一句", "第二段第一句"); undefined: it names no single one. */
 function pointedAt(message: string, units: readonly WordsUnit[]): WordsUnit | undefined {
@@ -763,111 +736,155 @@ export interface AskedWords {
 }
 
 /**
- * What the user's message says of the user's own sentences the AI's text left out. Read from the message and from what really changed, never
- * from what the AI says of it. In doubt the words stay.
+ * What the user's message says of the user's own sentences the AI's text left out. They stay, unless the message orders the very change that
+ * was made (core/asked-orders.ts): the order carried out on the old sentence has to give the new one. Read from the message and from what
+ * really changed, never from what the AI says of it.
  */
 export function askedWords(message: string, before: readonly OwnedUnit[], next: readonly WordsUnit[]): AskedWords {
   const dropped = new Set<string>();
   const written = new Set<string>();
-  if (KEEP.test(message)) return { dropped, written, offer: false };
-  const said = comparedWords(message.replace(/\s+/g, " "));
+  const orders = ordersIn(message);
   const held = holds(next);
   const lost = before.filter(unit => !held(unit));
   const old = new Set(before.map(unit => unit.code));
   const added = next.filter(unit => !old.has(unit.code));
-  // Words of the message put before or behind a sentence that stays as it is.
-  for (const unit of ADD.test(message) || CHANGE.test(message) ? lost : []) {
-    const now = added.find(item => {
-      if (item.kind !== unit.kind || !item.words.includes(unit.words)) return false;
-      const { words } = item;
-      const at = words.indexOf(unit.words);
-      const rest = [
-        { words, start: 0, end: at },
-        { words, start: at + unit.words.length, end: words.length }
-      ].filter(part => part.end > part.start);
-      if (!rest.length || !rest.every(part => placesOf(said, part).length > 0)) return false;
-      // "Change it a bit" asks for no new words: "I don't think this reads well, change it" says that of the card, not of the sentence.
-      return ADD.test(message) || said.includes(words) || rest.some(part => placesOf(said, part).some(asTarget(said)));
-    });
+  for (const unit of lost) {
+    const now = added.find(
+      item =>
+        item.kind === unit.kind &&
+        orders.some(order =>
+          order.kind === "add"
+            ? isAdded(order, unit, item, before)
+            : order.kind === "change" &&
+              item.under === unit.under &&
+              isChanged(order, unit, item, before, lost.length === 1 && added.length === 1)
+        )
+    );
     if (!now) continue;
     dropped.add(unit.code);
     written.add(now.code);
   }
-  if (CHANGE.test(message))
-    for (const unit of lost) {
-      const now = added.find(item => {
-        const piece =
-          item.kind === unit.kind && item.under === unit.under ? replacement(unit.words, item.words) : undefined;
-        return !!piece && turnsInto(said, piece.from, piece.to);
-      });
-      if (!now) continue;
-      dropped.add(unit.code);
-      written.add(now.code);
-    }
-  if (TAKE_AWAY.test(message) && lost.length === 1 && !added.length) {
-    const [unit] = lost;
-    const quoted = [...message.matchAll(/[「『“"]([^」』”"]+)[」』”"]/g)].map(match => comparedWords(match[1]));
-    const named =
-      said.includes(unit.words) ||
-      quoted.some(
-        words =>
-          words.length >= 2 &&
-          before.filter(item => item.words.includes(words)).length === 1 &&
-          unit.words.includes(words)
-      );
-    if (named || pointedAt(message, before)?.code === unit.code) dropped.add(unit.code);
-  }
-  return { dropped, written, offer: CHANGE.test(message) || TAKE_AWAY.test(message) };
+  if (lost.length === 1 && !added.length)
+    if (orders.some(order => order.kind === "remove" && isNamed(order.what, lost[0], before)))
+      dropped.add(lost[0].code);
+  const offer = !KEEP.test(message) && (CHANGE.test(message) || TAKE_AWAY.test(message));
+  return { dropped, written, offer };
 }
-/**
- * Where the message says a piece of a sentence. A short one stands in any message by chance ("不" in "寫得不好", the 3 of "第 3 段"), so it
- * counts only with what stands beside it in the sentence, a number of one or two digits also where the message changes it ("3 改成 4").
- */
-function placesOf(said: string, { words, start, end }: Piece): { from: number; to: number }[] {
-  const piece = words.slice(start, end);
-  const digits = /^[\d.]+$/.test(piece);
-  const size = /[a-z]/.test(piece) ? 4 : 2;
-  const places: { from: number; to: number }[] = [];
-  if (!digits && piece.length < size) {
-    for (let from = Math.max(0, end - size); from <= start && from + size <= words.length; from++) {
-      const part = words.slice(from, from + size);
-      for (let at = said.indexOf(part); at >= 0; at = said.indexOf(part, at + 1))
-        places.push({ from: at + start - from, to: at + end - from });
-    }
-    return places;
+
+/** Words that only point ("the number in this card's second sentence") and name nothing of what the sentence says. */
+const POINTING =
+  /第\s*(?:[一二兩两三四五六七八九十]|\d+)\s*[段句行]|最[後后]一?[段句行]|(?:我|你)(?:自己)?(?:寫|写)?的|(?:這|这|那|此|整)(?:一|兩|两)?(?:[張张句段行個个]|邊|边|裡|里)?|(?:卡片?|內文|内文|筆記|笔记|原文|句子|句|數字|数字|字|詞|词|部分|地方|內容|内容)(?:裡面?|里面?|中|上)?|裡面?|里面?|從|从|由|的|\b(?:the|my|this|that|in|of|from|card|note|sentence|line|word|number|figure|part|first|second|third|last|where|it|says?|saying|about)\b/gi;
+const PLACE = /第\s*(?:[一二兩两三四五六七八九十]|\d+)\s*[段句]|最[後后]一?[句行]|last (?:sentence|line)/i;
+
+/** Whether what stands around the words of an order fits the sentence: all it names is in it, and a place it names is the sentence's. */
+function fits(around: string, unit: WordsUnit, before: readonly WordsUnit[]): boolean {
+  if (PLACE.test(around)) {
+    const only = /第\s*([一二兩两三四五六七八九十]|\d+)\s*段(?![^]*第[^]*句)/.exec(around);
+    const lines = [...new Set(before.filter(item => item.kind === "text").map(item => item.line))];
+    // A place the card has not got says nothing.
+    const line = only ? lines[nth(only[1]) - 1] : undefined;
+    const place = only ? undefined : pointedAt(around, before);
+    if ((line !== undefined && line !== unit.line) || (place && place.code !== unit.code)) return false;
   }
-  for (let at = said.indexOf(piece); at >= 0; at = said.indexOf(piece, at + 1)) {
-    const before = said[at - 1] ?? "";
-    const behind = said.slice(at + piece.length);
-    // A number only as a whole number: "3" is not in "35%".
-    if (/[\d.]/.test(before) && /[\d.]/.test(piece[0])) continue;
-    if (/^[\d.]/.test(behind) && /[\d.]/.test(piece[piece.length - 1])) continue;
-    if (!digits || piece.length > 2 || !behind || behind[0] === words[end] || TURNS.test(behind))
-      places.push({ from: at, to: at + piece.length });
+  return around
+    .replace(POINTING, "\n")
+    .split("\n")
+    .every(part => unit.words.includes(comparedWords(part)));
+}
+
+/** Whether the words of an order name this one sentence: its place, all of it, or words only it has. */
+function isNamed(what: string, unit: WordsUnit, before: readonly WordsUnit[]): boolean {
+  if (!fits(what, unit, before)) return false;
+  if (PLACE.test(what)) return pointedAt(what, before)?.code === unit.code;
+  const named = what
+    .replace(POINTING, "\n")
+    .split("\n")
+    .map(comparedWords)
+    .filter(words => words.length >= 2);
+  return (
+    comparedWords(what) === unit.words ||
+    (named.length > 0 && before.filter(item => named.every(words => item.words.includes(words))).length === 1)
+  );
+}
+
+/** Whether a cut at `at` goes through a number. */
+const inNumber = (words: string, at: number): boolean =>
+  /[\d.]/.test(words[at - 1] ?? "") && /[\d.]/.test(words[at] ?? "");
+
+/** Whether "change `from` to `to`", carried out on the old sentence, gives the new one. */
+function isChanged(
+  { from, to, bare, about = "" }: Extract<Order, { kind: "change" }>,
+  unit: WordsUnit,
+  item: WordsUnit,
+  before: readonly WordsUnit[],
+  only: boolean
+): boolean {
+  const target = comparedWords(to);
+  if (!target || !fits(about, unit, before)) return false;
+  const [old, now] = [unit.words, item.words];
+  // The whole new sentence was dictated: for the one that is named, or, with none named, for the one it has most of.
+  if (target === now) {
+    const pointed = from.replace(POINTING, "").trim() ? isNamed(from, unit, before) : only && fits(from, unit, before);
+    if (from.trim() ? pointed : now.includes(old) || sharedEnds(old, now) * 2 >= old.length) return true;
   }
+  // "Changed up to down" (了) reports it.
+  if (/了$/.test(to.trim()) && !/了$/.test(from.trim())) return false;
+  // With no "把", all it says has to stand in the sentence as it is, unless it points at one.
+  if (bare && !/[這这那]一?句/.test(from) && !old.includes(comparedWords(from.replace(POINTING, "")))) return false;
+  const said = from
+    .replace(/(?:(?:這|这|那)(?:一|兩|两)?[個个]?(?:字|詞|词|數字|数字|句話?|句话?)|的部分|的地方)\s*$/, "")
+    .trimEnd();
+  for (let cut = 0; cut < said.length; cut++) {
+    const piece = comparedWords(said.slice(cut));
+    if (!piece || !fits(said.slice(0, cut) + from.slice(said.length), unit, before)) continue;
+    if (!inNumber(said, cut) && old.split(piece).join(target) === now && replacedAt(old, piece).length > 1) return true;
+    if (!inNumber(said, cut) && replacedAt(old, piece).some(at => putThere(old, at, at + piece.length, target, now)))
+      return true;
+  }
+  return false;
+}
+/** How many letters two sentences share at their two ends. */
+function sharedEnds(old: string, now: string): number {
+  const most = Math.min(old.length, now.length);
+  let start = 0;
+  while (start < most && old[start] === now[start]) start++;
+  let end = 0;
+  while (end < most - start && old[old.length - 1 - end] === now[now.length - 1 - end]) end++;
+  return start + end;
+}
+/** Where a piece stands in a sentence, a number only as a whole one: "3" is not in "35%". */
+function replacedAt(words: string, piece: string): number[] {
+  const places: number[] = [];
+  for (let at = words.indexOf(piece); at >= 0; at = words.indexOf(piece, at + 1))
+    if (!inNumber(words, at) && !inNumber(words, at + piece.length)) places.push(at);
   return places;
 }
-const TURN = "(?:[改換换變变][成為为到]|成為|成为|to|into|with|by)";
-const TURNS = new RegExp(`^${TURN}`);
-const BETWEEN = new RegExp(`^.{0,12}${TURN}.{0,12}$`);
-const TURNED = new RegExp(`${TURN}$`);
-const asTarget =
-  (said: string) =>
-  ({ from }: { from: number }): boolean =>
-    TURNED.test(said.slice(0, from));
-/** Whether the message says to change the one piece into the other: "35% 改成 40%", "from 35% to 40%". Both words in it alone say nothing. */
-const turnsInto = (said: string, from: Piece, to: Piece): boolean => {
-  const targets = placesOf(said, to);
-  return placesOf(said, from).some(old =>
-    targets.some(
-      now =>
-        now.from >= old.to &&
-        BETWEEN.test(said.slice(old.to, now.from)) &&
-        // "The reason why up turned into down" speaks of the change and does not ask for it.
-        (said[now.to] !== "的" || to.words[to.end] === "的")
-    )
-  );
-};
+/** Whether `target` in the place of old[start, end) gives `now`. It may repeat words that stand beside it: "上漲" to "會下跌" in "會上漲". */
+function putThere(old: string, start: number, end: number, target: string, now: string): boolean {
+  for (let front = 0; front <= Math.min(start, target.length); front++) {
+    if (!target.startsWith(old.slice(start - front, start))) continue;
+    for (let back = 0; back <= target.length - front && end + back <= old.length; back++) {
+      if (!target.endsWith(old.slice(end, end + back))) continue;
+      const head = old.slice(0, start - front);
+      if (head + target + old.slice(end + back) !== now) continue;
+      if (!inNumber(now, head.length) && !inNumber(now, head.length + target.length)) return true;
+    }
+  }
+  return false;
+}
+
+/** Whether "add `to`", carried out on the old sentence, gives the new one. In front of it a word can turn it round, so there the place is said. */
+function isAdded(
+  { to, at }: Extract<Order, { kind: "add" }>,
+  unit: WordsUnit,
+  item: WordsUnit,
+  before: readonly WordsUnit[]
+): boolean {
+  const words = comparedWords(to);
+  if (!words) return false;
+  if (item.words === unit.words + words) return !at || (!at.before && isNamed(at.beside, unit, before));
+  return item.words === words + unit.words && !!at?.before && isNamed(at.beside, unit, before);
+}
 /** Whether the reader's note on a sentence asks to take it out, and says nothing else ("把多餘的字刪掉" is about a part of it). */
 const TAKE_OUT =
   /^(?:請|请)?(?:把|將|将)?(?:(?:這|这|此|整)(?:一)?[句段行]?(?:話|话)?)?(?:都|全部)?(?:刪|删|拿掉|去掉|移除)(?:掉|除|去)?(?:(?:這|这|此|整)(?:一)?[句段行]?(?:話|话)?)?(?:吧|謝謝|谢谢)?$|^(?:please)?(?:delete|remove|drop)(?:(?:this|it|the)?(?:whole)?(?:sentence|line)?)?(?:please)?$/;

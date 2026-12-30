@@ -42,7 +42,7 @@ This version repairs problems in 0.41.0 and earlier: the points beside a card, w
 - When the system's trash refuses one note, deleting a map takes nothing away and says which note it was. Before, the map and the other notes were gone and could not be put back.
 - Back on a map whose linked card changed while you were on another tab, its lines and tree frames are where they belong.
 - A copy of a tree takes the pictures along whose lines lead to its cards.
-- In the chat, after a request such as "I don't think this reads well, change it" or "make clear why up turned into down", a sentence of yours that the AI turns round is no longer replaced: yours stays in the card under "What you wrote", and the AI's version is in the card too.
+- In the chat, when you have not clearly ordered a change to a sentence you wrote, AI's text is taken and your sentence stays on the card under "What you wrote". Known limits: some clear orders keep your sentence too at first, with "Change those too" beside it; 'change "up" to "down"...' with three dots still counts as an order.
 - Exporting a card with a very long title: the note opens with the whole title, because the file name can only hold part of it.
 
 ### Corrected from 0.41.0

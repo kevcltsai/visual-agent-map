@@ -10,7 +10,7 @@ import { enterHeavy, keepProfile, refuseLocalFullRun } from "./heavy-lock.mjs";
 export { focusAction };
 import { copyShared, createTestVault, ensureSourceSelectionFixture } from "./create-onboarding-test-vault.mjs";
 import { applyProviderGuard, parseLive, withRecording, withSheet } from "./provider-guard.mjs";
-import { assertOwnerIdle, ownerHoldsExpression, ownerReasons, ownerRunningWork, ownerUndoExpression, recordBusyReasons, runningWorkExpression, undoMapPaths, QUIET_MS, waitOwnerIdle, WAIT_IDLE_TIMEOUT_MS } from "./owner-idle.mjs";
+import { assertOwnerIdle, ownerConfirmedExpression, ownerHoldsExpression, ownerReasons, ownerRunningWork, ownerUndoExpression, recordBusyReasons, runningWorkExpression, undoMapPaths, QUIET_MS, waitOwnerIdle, WAIT_IDLE_TIMEOUT_MS } from "./owner-idle.mjs";
 import { queueOwnerInstall, queuedInstallBlocked } from "./owner-install-queue.mjs";
 import { connectCdp } from "./obsidian-cdp.mjs";
 import { sourceFingerprint } from "./candidate-id.mjs";
@@ -902,7 +902,7 @@ export function main(args = process.argv.slice(2)) {
       if (to) process.stdout.write(`還能「復原」的圖已備份在 ${to}：${undo.maps.map(map => (basename(map) === "Map.md" ? map : `${map}（只備份地圖檔，不含它的卡片筆記）`)).join("、")}\n`);
     };
     const tellCleared = () => { if (cleared.length) process.stdout.write(`這幾張圖的「復原」紀錄清掉了：${cleared.join("、")}（備份是安裝前的樣子，不能復原安裝前做過的那一步）\n`); };
-    const guard = ownerIdleConfirmed ? runningWorkExpression : ownerHoldsExpression;
+    const guard = ownerIdleConfirmed ? ownerConfirmedExpression : ownerHoldsExpression;
     const appProfile = join(canonicalVault, ".vam-app");
     if (!existsSync(join(appProfile, "obsidian.json")) || !readdirSync(appProfile).some(name => name.endsWith(".asar"))) prepareObsidianProfile(canonicalVault, runtime);
     process.stdout.write(`${JSON.stringify({ vault: canonicalVault, version: record.version, hashes: record.hashes, updatedInPlace: true, appProfile }, null, 2)}\n`);
@@ -918,7 +918,7 @@ export function main(args = process.argv.slice(2)) {
       process.stdout.write(!outcome.open ? "The owner's vault is not open in Obsidian; the new files load when it is opened.\n" : outcome.enabled === false ? "The plugin is switched off in the running Obsidian; left off (the new files load when it is switched on).\n" : "Reloaded the plugin in the running Obsidian.\n");
       return;
     }
-    return reloadRunningPlugin(canonicalVault, connectCdp, { guard, beforeReload, waitIdle: () => waitOwnerIdle(canonicalVault, { probe: ownerHolds, sleep: ms => spawnSync("sleep", [String(ms / 1000)]) }) }).then(result => {
+    return reloadRunningPlugin(canonicalVault, connectCdp, { guard, beforeReload, waitIdle: () => waitOwnerIdle(canonicalVault, { probe: vault => ownerHolds(vault, ownerIdleConfirmed ? { running: asked => ownerRunningWork(asked, { command: [fileURLToPath(new URL("owner-idle.mjs", import.meta.url)), asked, "--confirmed"] }), viaCli: asked => ownerBusyViaCli(asked, runObsidianCli, ownerConfirmedExpression) } : {}), sleep: ms => spawnSync("sleep", [String(ms / 1000)]) }) }).then(result => {
       tellCleared();
       process.stdout.write(result.enabled === false ? "The plugin is switched off in the running Obsidian; left off (the new files load when it is switched on).\n" : result.window === false ? "The running Obsidian has no window open; the new files load when a window opens.\n" : "Reloaded the plugin in the running Obsidian.\n");
     });

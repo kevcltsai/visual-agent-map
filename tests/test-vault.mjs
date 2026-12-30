@@ -12,7 +12,7 @@ import { fetchDepsTable, refreshDepsTable } from '../scripts/test-affected.mjs';
 import { typecheckArgs } from '../scripts/build-product.mjs';
 import { viewerCacheEnabled, viewerInputs, viewerCacheKey, viewerCacheHit, readViewerCache, saveViewerCache } from '../scripts/viewer-cache.mjs';
 import { matchingEvidence, recordDevEvent } from '../scripts/dev-metrics.mjs';
-import { ownerHoldsExpression, ownerUndoExpression, undoMapPaths, ownerRunningWork, probeRunningWork, profileRunning, recordBusyReasons, runningWorkExpression, waitOwnerIdle } from '../scripts/owner-idle.mjs';
+import { ownerHoldsExpression, ownerConfirmedExpression, ownerUndoExpression, undoMapPaths, ownerRunningWork, probeRunningWork, profileRunning, recordBusyReasons, runningWorkExpression, waitOwnerIdle } from '../scripts/owner-idle.mjs';
 import { policyAction, applyPolicy, policyExpression, parseFrontApp } from '../scripts/keep-background.mjs';
 
 function environment(t) {
@@ -1367,4 +1367,13 @@ test('owner install: the reload asks once more in the same call, waits again whi
   assert.equal(reloadOwnerObsidian('/x/v', options).reloaded, true);
   assert.deepEqual(seen, ['wait', 'backup', 'guarded', 'wait', 'backup', 'guarded']);
   assert.throws(() => reloadOwnerObsidian('/x/v', { ...options, runCli: () => ({ status: 0, stdout: '=> {"held":true}' }) }), /not reloaded/);
+});
+
+test('owner install: --owner-idle-confirmed covers a waiting plan and an open window, nothing that would be lost', () => {
+  const plugin = { activeTasks: new Map(), running: new Set(), writing: 0, expansionBatches: new Map() };
+  const held = view => [...vm.runInNewContext(ownerConfirmedExpression, { document: { querySelector: () => ({}) }, app: { plugins: { plugins: { 'visual-agent-map': plugin } }, workspace: { getLeavesOfType: () => [{ view }] } } })];
+  assert.deepEqual(held({ mapPath: 'M.md', chat: { pendingPlan: () => ({}) } }), []);
+  assert.deepEqual(held({ mapPath: 'M.md', containerEl: { querySelectorAll: () => [{ value: '打到一半' }] } }), ['typing:M.md']);
+  assert.deepEqual(held({ mapPath: 'M.md', noteRecord: { justDone: { drafts: new Map([['m', [{}]]]) } } }), ['draft:M.md']);
+  assert.deepEqual(held({ mapPath: 'M.md', notes: new Map([['n', { status: 'running' }]]) }), ['unsaved:M.md']);
 });

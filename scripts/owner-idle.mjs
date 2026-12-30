@@ -129,6 +129,9 @@ hold("typing",view=>[...(view.containerEl?.querySelectorAll?.('textarea,input:no
 if(docs.some(doc=>[...(doc.querySelectorAll?.(".vam-annotation-box textarea,.vam-annotation-card textarea")??[])].some(written)))holds.push("typing");
 if(docs.some(doc=>doc.querySelector?.(".modal-container")))holds.push("modal");return holds})()`;
 
+// --owner-idle-confirmed (the owner said 「可以裝」) covers a waiting plan and an open window, nothing else: the same list without the two.
+export const ownerConfirmedExpression = `(${ownerHoldsExpression}).filter(name=>!/^(chatPlan(:|$)|modal$)/.test(name))`;
+
 // Undo lives in memory, so a reload takes it away: the open maps that could undo something, as `undo:<encoded path>`.
 export const ownerUndoExpression = `(()=>app.workspace.getLeavesOfType("visual-agent-map-view").map(leaf=>leaf.view).filter(view=>view.history?.canUndo&&view.mapPath).map(view=>"undo:"+encodeURIComponent(view.mapPath)))()`;
 
@@ -185,7 +188,7 @@ export function ownerRunningWork(vault, { command = [fileURLToPath(import.meta.u
 // Throws while there is a reason to wait.
 export function assertOwnerIdle(vault, { probe = ownerRunningWork } = {}) {
   const reasons = probe(vault);
-  if (reasons.length) throw new Error(`Refusing to install into the owner's vault ${vault}: something there would be lost or disturbed, or its state is unknown.\n${reasons.map(reason => `- ${reason}`).join("\n")}\nRerun with --update-current --wait-idle (run in background) to install as soon as it ends, or ask the session that opened you to get the owner's 「可以裝」 and rerun with --owner-idle-confirmed.`);
+  if (reasons.length) throw new Error(`Refusing to install into the owner's vault ${vault}: something there would be lost or disturbed, or its state is unknown.\n${reasons.map(reason => `- ${reason}`).join("\n")}\nRerun with --update-current --wait-idle (run in background) to install as soon as it ends, or ask the session that opened you to get the owner's 「可以裝」 and rerun with --owner-idle-confirmed (it covers a waiting plan and an open window, never typed words, drafts, unsaved cards or running work).`);
 }
 
 export const WAIT_IDLE_TIMEOUT_MS = 60 * 60 * 1000;
@@ -216,4 +219,4 @@ export function waitOwnerIdle(vault, { timeoutMs = WAIT_IDLE_TIMEOUT_MS, interva
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.stdout.write(JSON.stringify(await probeRunningWork(process.argv[2], connectCdp, profileRunning, process.argv[3] === "--undo" ? ownerUndoExpression : ownerHoldsExpression)));
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.stdout.write(JSON.stringify(await probeRunningWork(process.argv[2], connectCdp, profileRunning, process.argv[3] === "--undo" ? ownerUndoExpression : process.argv[3] === "--confirmed" ? ownerConfirmedExpression : ownerHoldsExpression)));

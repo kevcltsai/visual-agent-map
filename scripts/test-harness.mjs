@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,7 +10,7 @@ import { enterHeavy, keepProfile, refuseLocalFullRun } from "./heavy-lock.mjs";
 export { focusAction };
 import { copyShared, createTestVault, ensureSourceSelectionFixture } from "./create-onboarding-test-vault.mjs";
 import { applyProviderGuard, parseLive, withRecording, withSheet } from "./provider-guard.mjs";
-import { assertOwnerIdle, ownerHoldsExpression, ownerReasons, ownerRunningWork, recordBusyReasons, runningWorkExpression, QUIET_MS, waitOwnerIdle, WAIT_IDLE_TIMEOUT_MS } from "./owner-idle.mjs";
+import { assertOwnerIdle, ownerHoldsExpression, ownerReasons, ownerRunningWork, ownerUndoExpression, recordBusyReasons, runningWorkExpression, undoMapPaths, QUIET_MS, waitOwnerIdle, WAIT_IDLE_TIMEOUT_MS } from "./owner-idle.mjs";
 import { queueOwnerInstall, queuedInstallBlocked } from "./owner-install-queue.mjs";
 import { connectCdp } from "./obsidian-cdp.mjs";
 import { sourceFingerprint } from "./candidate-id.mjs";
@@ -340,6 +340,33 @@ export function ownerHolds(vault, { running = ownerRunningWork, isOpen = vaultOp
   const reasons = running(vault);
   if (!isOpen(vault)) return reasons;
   try { return [...reasons, ...viaCli(vault)]; } catch { return reasons; }
+}
+/** The open maps of the owner's Obsidian that could still undo, asked on both ways in. `unknown` when neither could be asked. */
+export function ownerUndoMaps(vault, { probe = spawnSync, isOpen = vaultOpenInObsidian, runCli = runObsidianCli } = {}) {
+  const names = [];
+  let unknown = false;
+  const own = probe(process.execPath, [fileURLToPath(new URL("owner-idle.mjs", import.meta.url)), vault, "--undo"], { encoding: "utf8", timeout: 30_000 });
+  try { names.push(...JSON.parse(own.stdout)); } catch { unknown = true; }
+  if (isOpen(vault)) {
+    const result = runCli([`vault=${basename(vault)}`, "eval", `code=${ownerUndoExpression}`]);
+    try { names.push(...JSON.parse(/\[[^\]]*\]/.exec(result.stdout)[0])); } catch { unknown = true; }
+  }
+  return { maps: undoMapPaths(names), unknown };
+}
+/**
+ * A reload takes undo away, so before an install the folders of the maps that could undo (the file alone for a map that has no folder of
+ * its own) are copied beside the vault. It keeps them as they are now: what undo would have brought back is not in the copy.
+ */
+export function backUpUndoMaps(vault, maps, stamp) {
+  if (!maps.length) return null;
+  const to = join(dirname(vault), `vam-undo-backup-${stamp}`);
+  for (const map of maps) {
+    const own = basename(map) === "Map.md" ? dirname(map) : map;
+    if (own === "." || resolve(vault, own) === resolve(vault) || !resolve(vault, own).startsWith(`${resolve(vault)}/`)) throw new Error(`Cannot back up ${map}: not a map folder inside the vault.`);
+    mkdirSync(dirname(join(to, own)), { recursive: true });
+    cpSync(join(vault, own), join(to, own), { recursive: true });
+  }
+  return to;
 }
 export function reloadOwnerObsidian(vault, { isOpen = vaultOpenInObsidian, cliExists = () => existsSync(obsidianCliPath), runCli = runObsidianCli, waitIdle = () => {} } = {}) {
   if (!isOpen(vault)) return { open: false };
@@ -821,7 +848,7 @@ export function main(args = process.argv.slice(2)) {
       // The install waits in a detached process until the owner's Obsidian has been quiet for a while, and this run ends at once.
       const result = queueOwnerInstall({ root });
       recordDevEvent("owner-install-queued", 0, "ok", { commit: result.commit });
-      process.stdout.write(`${JSON.stringify(result, null, 2)}\nThe install is queued. It lands once the owner's Obsidian was not in use and had no unfinished work, waiting plan or fresh undo for 5 minutes (log above).\n`);
+      process.stdout.write(`${JSON.stringify(result, null, 2)}\nThe install is queued. It lands once the owner's Obsidian had no unfinished work, waiting plan, typed words or open window for 30 seconds (log above).\n`);
       return;
     }
     if (ownerIdleConfirmed) process.stdout.write("--owner-idle-confirmed: skipping the owner-idle check (only after the owner said 「可以裝」).\n");
@@ -847,7 +874,11 @@ export function main(args = process.argv.slice(2)) {
     assertSourceUnchanged(fingerprint);
     if (JSON.stringify(buildHashes(root)) !== JSON.stringify(artifacts)) throw new Error("Build artifacts changed before owner installation.");
     assertBuildMatchesManifest(root);
+    const undo = ownerUndoMaps(canonicalVault);
+    const undoBackup = backUpUndoMaps(canonicalVault, undo.maps, new Date().toISOString().replace(/[:.]/g, "-"));
     const record = timedSync("install", () => updateCurrentTestVault({ source, ownerIdleConfirmed }));
+    if (undo.unknown) process.stdout.write("Could not ask which maps had steps to undo; the reload clears them.\n");
+    if (undoBackup) process.stdout.write(`這幾張圖的「復原」紀錄會被清掉：${undo.maps.join("、")}\n它們安裝前的樣子備份在 ${undoBackup}（只能回到安裝前，不能復原安裝前做過的那一步）\n`);
     const appProfile = join(canonicalVault, ".vam-app");
     if (!existsSync(join(appProfile, "obsidian.json")) || !readdirSync(appProfile).some(name => name.endsWith(".asar"))) prepareObsidianProfile(canonicalVault, runtime);
     process.stdout.write(`${JSON.stringify({ vault: canonicalVault, version: record.version, hashes: record.hashes, updatedInPlace: true, appProfile }, null, 2)}\n`);

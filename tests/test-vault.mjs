@@ -7,12 +7,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import vm from 'node:vm';
-import { canonicalVault, restorePreviousInstall, prepareTestVault, updateCurrentTestVault, verifyTestVault, sameRepoCleanCandidate, assertMayInstall, root, main, sourceFingerprint, assertSourceUnchanged, prepareObsidianProfile, ensureSessionProfile, selectObsidianRuntime, sessionVault, sessionVaultPrefix, ownerVaultPath, focusAction, whichInstalled, runHarnessCli, greenInstallRun, prepareSessionCandidate, assertBuildMatchesManifest, verificationSatisfies, assertSessionOwner, withSessionLock, sessionDisableExpression, reloadSessionVault, reloadPluginExpression, reloadRunningPlugin, reloadOwnerObsidian, ownerBusyViaCli, ownerHolds, vaultOpenInObsidian, ensureTestApp, testAppBundleId, launchArgs, launchEnv } from '../scripts/test-harness.mjs';
+import { canonicalVault, restorePreviousInstall, prepareTestVault, updateCurrentTestVault, verifyTestVault, sameRepoCleanCandidate, assertMayInstall, root, main, sourceFingerprint, assertSourceUnchanged, prepareObsidianProfile, ensureSessionProfile, selectObsidianRuntime, sessionVault, sessionVaultPrefix, ownerVaultPath, focusAction, whichInstalled, runHarnessCli, greenInstallRun, prepareSessionCandidate, assertBuildMatchesManifest, verificationSatisfies, assertSessionOwner, withSessionLock, sessionDisableExpression, reloadSessionVault, reloadPluginExpression, reloadRunningPlugin, reloadOwnerObsidian, backUpUndoMaps, ownerBusyViaCli, ownerHolds, vaultOpenInObsidian, ensureTestApp, testAppBundleId, launchArgs, launchEnv } from '../scripts/test-harness.mjs';
 import { fetchDepsTable, refreshDepsTable } from '../scripts/test-affected.mjs';
 import { typecheckArgs } from '../scripts/build-product.mjs';
 import { viewerCacheEnabled, viewerInputs, viewerCacheKey, viewerCacheHit, readViewerCache, saveViewerCache } from '../scripts/viewer-cache.mjs';
 import { matchingEvidence, recordDevEvent } from '../scripts/dev-metrics.mjs';
-import { ownerHoldsExpression, ownerRunningWork, probeRunningWork, profileRunning, recordBusyReasons, runningWorkExpression, waitOwnerIdle } from '../scripts/owner-idle.mjs';
+import { ownerHoldsExpression, ownerUndoExpression, undoMapPaths, ownerRunningWork, probeRunningWork, profileRunning, recordBusyReasons, runningWorkExpression, waitOwnerIdle } from '../scripts/owner-idle.mjs';
 import { policyAction, applyPolicy, policyExpression, parseFrontApp } from '../scripts/keep-background.mjs';
 
 function environment(t) {
@@ -555,7 +555,7 @@ test('owner install --wait-idle: re-checks while AI work runs, returns once it e
   waitOwnerIdle('/v', { ...options, probe: () => slept.length < 6 ? ['AI 在跑'] : [] });
   assert.equal(slept.length, 6);
   assert.equal(out.length, 1, 'the same reasons are printed once');
-  // A quiet minute between two cards is not the end: the five minutes start again.
+  // A quiet minute between two cards is not the end: the quiet time starts again.
   clock = NOW; slept.length = 0;
   waitOwnerIdle('/v', { ...options, quietMs: 5 * 60000, probe: () => (slept.length === 3 ? ['AI 在跑'] : []) });
   assert.equal(slept.length, 9, 'busy at minute 3, then quiet from minute 4 to 9');
@@ -607,28 +607,31 @@ test('owner install guard: only running work in the open Obsidian refuses; a wai
   for (const name of ['chain', 'conversation']) assert.match(source('experiences/visual-map/chat-turns.ts'), new RegExp(`^  private readonly ${name}: `, 'm'), name);
 });
 
-test('owner install: a chat plan that waits for Apply and an Obsidian in use hold the install; an answered plan does not', () => {
+test('owner install: a waiting plan, typed words and an open window hold the install; use of Obsidian and undo do not', () => {
   const plugin = { activeTasks: new Map(), running: new Set(), writing: 0, expansionBatches: new Map() };
-  const holds = (view, focused, p = plugin, vault = undefined) => [...vm.runInNewContext(ownerHoldsExpression, { document: { hasFocus: () => focused }, app: { vault, plugins: { plugins: { 'visual-agent-map': p } }, workspace: { getLeavesOfType: () => [{ view: {} }, { view: { chat: null } }, { view }] } } })];
+  const holds = (view, focused, p = plugin, modal = false) => [...vm.runInNewContext(ownerHoldsExpression, { document: { hasFocus: () => focused, querySelector: () => (modal ? {} : null) }, app: { plugins: { plugins: { 'visual-agent-map': p } }, workspace: { getLeavesOfType: () => [{ view: {} }, { view: { chat: null } }, { view }] } } })];
   assert.deepEqual(holds({ chat: { pendingPlan: () => null } }, false), []);
   assert.deepEqual(holds({ chat: { pendingPlan: () => ({}) } }, false), ['chatPlan']);
-  assert.deepEqual(holds({}, true), ['inUse']);
+  assert.deepEqual(holds({}, true), [], 'the owner at work does not hold it');
+  const fields = (...values) => ({ mapPath: 'M.md', containerEl: { querySelectorAll: () => values.map(value => ({ value })) } });
+  assert.deepEqual(holds(fields('', '  '), false), []);
+  assert.deepEqual(holds(fields('', '打到一半'), true), ['typing:M.md']);
+  assert.deepEqual(holds({}, false, plugin, true), ['modal']);
+  for (const extra of [{ pendingRenames: {} }, { externalReconcileTimer: 1 }]) assert.deepEqual(holds({}, false, { ...plugin, ...extra }), ['saving']);
   // A card whose answer still waits to be saved says running although no AI call is on.
   const cards = (...states) => ({ notes: new Map(states.map((status, i) => [`${i}`, { status }])) });
   assert.deepEqual(holds(cards('completed', 'running'), false), ['unsaved']);
   assert.deepEqual(holds(cards('completed', 'idea', 'error'), false), []);
   assert.match(ownerBusyViaCli('/x/v', () => ({ status: 0, stdout: '=> ["unsaved"]', stderr: '' })).join(), /還沒存進筆記/);
   assert.deepEqual(ownerBusyViaCli('/x/v', () => ({ status: null, error: Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }) })), ['Obsidian 忙到沒有回應']);
-  // A reload takes undo away: a map changed a short while ago waits, one left alone for longer than the window does not.
-  const undoable = (minutes, canUndo = true) => holds({ mapPath: 'M.md', history: { canUndo } }, false, plugin, { getAbstractFileByPath: path => (path === 'M.md' ? { stat: { mtime: Date.now() - minutes * 60_000 } } : null) });
-  assert.deepEqual(undoable(5), ['undo:M.md']);
-  assert.deepEqual(undoable(31), []);
-  assert.deepEqual(undoable(5, false), []);
-  assert.match(ownerBusyViaCli('/x/v', () => ({ status: 0, stdout: '=> ["undo"]', stderr: '' })).join(), /復原/);
+  assert.deepEqual(holds({ mapPath: 'M.md', history: { canUndo: true } }, false), [], 'undo does not hold it: the map is copied first');
+  const undo = view => [...vm.runInNewContext(ownerUndoExpression, { app: { workspace: { getLeavesOfType: () => [{ view: {} }, { view }] } } })];
+  assert.deepEqual(undoMapPaths(undo({ mapPath: 'A/Map.md', history: { canUndo: true } })), ['A/Map.md']);
+  assert.deepEqual(undo({ mapPath: 'A/Map.md', history: { canUndo: false } }), []);
   assert.deepEqual(holds({}, false, { ...plugin, writing: 1 }), ['writing']);
-  const said = ownerBusyViaCli('/x/v', () => ({ status: 0, stdout: '=> ["writing","chatPlan","inUse"]', stderr: '' }));
-  assert.equal(said.length, 3);
-  assert.match(said[0], /（writing）/); assert.match(said[1], /等使用者確認的計畫/); assert.match(said[2], /正在用/);
+  const said = ownerBusyViaCli('/x/v', () => ({ status: 0, stdout: '=> ["writing","chatPlan","typing","modal"]', stderr: '' }));
+  assert.equal(said.length, 4);
+  assert.match(said[0], /（writing）/); assert.match(said[1], /等使用者確認的計畫/); assert.match(said[2], /還沒送出/); assert.match(said[3], /開著一個視窗/);
   // Asked before the build: the owner's Obsidian counts, a CLI that cannot answer or a closed vault does not.
   const ask = extra => ownerHolds('/x/v', { running: () => [], isOpen: () => true, viaCli: () => ['plan'], ...extra });
   assert.deepEqual(ask({}), ['plan']);
@@ -1338,4 +1341,17 @@ test('an owner install refuses a main.js built for another manifest version', ()
 test('the Obsidian the harness opens carries no marks of the Claude session that runs it', () => {
   // With them VAM's Claude calls would pass for that session's own.
   assert.deepEqual(launchEnv({ PATH: '/bin', CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'claude-desktop', ANTHROPIC_BASE_URL: 'x', VAM_X: '1' }), { PATH: '/bin', VAM_X: '1' });
+});
+
+test('owner install: the maps that could undo are copied beside the vault before the reload', t => {
+  const { vault } = environment(t);
+  mkdirSync(join(vault, 'Maps/天氣/Notes'), { recursive: true });
+  writeFileSync(join(vault, 'Maps/天氣/Map.md'), 'map');
+  writeFileSync(join(vault, 'Maps/天氣/Notes/a.md'), 'note');
+  const to = backUpUndoMaps(vault, ['Maps/天氣/Map.md'], 'x');
+  try {
+    assert.equal(readFileSync(join(to, 'Maps/天氣/Notes/a.md'), 'utf8'), 'note');
+    assert.equal(backUpUndoMaps(vault, [], 'y'), null);
+    assert.throws(() => backUpUndoMaps(vault, ['../Map.md'], 'z'), /Cannot back up/);
+  } finally { rmSync(to, { recursive: true, force: true }); }
 });

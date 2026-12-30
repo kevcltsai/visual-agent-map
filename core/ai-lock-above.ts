@@ -1,6 +1,7 @@
 import { App, TFile } from "obsidian";
 import type { MapDocument } from "../map-model";
-import { managedNodeIds, readAiLocked } from "./ai-lock";
+import { readAiLocked } from "../note-values";
+import { managedNodeIds } from "./ai-lock";
 import { frontmatter } from "./repository-frontmatter";
 
 /** True when a card above the card of this note is AI locked: the lock holds for everything under a locked card. */

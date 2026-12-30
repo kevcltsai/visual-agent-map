@@ -284,8 +284,12 @@ export class ChatImageWrites {
             }),
             { seen: imageKeysIn(note.detail) }
           );
-          await this.host.changeNote(again.node, { detail: before ? `${before}\n\n${addition}` : addition }, push);
-          result = { ok: true };
+          const detail = before ? `${before}\n\n${addition}` : addition;
+          // Refused at the write (a card above is AI locked): the picture is not reported as placed.
+          result =
+            (await this.host.changeNote(again.node, { detail }, push)) === "discarded"
+              ? { ok: false, reason: t("ui.ai_locked_notice") }
+              : { ok: true };
         } catch (error) {
           result = { ok: false, reason: t("ui.map_chat_images_insert_failed_0", errorMessage(error)) };
           return;

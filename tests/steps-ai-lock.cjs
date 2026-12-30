@@ -35,8 +35,8 @@ test('helper: nothing locked never blocks', () => {
 
 test('helper: a locked target refuses every op; write and addChild look only at the target', () => {
   for (const op of ['write', 'addChild', 'remove', 'move']) assert.equal(lock.aiLockBlock(op, ['a'], tree(), notesOf(['a'])), 'locked', op);
-  assert.equal(lock.aiLockBlock('write', ['a1'], tree(), notesOf(['a'])), null, 'a locked parent does not lock its child note');
-  assert.equal(lock.aiLockBlock('addChild', ['a1'], tree(), notesOf(['a'])), null);
+  for (const op of ['write', 'addChild']) assert.equal(lock.aiLockBlock(op, ['a1'], tree(), notesOf(['root'])), 'locked', 'a lock holds for every card under the locked one');
+  assert.equal(lock.aiLockBlock('write', ['c'], tree(), notesOf(['root'])), null, 'another tree is not under it');
 });
 
 test('helper: removing or moving a direct child of a locked topic is refused', () => {
@@ -330,7 +330,7 @@ test('i18n: the locked notice and the toggle names exist in every language', () 
     const text = read(`i18n/${lang}.ts`);
     for (const key of ['ui.ai_locked_notice', 'ui.ai_lock', 'ui.ai_lock_toggle', 'ui.ai_unlock_card']) assert.ok(text.includes(`"${key}"`), `${lang} ${key}`);
   }
-  assert.match(read('i18n/zh-TW.ts'), /"ui\.ai_locked_notice": "卡片已鎖定，AI 不會修改；要讓 AI 改，按卡片上的「已鎖定」"/);
+  assert.match(read('i18n/zh-TW.ts'), /"ui\.ai_locked_notice": "卡片已鎖定，AI 不會修改；上層卡鎖定時，底下的卡也一樣。要讓 AI 改，按上鎖那張卡的「已鎖定」"/);
   assert.match(t('ui.ai_locked_notice'), LOCKED_NOTICE);
 });
 
@@ -1335,4 +1335,29 @@ test('1-ii refuse: a card that became an AI card on disk after the view cached i
   await assert.rejects(h.view.titleSuggest.resolveTitleSuggestion(h.rowOf(a), null));
   assert.equal(JSON.stringify([...h.contents]), before, 'the AI card bytes are unchanged');
   assert.equal(h.view.history.canUndo, false);
+});
+
+test('an AI write to a card under a locked card changes nothing, whatever way it comes; the user still writes', async () => {
+  const { repo, contents } = fixture('zh-TW');
+  const MAP_PATH = 'Agent Workspace/Topics/map-a/Map.md';
+  const mapDoc = { id: 'map-a', title: 'A', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
+  repo.settings = { ...DEFAULT_SETTINGS };
+  await repo.ensureTopicFolders('Agent Workspace/Topics/map-a');
+  let parent = null;
+  for (const title of ['Top', 'Middle', 'Bottom']) {
+    const node = await repo.createNote(title, 'gpt-6-luna', mapDoc, MAP_PATH, 'workspace');
+    Object.assign(node, { parentId: parent, x: 0, y: 0 });
+    mapDoc.nodes.push(node); parent = node.id;
+  }
+  await repo.app.vault.create(MAP_PATH, core.serializeMap(mapDoc));
+  const [top, , bottom] = mapDoc.nodes;
+  await repo.writeAiLocked(top.path, true);
+  const before = contents.get(bottom.path);
+  assert.equal(await repo.updateNoteGuarded(bottom.path, { summary: 'from the AI' }, { rejectAiCard: true }), 'discarded');
+  assert.equal(await repo.updateNoteGuarded(bottom.path, { title: 'Renamed' }, { rejectAiLock: true }), 'discarded');
+  assert.equal(await repo.updateNoteRawGuarded(bottom.path, text => `${text}AI`, { rejectAiCard: true }), 'discarded');
+  // The tone tabs' rewrite writes the raw text and only says it is AI's.
+  assert.equal(await repo.updateNoteRawGuarded(bottom.path, text => `${text}AI`, { expectedContent: before, byAi: true }), 'discarded');
+  assert.equal(contents.get(bottom.path), before, 'byte for byte');
+  assert.equal(await repo.updateNoteGuarded(bottom.path, { summary: 'mine' }), 'written');
 });

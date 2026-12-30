@@ -37,6 +37,8 @@ export interface PlainViewHost {
   removeTexts(cards: readonly MapNode[], tabId: string): Promise<{ restore?: () => Promise<string[]>; left: string[] }>;
   /** What the tabs still need of this card (see PlainLanguageRun.cardState). */
   cardState(path: string, tabIds: readonly string[]): Promise<PlainCardState>;
+  /** Which cards are AI locked, in one string: the numbers are read again when it changes (a lock holds for the cards under it). */
+  locks?(): string;
   /** A rewrite that was stopped or failed still has this note to write. */
   owes(path: string, tab: PlainTab): boolean;
   /** Draws the bookmarks again: a number on them changed. */
@@ -373,7 +375,7 @@ export class PlainView {
       if (!tabs.length) continue;
       const file = vault.getAbstractFileByPath(node.path);
       const at = noteStamp(vault, file);
-      const stamp = at && `${tabs.join()}:${at}`;
+      const stamp = at && `${tabs.join()}:${this.host.locks?.() ?? ""}:${at}`;
       const old = this.stale.get(node.id);
       if (stamp && old?.stamp === stamp) continue;
       const state = await this.host.cardState(node.path, tabs);

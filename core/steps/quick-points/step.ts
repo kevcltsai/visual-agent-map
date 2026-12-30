@@ -98,7 +98,7 @@ export const pointsAim = (language: ContentLanguage): string =>
 /** 淺摘要: the key points beside the sentence a new card came with. The sentence itself is not in its reach. */
 export const quickPointsStep: StepDefinition<QuickPointsRequest, QuickPointsReply> = {
   id: "quick-points",
-  version: 4,
+  version: 5,
   render: request =>
     renderTemplate(instructionLanguageOf(request.language) === "zh" ? promptZh : promptEn, {
       aim: pointsAim(request.language),

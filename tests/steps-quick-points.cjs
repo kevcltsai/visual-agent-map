@@ -301,3 +301,18 @@ test('an old map, on request: only the cards without points, in one undo step', 
   await h.view.historyTravel.travel(false);
   assert.equal(await h.said('Beans'), TREE[1].summary); assert.equal(h.view.map.nodes.length, 3 + TREE.length);
 });
+
+// Every instruction that writes the points on the right of a card says both: no research numbers on them, nothing about how
+// reliable the content is. A new instruction for the points goes into this list.
+test('card points: every instruction that writes them keeps research numbers and reliability off them', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const instructions = ['text-points/prompt', 'quick-points/prompt', 'research-outline/prompt', 'task/json-card-points', 'map-chat/prompt'];
+  const says = { zh: [/樣本|研究數字|數字和出處/, /多可靠/], en: [/\bsamples?\b|research numbers|numbers and sources/, /how reliable/] };
+  for (const name of instructions) for (const [language, rules] of Object.entries(says)) {
+    const text = fs.readFileSync(path.join(__dirname, '..', 'core/steps', `${name}.${language}.md`), 'utf8');
+    for (const rule of rules) assert.match(text, rule, `${name}.${language}`);
+  }
+  // A card that has a text gets at least one point: an empty list would put the old preview sentence back on the right.
+  for (const [name, rule] of [['zh', /至少一?條|至少寫一條/], ['en', /at least one/]]) for (const step of ['text-points/prompt', 'research-outline/prompt', 'task/json-card-points'])
+    assert.match(fs.readFileSync(path.join(__dirname, '..', 'core/steps', `${step}.${name}.md`), 'utf8'), rule, `${step}.${name}`);
+});

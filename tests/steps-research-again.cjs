@@ -98,11 +98,11 @@ test('a question tree: the leaves are researched again and the parent integrates
 
 test('a single card left to write is still rewritten whole, with its backup', async () => {
   const h = await tree({ children: 1 });
-  await h.repo.writeAiLocked(h.root.path, true);
-  h.view.notes.get(h.root.id).aiLocked = true;
+  await h.repo.writeAiLocked(h.kids[0].path, true);
+  h.view.notes.get(h.kids[0].id).aiLocked = true;
   await allAgain(h);
   await ended(h);
-  assert.deepEqual(titles(h), ['Kid1'], 'the locked card is skipped');
+  assert.deepEqual(titles(h), ['Root'], 'the locked card is skipped');
   assert.equal(backups(h).length, 1);
 });
 

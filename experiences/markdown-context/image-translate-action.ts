@@ -22,8 +22,12 @@ export interface ImageTranslateOptions {
   ) => Promise<string>;
   /** Saves a generated image as an attachment of `notePath`; returns its vault path. */
   saveImage: (dataUrl: string, notePath: string, name: string) => Promise<string>;
-  /** Closed-file writes go through the Repository-guarded vault when given (a legacy AI card refuses there too). */
-  processNote?: (file: TFile, edit: (text: string) => string) => Promise<unknown>;
+  /** How the note is reached (asked at the time of use): closed-file writes go through the Repository-guarded vault
+   * (a legacy AI card refuses there too), and whether a card above this note's card is AI locked. */
+  notes?: () => {
+    processNote: (file: TFile, edit: (text: string) => string) => Promise<unknown>;
+    lockedAbove: (notePath: string) => Promise<boolean>;
+  };
 }
 
 interface ImageTarget {
@@ -292,7 +296,10 @@ export class ImageTranslateAction extends Component {
     } catch {
       /* No editor text: the write checks the note again. */
     }
-    if (noteTextAiLocked(text, parseYaml)) {
+    if (
+      noteTextAiLocked(text, parseYaml) ||
+      (this.options.notes && (await this.options.notes().lockedAbove(target.path)))
+    ) {
       new Notice(t("ui.ai_locked_notice"));
       return;
     }
@@ -369,6 +376,9 @@ export class ImageTranslateAction extends Component {
     embed: string,
     placement: Placement
   ): Promise<"ui.image_translate_replaced" | "ui.image_translate_added" | "ui.image_translate_appended"> {
+    // A card above may have been locked while the picture was made.
+    if (this.options.notes && (await this.options.notes().lockedAbove(note.path)))
+      throw new Error(t("ui.ai_locked_notice"));
     let outcome: "ui.image_translate_replaced" | "ui.image_translate_added" | "ui.image_translate_appended" =
       "ui.image_translate_appended";
     const edit = (text: string): string => {
@@ -433,7 +443,11 @@ export class ImageTranslateAction extends Component {
         endAfter--;
       }
       editor.replaceRange(after.slice(start, endAfter), editor.offsetToPos(start), editor.offsetToPos(endBefore));
-    } else await (this.options.processNote ?? ((file, change) => this.app.vault.process(file, change)))(note, edit);
+    } else
+      await (this.options.notes?.().processNote ?? ((file, change) => this.app.vault.process(file, change)))(
+        note,
+        edit
+      );
     return outcome;
   }
 }

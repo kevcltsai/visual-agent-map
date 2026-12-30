@@ -36,7 +36,7 @@ export const TEXT_POINTS_TOKEN_BUDGET = 30_000;
  */
 export const textPointsStep: StepDefinition<TextPointsRequest, TextPointsReply> = {
   id: "text-points",
-  version: 6,
+  version: 7,
   render: request =>
     renderTemplate(instructionLanguageOf(request.language) === "zh" ? promptZh : promptEn, {
       aim: pointsAim(request.language),

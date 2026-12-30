@@ -10,6 +10,7 @@
 - A copy of a tree takes the pictures along whose lines lead to its cards.
 - In the chat, two ways of asking for a better text no longer let the AI turn a sentence of yours round: "I don't think this reads well, change it" and "make clear why up turned into down".
 - Exporting a card with a very long title: the note opens with the whole title, because the file name can only hold part of it.
+- A locked card now keeps every card under it from the AI too: no rewrite, research, new subcard, move or removal. You can still edit them yourself.
 
 ### The same function does the same, wherever you start it
 

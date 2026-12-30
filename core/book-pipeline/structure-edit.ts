@@ -206,6 +206,9 @@ export function bookParentOf(
 
 const copyNodes = (nodes: readonly StructureNode[]): StructureNode[] => nodes.map(n => ({ ...n }));
 
+/** The entry of `locked` that says a card is AI locked: no card is added under it or moved there. */
+export const lockedInside = (id: string): string => `inside:${id}`;
+
 export function simulateStructure(
   input: StructureInput,
   ops: readonly StructureOp[],
@@ -304,6 +307,7 @@ export function simulateStructure(
   }
 
   function placeProblem(parent: string, after?: string): RejectCode | undefined {
+    if (locked.has(lockedInside(parent))) return "locked";
     if (after !== undefined && tree.parent.get(after) !== parent) return "unknown_card";
     return undefined;
   }

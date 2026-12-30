@@ -51,12 +51,24 @@ export function aiLockBlock(
 ): AiLockReason | null {
   const nodes = map?.nodes ?? [];
   const parentOf = (id: string): string | null => nodes.find(node => node.id === id)?.parentId ?? null;
+  // A lock holds for the card and everything under it: a card is locked when it or a card above it is.
+  const locked = (id: string | null | undefined): boolean => {
+    const seen = new Set<string>();
+    for (let at = id; at && !seen.has(at); at = parentOf(at)) {
+      seen.add(at);
+      if (isAiLocked(notes, at)) return true;
+    }
+    return false;
+  };
   for (const id of targets) {
     if (isAiLocked(notes, id)) return "locked";
-    if (op === "write" || op === "addChild") continue;
-    if (isAiLocked(notes, parentOf(id))) return "lockedParent";
+    if (op === "write" || op === "addChild") {
+      if (locked(parentOf(id))) return "locked";
+      continue;
+    }
+    if (locked(parentOf(id))) return "lockedParent";
     if (op === "move") {
-      if (options.to !== undefined && isAiLocked(notes, options.to)) return "lockedParent";
+      if (options.to !== undefined && locked(options.to)) return "lockedParent";
       continue;
     }
     // remove: the whole subtree leaves the map with it.
@@ -64,7 +76,7 @@ export function aiLockBlock(
     for (const member of subtree) if (member !== id && isAiLocked(notes, member)) return "lockedDescendant";
     for (const relation of map?.topicRelations ?? []) {
       const other = subtree.has(relation.from) ? relation.to : subtree.has(relation.to) ? relation.from : null;
-      if (other && !subtree.has(other) && isAiLocked(notes, other)) return "lockedRelation";
+      if (other && !subtree.has(other) && locked(other)) return "lockedRelation";
     }
   }
   return null;

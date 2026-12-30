@@ -130,7 +130,8 @@ import { CheckedTexts } from "./core/checked-texts";
 import { NoteUserWords, type WordsOptions } from "./core/note-user-words";
 import { patchResearchMarks, readResearchMarks } from "./core/research-marks";
 import { readOnce, type NoteReadContext } from "./core/note-read-context";
-import { aiWriteGate } from "./core/ai-write-gate";
+import { aiTextWriteBlocked } from "./core/ai-write-gate";
+import { cardLockedAbove } from "./core/ai-lock-above";
 import type { VaultWriteRecovery } from "./core/vault-write-recovery";
 import { FILE_MANAGER_WRITES, guardWrites, VAULT_WRITES, type NoteWriteGuard } from "./core/guarded-vault";
 export type { NoteWriteGuard } from "./core/guarded-vault";
@@ -637,6 +638,12 @@ export class Repository {
     return false;
   }
 
+  imageNoteAccess = {
+    processNote: (file: TFile, edit: (text: string) => string) => this.app.vault.process(file, edit),
+    lockedAbove: (path: string) => this.lockedAbove(path)
+  };
+  lockedAbove = (path: string): Promise<boolean> => cardLockedAbove(this.app, map => this.readMap(map), path);
+
   async readNote(path: string, map?: MapDocument, ctx?: NoteReadContext): Promise<Note> {
     const held = this.pendingNotes.text(path);
     if (held !== undefined) return this.parseNote(path, held, map, ctx);
@@ -774,11 +781,13 @@ export class Repository {
   ): Promise<"written" | "discarded"> {
     const { expectedContent, authorize, finalize, rejectAiCard, rejectAiLock, ...writeOptions } = options;
     if (rejectAiCard) writeOptions.words = "unsure";
+    const above = !!(rejectAiCard || rejectAiLock) && (await this.lockedAbove(path));
     let outcome: "written" | "discarded" = "written";
     await this.app.vault.process(this.file(path), content => {
+      const locked = () => above || readAiLocked(frontmatter(content));
       if (
         rejectAiCard || rejectAiLock
-          ? this.aiWriteBlocked(content, expectedContent, () => !authorize || authorize(content))
+          ? aiTextWriteBlocked(content, expectedContent, () => !authorize || authorize(content), locked)
           : (expectedContent !== undefined && content !== expectedContent) || (authorize && !authorize(content))
       ) {
         outcome = "discarded";
@@ -811,12 +820,14 @@ export class Repository {
     options: { expectedContent?: string; authorize?: () => boolean; rejectAiCard?: boolean; byAi?: boolean } = {}
   ): Promise<"written" | "discarded"> {
     const { expectedContent, authorize, rejectAiCard, byAi } = options;
+    const above = !!(rejectAiCard || byAi) && (await this.lockedAbove(path));
     let outcome: "written" | "discarded" = "written";
     await this.app.vault.process(this.file(path), content => {
+      const locked = () => above || readAiLocked(frontmatter(content));
       if (
         rejectAiCard
-          ? this.aiWriteBlocked(content, expectedContent, () => !authorize || authorize())
-          : (expectedContent !== undefined && content !== expectedContent) || (authorize && !authorize())
+          ? aiTextWriteBlocked(content, expectedContent, () => !authorize || authorize(), locked)
+          : above || (expectedContent !== undefined && content !== expectedContent) || (authorize && !authorize())
       ) {
         outcome = "discarded";
         return content;
@@ -856,23 +867,6 @@ export class Repository {
       { ...options, rejectAiCard: true }
     );
     return refused ? "discarded" : outcome;
-  }
-
-  /**
-   * The shared AI write gate on the bytes being replaced, for an AI writer only (a manual edit keeps the plain checks): the
-   * caller's run still owns the write, the note is not `ai-locked` now, and it is still the text the caller read. The
-   * The AI-card refusal stays in `admitAiWriter`, which throws its own message.
-   */
-  private aiWriteBlocked(content: string, expectedContent: string | undefined, owned: () => boolean): boolean {
-    // Same order as before: the content check first, so `authorize` only runs on the text the caller read.
-    if (
-      aiWriteGate({
-        owned: true,
-        version: expectedContent === undefined ? undefined : { read: expectedContent, now: content }
-      }).length
-    )
-      return true;
-    return aiWriteGate({ owned: owned(), aiLocked: readAiLocked(frontmatter(content)) }).length > 0;
   }
 
   /**

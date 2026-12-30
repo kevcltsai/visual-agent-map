@@ -385,7 +385,9 @@ export class PlainLanguageRun {
     const path = map.nodes.find(node => node.id === id)?.path ?? "";
     const read = await this.plugin.repo.readNoteSnapshot(path, map).catch(() => null);
     if (!read) return "left";
-    const { note, content: raw } = read;
+    const raw = read.content;
+    // A lock on a card above counts too, so that no AI call is made for this one.
+    const note = { ...read.note, aiLocked: read.note.aiLocked || (await this.plugin.repo.lockedAbove(path)) };
     const parts = partsToWrite(note, raw, tab.id, redo);
     if (typeof parts === "string") return parts;
     const { summary, preview, content } = parts.original;
@@ -400,6 +402,15 @@ export class PlainLanguageRun {
     };
   }
 
+  private lockedOver(path: string, map: MapDocument): boolean {
+    const byId = new Map(map.nodes.map(node => [node.id, node]));
+    const { notes } = this.host.session();
+    let up = byId.get(map.nodes.find(node => node.path === path)?.parentId ?? "");
+    for (let i = 0; up && i < map.nodes.length; i++, up = byId.get(up.parentId ?? ""))
+      if (notes.get(up.id)?.aiLocked) return true;
+    return false;
+  }
+
   /** What the tabs among `tabIds` still need of this card, from one reading of its note: the number on their bookmarks. */
   async cardState(path: string, map: MapDocument, tabIds: readonly string[]): Promise<PlainCardState> {
     const read = await this.plugin.repo.readNoteSnapshot(path, map).catch(() => null);
@@ -407,9 +418,12 @@ export class PlainLanguageRun {
     const { note, content: raw } = read;
     const needs = (redo: boolean): string[] =>
       tabIds.filter(tab => typeof partsToWrite(note, raw, tab, redo) !== "string");
+    const [write, redo] = [needs(false), needs(true)];
+    // Under a locked card nothing is left to write, as on the locked card itself. Read from the notes the view holds, none loaded.
+    const above = this.lockedOver(path, map);
     return {
-      write: needs(false),
-      redo: needs(true),
+      write: above ? [] : write,
+      redo: above ? [] : redo,
       written: tabIds.filter(tab => readPlain(raw, tab) || readPlainDetail(raw, tab))
     };
   }

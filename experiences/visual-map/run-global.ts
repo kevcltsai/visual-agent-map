@@ -148,7 +148,13 @@ export class RunGlobal {
     // The time the editor says the material carries (never above the request) and the cards' weights are the plan's from here on: the
     // fit below and every ceiling use them. Only when this is still the round that asked (a change of the time at the gate makes a new one).
     if (lengthPlan) await this.host.structure.storeLengthDecision(drive, lengthPlan.round, result);
-    const sim = this.host.structure.proposeStructure(drive, result, baseNodes, locked);
+    // Asked again: a card may have been locked while the AI was working.
+    const sim = this.host.structure.proposeStructure(
+      drive,
+      result,
+      baseNodes,
+      await this.host.structure.lockedCards(drive, order)
+    );
     const titleAfter = this.host.structure.titleAfter(drive, sim);
     // The section's own heading is added by replaceBookPlanSection; its body (the ### parts) is the composed text after it.
     const sectionWith = (titleOf: (id: string) => string | undefined): string =>

@@ -795,3 +795,13 @@ test('after a redo with a failed call 改寫這頁 counts and writes only the ca
   assert.deepEqual([...(await h.finish(false))].sort(), [...bad.ids].sort());
   assert.equal(await pending(), 0);
 });
+
+test('a card under an AI locked card is not counted as left to rewrite', async () => {
+  const h = await gatedRewrite(3);
+  const map = h.view.map;
+  const child = map.nodes.find(node => node.parentId === h.root.id);
+  const state = () => h.levels.plainRun.cardState(child.path, map, [TAB.id]);
+  assert.equal((await state()).write.join(), TAB.id);
+  h.view.notes.set(h.root.id, { ...h.view.notes.get(h.root.id), aiLocked: true });
+  assert.equal((await state()).write.join(), "");
+});

@@ -52,6 +52,7 @@ function world(options = {}) {
       },
       // What a file edit keeps of the user's words is the repository's to say (steps-user-words-paths.cjs).
       userWords: { inEdit: (_path, _content, next) => next },
+      lockedAbove: async () => false,
       writeTopicAppearance: async (path, change) => log('writeTopicAppearance', path, plain(change))
     }
   };
@@ -343,7 +344,7 @@ test('chat action writer: the lock check of a move or delete reads every card th
   await apply(w, { kind: 'delete_topic', nodeId: 'a', branch: true });
   await apply(w, { kind: 'move_topic', nodeId: 'a', newParentId: 'far' });
   await apply(w, { kind: 'move_topic', nodeId: 'a', newParentId: 'far' });
-  assert.deepEqual(read(), [['a', 'deep', 'farKid', 'kid', 'top'], ['a', 'far', 'top'], ['a', 'far', 'top']]);
+  assert.deepEqual(read(), [['a', 'deep', 'far', 'farKid', 'kid', 'top'], ['a', 'far', 'top'], ['a', 'far', 'top']]);
 });
 
 // ---- edit_book_plan (the chief editor's apply path, book-plan-chat.ts) ----

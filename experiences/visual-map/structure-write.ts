@@ -14,6 +14,7 @@ import type { MapDocument } from "../../map-model";
 import { type GlobalPlanResult } from "../../core/steps/book-pipeline/global-plan";
 import { bookReadingOrder } from "./presentation-order";
 import {
+  lockedInside,
   simulateStructure,
   withoutPhantoms,
   type AppliedOp,
@@ -147,10 +148,13 @@ export class StructureWrite {
   async lockedCards(drive: Drive, order: readonly string[]): Promise<Set<string>> {
     const locked = new Set<string>([drive.rootId]);
     for (const id of order) {
-      if (id === drive.rootId) continue;
       const info = drive.cards.get(id) as CardInfo;
       const raw = await this.host.readCard(info.path).then(
-        card => (card.aiLocked ? undefined : card.raw),
+        card => {
+          // AI locked: nothing is added or moved under it either.
+          if (card.aiLocked) locked.add(lockedInside(id));
+          return card.aiLocked ? undefined : card.raw;
+        },
         () => undefined
       );
       // The text's owner alone: a one-time permit or the card's own rerun opens only that rewrite, never a structure change (the same

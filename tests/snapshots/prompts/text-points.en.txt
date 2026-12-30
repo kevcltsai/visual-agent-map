@@ -15,11 +15,13 @@ One card may mix them: first how to choose, then one concept without which nobod
 When you write:
 
 - Each point has one sentence ("says"), a concept also a name ("name"), and holds one idea. Split what holds two; keep together only what nobody would understand apart.
-- With each one you add ask: is it something else than those you have? Two that fit in one sentence with nothing lost are one: keep one. A cause and its result are two when each is of use alone. There is no fixed number: when one is enough, write one; when there is nothing that cannot be missed, give an empty "points" list, [].
+- With each one you add ask: is it something else than those you have? Two that fit in one sentence with nothing lost are one: keep one. A cause and its result are two when each is of use alone. There is no fixed number: when one is enough, write one; every card you write has at least one.
 - Do not write that something is related to the levels above.
 - Name of a concept: use the name the text has for it; only when it has none make one from the words of the text that lets a reader guess the meaning. 1 to 6 words.
 - Sentence: 6 to 28 words. For a concept say what it is, how it works or when it holds; for a conclusion what the answer is, how to choose and in which case; for a way of doing how to do it, in what order, and where it goes wrong. Someone who has not read the text must understand it, so no "the chapter", "the author" or "above", and do not say the name again.
-- Stories, examples, experiments and numbers only lead the way: write what they show, not what happens in them. What is true only in the example is no concept.
+- Studies, examples and numbers only lead the way: write what they show and so what the reader should do, without samples, dates or sources; keep a number only when the reader needs it to act.
+- Do not spend a point on how reliable this content is; put a condition or a doubt that changes what to do into the point itself, in a few words and no more strongly than it is known.
+- Of a story write what it shows, not what happens in it. What is true only in the example is no concept.
 - Say the content, not what will be discussed. "What affects memory" is empty; "Reviewing again days later keeps more than one long sitting" says something.
 - Leave out what "now" and the title already say in full.
 - Write "now" in your reply only for a card whose "now" is an empty string: one sentence with the answer or the claim of this text, the content itself and not "this text is about", 8 to 25 words, ending with a full stop; the points do not say it again. For every other card return an empty string.

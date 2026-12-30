@@ -23,6 +23,17 @@
 - "Copy to…" keeps the relations between the copied cards.
 - "Open as mind map" on a file replaces the map you are looking at, not the first tab.
 
+### The same function does the same, wherever you start it
+
+- Quick research is one thing everywhere: right-click, the "AI" menu, "Research all", an outline import and every retry. From the "AI" menu it no longer opens the chat, so several cards can run at once. An import now follows your picture and video switches and adds charts, and a retry stays a quick one.
+- "Synthesize" says where the result goes before you press it: "Synthesize into this card", or "Synthesize 3 cards into a new card". In the chat it also says when subcards were not researched yet.
+- "Rewrite summary with AI" can be stopped, and offers Undo when it is done.
+- When you ask the chat for a new mind map while AI is working on this one, the new map opens in its own tab and the work goes on.
+- Folding a card from the chat leaves the other cards where you put them.
+- A card AI is still writing is not removed, whoever asks; you are told to wait or stop it first.
+- "Copy to…" keeps the relations between the copied cards.
+- "Open as mind map" on a file replaces the map you are looking at, not the first tab.
+
 ### Your notes and Obsidian's graph
 
 - New setting "Link each note to its parent card" (Settings, Advanced, Mind map; off by default). Obsidian's graph then joins your cards the way the mind map does, instead of putting the map file in the middle. Older mind maps follow once you have moved VAM's data out of their notes; the window says how many there are.

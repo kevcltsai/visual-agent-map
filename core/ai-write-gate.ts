@@ -46,3 +46,18 @@ export function aiWriteGate(input: AiWriteGateInput): AiWriteGateCode[] {
   if (input.version && input.version.read !== input.version.now) blocked.push("stale");
   return blocked;
 }
+
+/**
+ * The gate on the bytes a note write is about to replace: the text is still the one the caller read, its run still owns
+ * the write and the card is not locked. The content check comes first, so `owned` only runs on the text the caller read.
+ */
+export function aiTextWriteBlocked(
+  content: string,
+  expectedContent: string | undefined,
+  owned: () => boolean,
+  locked: () => boolean
+): boolean {
+  const version = expectedContent === undefined ? undefined : { read: expectedContent, now: content };
+  if (aiWriteGate({ owned: true, version }).length) return true;
+  return aiWriteGate({ owned: owned(), aiLocked: locked() }).length > 0;
+}

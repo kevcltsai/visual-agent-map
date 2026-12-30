@@ -1045,8 +1045,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         run: (prepared, model, signal, image, webSearch, generateImage) =>
           this.runConfirmedMarkdownContextAi(prepared, model, signal, image, webSearch, generateImage),
         saveImage: (dataUrl, notePath, name) => this.saveGeneratedImage(dataUrl, notePath, name),
-        processNote: (file, edit) => this.repo.app.vault.process(file, edit),
-        lockedAbove: notePath => this.repo.lockedAbove(notePath)
+        ...this.repo.imageNoteAccess
       })
     );
     const markdownAnnotations = (this.markdownAnnotations = new MarkdownAnnotations(this.app, {
@@ -1060,8 +1059,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       // The annotation call may search the web, never required: the AI decides.
       run: (prepared, model, signal) =>
         this.runConfirmedMarkdownContextAi(prepared, model, signal, undefined, false, false, () => undefined),
-      isManagedNote: async notePath =>
-        (await this.repo.isArgumentManagedNote(notePath)) || (await this.repo.lockedAbove(notePath)),
+      isManagedNote: async card => (await this.repo.isArgumentManagedNote(card)) || this.repo.lockedAbove(card),
       refindPicture: (notePath, line, direction, signal) =>
         this.bookNoteView.refindPictureForAnnotation(notePath, line, direction, signal)
     }));

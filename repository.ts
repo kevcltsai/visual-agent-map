@@ -130,7 +130,8 @@ import { CheckedTexts } from "./core/checked-texts";
 import { NoteUserWords, type WordsOptions } from "./core/note-user-words";
 import { patchResearchMarks, readResearchMarks } from "./core/research-marks";
 import { readOnce, type NoteReadContext } from "./core/note-read-context";
-import { aiWriteGate } from "./core/ai-write-gate";
+import { aiTextWriteBlocked } from "./core/ai-write-gate";
+import { cardLockedAbove } from "./core/ai-lock-above";
 import type { VaultWriteRecovery } from "./core/vault-write-recovery";
 import { FILE_MANAGER_WRITES, guardWrites, VAULT_WRITES, type NoteWriteGuard } from "./core/guarded-vault";
 export type { NoteWriteGuard } from "./core/guarded-vault";
@@ -636,37 +637,11 @@ export class Repository {
     return false;
   }
 
-  /** True when a card above the card of this note is AI locked: the lock holds for everything under a locked card. */
-  async lockedAbove(path: string): Promise<boolean> {
-    // The map is the Map.md of a folder above the note: found by path, so a broken note elsewhere stops nothing.
-    for (let folder = path; folder.includes("/");) {
-      folder = folder.slice(0, folder.lastIndexOf("/"));
-      const file = this.app.vault.getAbstractFileByPath(`${folder}/Map.md`);
-      if (!(file instanceof TFile)) continue;
-      let map: MapDocument;
-      try {
-        map = await this.readMap(file.path);
-      } catch {
-        continue;
-      }
-      const byId = new Map(map.nodes.map(node => [node.id, node]));
-      const managed = managedNodeIds(map);
-      const seen = new Set<string>();
-      let up = byId.get(map.nodes.find(node => node.path === path)?.parentId ?? "");
-      for (; up && !seen.has(up.id); up = byId.get(up.parentId ?? "")) {
-        seen.add(up.id);
-        if (managed.has(up.id)) return true;
-        const above = this.app.vault.getAbstractFileByPath(up.path);
-        if (!(above instanceof TFile)) continue;
-        try {
-          if (readAiLocked(frontmatter(await this.app.vault.cachedRead(above)))) return true;
-        } catch {
-          /* Properties that do not parse read as unlocked, as on the card itself. */
-        }
-      }
-    }
-    return false;
-  }
+  imageNoteAccess = {
+    processNote: (file: TFile, edit: (text: string) => string) => this.app.vault.process(file, edit),
+    lockedAbove: (path: string) => this.lockedAbove(path)
+  };
+  lockedAbove = (path: string): Promise<boolean> => cardLockedAbove(this.app, map => this.readMap(map), path);
 
   async readNote(path: string, map?: MapDocument, ctx?: NoteReadContext): Promise<Note> {
     const held = this.pendingNotes.text(path);
@@ -808,9 +783,10 @@ export class Repository {
     const above = !!(rejectAiCard || rejectAiLock) && (await this.lockedAbove(path));
     let outcome: "written" | "discarded" = "written";
     await this.app.vault.process(this.file(path), content => {
+      const locked = () => above || readAiLocked(frontmatter(content));
       if (
         rejectAiCard || rejectAiLock
-          ? this.aiWriteBlocked(content, expectedContent, () => !authorize || authorize(content), above)
+          ? aiTextWriteBlocked(content, expectedContent, () => !authorize || authorize(content), locked)
           : (expectedContent !== undefined && content !== expectedContent) || (authorize && !authorize(content))
       ) {
         outcome = "discarded";
@@ -846,9 +822,10 @@ export class Repository {
     const above = !!options.rejectAiCard && (await this.lockedAbove(path));
     let outcome: "written" | "discarded" = "written";
     await this.app.vault.process(this.file(path), content => {
+      const locked = () => above || readAiLocked(frontmatter(content));
       if (
         rejectAiCard
-          ? this.aiWriteBlocked(content, expectedContent, () => !authorize || authorize(), above)
+          ? aiTextWriteBlocked(content, expectedContent, () => !authorize || authorize(), locked)
           : (expectedContent !== undefined && content !== expectedContent) || (authorize && !authorize())
       ) {
         outcome = "discarded";
@@ -889,28 +866,6 @@ export class Repository {
       { ...options, rejectAiCard: true }
     );
     return refused ? "discarded" : outcome;
-  }
-
-  /**
-   * The shared AI write gate on the bytes being replaced, for an AI writer only (a manual edit keeps the plain checks): the
-   * caller's run still owns the write, the note is not `ai-locked` now, and it is still the text the caller read. The
-   * The AI-card refusal stays in `admitAiWriter`, which throws its own message.
-   */
-  private aiWriteBlocked(
-    content: string,
-    expectedContent: string | undefined,
-    owned: () => boolean,
-    above: boolean
-  ): boolean {
-    // Same order as before: the content check first, so `authorize` only runs on the text the caller read.
-    if (
-      aiWriteGate({
-        owned: true,
-        version: expectedContent === undefined ? undefined : { read: expectedContent, now: content }
-      }).length
-    )
-      return true;
-    return aiWriteGate({ owned: owned(), aiLocked: above || readAiLocked(frontmatter(content)) }).length > 0;
   }
 
   /**

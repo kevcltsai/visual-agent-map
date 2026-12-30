@@ -294,7 +294,10 @@ export class ImageTranslateAction extends Component {
     } catch {
       /* No editor text: the write checks the note again. */
     }
-    if (noteTextAiLocked(text, parseYaml) || (await this.options.lockedAbove?.(target.path))) {
+    if (
+      noteTextAiLocked(text, parseYaml) ||
+      (this.options.lockedAbove && (await this.options.lockedAbove(target.path)))
+    ) {
       new Notice(t("ui.ai_locked_notice"));
       return;
     }

@@ -1,11 +1,12 @@
 /**
  * The orders a chat message gives for words of a card: "change A to B", "add B behind A", "take A out".
  *
- * A message is read as an order only when a whole clause of it has the form of one. All else (why, make it clearer, what changed, words this
- * does not know) is no order, so that the user's words stay: a new way of saying something can never take them away.
+ * A message is read as an order only when a whole clause of it has the form of one, and every other clause is known to leave that order
+ * standing (thanks, one more request, "leave the rest"). All else (why, make it clearer, "the boss said", "I'm against it", words this does
+ * not know) makes it no order, so that the user's words stay: a new way of saying something does not take them away.
  */
 export type Order =
-  | { kind: "change"; from: string; to: string; bare?: true }
+  | { kind: "change"; from: string; to: string; bare?: true; about?: string }
   | { kind: "add"; to: string; at?: { beside: string; before: boolean } }
   | { kind: "remove"; what: string };
 
@@ -13,8 +14,7 @@ const QUOTE_ENDS: Record<string, string> = { "「": "」", "『": "』", "“": 
 const STOPS = /[，。；！？、,;!?\n]/;
 /** What begins a clause of its own without a mark before it. */
 const NEXT =
-  /^(?:並且?|并且?|然後|然后|順便|顺便)?(?:其[他餘余]|剩下|說明|说明|解釋|解释|告訴我|告诉我)|^\s+(?:and|but|then)\s+(?!to\b)(?:then |also |please )*(?:explain|tell|leave|keep|don['’]?t|do not|make|rewrite|say|add|remove|delete|change|replace)\b/i;
-
+  /^(?:並(?![非不])|并(?![非不])|然後|然后|順便|顺便|其[他餘余]|剩下)|^\s+(?:and|but|then)\s+(?:then |also |please )*(?:explain|tell|leave|keep|don['’]?t|do not|make|rewrite|say|add|remove|delete|change|replace|check|shorten|translate)\b/i;
 const JOINS = /^\s*(?:並且?|并且?|然後|然后|順便|顺便)$/;
 
 interface Clause {
@@ -37,7 +37,8 @@ function clausesOf(message: string): Clause[] {
     } else if (QUOTE_ENDS[char] && message.includes(QUOTE_ENDS[char], at + 1)) close = QUOTE_ENDS[char];
     else if (
       (STOPS.test(char) && !(char === "," && /\d,\d/.test(message.slice(at - 1, at + 2)))) ||
-      (char === "." && !/\S/.test(message[at + 1] ?? ""))
+      (char === "." && !/\S/.test(message[at + 1] ?? "")) ||
+      (/[：:]/.test(char) && OPENS.test(text.trim()))
     ) {
       end(char);
       continue;
@@ -53,23 +54,52 @@ const ASKS =
 const PLEASE =
   /^(?:(?:(?:請|请|麻煩|麻烦|拜託|拜托)[你您]?|幫我|帮我|幫忙|帮忙|能不能|能否|可不可以|可以|[你您](?=幫|帮|能|可)|直接|就(?!是)|再(?!說|说)|那(?=就|請|请|幫|帮|把)|好的?|然後|然后|順便|顺便|另外|還有|还有|並且?|并且?|也|先(?!前)|我(?:想要?|要)(?!說|说)|please|kindly|(?:can|could|would|will) you|just|ok(?:ay)?|then|and|also|now|i(?:['’]d like| want) you to)[\s，,：:]*)+/i;
 /** Asked politely, an order may end like a question. */
-const POLITE = /請|请|麻煩|麻烦|拜託|拜托|幫|帮|能不能|能否|please|(?:can|could|would|will) you/i;
+const POLITE = /請|请|麻煩|麻烦|拜託|拜托|幫|帮|能不能|能否|可不可以|可以|please|(?:can|could) you/i;
 const THANKS =
-  /^(?:謝謝|谢谢|感謝|感谢|感恩|拜託|拜托|麻煩|麻烦|好|好嗎|好吗|可以嗎|可以吗|ok|嗨|哈囉|哈喽|thanks?|thank you|thx|please|hi|hey|hello)(?:你|您|了|啦|喔)*(?: (?:you|so much|a lot))*$/i;
+  /^(?:謝謝|谢谢|謝|谢|感謝|感谢|感恩|拜託|拜托|麻煩|麻烦|好|好嗎|好吗|可以嗎|可以吗|ok|嗨|哈囉|哈喽|thanks?|thank you|thx|please|hi|hey|hello)(?:你|您|了|啦|喔)*(?: (?:you|so much|a lot))*$/i;
 const TAIL =
   /(?:\s*(?:吧|喔|哦|啦|就好了?|就可以了?|就行了?|即可|謝謝|谢谢|please|thanks|thank you|instead|in (?:this|that|the|my) (?:card|note|sentence|line|text)|for me)\s*)+$/i;
 const POLITE_TAIL = /\s*(?:好嗎|好吗|可以嗎|可以吗|嗎|吗)$/;
 
-const KEEPS =
-  /不要|不准|不必|不用|別(?!的|人|處)|别(?!的|人|处)|勿|保留|留著|留着|don['’]?t|do not|never|keep|leave|without/i;
-const REST = /其[他餘余]|別的|别的|剩下|\brest\b|\belse\b|\bothers?\b/i;
-/** The words are taken back, or only imagined. */
-const UNSAID =
-  /算了|取消|還是不|还是不|不對|不对|如果|假如|假設|假设|要是|例如|比如|譬如|舉例|举例|開玩笑|开玩笑|never ?mind|\bif\b|for example|suppose|imagine/i;
-/** Asks for an account of something, which may be of the very change the message names. */
-const TELLS =
-  /說明|说明|解釋|解释|講|讲|描述|分析|清楚|為什麼|为什么|為何|为何|怎麼|怎么|原因|差別|差别|\bexplain|\bdescribe|\bclear|\bwhy\b|\bhow\b|\breason/i;
-const AND_THEN = /^(?:並|并|然後|然后|順便|顺便|再|另外|也|and |then |also )/i;
+// What another clause may be and leave the order standing. One that is none of these may take it back, so nothing is replaced.
+const HERE = "(?:這|这|那|此)一?(?:[句段行][話话]?|裡|里|邊|边|張(?:卡片?)?|张(?:卡片?)?)";
+/** "The sentence on the rent, ...": what the order is about. */
+const TOPIC = new RegExp(`^[^]{0,16}${HERE}(?:裡面?|里面?|的話|的话)?$`);
+const REST_STAYS =
+  /^(?:(?:但是?|而|至於|至于)?(?:其[他餘余]|別的|别的|剩下)(?:的|字|句子?|段落?|部分|內容|内容|地方|文字)*(?:都|就|請|请|一律|全部|先)*(?:不要?[動动改變变]|[別别][動动改]|不用[動动改]|照[舊旧]|照原[樣样]|[維维]持原?[樣样]?|保留|保持(?:原[樣样]|不[變变])|一[樣样])(?:它|了|到|就好|即可)*|(?:but |and )?(?:please )?(?:leave|keep) (?:all )?(?:the rest|everything else|the others?)(?: (?:alone|as (?:it )?is|as they are|the same|unchanged|untouched))?|(?:but |and )?(?:please )?(?:don['’]?t|do not) (?:change|touch) (?:the rest|anything else|the others?))$/i;
+const MISTAKEN =
+  /^([^]*?)是?我?(?:剛剛|刚刚|剛才|刚才|前面|不小心)?(?:[寫写打弄搞說说講讲記记看][錯错反]|筆誤|笔误)了?$/;
+/** Whose mistake it was is said of the sentence or by the one who wrote it; "the editor got it wrong, changed A to B" is a report. */
+const wasMistaken = (text: string): boolean =>
+  MISTAKEN.test(text) &&
+  (/^(?:剛|刚|前面|不小心|[寫写打弄搞說说講讲記记看筆笔]|是?我)|我[寫写打弄搞說说講讲記记看]/.test(text) ||
+    new RegExp(HERE).test(text));
+/** "Let me correct something: change A to B". */
+const OPENS = /^(?:我|幫我|帮我|請|请)?(?:要|想)?再?(?:改|修改|更正|修正)(?:一下|一個地方|一个地方|這句|这句)?$/;
+const BECAUSE = /^(?:因為|因为|畢竟|毕竟|because\b|since\b)/i;
+const BETTER =
+  /^(?:這樣|这样|改完)?[會会]?(?:比較|比较|才|更)(?:清楚|好|順|顺|通順|通顺|準確|准确|正確|正确|對|对|合理|精準|精准|符合事實|符合事实)$/;
+const THEN = /^(?:(?:並且?|并且?|然後|然后|順便|顺便|另外|還有|还有|再|也)[\s，,]*)+|^(?:and|then|also)\s+/i;
+const REQUEST =
+  /^(?:在[^]{1,8})?(?:補|补|加|寫[一個]|写[一个]|下[一個个]|檢查|检查|校對|校对|潤|润|順一?[下過]|顺一?[下过]|翻[譯译成]|縮短|缩短|精簡|精简|整理|排版|想[一個个]|估|列[出成]|重寫|重写)|^[幫帮]?[整這这][張张][^]{0,3}(?:下|加|補|补|寫|写)|^(?:add|check|proofread|shorten|translate|tidy|polish|rewrite)\b/i;
+/** An account of the change itself is asked beside an order only when it is tied to it: "and say why". */
+const TELL = /^(?:說明|说明|解釋|解释|告訴我|告诉我|寫出|写出|explain|tell me|say)/i;
+/** What makes a clause something else than a request: a doubt, an objection, a question. */
+const DOUBT =
+  /不|沒|没|別|别|勿|未|無|无|反對|反对|誰|谁|什麼|什么|哪|是否|如果|假如|要是|[回還还][來来原]|之前|\b(?:not?|never|who|what|whether|which|if|back|before|against|instead)\b|n['’]t\b/i;
+
+/** Whether a clause beside an order leaves it standing. `bare`: that order could as well report a change, so less is taken for granted. */
+function harmless({ text, asks }: Clause, bare: boolean): boolean {
+  if (REST_STAYS.test(text) || TOPIC.test(text) || wasMistaken(text) || OPENS.test(text) || BETTER.test(text))
+    return true;
+  if (asks) return false;
+  const said = text.replace(PLEASE, "").replace(THEN, "").replace(PLEASE, "").replace(TAIL, "");
+  if (ordersOf(said, false).some(order => !(order.kind === "change" && order.bare && !bare))) return true;
+  if (!bare && BECAUSE.test(text)) return true;
+  if (DOUBT.test(said.replace(/[「『“"][^「」『』“”"]*[」』”"]/g, ""))) return false;
+  if (THEN.test(text) && (TELL.test(said) || REQUEST.test(said))) return true;
+  return !bare && REQUEST.test(said);
+}
 
 const TAKE = "(?:把|將|将)";
 const INTO =
@@ -89,7 +119,7 @@ function splits(body: string, by: string): { from: string; to: string }[] {
     .filter(({ from, to }) => !!from.trim() && !!to.trim());
 }
 
-function ordersOf(text: string, alone: boolean, told: boolean): Order[] {
+function ordersOf(text: string, alone: boolean): Order[] {
   const orders: Order[] = [];
   const change = (parts: { from: string; to: string }[], bare = false): void => {
     for (const part of parts) orders.push({ kind: "change", ...part, ...(bare ? { bare: true as const } : {}) });
@@ -102,14 +132,12 @@ function ordersOf(text: string, alone: boolean, told: boolean): Order[] {
     const cut = new RegExp(`^([^]+?)(?:都|全部|整句|整個|整个)?${OUT}(?:掉|除|去)?$`).exec(taken);
     if (cut) orders.push({ kind: "remove", what: cut[1] });
   } else {
-    // "The market went from up to down" tells it of something; "from up to down" and "up to down" say what to write.
-    if (!told)
-      change(
-        splits(text, INTO).filter(({ from }) => !/\S\s*[從从]/.test(from)),
-        true
-      );
+    // "The market went from up to down", "we changed up to down" tell it of something; "from up to down" and "up to down" say what to write.
+    const told = /\S\s*[從从]|^\s*(?:[我你您他她它牠]|大家|有人)/;
+    const parts = splits(text, INTO).filter(({ from }) => !told.test(from));
+    change(parts, true);
     const whole = new RegExp(`^${INTO}\\s*[：:]?\\s*([^]+)$`).exec(text);
-    if (whole && !told) orders.push({ kind: "change", from: "", to: whole[1] });
+    if (whole) orders.push({ kind: "change", from: "", to: whole[1] });
     const by = /^用([^]+?)(?:來|来)?(?:取代|代替|替換|替换|換掉|换掉)([^]+)$/.exec(text);
     if (by) orders.push({ kind: "change", from: by[2], to: by[1] });
     const cut = new RegExp(`^${OUT}(?:掉|除|去)?\\s*([^]+)$`).exec(text);
@@ -131,31 +159,26 @@ function ordersOf(text: string, alone: boolean, told: boolean): Order[] {
   return orders;
 }
 
-/** The orders of a message; none when any other part of it takes them back, asks a question or wants something kept. */
+/** The orders of a message; none when any other part of it is not known to leave them standing. */
 export function ordersIn(message: string): Order[] {
   const clauses = clausesOf(message.replace(/[^\S\n]+/g, " "));
   const orders: Order[] = [];
-  for (const clause of clauses) {
+  clauses.forEach((clause, index) => {
     const others = clauses.filter(item => item !== clause && !THANKS.test(item.text.replace(PLEASE, "") || "ok"));
-    const doubt = others.some(
-      ({ text, asks }) =>
-        asks ||
-        UNSAID.test(text) ||
-        (KEEPS.test(text) && !REST.test(text)) ||
-        (TELLS.test(text) && !AND_THEN.test(text))
-    );
-    if (doubt) continue;
     const lead = PLEASE.exec(clause.text)?.[0] ?? "";
-    if (clause.asks && !POLITE.test(lead)) continue;
+    if (clause.asks && !POLITE.test(lead)) return;
     let text = clause.text.slice(lead.length).replace(TAIL, "");
     if (POLITE.test(lead)) text = text.replace(POLITE_TAIL, "").replace(TAIL, "");
-    orders.push(
-      ...ordersOf(
-        text.trim(),
-        !others.length,
-        others.some(item => TELLS.test(item.text))
-      )
-    );
-  }
+    const before = clauses[index - 1]?.text ?? "";
+    // "The rent sentence, change A to B"; "A is wrong, change it to B".
+    const about = TOPIC.test(before) ? before : "";
+    const wrong = MISTAKEN.exec(before)?.[1] ?? "";
+    for (const order of ordersOf(text.trim(), !others.length)) {
+      if (!others.every(item => harmless(item, order.kind === "change" && !!order.bare))) continue;
+      orders.push(
+        order.kind === "change" ? { ...order, from: order.from || wrong, ...(about ? { about } : {}) } : order
+      );
+    }
+  });
   return orders;
 }

@@ -203,6 +203,13 @@ for (const [way, { kind, text }] of Object.entries(MESSAGE_WAYS))
       if (!order && text) assert.ok(after.detail.includes('What you wrote'), after.detail);
     });
 
+test('the reader\'s notes of a chapter: a question in one note takes back no order in another', async () => {
+  const h = await chatWorld(`${reply('AI-ZERO')}\n\n營收成長 35%。`);
+  const before = h.contents.get(h.node('a').path);
+  const next = h.repo.userWords.inEdit(h.node('a').path, before, before.replace('35%', '40%'), { said: '這裡講清楚一點\n為什麼？\n把 35% 改成 40%', noted: true });
+  assert.ok(next.includes('營收成長 40%。') && !next.includes('35%'), next);
+});
+
 test('a card the AI wrote alone gets exactly the new text, and no word of a record is ever in the note', async () => {
   const h = await chatWorld(reply('AI-ZERO'));
   assert.ok(isPureAiDetail(await h.note('a')));

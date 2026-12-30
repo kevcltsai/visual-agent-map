@@ -813,14 +813,14 @@ const inNumber = (words: string, at: number): boolean =>
 
 /** Whether "change `from` to `to`", carried out on the old sentence, gives the new one. */
 function isChanged(
-  { from, to, bare }: Extract<Order, { kind: "change" }>,
+  { from, to, bare, about = "" }: Extract<Order, { kind: "change" }>,
   unit: WordsUnit,
   item: WordsUnit,
   before: readonly WordsUnit[],
   only: boolean
 ): boolean {
   const target = comparedWords(to);
-  if (!target) return false;
+  if (!target || !fits(about, unit, before)) return false;
   const [old, now] = [unit.words, item.words];
   // The whole new sentence was dictated: for the one that is named, or, with none named, for the one it has most of.
   if (target === now) {

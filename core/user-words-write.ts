@@ -95,6 +95,16 @@ export function putBackTaken(
   return { detail };
 }
 
+/** What several messages ask, each read by itself: a question in one note of the reader's takes back no order in another. */
+function askedInAll(messages: readonly string[], old: readonly OwnedUnit[], next: readonly WordsUnit[]): AskedWords {
+  const asked = messages.map(message => askedWords(message, old, next));
+  return {
+    dropped: new Set(asked.flatMap(item => [...item.dropped])),
+    written: new Set(asked.flatMap(item => [...item.written])),
+    offer: asked.some(item => item.offer)
+  };
+}
+
 /**
  * The write of `patch` over `before`. `detail`: the Detail to write (undefined: the write leaves it alone). `stamp` notes down who wrote
  * the Detail as it was saved: the hash in the note, the sentences through `put`.
@@ -149,7 +159,7 @@ export function userWordsWrite(
   let asked: AskedWords | undefined = patch.letGo
     ? { dropped: new Set(users.map(unit => unit.code)), written: inBoxes(nextUnits), offer: false }
     : patch.userSaid
-      ? askedWords(patch.userSaid, old, nextUnits)
+      ? askedInAll(patch.userNoted ? patch.userSaid.split("\n") : [patch.userSaid], old, nextUnits)
       : undefined;
   // A note on a whole sentence that asks to take it out is clear; whatever else it asks, what the user wrote stays beside the new text.
   if (asked && patch.userNoted)

@@ -3,6 +3,8 @@
  * charts, and the undo step of each. Whoever starts one (a batch, the chats, a picture book) hears the stages and gets one outcome.
  * It imports neither obsidian nor the view.
  */
+import { asBeforePoints, askForPoints, summaryOfReply } from "../../core/card-points-reply";
+import { summaryLead } from "../../core/deep-summary";
 import { hasUncheckedPoints } from "../../core/unchecked-points";
 import { userWordsOf } from "../../core/user-words-write";
 import { withoutEarlierText } from "../../core/earlier-text";
@@ -604,10 +606,18 @@ export class CardResearchRun {
         }
       });
     // Model text never makes a hidden callout (the stylesheet hides that type vault-wide); the pipeline writes its own after this.
-    const preview = result.preview || (own ? result.summary : "");
+    const quick = context.researchDepth === "fast" && !options.pipeline;
+    const preview = result.preview || (own ? (quick ? summaryLead(result.summary) : result.summary) : "");
+    const summaryOver = (latest: Note): Partial<NotePatch> => {
+      const summary = neutralizeText(result.summary);
+      if (quick) return summaryOfReply(latest, { summary, cardPoints: result.cardPoints === true }, own);
+      return {
+        ...(options.pipeline?.keepSummary ? {} : { summary: own ? latest.summary : summary }),
+        ...(own ? { summaryTextHash: SUMMARY_MANUAL } : {})
+      };
+    };
     const patchOver = (latest: Note, detail: string): NotePatch => ({
-      ...(options.pipeline?.keepSummary ? {} : { summary: own ? latest.summary : neutralizeText(result.summary) }),
-      ...(own ? { summaryTextHash: SUMMARY_MANUAL } : {}),
+      ...summaryOver(latest),
       ...(preview && !options.pipeline ? { autoPreview: neutralizeText(dropPlaceholderPictures(preview)) } : {}),
       detail: neutralizeText(detail),
       aiDetail: mode === "fresh" ? "rewrite" : "result",
@@ -964,11 +974,17 @@ export class CardResearchRun {
     const anchorText = options.anchorContext?.(outputLanguage) || undefined;
     const mapTree = options.pipeline ? null : options.mapTree?.(instructionLanguageOf(outputLanguage));
     const ownWords = userWordsOf(note);
+    // Only 淺研究. 深度研究 stays as it was in 0.41.0 for now (the owner, 2026-12-30: 「深度研究先不要修」).
+    const writesPoints = !options.pipeline && overrides.researchDepth === "fast";
     const context: TaskContext = withThinkingOrigin(
       {
         title: note.title,
-        summary: summaryForPrompt(note.summary, outputLanguage),
-        ...(hasUncheckedPoints(note) ? { uncheckedPoints: true as const } : {}),
+        ...(writesPoints
+          ? askForPoints(note, summaryForPrompt(note.summary, outputLanguage))
+          : {
+              summary: summaryForPrompt(asBeforePoints(note).summary, outputLanguage),
+              ...(hasUncheckedPoints(asBeforePoints(note)) ? { uncheckedPoints: true as const } : {})
+            }),
         rules: "",
         detail: withoutEarlierText(note.detail),
         task: note.prompt,

@@ -3,7 +3,8 @@ import { DEPTH_KEY, readDepthMark } from "./card-depth";
 import { patchChecked, readChecked } from "./research-checked";
 import { patchUnsourced, readUnsourced } from "./research-unsourced";
 import { patchWebBasis, readWebBasis } from "./web-basis";
-import { POINTS_FROM_KEY, readPointsFrom } from "./points-from";
+import { sentenceWithList } from "./deep-summary";
+import { POINTS_FROM_KEY, pointsFromMark, pointsFromText, readPointsFrom } from "./points-from";
 import { detailWithOpenItems, section } from "./repository-note-body";
 
 const OVERVIEW_KEY = "research-overview";
@@ -57,6 +58,11 @@ export function patchResearchMarks(
     const text = readable(raw);
     return { summary: section(text, "Current Summary"), detail: detailWithOpenItems(text) };
   };
+  /** A step of the program on the text (a chart, a source, a number taken out) makes it no other text: points of it go on being its points. */
+  const followsPoints = (): boolean =>
+    patch.aiDetail === "follow-up" &&
+    (patch.detail !== undefined || patch.summary !== undefined) &&
+    pointsFromText({ ...prose(before), pointsFrom: readPointsFrom(fm[POINTS_FROM_KEY]) }) === "now";
   patchUnsourced(
     fm,
     patch,
@@ -84,6 +90,11 @@ export function patchResearchMarks(
   if (patch.pointsFrom) fm[POINTS_FROM_KEY] = patch.pointsFrom;
   // An undo names it without a value: the mark goes with the points, or a later run would take the card for one that had them.
   else if ("pointsFrom" in patch) delete fm[POINTS_FROM_KEY];
+  else if (patch.pointsRead || followsPoints()) {
+    const now = prose(after());
+    if (sentenceWithList(now.summary)) fm[POINTS_FROM_KEY] = pointsFromMark(now.summary, now.detail);
+    else delete fm[POINTS_FROM_KEY];
+  }
   if (patch.researchOutline) fm[OUTLINE_KEY] = true;
   else if (patch.researchOutline === false || patch.summary !== undefined) delete fm[OUTLINE_KEY];
 }

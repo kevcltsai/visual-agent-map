@@ -2154,8 +2154,10 @@ export class VisualAgentMapView extends ItemView {
       cardContext: () => this.cardContext,
       cardRuns: () => this.cardRuns,
       mapWrite: () => this.mapWrite,
+      treeAlignment: () => this.treeAlignment,
       onTab: node => this.treeProof.plain.locks(node.id),
       repaints: () => this,
+      selection: () => this.selection,
       updateHistoryButtons: () => this.historyTravel.updateHistoryButtons()
     }));
   }
@@ -2354,9 +2356,7 @@ export class VisualAgentMapView extends ItemView {
   }
   /** The card action registry's view methods (card-actions.ts), made once. */
   private cardActionHost?: CardActionHost;
-  /**
-   * What a card action reads now (card-actions.ts): one card, a selection or the right-clicked cards (`ids`), or the map (null).
-   */
+  /** What a card action reads now (card-actions.ts): one card, a selection or the right-clicked cards (`ids`), or the map (null). */
   cardActionContext(target: MapNode | readonly string[] | null): CardActionContext {
     const node = target && "id" in target ? target : null;
     const refsEditable = (): boolean =>

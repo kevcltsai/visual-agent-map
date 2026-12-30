@@ -1,5 +1,6 @@
 import { deepSummaryOf } from "./deep-summary";
 import { summaryOwner } from "./detail-ai-hash";
+import { pointsFromText } from "./points-from";
 import type { Note } from "./repository-note-types";
 
 /**
@@ -11,5 +12,7 @@ export const hasUncheckedPoints = (note: Note | undefined): boolean =>
   note.status !== "completed" &&
   !note.detail?.trim() &&
   !note.researchRetrievedAt &&
+  // Read from a preview that is on the card, not from what the AI knows.
+  !pointsFromText(note) &&
   summaryOwner(note) === "ai" &&
   !!deepSummaryOf(note.summary);

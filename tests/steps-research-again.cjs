@@ -60,6 +60,19 @@ test('完整研究 of the arrow menu with every card researched opens the window
   assert.equal(h.asks.length, 0);
 });
 
+test('「補上每張卡的重點」 stands in the arrow menu and in the narrow one, also on a map without tree areas, and does what the command does', async () => {
+  for (const knowledge of [undefined, false]) {
+    const h = await tree(knowledge === false ? { knowledge } : undefined), name = 'Add key points to every card', pressed = [];
+    h.view.conclude.asked = points => pressed.push(points);
+    const opened = menus(h);
+    openArrow(h);
+    pick(opened[0], name).run();
+    const header = { querySelector: selector => (selector.includes('vam-research-all') ? {} : null) };
+    h.view.headerLayout.narrowHeaderItems(header, undefined).find(item => item.title === name).action();
+    assert.deepEqual(pressed, [true, true]);
+  }
+});
+
 test('全部研究 opens the one window; a start with every card takes researched and unresearched cards alike, under the switches as they are now', async () => {
   const h = await tree();
   researched(h);
@@ -113,7 +126,7 @@ test('no second entry for it: the arrow menu and the narrow ⋯ list the levels 
   const narrow = () => h.view.headerLayout.narrowHeaderItems(header, undefined).map(item => item.title);
   const opened = menus(h);
   openArrow(h);
-  assert.equal(opened[0].length, 5, `three levels, the check, the settings: ${opened[0].map(item => item.title)}`);
+  assert.equal(opened[0].length, 6, `three levels, the check, the points, the settings: ${opened[0].map(item => item.title)}`);
   assert.ok(opened[0].every(item => !/again|re-research/i.test(item.title)) && narrow().every(title => !/again|re-research/i.test(title)));
   const run = allAgain(h);
   await until(() => h.write.hit.length > 0, 'running');

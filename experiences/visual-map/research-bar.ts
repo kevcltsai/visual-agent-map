@@ -7,6 +7,7 @@ import type VisualAgentMapPlugin from "../../main";
 import { researchSwitchItems, type ResearchSwitchItem } from "./web-switch";
 import { Notice, setIcon } from "obsidian";
 import type { MapDocument } from "../../map-model";
+import { type ConcludeMap } from "./conclude-map";
 import { type CardTaskContext } from "./card-task-context";
 import { researchAllMenu, type ResearchAllRuns } from "./research-all";
 import { type ResearchAllControl } from "./research-all-control";
@@ -43,6 +44,7 @@ export interface ResearchBarHost {
     readonly uiParts: Pick<UiParts, "iconButton" | "openMapModal">;
     readonly historyTravel: Pick<HistoryTravel, "undoStep">;
     readonly cardRuns: Pick<CardRuns, "holds" | "treeProofRunning">;
+    readonly conclude: Pick<ConcludeMap, "asked">;
     revealPath(path: string): Promise<boolean>;
     render(): void;
   };
@@ -366,6 +368,15 @@ export class ResearchBar {
   /** The web switch for the map chat's ⚙: the one research setting, the same one as on the settings page. */
   switchItems(): ResearchSwitchItem[] {
     return researchSwitchItems(this.host.plugin());
+  }
+  /** 「補上每張卡的重點」, the same as its command: how a map made earlier gets the points on the right written anew. */
+  pointsItem(): { title: string; hint: string; icon: string; run: () => void } {
+    return {
+      title: t("ui.command_quick_points"),
+      hint: t("ui.quick_points_hint"),
+      icon: "list-checks",
+      run: () => this.host.owner().conclude.asked(true)
+    };
   }
   /** 「研究設定…」, last in both menus: opens the 研究 section of the settings (Advanced), where 上網研究 and 詳細摘要字數 are. */
   settingsItem(): { title: string; icon: string; run: () => void } {

@@ -1,4 +1,6 @@
 import { withoutEarlierText } from "../../core/earlier-text";
+import { summaryOfReply } from "../../core/card-points-reply";
+import { summaryLead } from "../../core/deep-summary";
 import type { ResearchCharts } from "./research-charts";
 import { integratedDepth } from "../../core/card-depth";
 import {
@@ -12,7 +14,7 @@ import {
 } from "./research-write";
 import type { RunProgressHandle, RunRepository, TopicRunPorts } from "./topic-run-ports";
 import { runLog, withoutSettled } from "../../core/conclusion-base";
-import { isPureAiDetail, SUMMARY_MANUAL, summaryOwner } from "../../core/detail-ai-hash";
+import { isPureAiDetail, summaryOwner } from "../../core/detail-ai-hash";
 import { dropPlaceholderPictures } from "../../core/placeholder-pictures";
 import type { AiNoteWriter, RewriteText } from "./ai-note-write";
 import { aiLockedError, isAiLockedError } from "../../core/ai-lock";
@@ -327,10 +329,12 @@ export class IntegrateChildren {
       language: noteLanguage
     });
     // The AI's preview only goes with the AI's own text: an edited summary or draft carries none.
-    const preview = (summary === result.summary && draft === result.detail && result.preview) || (own ? summary : "");
+    const preview =
+      (summary === result.summary && draft === result.detail && result.preview) || (own ? summaryLead(summary) : "");
+    /** The points go with the AI's own text only, as its preview does. */
+    const points = result.cardPoints && summary === result.summary && draft === result.detail;
     const patchOver = (latest: Note, detail: string): NotePatch => ({
-      summary: own ? latest.summary : neutralizeText(summary),
-      ...(own ? { summaryTextHash: SUMMARY_MANUAL } : {}),
+      ...summaryOfReply(latest, { summary: neutralizeText(summary), cardPoints: !!points }, own),
       ...(preview ? { autoPreview: neutralizeText(dropPlaceholderPictures(preview)) } : {}),
       detail: neutralizeText(detail),
       aiDetail: mode === "fresh" ? "rewrite" : "result",

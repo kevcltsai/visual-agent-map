@@ -135,6 +135,7 @@ export class IntegratedNode {
         complete: {
           patch: {
             summary: result.summary,
+            ...(result.cardPoints ? { pointsRead: true as const } : {}),
             ...(result.preview ? { autoPreview: dropPlaceholderPictures(result.preview) } : {}),
             detail: dedupeImageEmbeds(
               canonicalDetail(

@@ -103,16 +103,22 @@ export const stepReason = (signal: AbortSignal, error: unknown): ProofSkipReason
 export function outlinePatch(
   saved: Note,
   researched: boolean,
-  input: { summary: string | undefined; preview: string }
-): Pick<NotePatch, "summary" | "summaryTextHash" | "autoPreview" | "researchOutline" | "aiDetail"> | undefined {
+  input: { summary: string | undefined; preview: string; points?: boolean; own?: boolean }
+):
+  | Pick<NotePatch, "pointsRead" | "summary" | "summaryTextHash" | "autoPreview" | "researchOutline" | "aiDetail">
+  | undefined {
   const { summary } = input;
-  if (researched) return summary?.trim() ? { summary, aiDetail: "result" } : undefined;
+  const marks = {
+    // The user's own sentence stays the user's.
+    ...(summary === undefined || input.own ? { summaryTextHash: SUMMARY_MANUAL } : {}),
+    ...(summary && input.points ? { pointsRead: true as const } : {})
+  };
+  if (researched) return summary?.trim() ? { summary, aiDetail: "result", ...marks } : undefined;
   return {
     summary: summary ?? saved.summary,
     autoPreview: neutralizeText(input.preview),
     researchOutline: true,
-    // The user's own summary stays the user's.
-    ...(summary === undefined ? { summaryTextHash: SUMMARY_MANUAL } : {}),
+    ...marks,
     aiDetail: "result"
   };
 }
@@ -120,6 +126,8 @@ export function outlinePatch(
 /** What a proofread or a picture search writes after a research run. */
 export type FollowUpPatch = Pick<
   NotePatch,
+  | "pointsRead"
+  | "pointsFrom"
   | "summary"
   | "summaryTextHash"
   | "autoPreview"

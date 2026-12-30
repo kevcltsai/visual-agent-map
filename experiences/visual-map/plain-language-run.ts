@@ -385,7 +385,9 @@ export class PlainLanguageRun {
     const path = map.nodes.find(node => node.id === id)?.path ?? "";
     const read = await this.plugin.repo.readNoteSnapshot(path, map).catch(() => null);
     if (!read) return "left";
-    const { note, content: raw } = read;
+    const raw = read.content;
+    // A lock on a card above counts too, so that no AI call is made for this one.
+    const note = { ...read.note, aiLocked: read.note.aiLocked || (await this.plugin.repo.lockedAbove(path)) };
     const parts = partsToWrite(note, raw, tab.id, redo);
     if (typeof parts === "string") return parts;
     const { summary, preview, content } = parts.original;

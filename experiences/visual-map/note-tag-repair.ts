@@ -35,7 +35,8 @@ export async function repairNoteTags(plugin: VisualAgentMapPlugin, stopped: () =
         ...(summaryOwner(note) === "ai" ? [note.summary] : [])
       ];
       const next = repairTags(raw, ai, own);
-      if (next === raw) continue;
+      // Under a locked card the note is left as it is, like the locked card itself.
+      if (next === raw || (await plugin.repo.lockedAbove(file.path))) continue;
       if (!(await plugin.backupBookNote(file.path, raw)).ok) throw new Error(`${file.path}: no backup`);
       if (
         (await plugin.repo.updateNoteRawGuarded(file.path, () => next, { expectedContent: raw, byAi: true })) !==

@@ -270,7 +270,7 @@ export class ChatImageWrites {
         try {
           const note = await this.host.plugin.repo.readNote(again.node.path, this.host.session.map ?? undefined);
           // AI lock: the picture is not put into a locked card.
-          if (note.aiLocked) {
+          if (note.aiLocked || (await this.host.plugin.repo.lockedAbove(again.node.path))) {
             result = { ok: false, reason: t("ui.ai_locked_notice") };
             return;
           }

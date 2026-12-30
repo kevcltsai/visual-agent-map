@@ -147,6 +147,13 @@ test('the answer the AI leads with stays, however close it is to the sentence; a
   assert.deepEqual(stored([answer, ...others]), [answer, ...others]);
   assert.deepEqual(stored([others[0], '每天用豆量乘上喝完天數，扣掉家中存豆', others[1]]), others, 'not the answer: goes as before');
   for (const copy of [`${lead}。`, title]) assert.deepEqual(stored([copy, ...others]), others, 'the very words on the left say nothing new');
+  // The points of new cards and the points read from a text (「補上每張卡的重點」) go through the same rule.
+  const quick = load('core/quick-points.ts'), texts = load('core/text-points.ts');
+  const reply = new Map([['c1', said([answer, ...others])]]);
+  const target = { id: 'a', parentId: null, title, now: lead, above: [], under: [] };
+  assert.deepEqual(plain([...quick.pointsOfReply(reply, { cards: [{ id: 'c1' }], targets: [target] }, '').values()]), [[answer, ...others]]);
+  const read = new Map([['c1', { points: said([answer, ...others]) }]]);
+  assert.deepEqual(plain([...texts.textPointsOfReply(read, { cards: [{ id: 'c1' }], targets: [{ ...target, text: '內文。' }] }).values()]), [[answer, ...others]]);
 });
 
 

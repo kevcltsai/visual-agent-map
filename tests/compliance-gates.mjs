@@ -6,6 +6,8 @@ import { join, resolve } from 'node:path';
 import { spawnSync, execFile, execFileSync } from 'node:child_process';
 import { parse } from 'yaml';
 import { build } from 'esbuild';
+import { createHash } from 'node:crypto';
+import { ownerInstallProblem } from '../scripts/owner-install-record.mjs';
 import { switchedOff } from '../scripts/check-switched-off.mjs';
 import { packedText, TEXT_MODULES } from '../scripts/packed-text.mjs';
 const root = resolve(import.meta.dirname, '..');
@@ -52,13 +54,32 @@ const b = /\\u0000/;
   assert.deepEqual(switchedOff('a.ts', code).map(line => line.split(':')[1]), ['1', '2', '5']);
 });
 
+// The tag's Release is created only when the three built files are the ones recorded as installed in the owner's Obsidian.
+test('a tag is released only for the build that was installed in the owner\'s Obsidian', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'vam-installed-'));
+  try {
+    mkdirSync(join(dir, 'release'));
+    for (const name of ['main.js', 'manifest.json', 'styles.css']) writeFileSync(join(dir, name), name);
+    const hash = name => createHash('sha256').update(name).digest('hex');
+    const record = { version: '1.2.3', date: '2026-01-02', sha256: { 'main.js': hash('main.js'), 'manifest.json': hash('manifest.json'), 'styles.css': hash('styles.css') } };
+    assert.match(ownerInstallProblem(dir, '1.2.3'), /no readable/);
+    writeFileSync(join(dir, 'release/owner-install.json'), JSON.stringify(record));
+    assert.equal(ownerInstallProblem(dir, '1.2.3'), '');
+    assert.match(ownerInstallProblem(dir, '1.2.4'), /records version 1\.2\.3/);
+    writeFileSync(join(dir, 'main.js'), 'changed after the install');
+    assert.match(ownerInstallProblem(dir, '1.2.3'), /^main\.js of this build differ/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('artifact gate rejects invalid manifests, version drift and missing distribution files', async () => {
   const files = ['main.js', 'manifest.json', 'styles.css', 'README.md', 'README.zh-TW.md', 'INSTALL.md', 'LICENSE', 'NOTICE', 'LICENSES/AGPL-3.0-only.txt', 'LICENSES/Apache-2.0.txt', 'LICENSES/ASSET-ATTRIBUTIONS.md', '.github/workflows/release.yml', 'response-schema.json', 'package.json', 'package-lock.json', 'versions.json'];
   const parent = mkdtempSync(join(tmpdir(), 'vam-compliance-'));
   let count = 0;
   // Each case gets its own directory (a copy-on-write clone where the file system has one, a plain copy otherwise; the case only ever writes to the copy), so the cases run side by side.
   const prepare = change => { const directory = join(parent, String(count++)); mkdirSync(directory); for (const file of files) { const target = join(directory, file); mkdirSync(resolve(target, '..'), { recursive: true }); copyFileSync(join(root, file), target, constants.COPYFILE_FICLONE); } change?.(directory); return directory; };
-  const run = (directory, env = process.env) => new Promise(done => execFile(process.execPath, [join(root, 'scripts/check-artifacts.mjs')], { cwd: directory, encoding: 'utf8', env }, (error, stdout, stderr) => done({ status: error ? error.code : 0, stderr })));
+  // A tag's own check is tried below; on a tag's CI run the other cases must not meet it.
+  const usual = { ...process.env, GITHUB_REF: '' };
+  const run = (directory, env = usual) => new Promise(done => execFile(process.execPath, [join(root, 'scripts/check-artifacts.mjs')], { cwd: directory, encoding: 'utf8', env }, (error, stdout, stderr) => done({ status: error ? error.code : 0, stderr })));
   const readJson = (directory, file) => JSON.parse(readFileSync(join(directory, file), 'utf8'));
   const edit = (file, change) => directory => { const path = join(directory, file); const data = readJson(directory, file); change(data, directory); writeFileSync(path, JSON.stringify(data)); };
   const cases = [];
@@ -78,10 +99,12 @@ test('artifact gate rejects invalid manifests, version drift and missing distrib
   cases.push({ change: directory => { const path = join(directory, '.github/workflows/release.yml'); writeFileSync(path, readFileSync(path, 'utf8').replace('styles.css --title', 'styles.css LICENSE --title')); }, message: 'A release carries exactly main.js, manifest.json, styles.css' });
   try {
     const intact = await run(prepare()); assert.equal(intact.status, 0, intact.stderr);
+    const tagged = await run(prepare(), { ...usual, GITHUB_REF: `refs/tags/${readJson(root, 'manifest.json').version}` });
+    assert.notEqual(tagged.status, 0); assert.match(tagged.stderr, /Not released: there is no readable release\/owner-install\.json/);
     // The hand-made opening-screen example (testData: true) may be in a candidate build, never in a release.
     const withTestData = prepare(directory => writeFileSync(join(directory, 'main.js'), `${readFileSync(join(directory, 'main.js'), 'utf8')}\nvar e={testData:!0};\n`));
-    assert.equal((await run(withTestData, { ...process.env, VAM_RELEASE_BUILD: '0' })).stderr.includes('test data'), false);
-    const refused = await run(withTestData, { ...process.env, VAM_RELEASE_BUILD: '1' }); assert.notEqual(refused.status, 0); assert.match(refused.stderr, /A release cannot ship test data/);
+    assert.equal((await run(withTestData, { ...usual, VAM_RELEASE_BUILD: '0' })).stderr.includes('test data'), false);
+    const refused = await run(withTestData, { ...usual, VAM_RELEASE_BUILD: '1' }); assert.notEqual(refused.status, 0); assert.match(refused.stderr, /A release cannot ship test data/);
     const results = new Array(cases.length);
     let next = 0;
     const worker = async () => { while (next < cases.length) { const at = next++; results[at] = await run(prepare(cases[at].change)); } };

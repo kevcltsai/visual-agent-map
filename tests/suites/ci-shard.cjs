@@ -223,6 +223,16 @@ test('merge-pr: merges only an open PR into main with a green full run of its he
   assert.match(refusal({ ...pr, base: { ref: 'other' } }, [green]), /into main/);
 });
 
+test('merge-pr: while a release is being published only the PR that sets the release channel back goes in', async () => {
+  const { releaseRefusal } = await mod('merge-pr.mjs');
+  const none = '{ "release": null }', named = '{ "release": "1.2.3" }';
+  const file = ['release-channel.json'];
+  assert.equal(releaseRefusal(none, named, file), '', 'the release commit itself');
+  assert.match(releaseRefusal(named, named, []), /1\.2\.3 is being released/);
+  assert.match(releaseRefusal(named, none, ['main.ts']), /being released/, 'a branch made before the release commit');
+  assert.equal(releaseRefusal(named, none, file), '', 'setting it back, or reverting the release');
+});
+
 test('merge-pr: nothing merges without the pass of a checker on this very content', async () => {
   const { checkerRefusal, readVerdicts, sameChange, wayBack } = await mod('checker-pass.mjs');
   const code = ['main.ts'], none = () => false;

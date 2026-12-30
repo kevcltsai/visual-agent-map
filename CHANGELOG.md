@@ -34,7 +34,7 @@ This version repairs problems in 0.41.0 and earlier: the points beside a card, w
 ### Fixed
 
 - The first map and its cards open sooner in a vault whose files are slow to read. In our test with a simulated slow disk and a map of 675 cards, the first cards came up after about 5 seconds; 0.40.0 took more than a minute. While your maps are read, the tab says so. A card you drag meanwhile keeps its new place when you close the tab at once, and the “Switch mind map” list opens right away; the map you pick opens once reading is done.
-- A locked card now keeps every card under it from the AI too: no rewrite, research, new subcard, move or removal. You can still edit them yourself.
+- A locked card now keeps every card under it from the AI too: no rewrite, research, new subcard, move or removal. You can still edit them yourself. Known limit: on a card under a locked one, "Expand", deep research and quick research still look available. "Expand" does nothing and does not say why; deep research says the card is locked only when you send it.
 - Words you type while the same note changes are both kept, and a line says so.
 - Undo of a card cut to another map, then changed there, no longer takes your new words away: it does nothing and says why.
 - Key points written in the background no longer replace a sentence you typed in the meantime.

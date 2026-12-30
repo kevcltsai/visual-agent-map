@@ -28,7 +28,7 @@ import type { BracketRect } from "../../visual-map/summary-bracket-geometry";
 import type { ShareViewerUi } from "../share-viewer-ui";
 import { isCompactEntry } from "../share-translate-compact";
 import { fillDetail, fillTranslatedDetail, linkRow } from "./detail";
-import { createViewerElement } from "./dom";
+import { createViewerElement, labelLanguage } from "./dom";
 import { createReading, type Reading, type ReadingEntry } from "./reading";
 import { readTopicColor, readTopicStyle, type TopicColor } from "../../../topic-colors";
 import { markerSymbol, readTopicMarkers, type TopicMarker } from "../../../topic-markers";
@@ -363,7 +363,7 @@ export function startViewer(doc: Document): void {
       languageSelect.append(option);
     }
     languageSelect.value = language;
-    actions.append(languageSelect);
+    actions.append(labelLanguage(doc, languageSelect));
   }
   // Only an illustrated book has the way over to its reading page; the page of any other file is unchanged.
   const readButton = make("button", "vam-read-button");

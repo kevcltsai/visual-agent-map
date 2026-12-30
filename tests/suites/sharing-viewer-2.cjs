@@ -480,7 +480,7 @@ for (const [width, height] of [[375, 640], [320, 640], [1280, 800]]) {
     if (phone) {
       check(report.bar, 'at first');
       assert.deepEqual(report.bar.barClose, { hidden: true, display: 'none' }, 'Close is only in the bar while a topic is open');
-      assert.ok(report.bar.items.includes('vam-language'), 'the language select stays in the bar');
+      assert.ok(report.bar.items.includes('vam-lang-label'), 'the language menu, in its labelled box, stays in the bar');
       assert.equal(report.bar.installVisible, false, 'install is not in the shut drawer');
       assert.equal(report.drawerState.hidden, false);
       assert.equal(report.drawerState.footerInside, true, 'the foot is inside the drawer, at the end of the list');
@@ -1021,4 +1021,28 @@ test('sharing viewer: the reading page and the note panel share one text size wi
   assert.equal(report.panelOpen, true, 'the panel is still open on the map');
   assert.equal(report.panel, '0.9', 'a size picked on the reading page is the panel size after switching back');
   assert.equal(report.panelChecked, '0.9');
+});
+
+test('sharing pages: every language menu says "Language" (a globe on narrow screens), is read once, and the bar stays one row (headless Chrome)', async t => {
+  const translate = ['--translate', 'en,ja', '--content-language', 'zh-TW'];
+  const state = sel => `(() => { const s = Array.from(document.querySelectorAll('${sel}')).pop(); const box = s.closest('.vam-lang-label');
+    if (!box) return { word: 'no mark before the menu' };
+    const shown = q => getComputedStyle(box.querySelector(q)).display !== 'none'; const bar = s.closest('.vam-toolbar, .vam-read-bar');
+    return { font: getComputedStyle(s).fontSize, word: shown('.vam-lang-word') && box.querySelector('.vam-lang-word').textContent, globe: shown('.vam-lang-globe'),
+      hidden: Array.from(box.children).filter(el => el !== s).every(el => el.getAttribute('aria-hidden') === 'true'),
+      bar: bar ? Math.round(bar.getBoundingClientRect().height) : 0, overflow: document.documentElement.scrollWidth - innerWidth }; })()`;
+  for (const [name, args, sel] of [['map', [], '.vam-language'], ['read', ['--book', 'read'], '.vam-read-lang'], ['atlas', ['--ebook', '--kind', 'atlas'], '.at-language'], ['ebook', ['--ebook'], '.eb-lang']])
+    for (const [width, wide] of [[1280, true], [601, false], [320, false]]) {
+      const report = await bookPage(t, `language-word-${name}-${width}`, [...args, ...translate], width, 700, async ({ evaluate }) => evaluate(state(sel)));
+      if (!report) return;
+      const seen = `${name} ${width}: ${JSON.stringify(report)}`;
+      // The picture book's and the atlas's bars have the room for the word down to 361px; the map's and the reading page's down to 761px.
+      const word = wide || (width > 360 && (name === 'ebook' || name === 'atlas'));
+      assert.equal(report.word, word ? 'Language' : false, seen);
+      assert.equal(report.globe, !word, seen);
+      // The menu's own letters stay the size they had before the word came.
+      assert.equal(report.font, { map: '13px', read: '13px', ebook: '15px', atlas: width > 700 ? '21px' : '18px' }[name], seen);
+      assert.ok(report.hidden, `the menu alone has a name for a screen reader, ${seen}`);
+      assert.ok(report.bar <= 58 && report.overflow <= 0, `one row, ${seen}`);
+    }
 });

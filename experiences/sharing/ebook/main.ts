@@ -10,7 +10,7 @@ import { createAtlasPager } from "./atlas-pager";
 import { needsSqueeze, squeezePunctuation } from "./punctuation";
 import { pageAt, paginate, watchSize, type EbookPage } from "./paginate";
 import { fillDetail, fillTranslatedDetail, linkRow } from "../viewer/detail";
-import { createViewerElement } from "../viewer/dom";
+import { createViewerElement, labelLanguage } from "../viewer/dom";
 import { pickShareLanguage, shareLanguageKey, shareReadKey } from "../viewer/language";
 import { createScaleControl } from "../viewer/scale-control";
 import {
@@ -565,7 +565,7 @@ export function startEbook(doc: Document): void {
         if (languageKey) storageSet(languageKey, language);
         showAtlas();
       });
-      page.prepend(select);
+      page.prepend(labelLanguage(doc, select, "at-language-box"));
     }
     atlasPager.keepPlace();
     app.replaceChildren(page);
@@ -901,7 +901,7 @@ export function startEbook(doc: Document): void {
       }
       select.value = language;
       select.addEventListener("change", () => switchLanguage(select.value));
-      top.append(select);
+      top.append(labelLanguage(doc, select));
     }
     scaleControl.relabel(ui as unknown as ShareViewerUi);
     top.append(scaleControl.button, scaleControl.menu);

@@ -2748,6 +2748,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "error.claude_key_invalid": "API key 不能用。請到「設定 → AI 連線」換一把。",
   "error.claude_credit_out": "API 餘額用完了。請到 Claude Console 加值，或改回 Claude Code 登入的帳號。",
   "error.claude_too_old_for_key": "這個版本的 Claude Code 不能安全使用 API key。請更新 Claude Code 再試。",
+  "error.trash_refused_0": "「{0}」移不進垃圾桶，所以還留在原處",
   "ui.technical_details": "技術細節",
   "ui.copy_technical_details": "複製技術細節",
   "ui.copy_as_map": "複製成新的心智圖",

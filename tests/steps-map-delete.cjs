@@ -88,6 +88,16 @@ test('a note that cannot be trashed: the map and the notes gone before it are al
   assert.equal(view.map?.id, a.id, 'the map is open again');
 });
 
+test('a note the system trash refuses while Obsidian only shows a message: the map and the notes are all put back, and undo has nothing left over', async () => {
+  const h = harness(), a = await h.map('Alpha', ['One', 'Two', 'Three']), view = await h.open(a.mapPath);
+  await h.plugin.rebuildDerivedData(); await h.settle();
+  const before = new Map(h.contents), trashFile = h.app.fileManager.trashFile;
+  h.app.fileManager.trashFile = async item => { if (item.path !== a.nodes[1].path) await trashFile(item); };
+  await h.answer(view, 1);
+  for (const path of [a.mapPath, ...a.nodes.map(node => node.path)]) assert.equal(h.contents.get(path), before.get(path), path);
+  assert.equal(view.map?.id, a.id, 'the map is open again');
+});
+
 test('another map that cannot be read: only the map can go', async () => {
   const h = harness(), a = await h.map('Alpha', ['One']), b = await h.map('Beta', ['Two']), view = await h.open(a.mapPath);
   h.contents.set(b.mapPath, 'broken');

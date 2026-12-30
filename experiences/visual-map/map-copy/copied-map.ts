@@ -2,7 +2,7 @@
 import { clone, type MapDocument, type MapNode } from "../../../map-model";
 import { isRecord } from "../../../core/is-record";
 import type { CanvasItem } from "../canvas-items";
-import { fillBranch } from "../branch-split/split-maps";
+import { fillBranch, linkedPicture } from "../branch-split/split-maps";
 import { duplicatedCardLinks } from "../duplicated-map";
 
 const SETTINGS = ["outputLanguage", "aiMode", "layout", "detailTemplateId", "toneId"] as const;
@@ -22,7 +22,8 @@ export function branchAsMap(source: MapDocument, rootId: string): MapDocument {
   delete branch.plainTabs;
   // As they stand in the map, so the cards keep their order.
   const ids = new Set(nodes.map(node => node.id));
-  fillBranch(branch, source, [nodes[0], ...source.nodes.filter(node => ids.has(node.id) && node.id !== rootId)]);
+  const ordered = [nodes[0], ...source.nodes.filter(node => ids.has(node.id) && node.id !== rootId)];
+  fillBranch(branch, source, ordered, undefined, linkedPicture);
   // The tabs of a tree are kept by its top card, and the notes of all its cards hold their texts.
   let top = nodes[0];
   for (let up: MapNode | undefined = top; up; up = source.nodes.find(node => node.id === up?.parentId)) top = up;

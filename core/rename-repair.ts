@@ -279,7 +279,8 @@ export class RenameRepairWatch {
 
   constructor(
     private readonly io: {
-      read(path: string): Promise<string>;
+      /** Null when the file is gone: the check waits behind VAM's own work, which may be deleting this very file. */
+      read(path: string): Promise<string | null>;
       process(path: string, change: (content: string) => string): Promise<unknown>;
       /** The file's own text for a note's text as VAM reads it, and back: Obsidian's offsets are places in the file. */
       inFile?(path: string, text: string): string;
@@ -406,7 +407,9 @@ export class RenameRepairWatch {
     const watch = this.watched.get(path);
     if (!watch) return;
     if (this.now() - watch.at > WINDOW_MS) return void this.watched.delete(path);
-    const current = await this.io.read(path);
+    const text = await this.io.read(path);
+    if (text === null) return void this.watched.delete(path);
+    const current = this.inFile(path, text);
     const verdict = this.judge(path, watch, current);
     if (verdict.kind === "same") return;
     if (verdict.kind === "foreign") return void this.watched.delete(path);

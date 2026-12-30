@@ -2944,6 +2944,7 @@ export const en = {
     "Your API credit is used up. Add credit in the Claude Console, or go back to the account Claude Code is signed in to.",
   "error.claude_too_old_for_key":
     "This version of Claude Code cannot use the API key safely. Update Claude Code, then try again.",
+  "error.trash_refused_0": "“{0}” could not be moved to the trash, so it is still where it was",
   "ui.technical_details": "Technical details",
   "ui.copy_technical_details": "Copy technical details",
   "ui.copy_as_map": "Copy to a new mind map",

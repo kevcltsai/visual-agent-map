@@ -10,7 +10,7 @@ This version repairs problems in 0.41.0 and earlier: the points beside a card, w
 
 - After quick research, a detailed summary, "Synthesize" with what the cards hold now, merging with AI, or a change in the AI chat, VAM now asks AI for points you can act on, not research statistics or caveats. Numbers you need to do the thing stay.
 - A first point is no longer dropped just because it uses much the same words as the summary beside it.
-- "Add key points to every card" (the ⋯ menu, the arrow beside "Research all", or the command) now also offers to rewrite the old points AI wrote. It asks first and shows the number of cards and the tokens; one undo takes it all back. Sentences and points you wrote stay.
+- "Add key points to every card" (the arrow beside "Research all", the ⋯ menu in a narrow window, or the command) now also offers to rewrite the old points AI wrote. It asks first and shows the number of cards and the tokens; one undo takes it all back. Sentences and points you wrote stay.
 - Not yet: deep research, "research first, then synthesize" (the cards below that it researches too), merging by hand and an imported outline can still leave the old kind of points. When AI returns no usable point, sentences cut from the preview are shown.
 
 ### The same function does the same, wherever you start it
@@ -34,7 +34,7 @@ This version repairs problems in 0.41.0 and earlier: the points beside a card, w
 ### Fixed
 
 - The first map and its cards open sooner in a vault whose files are slow to read. In our test with a simulated slow disk and a map of 675 cards, the first cards came up after about 5 seconds; 0.40.0 took more than a minute. While your maps are read, the tab says so. A card you drag meanwhile keeps its new place when you close the tab at once, and the “Switch mind map” list opens right away; the map you pick opens once reading is done.
-- A locked card now keeps every card under it from the AI too: no rewrite, research, new subcard, move or removal. You can still edit them yourself. Known limit: on a card under a locked one, "Expand", deep research and quick research still look available. "Expand" does nothing and does not say why; deep research says the card is locked only when you send it.
+- A locked card now keeps every card under it from the AI too: no rewrite, research, new subcard, move or removal. You can still edit them yourself. Known limit: on a card under a locked one, "Expand", deep research and quick research still look available, but the card is not changed. "Expand" says it is locked; deep research says so when you send it; quick research only adds it to the "to look at" list above the map.
 - Words you type while the same note changes are both kept, and a line says so.
 - Undo of a card cut to another map, then changed there, no longer takes your new words away: it does nothing and says why.
 - Key points written in the background no longer replace a sentence you typed in the meantime.
@@ -42,7 +42,7 @@ This version repairs problems in 0.41.0 and earlier: the points beside a card, w
 - When the system's trash refuses one note, deleting a map takes nothing away and says which note it was. Before, the map and the other notes were gone and could not be put back.
 - Back on a map whose linked card changed while you were on another tab, its lines and tree frames are where they belong.
 - A copy of a tree takes the pictures along whose lines lead to its cards.
-- In the chat, VAM no longer accepts an AI rewrite that turns a sentence of yours round after a request such as "I don't think this reads well, change it" and "make clear why up turned into down".
+- In the chat, after a request such as "I don't think this reads well, change it" or "make clear why up turned into down", a sentence of yours that the AI turns round is no longer replaced: yours stays in the card under "What you wrote", and the AI's version is in the card too.
 - Exporting a card with a very long title: the note opens with the whole title, because the file name can only hold part of it.
 
 ### Corrected from 0.41.0

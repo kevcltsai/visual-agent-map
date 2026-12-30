@@ -10,7 +10,7 @@ import { enterHeavy, keepProfile, refuseLocalFullRun } from "./heavy-lock.mjs";
 export { focusAction };
 import { copyShared, createTestVault, ensureSourceSelectionFixture } from "./create-onboarding-test-vault.mjs";
 import { applyProviderGuard, parseLive, withRecording, withSheet } from "./provider-guard.mjs";
-import { assertOwnerIdle, ownerConfirmedExpression, ownerHoldsExpression, ownerReasons, ownerRunningWork, ownerUndoExpression, recordBusyReasons, runningWorkExpression, undoMapPaths, QUIET_MS, waitOwnerIdle, WAIT_IDLE_TIMEOUT_MS } from "./owner-idle.mjs";
+import { assertOwnerIdle, ownerConfirmedExpression, ownerHoldsExpression, ownerReasons, ownerRunningWork, ownerUndoExpression, recordBusyReasons, undoMapPaths, QUIET_MS, waitOwnerIdle, WAIT_IDLE_TIMEOUT_MS } from "./owner-idle.mjs";
 import { queueOwnerInstall, queuedInstallBlocked } from "./owner-install-queue.mjs";
 import { connectCdp } from "./obsidian-cdp.mjs";
 import { sourceFingerprint } from "./candidate-id.mjs";

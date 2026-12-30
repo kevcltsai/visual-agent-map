@@ -415,7 +415,12 @@ html.at-page, html.at-page body { height: auto; overflow: visible; overscroll-be
 .at-sources details > :is(ul, ol) { padding: 0 0 24px 1.4em; }
 .at .at-sources > p { margin-top: 32px; }
 .at #vam-license-notice { position: static; max-width: none; margin-top: 16px; }
-.at-language { position: absolute; top: 12px; left: 12px; z-index: 2; padding: 6px 10px; min-height: 44px; background: #15130d; color: #cfc8b5; border: 1px solid #4a463b; }
+/* "Language" before the menu (viewer/language-label.ts); a globe where a small phone has no room for the word. */
+.vam-lang-label { display: flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
+.vam-lang-globe { display: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+@media (max-width: 360px) { .vam-lang-word { display: none; } .vam-lang-globe { display: block; } .vam-lang-label { gap: 3px; } }
+.at-language-box { position: absolute; top: 12px; left: 12px; z-index: 2; color: #cfc8b5; }
+.at-language { padding: 6px 10px; min-height: 44px; background: #15130d; color: #cfc8b5; border: 1px solid #4a463b; }
 /* The switch between scrolling and pages (atlas-pager.ts): alone at the top while the page scrolls, in a bar at the bottom while it has pages. */
 .at-bar { position: absolute; top: 12px; right: 12px; z-index: 2; display: flex; align-items: center; background: #15130d; color: #cfc8b5; border: 1px solid #4a463b; font: 400 16px/1.4 var(--font-text); }
 .at-bar button { font: inherit; color: inherit; background: none; border: 0; min-width: 44px; min-height: 44px; padding: 0 14px; cursor: pointer; }

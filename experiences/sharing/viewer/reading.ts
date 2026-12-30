@@ -1,5 +1,6 @@
 import type { ShareViewerUi } from "../share-viewer-ui";
 import { createScaleControl } from "./scale-control";
+import { labelLanguage } from "./dom";
 
 /** One row of the book's outline: the cover (first), then every topic in outline order. `number` is set only on a direct child of the root. */
 export interface ReadingEntry {
@@ -74,6 +75,7 @@ export function createReading(host: ReadingHost): Reading {
   menuButton.setAttribute("aria-expanded", "false");
   const barTitle = make("span", "vam-read-current");
   const languageSelect = make("select", "vam-read-lang");
+  const languageBox = labelLanguage(doc, languageSelect);
   const mapButton = make("button", "vam-read-map");
   mapButton.type = "button";
   const barInstall = make("a", "vam-read-bar-install");
@@ -119,7 +121,7 @@ export function createReading(host: ReadingHost): Reading {
     save: host.saveScale,
     apply: applyScale
   });
-  bar.append(menuButton, barTitle, languageSelect, mapButton, scaleControl.button, scaleControl.menu, barInstall);
+  bar.append(menuButton, barTitle, languageBox, mapButton, scaleControl.button, scaleControl.menu, barInstall);
 
   const setDrawer = (open: boolean): void => {
     toc.classList.toggle("is-open", open);
@@ -350,7 +352,7 @@ export function createReading(host: ReadingHost): Reading {
     toc.setAttribute("aria-label", ui.outline);
     const languages = host.languages();
     languageSelect.replaceChildren();
-    languageSelect.hidden = languages.length < 2;
+    languageBox.hidden = languageSelect.hidden = languages.length < 2;
     for (const language of languages) {
       const option = make("option", undefined, language.label);
       option.value = language.code;

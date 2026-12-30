@@ -1207,7 +1207,7 @@ function atlasCreditsFile(language) {
   });
 }
 /** In-page: what stands before the Sources section and what is in it, and the order of the sections and their questions. */
-const ATLAS_CREDITS = `(() => { const main = document.querySelector('main.at'); const end = main.querySelector('.at-sources'); const before = main.cloneNode(true); before.querySelector('.at-sources').remove(); before.querySelectorAll('.at-bar, .at-language').forEach(el => el.remove());
+const ATLAS_CREDITS = `(() => { const main = document.querySelector('main.at'); const end = main.querySelector('.at-sources'); const before = main.cloneNode(true); before.querySelector('.at-sources').remove(); before.querySelectorAll('.at-bar, .at-language-box').forEach(el => el.remove());
   const hint = el => el ? el.textContent.trim() : null;
   const sections = Array.from(main.children).filter(el => el.tagName === 'SECTION').map(el => ({ kind: el.className.split(' ')[0], id: el.id, text: el.textContent.trim().slice(0, 30), buttons: Array.from(el.querySelectorAll('.at-answers button'), b => b.textContent) }));
   return { lang: document.documentElement.lang, heading: hint(main.querySelector('#heat h2')), before: { text: before.textContent, lines: before.querySelectorAll('.vam-image-source').length, links: Array.from(before.querySelectorAll('a'), a => a.getAttribute('href')).filter(h => !h.startsWith('#')), httpText: /https?:\\/\\//.test(before.textContent) },

@@ -4,7 +4,7 @@ Each card below has a title, one sentence ("now") and a text ("text"); some also
 When you write:
 
 - Each point has one sentence ("says"), a concept also a name ("name"), and holds one idea. Split what holds two; keep together only what nobody would understand apart.
-- With each one you add ask: is it something else than those you have? Two that fit in one sentence with nothing lost are one: keep one. A cause and its result are two when each is of use alone. There is no fixed number: when one is enough, write one; when there is nothing that cannot be missed, give an empty "points" list, [].
+- With each one you add ask: is it something else than those you have? Two that fit in one sentence with nothing lost are one: keep one. A cause and its result are two when each is of use alone. There is no fixed number: when one is enough, write one; every card you write has at least one.
 - Do not write that something is related to the levels above.
 - Name of a concept: use the name the text has for it; only when it has none make one from the words of the text that lets a reader guess the meaning. 1 to 6 words.
 - Sentence: 6 to 28 words. For a concept say what it is, how it works or when it holds; for a conclusion what the answer is, how to choose and in which case; for a way of doing how to do it, in what order, and where it goes wrong. Someone who has not read the text must understand it, so no "the chapter", "the author" or "above", and do not say the name again.

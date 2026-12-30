@@ -312,4 +312,7 @@ test('card points: every instruction that writes them keeps research numbers and
     const text = fs.readFileSync(path.join(__dirname, '..', 'core/steps', `${name}.${language}.md`), 'utf8');
     for (const rule of rules) assert.match(text, rule, `${name}.${language}`);
   }
+  // A card that has a text gets at least one point: an empty list would put the old preview sentence back on the right.
+  for (const [name, rule] of [['zh', /至少一?條|至少寫一條/], ['en', /at least one/]]) for (const step of ['text-points/prompt', 'research-outline/prompt', 'task/json-card-points'])
+    assert.match(fs.readFileSync(path.join(__dirname, '..', 'core/steps', `${step}.${name}.md`), 'utf8'), rule, `${step}.${name}`);
 });

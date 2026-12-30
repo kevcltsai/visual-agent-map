@@ -3,7 +3,7 @@
 // file; the sum passed its line limit), and CI tests a branch as it is, not as it will be after the merge. A full CI run of every
 // combination would never end while main moves every few minutes; the full run on main after the merge covers the rest. It also refuses
 // while a test file that failed on this branch and on another one within 14 days is unknown to the push check (scripts/test-push.mjs),
-// so a repeated failure becomes a check before the work lands, while real AI was run without a complete sheet ("Real AI:" line), while a text is taken off the screen without the owner's own words ("Removed:" line), while a new text on the screen has no answer to the three questions ("Text:" line), while nobody says what they saw when they opened it and tried to break it ("Tested:" lines), and while a repair names no test that fails without it ("Fixed:" lines, fixed.mjs). Exit 1 with the next step when the PR is not ready.
+// so a repeated failure becomes a check before the work lands, while real AI was run without a complete sheet ("Real AI:" line), while a text is taken off the screen without the owner's own words ("Removed:" line), while a new text on the screen has no answer to the three questions ("Text:" line), while nobody says what they saw when they opened it and tried to break it ("Tested:" lines), while a repair names no test that fails without it ("Fixed:" lines, fixed.mjs), and while no checker passed this very content (checker-pass.mjs). Exit 1 with the next step when the PR is not ready.
 // --check only says whether it would merge. Run it in the background: the check of the merged result took 4 to 6 minutes, and 18 with
 // 14 Fixed: lines to replay and break-tests (2026-12-27); one cut off after 10 merges nothing and says nothing.
 import { execFileSync, spawnSync } from "node:child_process";
@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { failuresOfRun } from "./ci-repeat-failures.mjs";
 import { NOT_PRODUCT, fixedLines, unprovenBy } from "./fixed.mjs";
+import { checkerRefusal, readVerdicts, sameChange, wayBack } from "./checker-pass.mjs";
 import { INVENTORY, beforeRefusal, goneRefusal } from "./screens.mjs";
 import { listedMarks } from "./wander/old-marks.mjs";
 
@@ -312,6 +313,9 @@ async function main(number, checkOnly) {
   if (unasked) return unasked;
   const fixed = fixedLines(pr.body, files.some(file => !NOT_PRODUCT.test(file.filename)));
   if (fixed.why) return fixed.why;
+  git("fetch", "-q", "origin", "main", `refs/pull/${number}/head`);
+  const unchecked = wayBack(root, pr.head.sha) ? "" : checkerRefusal(number, pr.head.sha, files.map(file => file.filename), readVerdicts(number), commit => sameChange(root, commit, pr.head.sha));
+  if (unchecked) return unchecked;
 
   const since = new Date(Date.now() - 14 * 86400000).toISOString().slice(0, 10);
   const failed = gh(`${repo}/actions/workflows/ci.yml/runs?status=failure&created=%3E%3D${since}&per_page=100`).workflow_runs;

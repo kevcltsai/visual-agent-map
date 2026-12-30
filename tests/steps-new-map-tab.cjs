@@ -782,3 +782,23 @@ each('N9 chat open_map picked from several matches: other running work opens it 
   await withTimeout(b.view.chatTurns.mapSwitch.pick(coffee));
   assert.deepEqual(idle.getLeafCalls, []); assert.deepEqual(b.calls.openInPlace, [coffee.mapPath]);
 });
+
+test('while a map is still being read, the switcher opens at once with what is known, and a choice says that it waits', async () => {
+  const w = makeWorld({}), { view, calls } = w.makeView('Maps/A/Map.md');
+  let free; const held = new Promise(done => { free = done; });
+  let chain = held; view.mapQueue.enqueue = work => { chain = chain.then(work); };
+  const modals = []; view.uiParts.openMapModal = modal => { modals.push(modal); return modal; };
+  const file = name => ({ path: `Maps/${name}/Map.md`, name: 'Map.md', stat: { mtime: 1 } });
+  view.app.vault = { ...view.app.vault, getMarkdownFiles: () => [file('A'), file('B')] };
+  view.app.metadataCache = { getFileCache: found => ({ headings: found.path.includes('/B/') ? [{ level: 1, heading: 'Bees' }] : [] }) };
+  Object.assign(view.plugin.repo, { mapFiles: async () => view.app.vault.getMarkdownFiles(), topicRoot: at => at.slice(0, at.lastIndexOf('/')), mapSwitcherItems: async () => [] });
+  const later = ms => new Promise(done => setTimeout(done, ms));
+  view.mapFiles.openMapSwitcher(); await later(400);
+  assert.equal(modals.map(modal => modal.getItems().map(item => item.title).join()).join('|'), 'A,Bees');
+  modals[0].onChooseItem({ mapPath: 'Maps/A/Map.md', title: 'x' });
+  modals[0].onChooseItem(modals[0].getItems()[1]); await later(400);
+  assert.deepEqual(calls.openInPlace, [], 'the map before is still being read');
+  free(); await chain; await settle();
+  assert.deepEqual(calls.openInPlace, ['Maps/B/Map.md'], 'the last one chosen, once');
+  assert.equal(modals.length, 1, 'the full list does not open a second one');
+});

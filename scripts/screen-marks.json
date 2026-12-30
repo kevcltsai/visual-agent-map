@@ -1036,6 +1036,7 @@
         "ui.plain_rewrite_stop",
         "ui.outline_ai_running",
         "ui.map_notes_loading_0_1",
+        "ui.map_search_all_loading",
         "ui.knowledge_ref_loading",
         "ui.research_announcement_0_1",
         "ui.research_step_0_1",
@@ -1176,6 +1177,10 @@
     }
   },
   "stays": {
+    "experiences/visual-map/map-files.ts": {
+      "n": 1,
+      "what": "a map was chosen while something is still read or saved; it goes when that is done and the map opens, or with a click"
+    },
     "experiences/visual-map/model-choices.ts": {
       "n": 1,
       "what": "a setting was changed for the user once after an upgrade; a click closes it"

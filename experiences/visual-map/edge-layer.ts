@@ -47,6 +47,8 @@ export interface EdgeLayerHost {
   levels(): LevelView;
   /** Moves the whole tree of `rootId` among the trees by the dragged distance (map units); written as one undo step. */
   moveTree(rootId: string, delta: number, zones: readonly Zone[]): void;
+  /** Has the map drawn again when its tab is shown. */
+  drawLater(): void;
 }
 
 /**
@@ -297,6 +299,8 @@ export class EdgeLayer {
   }
   drawEdges(): void {
     if (!this.mapCanvas.edgesEl || !this.mapCanvas.stageEl || !this.map) return;
+    // In a hidden tab every card measures 0, so these lines and tree areas are only right once drawn again.
+    if (this.mapCanvas.hiddenTab()) this.host.drawLater();
     this.mapCanvas.edgesEl.replaceChildren();
     this.mapCanvas.edgeEls.clear();
     this.mapCanvas.partLineEls.clear();

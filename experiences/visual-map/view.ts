@@ -589,7 +589,7 @@ export class VisualAgentMapView extends ItemView {
     } else if (typeof state.file === "string" && state.file !== this.path) {
       this.requestedFile = state.file;
       try {
-        await this.openMap(state.file);
+        await this.noteLoading.shown(this.openMap(state.file));
       } finally {
         this.requestedFile = null;
       }
@@ -701,20 +701,18 @@ export class VisualAgentMapView extends ItemView {
     this.registerDomEvent(this.contentEl, "keydown", event => this.onMapKeydown(event));
     this.registerDomEvent(this.contentEl, "focusin", event => this.uiParts.trackMapFocus(event.target));
     this.mapWindow.bind();
+    await this.noteLoading.shown(this.noteLoading.whileOpening(() => this.openFirst(epoch)));
+  }
+  /** The map a new tab shows by itself, once VAM is ready. */
+  private async openFirst(epoch: number): Promise<void> {
+    const gone = (): boolean => this.closed || this.mapQueue.viewEpoch !== epoch;
     await this.plugin.ready;
-    if (this.closed || this.mapQueue.viewEpoch !== epoch) return;
+    if (gone()) return;
     if (!this.path && !this.mapOpenPending()) {
-      if (!this.plugin.repo.workspaceExists()) this.render();
-      else {
-        const files = await this.plugin.repo.mapFiles();
-        if (this.closed || this.mapQueue.viewEpoch !== epoch) return;
-        if (files.length) {
-          const stale = (): boolean =>
-            this.closed || this.mapQueue.viewEpoch !== epoch || this.mapOpenPending() || !!this.path;
-          const defaultPath = await this.mapFiles.defaultMap(files, stale);
-          if (defaultPath) await this.openMap(defaultPath);
-        } else this.render();
-      }
+      const first = await this.mapFiles.firstMap(() => gone() || this.mapOpenPending() || !!this.path);
+      if (gone()) return;
+      if (first) await this.openMap(first);
+      else if (first === null) this.render();
     }
     void this.plugin.feedback?.mapOpened();
   }
@@ -1731,7 +1729,7 @@ export class VisualAgentMapView extends ItemView {
     }));
   }
   async openMap(path: string): Promise<void> {
-    await this.mapFiles.open(path);
+    await this.noteLoading.whileOpening(() => this.mapFiles.open(path));
   }
   private async openMapInMutation(path: string): Promise<void> {
     const viewEpoch = this.mapQueue.viewEpoch,
@@ -1760,10 +1758,12 @@ export class VisualAgentMapView extends ItemView {
       this.mapSourcesControl.mapSourcesOpen = false;
     }
     let map = await this.plugin.repo.readMap(path);
-    const locked = await this.noteLoading.refreshCopyLock(path, isCurrent);
     if (!isCurrent()) return;
     // Another map, or the first one this window shows: its cards are drawn before the notes are read (a slow disk is slow per note).
     const progressive = map.nodes.length > 0 && (this.path !== path || this.paintCount === 0);
+    const copied = this.noteLoading.refreshCopyLock(path, isCurrent);
+    await (progressive ? undefined : copied); // Told by all maps of the vault: the cards of a map drawn early are shown before.
+    if (!isCurrent()) return;
     if (this.path !== path) this.plugin.closeStaleDetails();
     if (this.path !== path) this.mapQueue.dropMapBackground();
     if (this.path !== path) {
@@ -1816,12 +1816,12 @@ export class VisualAgentMapView extends ItemView {
             }
           : undefined
       );
-      if (isCurrent() && !locked) await this.recoverInterruptedNotes(isCurrent);
+      if (!(await copied) && isCurrent()) await this.recoverInterruptedNotes(isCurrent);
       if (!isCurrent()) return;
       this.noteLoading.endNoteLoad(load);
       this.render();
       if (this.app.workspace.getActiveViewOfType?.(VisualAgentMapView) === this) this.mapFiles.rememberLast();
-      if (!locked) void this.chapterReview.reconcile(path, isCurrent);
+      if (!(await copied)) void this.chapterReview.reconcile(path, isCurrent);
       this.app.workspace.requestSaveLayout();
     } catch (error) {
       // A read that fails half way must not leave the map looking half read.
@@ -2516,9 +2516,7 @@ export class VisualAgentMapView extends ItemView {
       this.renderWhenShown = false;
       this.render();
     }
-    const camera = this.mapCamera.cameraWhenShown;
-    this.mapCamera.cameraWhenShown = null;
-    camera?.();
+    this.mapCamera.moveWhenShown();
   }
   private renderWhenShown = false;
   /** A run begins or ends, or cards moved: shown now, on a map that is slow to draw without drawing all of it (step-paint.ts). */
@@ -4262,7 +4260,8 @@ export class VisualAgentMapView extends ItemView {
       plainTabBar: () => this.treeProof.plainBar,
       levels: () => this.levels,
       treeProofMenu: () => this.treeProofMenu,
-      moveTree: (rootId, delta, zones) => this.topicMove.moveTreeByGrip(rootId, delta, zones)
+      moveTree: (rootId, delta, zones) => this.topicMove.moveTreeByGrip(rootId, delta, zones),
+      drawLater: () => (this.renderWhenShown = true)
     }));
   }
   private cardDragLinesState?: CardDragLines;

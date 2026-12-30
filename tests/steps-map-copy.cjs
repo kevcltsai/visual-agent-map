@@ -53,6 +53,15 @@ test('a branch becomes a map: its cards, relations and brackets only, links foll
   h.untouched();
 });
 
+test('a branch takes the loose pictures along whose lines lead to its cards, with the words on them; the others stay', async () => {
+  const h = await trip(), map = await h.repo.readMap(h.mapPath);
+  const picture = (id, to) => ({ id, kind: 'annotated-image', path: `${id}.png`, x: 0, y: 0, width: 300, anchors: [{ id: `a-${id}`, x: 0.5, y: 0.5, label: 'door' }], relations: [{ kind: 'related', from: `a-${id}`, to }] });
+  map.canvasItems.push(picture('shop', h.ids.Soup), picture('room', h.ids.Bed));
+  const { branchAsMap } = load('experiences/visual-map/map-copy/copied-map.ts');
+  const pictures = plain(branchAsMap(map, h.ids.Food).canvasItems.filter(item => item.kind === 'annotated-image'));
+  assert.deepEqual(pictures.map(item => [item.id, item.anchors[0].label, item.relations.length]), [['shop', 'door', 1]]);
+});
+
 test('without the notes: titles, summaries and structure are copied, no text is', async () => {
   const h = await trip();
   const map = await h.repo.readMap(await h.repo.duplicateMap(h.mapPath, 'Bare', { withoutNotes: true }));

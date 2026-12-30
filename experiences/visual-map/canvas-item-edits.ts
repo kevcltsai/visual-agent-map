@@ -138,12 +138,20 @@ export class CanvasItemEdits {
     await this.changeCanvasItems(
       id,
       items => moveItem(items, id, dx, dy),
-      map => {
-        const follow = this.pictureFollowers(map, { images: [id] });
-        if (!follow.topics.size && follow.images.size <= 1) return;
-        this.shiftFollowers(map, follow, dx, dy, { images: new Set([id]) });
-      }
+      map => this.moveFollowers(map, id, dx, dy)
     );
+  }
+  private moveFollowers(map: MapDocument, id: string, dx: number, dy: number): void {
+    const follow = this.pictureFollowers(map, { images: [id] });
+    if (!follow.topics.size && follow.images.size <= 1) return;
+    this.shiftFollowers(map, follow, dx, dy, { images: new Set([id]) });
+  }
+  /** The places {@link moveCanvasItem} gives, for a map that is not written yet. */
+  itemMoved(id: string, dx: number, dy: number): (map: MapDocument) => void {
+    return map => {
+      map.canvasItems = moveItem(map.canvasItems ?? [], id, dx, dy);
+      this.moveFollowers(map, id, dx, dy);
+    };
   }
   /** Removes the reference only; the image file stays in the Vault. */
   async removeCanvasItem(id: string): Promise<void> {

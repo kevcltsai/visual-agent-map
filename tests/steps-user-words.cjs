@@ -300,6 +300,8 @@ test('the chat: a word of the message that stands in it by chance turns no sente
     ['把上漲和下跌的原因改清楚', '明年會上漲。', '明年會下跌。'],
     ['我不認為這張寫得好，重寫', '這裡會賺錢。', '我不認為這裡會賺錢。'],
     ['把上漲的原因改清楚，下跌的也是', '明年會上漲。', '明年會下跌。'],
+    ['我不認為這張寫得好，改一下', '這裡會賺錢。', '我不認為這裡會賺錢。'],
+    ['把上漲變成下跌的原因改清楚', '明年會上漲。', '明年會下跌。'],
     ['Change the wording a bit, not much', 'The rent is now high.', 'The rent is not high.']
   ]) {
     const asked = askedWords(message, ownedUnits(mine, recordOver('', undefined, true, 'x')), wordsUnits(turned));
@@ -308,7 +310,10 @@ test('the chat: a word of the message that stands in it by chance turns no sente
   for (const [message, mine, now] of [
     ['把會漲改成不漲', '明年會漲。', '明年不漲。'],
     ['預算 3 萬改成 4 萬', '預算 3 萬。', '預算 4 萬。'],
-    ['把 3 改成 4', '預算 3 萬。', '預算 4 萬。']
+    ['把 3 改成 4', '預算 3 萬。', '預算 4 萬。'],
+    ['改成我不認為這裡會賺錢', '這裡會賺錢。', '我不認為這裡會賺錢。'],
+    ['在這裡會賺錢前面加上我不認為', '這裡會賺錢。', '我不認為這裡會賺錢。'],
+    ['把上漲的原因改成下跌的原因', '上漲的原因是利率。', '下跌的原因是利率。']
   ]) {
     const asked = askedWords(message, ownedUnits(mine, recordOver('', undefined, true, 'x')), wordsUnits(now));
     assert.equal(asked.dropped.size, 1, message);

@@ -4,6 +4,7 @@ import type VisualAgentMapPlugin from "../../main";
 import { t } from "../../i18n";
 import { type MapNode } from "../../map-model";
 import { type MapChatPanel } from "./map-chat";
+import { errorNotice } from "./note-style-picker";
 import { MapSession } from "./session/map-session";
 
 /** The state of one map open that reads notes one by one (see NoteLoading.noteLoad). */
@@ -30,6 +31,8 @@ export function readOrder(nodes: readonly MapNode[]): number[] {
 }
 /** How long a map open reads before the cards are drawn ahead of their notes. */
 const FRAME_DELAY_MS = 150;
+/** How long a tab may stay empty before it says that the maps are being read. */
+const OPENING_DELAY_MS = 400;
 /** 「閱讀」 gives a card the room its conclusion takes, so its first frame waits for the top cards, this many times the delay at most. */
 const FRAME_WAITS = 6;
 
@@ -67,13 +70,64 @@ export class NoteLoading {
   private get closed(): boolean {
     return this.host.closed();
   }
+  private opening = 0;
+  private openingTimer = 0;
+  private openingLine: HTMLElement | null = null;
+  /**
+   * Runs `work`, which ends with a map on this tab. Before the first one VAM reads every map of the vault, which takes long on a slow
+   * disk: a tab that is still empty then says so. The line goes with the first thing drawn, or when the last `work` ends.
+   */
+  async whileOpening<T>(work: () => Promise<T>): Promise<T> {
+    if (!this.opening++)
+      this.openingTimer = window.setTimeout(() => {
+        if (this.closed || this.contentEl.children?.length !== 0) return;
+        this.openingLine = this.contentEl.createDiv({
+          cls: "vam-map-load-status",
+          text: t("ui.map_search_all_loading")
+        });
+        this.openingLine.setAttr("role", "status");
+      }, OPENING_DELAY_MS);
+    try {
+      return await work();
+    } finally {
+      if (!--this.opening) {
+        window.clearTimeout(this.openingTimer);
+        this.openingLine?.remove();
+        this.openingLine = null;
+      }
+    }
+  }
+  private drawn: (() => void)[] = [];
+  /**
+   * Waits for `open`, but while Obsidian itself starts only until the cards are drawn: it shows a picture of the last time, on which
+   * nothing can be pressed, until every tab in sight says it is there. The cards' notes are read on meanwhile.
+   */
+  async shown(open: Promise<void>): Promise<void> {
+    if (this.host.app()?.workspace?.layoutReady !== false) return open;
+    let early = false;
+    const drawn = new Promise<void>(done => {
+      this.drawn.push(() => {
+        early = true;
+        done();
+      });
+    });
+    // Nobody waits for it any more by then.
+    open.catch(error => early && errorNotice(error));
+    await Promise.race([open, drawn]);
+  }
   /** True while this map is a Finder copy of another map's folder: its cards are that map's notes, so nothing may be written. */
   copyLocked = false;
   /**
    * A map folder copied in Finder shares its cards' notes with the original: it opens view only, with a notice that points to
    * Duplicate. Sets `copyLocked` (only if `isCurrent` still holds) and returns it; a repository that cannot list maps locks nothing.
    */
-  async refreshCopyLock(path: string, isCurrent: () => boolean): Promise<boolean> {
+  refreshCopyLock(path: string, isCurrent: () => boolean): Promise<boolean> {
+    const locked = this.findCopyLock(path, isCurrent);
+    // Awaited by the open only after the cards were read, which may fail first.
+    locked.catch(() => {});
+    return locked;
+  }
+  private async findCopyLock(path: string, isCurrent: () => boolean): Promise<boolean> {
     const repo = this.plugin.repo;
     const maps = (await repo.readableMaps?.())?.map(item => ({ path: item.file.path, map: item.map })) ?? [];
     const locked = isFolderCopy(maps, path, card => !!this.host.app().vault.getAbstractFileByPath(card));
@@ -121,6 +175,7 @@ export class NoteLoading {
         if (left > 1 && load.read < top) return wait(left - 1);
         load.framed = true;
         draw();
+        for (const done of this.drawn.splice(0)) done();
       }, FRAME_DELAY_MS);
     };
     wait(FRAME_WAITS);
@@ -170,20 +225,24 @@ export class NoteLoading {
       el.setAttr("role", "status");
       this.loadStatusEl = el;
     }
-    el.setText(t("ui.map_notes_loading_0_1", load.read, load.total));
+    // All cards are read, but not yet all other maps, without which nobody knows whether this one may be written to.
+    if (load.read >= load.total) el.setText(t("ui.map_search_all_loading"));
+    else el.setText(t("ui.map_notes_loading_0_1", load.read, load.total));
     this.liftLoadStatus(el);
   }
-  /** On a narrow canvas the zoom controls would cover the line: it then sits just above them (both stay at the canvas bottom otherwise). */
+  /** The help buttons and, on a narrow canvas, the zoom controls stand where the line is: it then sits just above them. */
   private liftLoadStatus(el: HTMLElement): void {
-    const zoom = this.contentEl.querySelector?.<HTMLElement>(".vam-zoom-controls");
     // Measured at the bottom, so a lifted line is put down first (else it would flip back and forth).
     el.removeClass?.("is-lifted");
     const own = el.getBoundingClientRect?.();
-    const box = zoom?.getBoundingClientRect?.();
-    const clash =
-      !!own && !!box && own.left < box.right && own.right > box.left && own.top < box.bottom && own.bottom > box.top;
-    el.toggleClass?.("is-lifted", clash);
-    el.style?.setProperty?.("--vam-load-lift", clash ? `${Math.ceil(box.height) + 4}px` : "0px");
+    let lift = 0;
+    for (const at of [".vam-zoom-controls", ".vam-map-legend"]) {
+      const box = this.contentEl.querySelector?.<HTMLElement>(at)?.getBoundingClientRect?.();
+      if (!own || !box || own.left >= box.right || own.right <= box.left) continue;
+      if (own.top < box.bottom && own.bottom > box.top) lift = Math.max(lift, Math.ceil(own.bottom - box.top) + 4);
+    }
+    el.toggleClass?.("is-lifted", lift > 0);
+    el.style?.setProperty?.("--vam-load-lift", `${lift}px`);
   }
   removeLoadStatus(): void {
     this.loadStatusEl?.remove();

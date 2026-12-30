@@ -8,7 +8,7 @@
 - When the system's trash refuses one note, deleting a map takes nothing away and says which note it was. Before, the map and the other notes were gone and could not be put back.
 - Back on a map whose linked card changed while you were on another tab, its lines and tree frames are where they belong.
 - A copy of a tree takes the pictures along whose lines lead to its cards.
-- In the chat, two ways of asking for a better text no longer let the AI turn a sentence of yours round: "I don't think this reads well, change it" and "make clear why up turned into down".
+- In the chat, a sentence you wrote is replaced only when you order that very change, such as 'change "up" to "down"'. When you ask why, ask for a clearer text or only mention a change, your sentence stays on the card under "What you wrote", next to the AI's text. A clear order now also works when you add "leave the rest alone".
 - Exporting a card with a very long title: the note opens with the whole title, because the file name can only hold part of it.
 - A locked card now keeps every card under it from the AI too: no rewrite, research, new subcard, move or removal. You can still edit them yourself.
 

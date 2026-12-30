@@ -1045,7 +1045,7 @@ export default class VisualAgentMapPlugin extends Plugin {
         run: (prepared, model, signal, image, webSearch, generateImage) =>
           this.runConfirmedMarkdownContextAi(prepared, model, signal, image, webSearch, generateImage),
         saveImage: (dataUrl, notePath, name) => this.saveGeneratedImage(dataUrl, notePath, name),
-        ...this.repo.imageNoteAccess
+        notes: () => this.repo.imageNoteAccess
       })
     );
     const markdownAnnotations = (this.markdownAnnotations = new MarkdownAnnotations(this.app, {

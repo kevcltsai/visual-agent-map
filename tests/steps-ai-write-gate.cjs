@@ -35,11 +35,11 @@ test('AI write gate: the AI write paths ask one module; it holds no structure ru
   // One module reads the gate for every feature (and the repository, on the bytes being replaced); a feature asks for its answer.
   const dir = 'experiences/visual-map';
   const callers = fs.readdirSync(path.join(__dirname, '..', dir), { recursive: true }).filter(name => name.endsWith('.ts')).map(name => `${dir}/${name}`)
-    .concat('repository.ts', 'main.ts').filter(file => /aiWriteGate\(/.test(read(file)));
+    .concat('repository.ts', 'main.ts').filter(file => /aiWriteGate\(|aiTextWriteBlocked\(/.test(read(file)));
   assert.deepEqual(callers, [`${dir}/ai-note-write.ts`, 'repository.ts']);
   for (const name of ['chat-action-writer', 'merge-flow', 'selection-synthesis-run', 'structure-review-control'])
     assert.match(read(`${dir}/${name}.ts`), /aiWriteRefusal\(/, name);
   // The repository runs it only for an AI writer: the manual branch keeps the plain content and authorize checks.
-  assert.match(read('repository.ts'), /rejectAiCard\s*\?\s*this\.aiWriteBlocked\(/);
+  assert.match(read('repository.ts'), /rejectAiCard\s*\?\s*aiTextWriteBlocked\(/);
   for (const file of ['experiences/visual-map/card-actions.ts']) assert.doesNotMatch(read(file), /aiWriteGate/, file);
 });

@@ -1,6 +1,7 @@
 import { App, TFile } from "obsidian";
 import type { MapDocument } from "../map-model";
 import { readAiLocked } from "../note-values";
+import { cardVault } from "./card-vault";
 import { managedNodeIds } from "./ai-lock";
 import { frontmatter } from "./repository-frontmatter";
 
@@ -31,7 +32,7 @@ export async function cardLockedAbove(
       const above = app.vault.getAbstractFileByPath(up.path);
       if (!(above instanceof TFile)) continue;
       try {
-        if (readAiLocked(frontmatter(await app.vault.cachedRead(above)))) return true;
+        if (readAiLocked(frontmatter(await cardVault(app).cachedRead(above)))) return true;
       } catch {
         /* Properties that do not parse read as unlocked, as on the card itself. */
       }

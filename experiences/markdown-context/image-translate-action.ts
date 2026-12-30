@@ -22,10 +22,12 @@ export interface ImageTranslateOptions {
   ) => Promise<string>;
   /** Saves a generated image as an attachment of `notePath`; returns its vault path. */
   saveImage: (dataUrl: string, notePath: string, name: string) => Promise<string>;
-  /** Closed-file writes go through the Repository-guarded vault when given (a legacy AI card refuses there too). */
-  processNote?: (file: TFile, edit: (text: string) => string) => Promise<unknown>;
-  /** A card above this note's card is AI locked. */
-  lockedAbove?: (notePath: string) => Promise<boolean>;
+  /** How the note is reached (asked at the time of use): closed-file writes go through the Repository-guarded vault
+   * (a legacy AI card refuses there too), and whether a card above this note's card is AI locked. */
+  notes?: () => {
+    processNote: (file: TFile, edit: (text: string) => string) => Promise<unknown>;
+    lockedAbove: (notePath: string) => Promise<boolean>;
+  };
 }
 
 interface ImageTarget {
@@ -296,7 +298,7 @@ export class ImageTranslateAction extends Component {
     }
     if (
       noteTextAiLocked(text, parseYaml) ||
-      (this.options.lockedAbove && (await this.options.lockedAbove(target.path)))
+      (this.options.notes && (await this.options.notes().lockedAbove(target.path)))
     ) {
       new Notice(t("ui.ai_locked_notice"));
       return;
@@ -438,7 +440,11 @@ export class ImageTranslateAction extends Component {
         endAfter--;
       }
       editor.replaceRange(after.slice(start, endAfter), editor.offsetToPos(start), editor.offsetToPos(endBefore));
-    } else await (this.options.processNote ?? ((file, change) => this.app.vault.process(file, change)))(note, edit);
+    } else
+      await (this.options.notes?.().processNote ?? ((file, change) => this.app.vault.process(file, change)))(
+        note,
+        edit
+      );
     return outcome;
   }
 }

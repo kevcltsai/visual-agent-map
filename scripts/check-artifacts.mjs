@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { ownerInstallProblem } from "./owner-install-record.mjs";
 import { isReleaseBuild } from "./release-channel.mjs";
 
 const required = ["main.js", "manifest.json", "styles.css"];
@@ -84,4 +85,12 @@ for (const path of ["visual-agent-map/main.js", "visual-agent-map/manifest.json"
 if (existsSync("dist")) for (const path of required) {
   const distPath = `dist/${path}`;
   if (existsSync(distPath) && readFileSync(path).compare(readFileSync(distPath)) !== 0) throw new Error(`dist artifact differs from ${path}.`);
+}
+
+// Only for a tag (release.yml, and the look before pushing one): see owner-install-record.mjs.
+const tag = /^refs\/tags\/(.+)$/.exec(process.env.GITHUB_REF ?? "")?.[1];
+if (tag) {
+  const problem = ownerInstallProblem(".", tag);
+  if (problem) throw new Error(`Not released: ${problem}. Install the candidate into the owner's Obsidian first and record it (vam-ai-team deliver/release.md, step 4).`);
+  process.stdout.write(`Release ${tag}: these files are recorded as installed in the owner's Obsidian.\n`);
 }

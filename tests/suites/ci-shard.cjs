@@ -223,6 +223,14 @@ test('merge-pr: merges only an open PR into main with a green full run of its he
   assert.match(refusal({ ...pr, base: { ref: 'other' } }, [green]), /into main/);
 });
 
+test('merge-pr: while a release is being published only the PR that sets the release channel back goes in', async () => {
+  const { releaseRefusal } = await mod('merge-pr.mjs');
+  const none = '{ "release": null }', named = '{ "release": "1.2.3" }';
+  assert.equal(releaseRefusal(none, named), '', 'the release commit itself');
+  assert.match(releaseRefusal(named, named), /1\.2\.3 is being released/);
+  assert.equal(releaseRefusal(named, none), '', 'setting it back, or reverting the release');
+});
+
 test('merge-pr: a change that ran real AI names a complete sheet; an ordinary change needs none', async () => {
   const { usageRefusal } = await mod('merge-pr.mjs');
   const sheets = { '2026-12-26-try-tone': '', '2026-12-26-試語氣': '', '2026-12-26-half': '「上限」還沒填' };

@@ -112,16 +112,22 @@ if(p.writing>0)busy.push("writing");
 if(p.pendingRenames!=null||p.externalReconcileTimer!=null||p.externalReconcilePaths?.size>0)busy.push("saving");return busy})()`;
 
 // What an install into the owner's Obsidian waits for: the running work, a plan that waits for Apply (`chatPlan`), a card of an open map
-// that still says running (`unsaved`: its AI answer may be there but wait to be saved; seen on 2026-12-24, 31 s a card on a big map), words
-// standing in a field of a VAM view (`typing`: an open card editor, an unsent chat message) and an open window (`modal`).
-// The first three carry the map, as `chatPlan:<encoded path>` (no "]" can break the list the CLI prints): on 2026-12-28 the owner was asked three
+// that still says running (`unsaved`: its AI answer may be there but wait to be saved; seen on 2026-12-24, 31 s a card on a big map), an
+// AI text that waits for the user to take or drop it (`draft`: kept in memory only), words typed and not yet sent or saved (`typing`:
+// a field of a VAM view, a topic chat that is closed, an annotation box; a search box loses nothing) and an open window (`modal`).
+// What names a map comes as `chatPlan:<encoded path>` (no "]" can break the list the CLI prints): on 2026-12-28 the owner was asked three
 // times to answer "a plan" and nobody could say in which map.
 export const ownerHoldsExpression = `(()=>{const holds=[...${runningWorkExpression}];
-const hold=(name,waits)=>{for(const {view} of app.workspace.getLeavesOfType("visual-agent-map-view"))if(waits(view))holds.push(view.mapPath?name+":"+encodeURIComponent(view.mapPath):name)};
+const leaves=app.workspace.getLeavesOfType("visual-agent-map-view");
+const hold=(name,waits)=>{for(const {view} of leaves)if(waits(view))holds.push(view.mapPath?name+":"+encodeURIComponent(view.mapPath):name)};
+const written=field=>!/search/i.test(String(field.className??""))&&String(field.value??field.textContent??"").trim()!=="";
+const docs=[...new Set([globalThis.activeDocument,globalThis.document,...leaves.map(leaf=>leaf.view.containerEl?.ownerDocument)].filter(Boolean))];
 hold("chatPlan",view=>view.chat?.pendingPlan?.());
 hold("unsaved",view=>[...(view.notes?.values?.()??[])].some(note=>note?.status==="running"));
-hold("typing",view=>[...(view.containerEl?.querySelectorAll?.('textarea,input:not([type]),input[type=text],input[type=search],[contenteditable=true]')??[])].some(field=>String(field.value??field.textContent??"").trim()));
-if([globalThis.activeDocument,globalThis.document].some(doc=>doc?.querySelector?.(".modal-container")))holds.push("modal");return holds})()`;
+hold("draft",view=>view.mergeFlow?.mergeDrafts?.failedDraft||[...(view.noteRecord?.justDone?.drafts?.values?.()??[])].some(list=>list.length>0));
+hold("typing",view=>[...(view.containerEl?.querySelectorAll?.('textarea,input:not([type]),input[type=text],[contenteditable=true]')??[])].some(written)||[...(view.topicChatRequest?.topicChatSessions?.values?.()??[])].some(entry=>String(entry.session?.draftText??"").trim()!==""));
+if(docs.some(doc=>[...(doc.querySelectorAll?.(".vam-annotation-box textarea,.vam-annotation-card textarea")??[])].some(written)))holds.push("typing");
+if(docs.some(doc=>doc.querySelector?.(".modal-container")))holds.push("modal");return holds})()`;
 
 // Undo lives in memory, so a reload takes it away: the open maps that could undo something, as `undo:<encoded path>`.
 export const ownerUndoExpression = `(()=>app.workspace.getLeavesOfType("visual-agent-map-view").map(leaf=>leaf.view).filter(view=>view.history?.canUndo&&view.mapPath).map(view=>"undo:"+encodeURIComponent(view.mapPath)))()`;
@@ -133,7 +139,7 @@ const mapTitle = path => (basename(path) === "Map.md" ? basename(dirname(path)) 
 /** The names a probe found, as reasons to wait; what sits in a map is said with the map's title. No link: tried in Obsidian 1.16.2 on
  *  2026-12-28, obsidian://open opens the map again in a new tab, and the plan stays behind in the first one. */
 export function ownerReasons(names) {
-  const held = { chatPlan: new Set(), unsaved: new Set(), typing: new Set() };
+  const held = { chatPlan: new Set(), unsaved: new Set(), draft: new Set(), typing: new Set() };
   const busy = [];
   for (const name of names) {
     const [kind, path] = name.split(":");
@@ -148,6 +154,7 @@ export function ownerReasons(names) {
     ...(busy.length ? [`Obsidian 正在執行 AI 工作或寫入（${busy.join("、")}）`] : []),
     ...(held.chatPlan.size ? [`AI 對話裡有一份等使用者確認的計畫，重新載入會讓它失效${where("chatPlan")}（不要給 obsidian:// 連結：它會另開一個分頁，那裡沒有這份計畫）`] : []),
     ...(held.unsaved.size ? [`有卡片還在跑，或 AI 寫好了還沒存進筆記，重新載入會弄丟${where("unsaved")}`] : []),
+    ...(held.draft.size ? [`有 AI 寫好、還沒決定要不要用的草稿，重新載入會弄丟${where("draft")}`] : []),
     ...(held.typing.size ? [`心智圖畫面裡有打了還沒送出或存好的字（卡片、文字框、對話框），重新載入會弄丟${where("typing")}`] : []),
     ...(names.includes("modal") ? ["Obsidian 開著一個視窗，重新載入可能弄丟裡面的字"] : [])
   ];
@@ -209,4 +216,4 @@ export function waitOwnerIdle(vault, { timeoutMs = WAIT_IDLE_TIMEOUT_MS, interva
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.stdout.write(JSON.stringify(await probeRunningWork(process.argv[2], connectCdp, profileRunning, process.argv[3] === "--undo" ? ownerUndoExpression : runningWorkExpression)));
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.stdout.write(JSON.stringify(await probeRunningWork(process.argv[2], connectCdp, profileRunning, process.argv[3] === "--undo" ? ownerUndoExpression : ownerHoldsExpression)));

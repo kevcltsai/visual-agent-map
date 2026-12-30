@@ -614,6 +614,10 @@ test('owner install: a waiting plan, typed words and an open window hold the ins
   assert.deepEqual(holds({ chat: { pendingPlan: () => ({}) } }, false), ['chatPlan']);
   assert.deepEqual(holds({}, true), [], 'the owner at work does not hold it');
   const fields = (...values) => ({ mapPath: 'M.md', containerEl: { querySelectorAll: () => values.map(value => ({ value })) } });
+  assert.deepEqual(holds({ mapPath: 'M.md', containerEl: { querySelectorAll: () => [{ value: 'x', className: 'vam-map-search-input' }] } }, false), [], 'a search box loses nothing');
+  assert.deepEqual(holds({ mapPath: 'M.md', topicChatRequest: { topicChatSessions: new Map([['a', { session: { draftText: '還沒送' } }]]) } }, false), ['typing:M.md']);
+  assert.deepEqual(holds({ mapPath: 'M.md', noteRecord: { justDone: { drafts: new Map([['m', [{}]]]) } } }, false), ['draft:M.md']);
+  assert.deepEqual(holds({ mapPath: 'M.md', mergeFlow: { mergeDrafts: { failedDraft: {} } } }, false), ['draft:M.md']);
   assert.deepEqual(holds(fields('', '  '), false), []);
   assert.deepEqual(holds(fields('', '打到一半'), true), ['typing:M.md']);
   assert.deepEqual(holds({}, false, plugin, true), ['modal']);
@@ -1354,4 +1358,13 @@ test('owner install: the maps that could undo are copied beside the vault before
     assert.equal(backUpUndoMaps(vault, [], 'y'), null);
     assert.throws(() => backUpUndoMaps(vault, ['../Map.md'], 'z'), /Cannot back up/);
   } finally { rmSync(to, { recursive: true, force: true }); }
+});
+
+test('owner install: the reload asks once more in the same call, waits again while held, and backs up right before', () => {
+  const seen = [];
+  const replies = ['=> {"held":true}', '=> {"enabled":true,"reloaded":true}'];
+  const options = { isOpen: () => true, cliExists: () => true, guard: ownerHoldsExpression, waitIdle: () => seen.push('wait'), beforeReload: () => seen.push('backup'), runCli: args => { seen.push(args[2].includes('{held:true}') ? 'guarded' : 'bare'); return { status: 0, stdout: replies.shift() }; } };
+  assert.equal(reloadOwnerObsidian('/x/v', options).reloaded, true);
+  assert.deepEqual(seen, ['wait', 'backup', 'guarded', 'wait', 'backup', 'guarded']);
+  assert.throws(() => reloadOwnerObsidian('/x/v', { ...options, runCli: () => ({ status: 0, stdout: '=> {"held":true}' }) }), /not reloaded/);
 });

@@ -220,9 +220,10 @@ export function testedRefusal(body, files, mac = false, roundsExcused = false) {
 // While a release is being published (main's release-channel.json names a version, from the release commit until its tag is up) only the
 // PR that sets it back may go in: anything else would move main away from the build installed in the owner's Obsidian. Before the release
 // commit is merged nothing here can see that a release is under way; the coordinator tells the threads to hold their merges.
-export function releaseRefusal(onMain, onHead) {
+export function releaseRefusal(onMain, onHead, changed) {
   const named = text => { try { return JSON.parse(text).release; } catch { return null; } };
-  return named(onMain) && named(onHead) ? `${named(onMain)} is being released: nothing is merged until release-channel.json on main is back to null` : "";
+  // A branch made before the release commit also reads null: it has to be the PR itself that changes the file.
+  return named(onMain) && !(changed.includes("release-channel.json") && !named(onHead)) ? `${named(onMain)} is being released: nothing is merged until release-channel.json on main is back to null` : "";
 }
 
 // Runs the team's own check on one sheet for real AI. read(path): a file on main of the team repository, or null.
@@ -285,7 +286,8 @@ async function main(number, checkOnly) {
   const words = files.find(file => file.filename === "i18n/zh-TW.ts");
   if (words && words.patch === undefined) return "GitHub does not show what it changes in i18n/zh-TW.ts, so what it takes off the screen cannot be checked. Split it";
   const at = (ref, file = INVENTORY) => { try { return Buffer.from(gh(`${repo}/contents/${file}?ref=${ref}`).content, "base64").toString("utf8"); } catch (error) { if (/HTTP 404/.test(`${error.stderr}`)) return null; throw error; } };
-  const held = releaseRefusal(at("main", "release-channel.json"), at(pr.head.sha, "release-channel.json"));
+  const channel = at(pr.head.sha, "release-channel.json"), changed = files.map(file => file.filename);
+  const held = releaseRefusal(at("main", "release-channel.json"), channel, changed);
   if (held) return held;
   const unpaid = usageRefusal(pr.body, files.map(file => file.filename), id => checkSheet(id, read));
   if (unpaid) return unpaid;
@@ -341,6 +343,9 @@ async function main(number, checkOnly) {
     if (broken) return broken;
     tested = base;
   }
+  // The release commit may have gone into main during the check above.
+  const since_then = releaseRefusal(git("show", "origin/main:release-channel.json"), channel, changed);
+  if (since_then) return since_then;
   // `sha` makes GitHub refuse the merge when the branch got a new push after the checks above.
   const merged = gh("-X", "PUT", `${repo}/pulls/${number}/merge`, "-f", "merge_method=squash", "-f", `sha=${pr.head.sha}`);
   process.stdout.write(`merge-pr: #${number} merged as ${merged.sha}\n`);

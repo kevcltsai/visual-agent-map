@@ -91,6 +91,6 @@ if (existsSync("dist")) for (const path of required) {
 const tag = /^refs\/tags\/(.+)$/.exec(process.env.GITHUB_REF ?? "")?.[1];
 if (tag) {
   const problem = ownerInstallProblem(".", tag);
-  if (problem) throw new Error(`Not released: ${problem}. Install the candidate into the owner's Obsidian first and record it (vam-ai-team deliver/release.md, step 4).`);
+  if (problem) throw new Error(`Not released: ${problem}. Install the candidate into the owner's Obsidian first and record it (vam-ai-team deliver/release.md, step 1).`);
   process.stdout.write(`Release ${tag}: these files are recorded as installed in the owner's Obsidian.\n`);
 }

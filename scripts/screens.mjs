@@ -208,6 +208,7 @@ export async function listScreens({ chrome, from = root, pictures, look: alsoLoo
 }
 
 /** What is on `was` and no longer on `now`, as `<screen> | <item>`. A screen that cannot be reached any more lost all it had. */
+const SETTINGS = "設定";
 export const goneFrom = (was, now) => Object.entries(was).flatMap(([screen, items]) => items.filter(item => !now[screen]?.includes(item)).map(item => `${screen} | ${item}`));
 
 /**
@@ -234,11 +235,16 @@ export function goneRefusal(body, was, now) {
     if (said.replace(/[^\p{L}\p{N}]/gu, "").length < 2 || /^\s*</.test(said) || !/cmsg_\w{20,}/.test(id)) continue;
     for (const item of items.split("；")) open.delete(`${screen} | ${item.trim()}`);
   }
+  // Hiding needs no asking when a setting brings it back (the owner, 2026-12-30): a new item in the settings, not one that stood there before.
+  for (const [screen, items = "", by = ""] of lines("Hidden")) {
+    if (!/^\S+：\S/.test(by) || !after[SETTINGS]?.includes(by) || before[SETTINGS]?.includes(by)) continue;
+    for (const item of items.split("；")) open.delete(`${screen} | ${item.trim()}`);
+  }
   if (!open.size) return "";
   const byScreen = new Map();
   for (const line of open) { const [screen, item] = line.split(" | "); byScreen.set(screen, [...(byScreen.get(screen) ?? []), item]); }
   return `${open.size} item(s) a user could see or press before are gone:\n${[...byScreen].map(([screen, items]) => `Gone: ${screen} | ${items.join("；")} | 「<his words, copied>」 | <cmsg_… of that message>`).join("\n")}\n` +
-    'Put them back. Only if the owner agreed to lose them: these lines in the PR text, with his words. He has not said it? Ask him first. A button or label that only got another name on the same screen: "Renamed: <old item> | <new item>", both as they stand in ' + INVENTORY;
+    'Put them back, or hide them behind a new setting: "Hidden: <screen> | <items> | <the new item of the screen 設定>". Only if the owner agreed to lose them: these lines in the PR text, with his words. He has not said it? Ask him first. A button or label that only got another name on the same screen: "Renamed: <old item> | <new item>", both as they stand in ' + INVENTORY;
 }
 const KEPT = /^(same|一樣)$|^(moved|搬到)[:： ]\s*\S.{3,}|^(gone|拿掉)[:： ]\s*「[^」<]{2,}」.*cmsg_\w{20,}/;
 /** Why a product PR does not show that it listed, before the work, what was there and compared it afterwards; or "". */

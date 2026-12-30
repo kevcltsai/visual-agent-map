@@ -294,5 +294,15 @@
   {"by": "ours", "message": "把週二改成週四，等確認之後再加進去。", "mine": "我們每週二開會。", "now": "我們每週四開會。", "order": false},
   {"by": "ours", "message": "把週二改成週四，加上我還沒問過大家。", "mine": "我們每週二開會。", "now": "我們每週四開會。", "order": false},
   {"by": "ours", "message": "週二改成週四，後來又改成週五。", "mine": "我們每週二開會。", "now": "我們每週四開會。", "order": false},
-  {"by": "ours", "message": "Change March to May, add a note that this is wrong", "mine": "The launch is in March.", "now": "The launch is in May.", "order": false}
+  {"by": "ours", "message": "Change March to May, add a note that this is wrong", "mine": "The launch is in March.", "now": "The launch is in May.", "order": false},
+  {"by": "ours", "message": "把上漲改成下跌！？", "mine": "明年房價會上漲。", "now": "明年房價會下跌。", "order": false},
+  {"by": "ours", "message": "上漲改成下跌，是我看錯了！？", "mine": "明年房價會上漲。", "now": "明年房價會下跌。", "order": false},
+  {"by": "ours", "message": "把上漲改成下跌，這樣比較好！？", "mine": "明年房價會上漲。", "now": "明年房價會下跌。", "order": false},
+  {"by": "ours", "message": "把上漲改成下跌!?", "mine": "明年房價會上漲。", "now": "明年房價會下跌。", "order": false},
+  {"by": "ours", "message": "把上漲改成下跌……", "mine": "明年房價會上漲。", "now": "明年房價會下跌。", "order": false},
+  {"by": "ours", "message": "也可以把上漲改成下跌。", "mine": "明年房價會上漲。", "now": "明年房價會下跌。", "order": false},
+  {"by": "ours", "message": "把上漲改成下跌，老闆說我寫錯了", "mine": "明年房價會上漲。", "now": "明年房價會下跌。", "order": false},
+  {"by": "ours", "message": "上漲改成下跌，再解釋一下原因", "mine": "明年房價會上漲。", "now": "明年房價會下跌。", "order": false},
+  {"by": "ours", "message": "Change March to May!?", "mine": "The launch is in March.", "now": "The launch is in May.", "order": false},
+  {"by": "ours", "message": "把上漲改成下跌！", "mine": "明年房價會上漲。", "now": "明年房價會下跌。", "order": true}
 ]

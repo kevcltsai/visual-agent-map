@@ -11,7 +11,7 @@ export type Order =
   | { kind: "remove"; what: string };
 
 const QUOTE_ENDS: Record<string, string> = { "「": "」", "『": "』", "“": "”", '"': '"', "«": "»" };
-const STOPS = /[，。；！？、,;!?\n]/;
+const STOPS = /[，。；！？、,;!?…\n]/;
 /** What begins a clause of its own without a mark before it. */
 const NEXT =
   /^(?:並(?![非不])|并(?![非不])|然後|然后|順便|顺便|其[他餘余]|剩下)|^\s+(?:and|but|then)\s+(?:then |also |please )*(?:explain|tell|leave|keep|don['’]?t|do not|make|rewrite|say|add|remove|delete|change|replace|check|shorten|translate)\b/i;
@@ -27,7 +27,10 @@ function clausesOf(message: string): Clause[] {
   let text = "";
   let close = "";
   const end = (mark: string): void => {
-    if (text.trim()) clauses.push({ text: text.trim(), asks: mark === "?" || mark === "？" || ASKS.test(text.trim()) });
+    // "...!?" asks, and a sentence that trails off is no order.
+    const asks = /[?？…]/.test(mark);
+    if (text.trim()) clauses.push({ text: text.trim(), asks: asks || ASKS.test(text.trim()) });
+    else if (asks && clauses.length) clauses[clauses.length - 1].asks = true;
     text = "";
   };
   for (let at = 0; at < message.length; at++) {
@@ -52,7 +55,7 @@ function clausesOf(message: string): Clause[] {
 const ASKS =
   /(?:[嗎吗呢]|沒有|没有)$|^(?:為什麼|为什么|為何|为何|怎麼|怎么|why|how|what|when|is|are|was|were|does|did|should)(?![a-z])/i;
 const PLEASE =
-  /^(?:(?:(?:請|请|麻煩|麻烦|拜託|拜托)[你您]?|幫我|帮我|幫忙|帮忙|能不能|能否|可不可以|可以|[你您](?=幫|帮|能|可)|直接|就(?!是)|再(?!說|说)|那(?=就|請|请|幫|帮|把)|好的?|然後|然后|順便|顺便|另外|還有|还有|並且?|并且?|也|先(?!前)|我(?:想要?|要)(?!說|说)|please|kindly|(?:can|could|would|will) you|just|ok(?:ay)?|then|and|also|now|i(?:['’]d like| want) you to)[\s，,：:]*)+/i;
+  /^(?:(?:(?:請|请|麻煩|麻烦|拜託|拜托)[你您]?|幫我|帮我|幫忙|帮忙|能不能|能否|可不可以|可以|[你您](?=幫|帮|能|可)|直接|就(?!是)|再(?!說|说)|那(?=就|請|请|幫|帮|把)|好的?|然後|然后|順便|顺便|另外|還有|还有|並且?|并且?|也(?!可以)|先(?!前)|我(?:想要?|要)(?!說|说)|please|kindly|(?:can|could|would|will) you|just|ok(?:ay)?|then|and|also|now|i(?:['’]d like| want) you to)[\s，,：:]*)+/i;
 /** Asked politely, an order may end like a question. */
 const POLITE = /請|请|麻煩|麻烦|拜託|拜托|幫|帮|能不能|能否|可不可以|可以|please|(?:can|could) you/i;
 const THANKS =
@@ -69,7 +72,7 @@ const REST_STAYS =
   /^(?:(?:但是?|而|至於|至于)?(?:其[他餘余]|別的|别的|剩下)(?:的|字|句子?|段落?|部分|內容|内容|地方|文字)*(?:都|就|請|请|一律|全部|先)*(?:不要?[動动改變变]|[別别][動动改]|不用[動动改]|照[舊旧]|照原[樣样]|[維维]持原?[樣样]?|保留|保持(?:原[樣样]|不[變变])|一[樣样])(?:它|了|到|就好|即可)*|(?:but |and )?(?:please )?(?:leave|keep) (?:all )?(?:the rest|everything else|the others?)(?: (?:alone|as (?:it )?is|as they are|the same|unchanged|untouched))?|(?:but |and )?(?:please )?(?:don['’]?t|do not) (?:change|touch) (?:the rest|anything else|the others?))$/i;
 /** "I got that wrong", "the rise in this sentence is wrong". That somebody else did is a report. */
 const MISTAKEN =
-  /^([^不沒没別别他她你您]*?)是?我?(?:剛剛|刚刚|剛才|刚才|前面|不小心)?(?:[寫写打弄搞說说講讲記记看][錯错反]|筆誤|笔误)了?$/;
+  /^([^不沒没別别他她你您說说]*?)是?我?(?:剛剛|刚刚|剛才|刚才|前面|不小心)?(?:[寫写打弄搞說说講讲記记看][錯错反]|筆誤|笔误)了?$/;
 const wasMistaken = (text: string): boolean =>
   MISTAKEN.test(text) &&
   (/^(?:剛|刚|前面|不小心|[寫写打弄搞說说講讲記记看筆笔])|我/.test(text) || new RegExp(HERE).test(text));
@@ -92,11 +95,18 @@ const DOUBT =
 /** Whether a clause beside an order leaves it standing. `bare`: that order could as well report a change, so less is taken for granted. */
 function harmless({ text, asks }: Clause, bare: boolean, ahead: boolean): boolean {
   if (asks) return false;
-  if (REST_STAYS.test(text) || wasMistaken(text) || OPENS.test(text) || BETTER.test(text)) return true;
+  if (
+    REST_STAYS.test(text) ||
+    (wasMistaken(text) && (!bare || /我/.test(text))) ||
+    OPENS.test(text) ||
+    BETTER.test(text)
+  )
+    return true;
   if (TOPIC.test(text)) return ahead;
   const said = text.replace(PLEASE, "").replace(THEN, "").replace(PLEASE, "").replace(TAIL, "");
-  if (THEN.test(text) && (TELL.test(said) || REQUEST.test(said))) return true;
+  if (THEN.test(text) && REQUEST.test(said)) return true;
   if (bare) return false;
+  if (THEN.test(text) && TELL.test(said)) return true;
   if (BECAUSE.test(text)) return !DOUBT.test(text);
   return (
     REQUEST.test(said) || ordersOf(said, false).some(order => order.kind === "change" && !order.bare && !!order.from)

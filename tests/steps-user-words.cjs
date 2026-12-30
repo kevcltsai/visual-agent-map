@@ -349,7 +349,7 @@ test('the chat: a sentence of the user\'s is replaced only by an order that says
   const cases = require('./fixtures/chat-orders.json');
   const goes = ({ message, mine, now }) =>
     askedWords(message, ownedUnits(mine, recordOver('', undefined, true, 'x')), wordsUnits(now)).dropped.size > 0;
-  assert.ok(cases.filter(item => !item.order).length >= 212);
+  assert.ok(cases.filter(item => !item.order).length >= 221);
   assert.deepEqual(cases.filter(item => !item.order && goes(item)).map(item => item.message), []);
   // Orders that are not understood: the sentence stays, and "Change those too" is there. The list may only get shorter.
   assert.deepEqual(cases.filter(item => item.order && !goes(item)).map(item => item.message), [
@@ -382,5 +382,6 @@ test('the chat: an order names its sentence, by a word, a place or nothing at al
   assert.deepEqual(gone('把第一句的上漲改成下跌', rent), []);
   assert.deepEqual(gone('把上漲改成下跌', both), ['房價會上漲。', '租金會上漲。']);
   assert.deepEqual(gone('把租金那句刪掉', '房價會上漲。'), ['租金會上漲。']);
-  assert.deepEqual(gone('為什麼把「租金會上漲」刪掉？', '房價會上漲。'), []);
+  for (const message of ['為什麼把「租金會上漲」刪掉？', '把租金那句刪掉！？', '把租金那句刪掉，我反對'])
+    assert.deepEqual(gone(message, '房價會上漲。'), [], message);
 });

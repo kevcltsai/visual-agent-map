@@ -639,7 +639,7 @@ export class Repository {
   /** True when a card above the card of this note is AI locked: the lock holds for everything under a locked card. */
   async lockedAbove(path: string): Promise<boolean> {
     // The map is the Map.md of a folder above the note: found by path, so a broken note elsewhere stops nothing.
-    for (let folder = path; folder.includes("/"); ) {
+    for (let folder = path; folder.includes("/");) {
       folder = folder.slice(0, folder.lastIndexOf("/"));
       const file = this.app.vault.getAbstractFileByPath(`${folder}/Map.md`);
       if (!(file instanceof TFile)) continue;

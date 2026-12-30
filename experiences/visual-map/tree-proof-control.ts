@@ -263,6 +263,7 @@ export class TreeProofControl {
         return taken;
       },
       cardState: (path, tabIds) => this.levels.plainRun.cardState(path, host.session().map!, tabIds),
+      locks: () => [...host.session().notes].flatMap(([id, note]) => (note.aiLocked ? [id] : [])).join(),
       owes: (path, tab) => this.levels.plainRun.owes(path, tab),
       recount: () => this.plainBar.refresh(),
       mutate: work => host.plugin().mutate(work),

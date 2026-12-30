@@ -139,6 +139,32 @@ test('several failed cards of a 快速研究 are tried again together, wherever 
   }
 });
 
+test('of two cards that failed in one 快速研究 from the chat, the one left is tried again as one, alone, once the other came out or had a full research', async () => {
+  for (const [name, after] of Object.entries({
+    'came out': (h, card) => { h.view.noteRecord.justDone.written(h.view.map.id, card.id); h.view.notes.get(card.id).status = 'completed'; },
+    'had a full one that failed': (h, card) => h.view.noteRecord.justDone.startedFull(h.view.map.id, card.id)
+  })) {
+    const h = await open(); const kids = h.kids.slice(0, 2), [first, second] = kids, key = h.view.runAvailability.multiResearchKey();
+    h.view.noteRecord.justDone.begin(h.view.map.id, { depth: 'quick', ids: kids.map(kid => kid.id) });
+    for (const kid of kids) h.view.notes.get(kid.id).status = 'error';
+    const failed = cards => ({ status: 'completed', failures: cards.map(() => 'x'), failedPaths: cards.map(kid => kid.path), stoppedPaths: [], done: cards.length, total: cards.length });
+    h.host.expansionBatches.set(key, failed(kids));
+    h.view.multiResearch.batchRequests.set(key, { requirements: 'from the chat', settled: { researchDepth: 'fast' } });
+    // The other one was tried again by itself and failed again: it stands in two lists.
+    h.host.expansionBatches.set(`brief:${h.view.path}:${second.id}`, failed([second]));
+    after(h, first);
+    const batches = [], buttons = [];
+    h.view.uiParts.button = (_parent, text, run) => { buttons.push({ text, run }); return dom.element('button'); };
+    h.view.uiParts.openMapModal = modal => assert.fail(`${name}: ${modal.constructor.name} opened`);
+    h.view.multiResearch.startMultiResearch = async batch => { batches.push(batch); return { kind: 'not_started' }; };
+    h.view.researchStatus.renderRetry(dom.element('div'), () => {});
+    if (buttons.length) { assert.match(buttons[0].text, /1/, name); buttons[0].run(); await settled(); }
+    h.view.researchStatus.retryFailed(key); await settled();
+    assert.deepEqual(batches.map(batch => [plain(batch.ids), batch.request.settled.researchDepth]), batches.map(() => [[second.id], 'fast']), name);
+    assert.equal(batches.length, buttons.length ? 2 : 1, name);
+  }
+});
+
 test('after a 快速研究 and a full research of one card both failed, a retry is what failed last', async () => {
   const quick = { requirements: '', settled: { researchDepth: 'fast' } }, full = { requirements: '' };
   const again = async (h, card) => {

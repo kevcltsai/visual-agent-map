@@ -42,7 +42,7 @@ test('a branch goes in one call with the card it hangs on; a card under it that 
 test('a point that says again what stands there goes: the sentence, a card below, a point of another card of the call', () => {
   const T = more => target('鹽過多會抑制發酵，過少則發酵失控。', { title: '鹽量', ...more });
   const good = ['用秤量才準，湯匙差很多', '鹽要和酵母分開放', '粗鹽要先溶在水裡'];
-  same(core.goodPoints(['過少的鹽會讓發酵失控', ...good], T(), ''), good);
+  same(core.goodPoints([good[0], '過少的鹽會讓發酵失控', ...good.slice(1)], T(), ''), good);
   same(core.goodPoints(['先看爸媽的聽力狀況', ...good], T({ under: [{ id: 'u', title: '聽力', now: '先看爸媽的聽力狀況再選。' }] }), ''), good);
   same(core.goodPoints([...good, '放鹽要用秤量才準'], T(), ''), good);
   same(core.goodPoints(good, T(), '', ['鹽要和酵母分開放才好']), [good[0], good[2]]);

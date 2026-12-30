@@ -137,6 +137,25 @@ test('a step of the program on the text leaves them points of that text; an edit
   await h.repo.updateNote(path, { detail: `${was.detail}\n\n我加的。` });
   assert.equal(from.pointsFromText(await h.note(h.kids[0])), 'before');
 });
+test('the answer the AI leads with stays, however close it is to the sentence; a later point that says it again goes', () => {
+  // A real AI's reply (2026-12-30): the first point is the answer and shares many words with the sentence beside it.
+  const title = '咖啡豆要買多少？', lead = '咖啡豆買多少：每天用豆量乘上打算喝完的天數，扣掉家中存豆，再換成包數';
+  const answer = '每天用豆量乘喝完天數，扣掉家裡剩的豆，就是這趟最多買的克數';
+  const others = ['不足一包的部分捨去，不到一包就找更小包裝或先不買', '還不確定能放多久時，先別因為可以冷凍就多買'];
+  const said = list => list.map(says => ({ name: '', says }));
+  const stored = list => plain(rules().cardPoints(said(list), { title, lead, text: '' }));
+  assert.deepEqual(stored([answer, ...others]), [answer, ...others]);
+  assert.deepEqual(stored([others[0], '每天用豆量乘上喝完天數，扣掉家中存豆', others[1]]), others, 'not the answer: goes as before');
+  for (const copy of [`${lead}。`, title]) assert.deepEqual(stored([copy, ...others]), others, 'the very words on the left say nothing new');
+  // The points of new cards and the points read from a text (「補上每張卡的重點」) go through the same rule.
+  const quick = load('core/quick-points.ts'), texts = load('core/text-points.ts');
+  const reply = new Map([['c1', said([answer, ...others])]]);
+  const target = { id: 'a', parentId: null, title, now: lead, above: [], under: [] };
+  assert.deepEqual(plain([...quick.pointsOfReply(reply, { cards: [{ id: 'c1' }], targets: [target] }, '').values()]), [[answer, ...others]]);
+  const read = new Map([['c1', { points: said([answer, ...others]) }]]);
+  assert.deepEqual(plain([...texts.textPointsOfReply(read, { cards: [{ id: 'c1' }], targets: [{ ...target, text: '內文。' }] }).values()]), [[answer, ...others]]);
+});
+
 
 // Loaded when used, so that the others can be tried on the program as it was before this file.
 const rules = () => load('core/card-points-reply.ts');

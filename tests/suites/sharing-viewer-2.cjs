@@ -1028,7 +1028,7 @@ test('sharing pages: every language menu says "Language" (a globe on narrow scre
   const state = sel => `(() => { const s = Array.from(document.querySelectorAll('${sel}')).pop(); const box = s.closest('.vam-lang-label');
     if (!box) return { word: 'no mark before the menu' };
     const shown = q => getComputedStyle(box.querySelector(q)).display !== 'none'; const bar = s.closest('.vam-toolbar, .vam-read-bar');
-    return { word: shown('.vam-lang-word') && box.querySelector('.vam-lang-word').textContent, globe: shown('.vam-lang-globe'),
+    return { font: getComputedStyle(s).fontSize, word: shown('.vam-lang-word') && box.querySelector('.vam-lang-word').textContent, globe: shown('.vam-lang-globe'),
       hidden: Array.from(box.children).filter(el => el !== s).every(el => el.getAttribute('aria-hidden') === 'true'),
       bar: bar ? Math.round(bar.getBoundingClientRect().height) : 0, overflow: document.documentElement.scrollWidth - innerWidth }; })()`;
   for (const [name, args, sel] of [['map', [], '.vam-language'], ['read', ['--book', 'read'], '.vam-read-lang'], ['atlas', ['--ebook', '--kind', 'atlas'], '.at-language'], ['ebook', ['--ebook'], '.eb-lang']])
@@ -1040,6 +1040,8 @@ test('sharing pages: every language menu says "Language" (a globe on narrow scre
       const word = wide || (width > 360 && (name === 'ebook' || name === 'atlas'));
       assert.equal(report.word, word ? 'Language' : false, seen);
       assert.equal(report.globe, !word, seen);
+      // The menu's own letters stay the size they had before the word came.
+      assert.equal(report.font, { map: '13px', read: '13px', ebook: '15px', atlas: width > 700 ? '21px' : '18px' }[name], seen);
       assert.ok(report.hidden, `the menu alone has a name for a screen reader, ${seen}`);
       assert.ok(report.bar <= 58 && report.overflow <= 0, `one row, ${seen}`);
     }

@@ -416,7 +416,9 @@ html.at-page, html.at-page body { height: auto; overflow: visible; overscroll-be
 .at .at-sources > p { margin-top: 32px; }
 .at #vam-license-notice { position: static; max-width: none; margin-top: 16px; }
 /* "Language" before the menu (viewer/language-label.ts); a globe where a small phone has no room for the word. */
-.vam-lang-label { display: flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
+.vam-lang-label { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+/* On the word alone: the menu keeps the size it had. */
+.vam-lang-word { font-size: 13px; }
 .vam-lang-globe { display: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; }
 @media (max-width: 360px) { .vam-lang-word { display: none; } .vam-lang-globe { display: block; } .vam-lang-label { gap: 3px; } }
 .at-language-box { position: absolute; top: 12px; left: 12px; z-index: 2; color: #cfc8b5; }

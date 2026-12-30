@@ -1,6 +1,5 @@
 import { briefKey } from "./multi-research-request";
 import { askForPoints, pointsUnderTheirs, withCardPoints } from "../../core/card-points-reply";
-import { briefKey } from "./multi-research-request";
 import type { ModelChoice } from "../../ai/model-resolution";
 import { Notice } from "obsidian";
 import { t } from "../../i18n";

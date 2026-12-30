@@ -5159,7 +5159,8 @@ export const en = {
   "ui.run_left_unsure": "The summary was replaced with a new one.",
   "ui.run_left_unsure_kept": "The summary was replaced. The old version is kept until you close Obsidian.",
   "ui.run_left_backup": "Open the earlier version",
-  "ui.run_left_locked": 'Locked, so it was left as it is. To let the AI change it, press "Locked" on the card.',
+  "ui.run_left_locked":
+    'Locked, so it was left as it is. To let the AI change it, press "Locked" on the card that is locked (this one or one above it).',
   "ui.run_left_vague": "The title does not say what the card is about. Give it a clearer title and research it again.",
   "ui.run_left_nothing": "No card below it has content yet. Research those first.",
   "ui.run_left_changed":

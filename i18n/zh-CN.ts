@@ -4799,7 +4799,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.run_left_unsure": "摘要换成新的了。",
   "ui.run_left_unsure_kept": "摘要换成新的了。旧版留到你关掉 Obsidian。",
   "ui.run_left_backup": "打开旧版",
-  "ui.run_left_locked": "已锁定，没有改。要让 AI 改，按卡片上的“已锁定”。",
+  "ui.run_left_locked": "已锁定，没有改。要让 AI 改，按上锁那张卡（这张或它上层）的“已锁定”。",
   "ui.run_left_vague": "标题看不出主题。改清楚一点，再研究一次。",
   "ui.run_left_nothing": "下层的卡还没有内容。先研究下层。",
   "ui.run_left_changed": "途中你改过这张卡，所以没有写入研究结果。还要的话，再研究一次。",

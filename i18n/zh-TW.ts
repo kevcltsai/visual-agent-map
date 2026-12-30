@@ -4800,7 +4800,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.run_left_unsure": "摘要換成新的了。",
   "ui.run_left_unsure_kept": "摘要換成新的了。舊版留到你關掉 Obsidian。",
   "ui.run_left_backup": "打開舊版",
-  "ui.run_left_locked": "已鎖定，沒有改。要讓 AI 改，按卡片上的「已鎖定」。",
+  "ui.run_left_locked": "已鎖定，沒有改。要讓 AI 改，按上鎖那張卡（這張或它上層）的「已鎖定」。",
   "ui.run_left_vague": "標題看不出主題。改清楚一點，再研究一次。",
   "ui.run_left_nothing": "下層的卡還沒有內容。先研究下層。",
   "ui.run_left_changed": "途中你改過這張卡，所以沒有寫入研究結果。還要的話，再研究一次。",

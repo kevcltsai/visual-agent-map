@@ -93,8 +93,8 @@ test('cover hunt: Commons asks to wait, and the wait is not taken from the card'
   let limited = 3;
   const w = world();
   w.ports.commons = async phrase => (limited-- > 0 ? { ms: 100, limited: true } : { ms: 500, found: [picture(phrase)] });
-  await w.run([card('a')], 60_000);
-  assert.deepEqual(w.sleeps, [60_000, 60_000, 60_000]); assert.deepEqual(outcomes(w), ['placed'], 'three minutes of waiting, a limit of one');
+  await w.run(cards(3), 60_000);
+  assert.deepEqual(w.sleeps, [60_000, 60_000, 60_000]); assert.deepEqual(outcomes(w), ['placed', 'placed', 'placed'], 'three minutes of waiting, a limit of one');
 });
 
 test('cover hunt: Commons that is busy now and then is waited for however often; it is given up only after many waits in a row', async () => {
@@ -103,7 +103,118 @@ test('cover hunt: Commons that is busy now and then is waited for however often;
   await w.run(cards(30));
   assert.equal(w.placed.size, 30); assert.equal(w.webs.length, 0, 'the AI search is not needed');
   const never = world({ commons: async () => ({ ms: 100, limited: true }) }); never.ports.web = async words => { never.webs.push(words); return [picture(words, 'web')]; };
-  await never.run([card('a')]); assert.deepEqual(outcomes(never), ['placed']); assert.equal(never.sleeps.filter(ms => ms === 60_000).length, 5);
+  await never.run(cards(3)); assert.deepEqual(outcomes(never), ['placed', 'placed', 'placed']); assert.equal(never.sleeps.filter(ms => ms === 60_000).length, 5);
+});
+
+/** A port call that a test answers by hand; it ends with its signal, as the real ones do. */
+function held() {
+  const calls = [];
+  const port = (...args) => new Promise((resolve, reject) => {
+    const signal = args.at(-1); const call = { args, resolve, reject, ended: false }; calls.push(call);
+    signal.addEventListener('abort', () => { call.ended = true; reject(new Error('aborted')); }, { once: true });
+  });
+  return { calls, port };
+}
+const settle = async () => { for (let i = 0; i < 50; i++) await new Promise(resolve => setImmediate(resolve)); };
+
+test('cover hunt: one or two cards are looked for on Commons and the web at the same time; with three the web search waits its turn', async () => {
+  for (const [count, searches] of [[1, 1], [2, 2], [3, 0]]) {
+    const w = world(); const web = held(); const ask = held(); w.ports.web = web.port; w.ports.ask = ask.port;
+    const run = w.run(cards(count)); await settle();
+    assert.equal(web.calls.length, searches, `${count} cards, before the AI named a phrase`);
+    assert.ok(ask.calls.length > 0); w.controller.abort(); ask.calls.forEach(call => call.reject(new Error('aborted')));
+    assert.equal((await run).kind, 'stopped');
+  }
+});
+
+test('cover hunt: Commons is busy: the web picture goes on the card at once, with no wait of a minute', async () => {
+  const w = world({ commons: async () => ({ ms: 100, limited: true }) });
+  w.ports.web = async words => { w.webs.push(words); return [picture(words, 'web')]; };
+  assert.equal((await w.run([card('a')])).kind, 'done');
+  assert.deepEqual(outcomes(w), ['placed']); assert.deepEqual(w.sleeps, []);
+  // The first web search found nothing: the next one goes another way, still without the wait.
+  const again = world({ commons: async () => ({ ms: 100, limited: true }) });
+  again.ports.web = async words => { again.webs.push(words); return again.webs.length < 2 ? [] : [picture(words, 'web')]; };
+  await again.run([card('a')]); assert.deepEqual(outcomes(again), ['placed']); assert.deepEqual(again.sleeps, []);
+  assert.notEqual(again.webs[1], again.webs[0]);
+});
+
+test('cover hunt: the first picture that can be used wins, the other search is stopped, and what comes late is dropped', async () => {
+  // Commons first: the web search is stopped, which is no failure of it.
+  const w = world(); const web = held(); w.ports.web = web.port;
+  assert.deepEqual(plain(await w.run([card('a')])), { kind: 'done' });
+  assert.match(w.placed.get('a'), /commons\.example/); assert.equal(web.calls[0].ended, true); assert.deepEqual(outcomes(w), ['placed']);
+  // The web first, while the AI still thinks of phrases.
+  const x = world({ web: async words => [picture(words, 'web')] }); const ask = held(); x.ports.ask = ask.port;
+  assert.deepEqual(plain(await x.run([card('a')])), { kind: 'done' });
+  assert.match(x.placed.get('a'), /web\.example/); assert.equal(ask.calls[0].ended, true); assert.deepEqual(outcomes(x), ['placed']);
+  // Both download at once: one write, one outcome.
+  const both = world(); const files = held(); let writes = 0;
+  both.ports.web = async () => [picture('late', 'web')]; both.ports.download = files.port;
+  both.ports.place = async (item, candidate) => { writes++; both.placed.set(item.id, candidate.url); return 'placed'; };
+  const run = both.run([card('a')]); await settle();
+  assert.equal(files.calls.length, 2); files.calls[1].resolve('b'); files.calls[0].resolve('a');
+  await run; assert.equal(writes, 1); assert.deepEqual(outcomes(both), ['placed']);
+});
+
+test('cover hunt: when one search fails or finds nothing the card waits for the other', async () => {
+  // The web search does not work: Commons brings it.
+  const w = world({ web: async () => { throw new Error('search is off'); } });
+  assert.equal((await w.run([card('a')])).kind, 'done'); assert.match(w.placed.get('a'), /commons\.example/);
+  // The AI that names phrases does not work: the web search, still running, brings it.
+  const x = world({ ask: async () => { throw new Error('busy'); } }); const web = held(); x.ports.web = web.port;
+  const run = x.run([card('a')]); await settle();
+  assert.equal(x.ended.size, 0); web.calls[0].resolve([picture('late', 'web')]);
+  assert.deepEqual(plain(await run), { kind: 'done' }); assert.deepEqual(outcomes(x), ['placed']);
+  // The time of the card is up on Commons: not said before the web search ended.
+  const y = world({ commons: async () => ({ ms: 200_000, found: [] }) }); const slow = held(); y.ports.web = slow.port;
+  const waiting = y.run([card('a')]); await settle();
+  assert.equal(y.ended.size, 0); slow.calls[0].resolve([picture('late', 'web')]);
+  await waiting; assert.deepEqual(outcomes(y), ['placed']);
+});
+
+test('cover hunt: a card that has its cover does not stop the search for the other one', async () => {
+  const w = world(); const { commons } = w.ports; const web = held(); w.ports.web = web.port;
+  w.ports.commons = async (phrase, ...rest) => (phrase.startsWith('Topic c1') ? { ms: 100, limited: true } : commons(phrase, ...rest));
+  const run = w.run(cards(2)); await settle();
+  assert.deepEqual([...w.ended], [['c0', 'placed']]);
+  const other = web.calls.find(call => !call.ended); assert.equal(other.args[0], 'Map Topic c1'); other.resolve([picture('lamp', 'web')]);
+  await run; assert.match(w.placed.get('c1'), /lamp/);
+});
+
+test('cover hunt: two cards and a service that fails: the run does not end while the web search of the other card may still bring its cover', async () => {
+  // The AI that names phrases does not work; the search for c0 finds nothing first, the one for c1 brings a picture later.
+  const w = world({ ask: async () => { throw new Error('busy'); } }); const web = held(); w.ports.web = web.port;
+  const run = w.run(cards(2)); await settle();
+  web.calls[0].resolve([]); await settle(); web.calls[1].resolve([picture('late', 'web')]);
+  assert.equal((await run).kind, 'failed', 'c0 was not looked for to the end'); assert.deepEqual([...w.ended], [['c1', 'placed']]);
+  // Commons and the web search both fail for c0, while the first search for c1 is still going on.
+  const x = world({ commons: async () => ({ ms: 100, down: true }) }); const slow = held();
+  x.ports.web = async (words, signal) => { if (words.includes('c1')) return slow.port(words, signal); throw new Error('offline'); };
+  const both = x.run(cards(2)); await settle();
+  slow.calls[0].resolve([picture('late', 'web')]);
+  assert.equal((await both).kind, 'failed'); assert.deepEqual([...x.ended], [['c1', 'placed']]);
+});
+
+test('cover hunt: Stop ends both searches, and nothing is written after it', async () => {
+  const w = world(); const web = held(); const ask = held(); w.ports.web = web.port; w.ports.ask = ask.port;
+  const run = w.run([card('a')]); await settle(); w.controller.abort();
+  assert.equal((await run).kind, 'stopped'); assert.ok(web.calls[0].ended && ask.calls[0].ended); assert.equal(w.ended.size, 0); assert.equal(w.placed.size, 0);
+  // Stopped while a found picture is being downloaded.
+  const x = world({ web: async () => [picture('x', 'web')] }); const files = held(); const idle = held(); x.ports.ask = idle.port;
+  x.ports.download = candidate => files.port(candidate, new AbortController().signal);
+  const late = x.run([card('a')]); await settle(); x.controller.abort(); files.calls[0].resolve('file');
+  assert.equal((await late).kind, 'stopped'); await settle(); assert.equal(x.placed.size, 0);
+});
+
+test('cover hunt: Commons busy and the web search not working ends with the reason, not in an endless round', async () => {
+  const w = world({ commons: async () => ({ ms: 100, limited: true }), web: async () => { throw new Error('offline'); } });
+  const end = await w.run([card('a')]);
+  assert.equal(end.kind, 'failed'); assert.equal(end.error.message, 'offline'); assert.equal(w.ended.size, 0); assert.ok(w.asks.length <= 8, `${w.asks.length} AI calls`);
+  assert.ok(w.sleeps.includes(60_000), 'with the web search off, Commons is waited for as before');
+  // Neither has anything: the card ends when its time is up.
+  const none = world({ commons: async () => ({ ms: 100, limited: true }) });
+  assert.equal((await none.run([card('a')])).kind, 'done'); assert.deepEqual(outcomes(none), ['timeout']);
 });
 
 test('cover hunt: Commons does not answer: the web search takes over; when that fails as well the run ends and says so', async () => {

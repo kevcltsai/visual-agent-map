@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Finding a cover for one or two cards now asks Wikimedia Commons and searches the web at the same time, and takes the first picture that can be used. When Commons is busy it no longer waits for minutes before it looks elsewhere. It uses more tokens: the web search now always starts. With three cards or more nothing changes yet.
+
 ## [0.41.1] - 2026-12-30
 
 This version repairs problems in 0.41.0 and earlier: the points beside a card, ways a note could lose words, a slow first map, and the same button behaving differently in different places.

@@ -1026,6 +1026,7 @@ test('sharing viewer: the reading page and the note panel share one text size wi
 test('sharing pages: every language menu says "Language" (a globe on narrow screens), is read once, and the bar stays one row (headless Chrome)', async t => {
   const translate = ['--translate', 'en,ja', '--content-language', 'zh-TW'];
   const state = sel => `(() => { const s = Array.from(document.querySelectorAll('${sel}')).pop(); const box = s.closest('.vam-lang-label');
+    if (!box) return { word: 'no mark before the menu' };
     const shown = q => getComputedStyle(box.querySelector(q)).display !== 'none'; const bar = s.closest('.vam-toolbar, .vam-read-bar');
     return { word: shown('.vam-lang-word') && box.querySelector('.vam-lang-word').textContent, globe: shown('.vam-lang-globe'),
       hidden: Array.from(box.children).filter(el => el !== s).every(el => el.getAttribute('aria-hidden') === 'true'),

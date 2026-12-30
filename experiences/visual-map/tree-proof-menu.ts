@@ -40,7 +40,7 @@ export class TreeProofMenu {
   }
   /**
    * The arrow beside 全部研究: its three levels, and 全部校對 where the trees get areas and nothing runs (it can be pressed with nothing
-   * changed), then 「研究設定…」 (the settings page: 上網研究 and 詳細摘要字數); the menu holds actions only. Without an `event`
+   * changed), 「補上每張卡的重點」, then 「研究設定…」 (the settings page: 上網研究 and 詳細摘要字數); the menu holds actions only. Without an `event`
    * it opens under `anchor` by itself; `roots` are trees picked already, which the levels then take without asking again.
    */
   openTreeProofMenu(event: MouseEvent | undefined, anchor: HTMLElement, roots?: readonly string[]): void {
@@ -49,14 +49,17 @@ export class TreeProofMenu {
     if (!researchAll)
       for (const level of this.host.researchBar().levelItems(anchor, roots))
         menu.addItem(item => item.setTitle(withHint(level.title, level.hint)).setIcon(level.icon).onClick(level.run));
-    if (this.host.researchBar().proofOffered() && !researchAll) {
-      menu.addSeparator();
+    if (!researchAll) menu.addSeparator();
+    if (this.host.researchBar().proofOffered() && !researchAll)
       menu.addItem(item =>
         item
           .setTitle(withHint(this.host.treeProof().treeProofLabel(), t("ui.tree_proof_hint")))
           .setIcon("check-check")
           .onClick(() => this.host.researchBar().pressResearchAll(anchor, true))
       );
+    if (!researchAll) {
+      const points = this.host.researchBar().pointsItem();
+      menu.addItem(item => item.setTitle(withHint(points.title, points.hint)).setIcon(points.icon).onClick(points.run));
     }
     menu.addSeparator();
     const settings = this.host.researchBar().settingsItem();

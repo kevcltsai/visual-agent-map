@@ -13,6 +13,9 @@ import {
   recordOf,
   type BookStepBase
 } from "../book-pipeline/base";
+import { cardPoints, pointsIn } from "../../card-points-reply";
+import { pointsAim } from "../quick-points/step";
+import { CARD_POINTS_SCHEMA } from "../task/schemas";
 import { saysCardIsEmpty, withoutCardStatus } from "./card-status";
 import promptEn from "./prompt.en.md";
 import promptZh from "./prompt.zh.md";
@@ -76,6 +79,8 @@ export interface ResearchOutlineText {
   summary: string;
   /** Empty for a researched card: it keeps the preview it has. */
   preview: string;
+  /** The points on the right of the card, as they are stored (core/card-points-reply.ts). Absent: the reply had none that may stand there. */
+  points?: string[];
   /** Absent: the card needs no picture. */
   cover?: string;
 }
@@ -97,10 +102,11 @@ export const RESEARCH_OUTLINE_SCHEMA = {
         properties: {
           card: { type: "string" },
           summary: { type: "string" },
+          points: CARD_POINTS_SCHEMA,
           preview: { type: "string" },
           cover: { type: "string" }
         },
-        required: ["card", "summary", "preview", "cover"]
+        required: ["card", "summary", "points", "preview", "cover"]
       }
     }
   },
@@ -138,7 +144,7 @@ const proseOf = (preview: string, said: readonly string[]): string[] =>
 /** 全部研究深摘要: the summary, the preview and the cover words of each card of a tree; of a researched card only the summary counts. */
 export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, ResearchOutlineReply> = {
   id: "research-outline",
-  version: 8,
+  version: 9,
   render: request => {
     const { cards, write, language, title, findings, covers, today, summaryMax } = request;
     const codes = new Map(cards.map((card, index) => [card.id, `n${index + 1}`]));
@@ -149,6 +155,7 @@ export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, Researc
     );
     return renderTemplate(instructionLanguageOf(language) === "zh" ? promptZh : promptEn, {
       today,
+      aim: pointsAim(language),
       maxChars: String(summaryMax),
       maxWords: String(Math.round(summaryMax * WORDS_PER_CHAR)),
       languageInstruction: languageInstruction(
@@ -199,6 +206,11 @@ export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, Researc
       const summary = deepSummaryParagraph(lead, request.summaryMax);
       const shown = card.content ? "" : previewWithout(written, [summary]);
       if (!summary || (!shown && !card.content)) continue;
+      const points = cardPoints(pointsIn(row.points), {
+        title: card.title,
+        lead: summary,
+        text: [card.content ?? request.findings, shown].join("\n")
+      });
       // Live (haiku): "true：cat cafe, domestic cat" — the switch said back, and a second choice.
       const cover =
         request.covers && !card.content
@@ -210,6 +222,7 @@ export const researchOutlineStep: StepDefinition<ResearchOutlineRequest, Researc
       texts.set(card.id, {
         summary,
         preview: shown,
+        ...(points.length ? { points } : {}),
         // English words only: "none", an empty text or another script is no picture.
         ...(/^(?!none$)[\x20-\x7e]*[a-z]{3}/i.test(cover) ? { cover } : {})
       });

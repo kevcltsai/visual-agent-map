@@ -188,6 +188,33 @@ const repeated = (text: string, others: readonly string[]): number => {
  */
 const sameFrom = (text: string): number => (/\p{Script=Han}/u.test(text) ? 0.4 : 0.6);
 
+/** Letters of Chinese one by one, words of an alphabet whole. */
+const wordsIn = (text: string): string[] =>
+  text.toLowerCase().match(/\p{Script=Han}|[^\s\p{P}\p{Script=Han}]+/gu) ?? [];
+/**
+ * Two points of the same form that say something else: "too sour: hotter water" and "too bitter: cooler water". Such a pair shares most of
+ * its words, and one without the other misleads. Both have words of their own in two places; a point said again only adds or moves some.
+ */
+function mirrored(one: string, other: string): boolean {
+  const [a, b] = [wordsIn(one), wordsIn(other)];
+  const same = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--)
+    for (let j = b.length - 1; j >= 0; j--)
+      same[i][j] = a[i] === b[j] ? same[i + 1][j + 1] + 1 : Math.max(same[i + 1][j], same[i][j + 1]);
+  let [i, j, places] = [0, 0, 0];
+  while (i < a.length || j < b.length) {
+    const from = [i, j];
+    while (i < a.length || j < b.length) {
+      if (i < a.length && j < b.length && a[i] === b[j]) break;
+      if (j >= b.length || (i < a.length && same[i + 1][j] >= same[i][j + 1])) i++;
+      else j++;
+    }
+    if (i > from[0] && j > from[1]) places++;
+    while (i < a.length && j < b.length && a[i] === b[j]) [i, j] = [i + 1, j + 1];
+  }
+  return places > 1;
+}
+
 /** The name of a concept, or "" when it cannot stand on a card: too long for a name, more than words, or a number nobody gave. */
 export function goodName(name: string, given: readonly string[]): string {
   const text = name
@@ -228,7 +255,8 @@ export function goodPoints(
     )
       continue;
     if (!amountsIn(text).every(amount => known.has(amount))) continue;
-    if (repeated(text, [target.now, ...under, ...elsewhere, ...good]) >= sameFrom(text)) continue;
+    const beside = [...elsewhere, ...good].filter(point => !mirrored(text, point));
+    if (repeated(text, [target.now, ...under, ...beside]) >= sameFrom(text)) continue;
     used.add(words);
     good.push(text);
   }

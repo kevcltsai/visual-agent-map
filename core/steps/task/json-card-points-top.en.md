@@ -1,0 +1,1 @@
+- This time detail holds only the new findings: write points from the existing note together with detail, for the whole card; where the two disagree, follow detail.

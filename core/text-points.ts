@@ -1,8 +1,8 @@
 import type { AiCalls } from "./ai-calls";
+import { cardPoints } from "./card-points-reply";
 import { detailAiHash } from "./detail-ai-hash";
 import { estimateMapChatTokens } from "./map-chat-tokens";
 import { providerStepRunner } from "./provider-step-runner";
-import { saidPoints } from "./quick-points";
 import { prepareStep } from "./step-runner";
 import {
   TEXT_POINTS_TOKEN_BUDGET,
@@ -28,6 +28,8 @@ export interface TextPointsTarget {
   above: string[];
   /** The text as it was when the AI was asked. */
   hash: string;
+  /** The card came without a sentence: `now` is the AI's. */
+  bare?: true;
 }
 export interface TextPointsCall {
   cards: TextPointsCard[];
@@ -71,12 +73,14 @@ export const textPointsTarget = (card: {
   title: string;
   now: string;
   detail: string;
+  /** What is read in place of a text: the preview of a card that has only that. */
+  instead?: string;
   above?: readonly string[];
 }): TextPointsTarget => ({
   id: card.id,
   title: card.title,
   now: card.now,
-  text: fitted(wordsOf(card.detail)),
+  text: fitted(wordsOf(card.detail.trim() ? card.detail : (card.instead ?? ""))),
   above: [...(card.above ?? [])],
   hash: detailAiHash(card.detail)
 });
@@ -110,9 +114,6 @@ export const textPointsTokens = (calls: readonly { readonly cards: readonly unkn
     0
   );
 
-/** A sentence of a concept may be longer than a point: it has to be understood alone (28 English words, as the prompt says). */
-const SAYS_WIDTH = 190;
-
 /**
  * The points of a call by card. A number may stand in a point when the text has it. An empty list is the AI's own word that the text has
  * none; a card whose points were all unusable is left out, so nothing is read into it.
@@ -120,10 +121,14 @@ const SAYS_WIDTH = 190;
 export function textPointsOfReply(reply: TextPointsReply, call: TextPointsCall): Map<TextPointsTarget, string[]> {
   const kept = new Map<TextPointsTarget, string[]>();
   call.targets.forEach((target, index) => {
-    const said = reply.get(call.cards[index].id);
-    if (!said) return;
-    const good = saidPoints(said, { ...target, above: [], under: [] }, target.text, [], SAYS_WIDTH);
-    if (good.length || !said.length) kept.set(target, good);
+    const { points: said, now: sentence = "" } = reply.get(call.cards[index].id) ?? {};
+    // A card that came without a sentence can hold no points until it has one; that one has to pass what a point has to.
+    const { title, text } = target;
+    const now =
+      target.now || (cardPoints([{ name: "", says: sentence }], { title, lead: "", text }).length ? sentence : "");
+    if (!said || !now) return;
+    const good = cardPoints(said, { title: target.title, lead: now, text: target.text });
+    if (good.length || !said.length) kept.set(target.now ? target : { ...target, now, bare: true }, good);
   });
   return kept;
 }

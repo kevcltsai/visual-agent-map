@@ -198,6 +198,10 @@ export type OutlineWrite = {
   researched: boolean;
   /** Absent: the summary is the user's and stays; only the preview is written. */
   summary: string | undefined;
+  /** The points in it were read from the note or from the web. */
+  points?: boolean;
+  /** The sentence in it is the user's. */
+  own?: boolean;
   preview: string;
   /** The language the summary was written in. */
   language: ContentLanguage;

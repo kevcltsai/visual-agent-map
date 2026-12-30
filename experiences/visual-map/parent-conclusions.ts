@@ -22,6 +22,12 @@ import type { Action, MapSession } from "./session/map-session";
 export const CONCLUDE_MIN_NEW = 5;
 export const IDLE_CHECK_MS = 500;
 
+/** A card before and after its points were written. */
+export interface PointsChange {
+  id: string;
+  before: Note;
+  after: Note;
+}
 export interface ParentConclusionsHost {
   session(): MapSession;
   aiCalls(): AiCalls;
@@ -38,6 +44,8 @@ export interface ParentConclusionsHost {
     sink: (entry: Action) => void,
     read?: Note
   ) => Promise<"written" | "discarded">;
+  /** Other points of the same sentence and text are nothing new for the cards built on these: their marks follow, also in the undo. */
+  pointsChanged(step: Action, changes: readonly PointsChange[]): Promise<Action>;
   /** An AI run or a merge holds the card, or it stands on a tab. */
   held(node: MapNode): boolean;
   /** The AI may not write the card (AI lock, an old argument map). */

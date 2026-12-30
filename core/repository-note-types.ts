@@ -152,6 +152,8 @@ export type NotePatch = Partial<
   researchChecked?: true | "part" | "own" | "own-part" | "same" | null;
   /** Write-only: the AI's longer preview, stored as an auto-written preview (never `manual`). */
   autoPreview?: string;
+  /** Write-only: the points of `summary` were written from `detail` of this same write; the repository marks them (`pointsFrom`) on the saved texts. */
+  pointsRead?: true;
   /** Write-only: the passages a proofread changed. A preview that holds more than the summary keeps its content and takes the same changes. */
   previewEdits?: ReadonlyArray<{ old: string; new: string }>;
   /**

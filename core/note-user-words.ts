@@ -6,7 +6,15 @@ import { stringifyYaml } from "obsidian";
 import type { ContentLanguage } from "../i18n";
 import { programStampRaw } from "./book-pipeline/body-integrity";
 import { detailBlockOf, replaceDetailBlock } from "./book-pipeline/note-sections";
-import { DETAIL_AI_HASH_KEY, patchSummaryHashes, readDetailAiHash, readSummaryHashes } from "./detail-ai-hash";
+import { keepsTheirPoints } from "./card-points-reply";
+import {
+  DETAIL_AI_HASH_KEY,
+  patchSummaryHashes,
+  readDetailAiHash,
+  readSummaryHashes,
+  SUMMARY_MANUAL,
+  SUMMARY_TEXT_HASH_KEY
+} from "./detail-ai-hash";
 import { keepFrontmatterFormatting } from "./rename-link-guard";
 import { frontmatter } from "./repository-frontmatter";
 import { detailWithOpenItems, noteTitle, section } from "./repository-note-body";
@@ -128,7 +136,10 @@ export class NoteUserWords {
     return this.keptIn(path, content, next, patch, asked.kept ? { kept: asked.kept } : {}, newSummary);
   }
 
-  /** Notes down whose the conclusion is that `patch` wrote over the one of `content`. */
+  /**
+   * Notes down whose the conclusion is that `patch` wrote over the one of `content`. Every write of a note comes past here, so points the
+   * user wrote stay theirs whichever way an AI changed the sentence over them and copied them.
+   */
   stampSummary(fm: Record<string, unknown>, patch: NotePatch, content: string, saved: () => string): void {
     patchSummaryHashes(
       fm,
@@ -136,6 +147,9 @@ export class NoteUserWords {
       () => this.summaryIn(content),
       () => this.summaryIn(saved())
     );
+    if (!patch.aiDetail || patch.summary === undefined || patch.summaryTextHash !== undefined) return;
+    const was = this.writtenIn("", content);
+    if (keepsTheirPoints(was, this.summaryIn(saved()))) fm[SUMMARY_TEXT_HASH_KEY] = SUMMARY_MANUAL;
   }
 
   private summaryIn(raw: string): string {

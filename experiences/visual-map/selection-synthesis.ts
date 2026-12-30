@@ -203,7 +203,8 @@ export class SelectionSynthesisRun {
           addCharts: true,
           // From the chat, in the user's own words: they may ask to check the cards.
           ...(runOptions.onAnswer ? { extraRequest: true as const } : {}),
-          notePreview: true
+          notePreview: true,
+          cardPoints: true
         };
         return draftContext;
       },

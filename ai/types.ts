@@ -238,6 +238,11 @@ export interface TaskContext {
    * never asks for it, whatever this says.
    */
   notePreview?: true;
+  /**
+   * Trusted (never serialized): the reply writes the points on the right of the card beside its text (core/card-points-reply.ts). Only with
+   * `notePreview`, and absent where the user wrote those points.
+   */
+  cardPoints?: true;
   /** Trusted: the run carries a request of the user's own beside the topic, which may be to check the cards: the reply then has a field for that answer. */
   extraRequest?: true;
   /** internal: this request is the single count repair. */
@@ -305,6 +310,8 @@ export interface AiResult {
   chosenPictures?: ChosenPicture[];
   /** The reply's optional longer preview (only when the request asked for it and it is non-empty text); absent otherwise. */
   preview?: string;
+  /** The list in `summary` is the points of `detail`, written in the same reply (core/card-points-reply.ts). */
+  cardPoints?: true;
   /**
    * Web searches and page fetches the provider made for this answer. Set only on a standard research (Research mode);
    * 0 means it answered without the web. Absent on every other result.

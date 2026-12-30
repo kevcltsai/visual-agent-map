@@ -1,10 +1,18 @@
 import { isLightResearch } from "../../../ai/task-policy";
-import { checkAnswerWanted, deepSummaryWanted, summaryBase } from "./prompt-policy";
+import { cardPoints, pointsIn, withCardPoints } from "../../card-points-reply";
+import { summaryLead } from "../../deep-summary";
+import {
+  cardPointsWanted,
+  checkAnswerWanted,
+  deepSummaryWanted,
+  previewCoversExistingNote,
+  summaryBase
+} from "./prompt-policy";
 import type { AiResult, TaskContext } from "../../../ai/types";
 import type { ContentLanguage } from "../../../i18n";
 import type { AiProviderId } from "../../../ai/providers/provider";
 import type { StepDefinition } from "../../step-runner";
-import { parseAiResult } from "./parse";
+import { extractJsonObject, parseAiResult } from "./parse";
 import { uncheckedResult } from "../../checked-claims";
 import { taskPrompt } from "./render";
 
@@ -60,7 +68,21 @@ export function createTaskStep(id: string, schema: unknown): StepDefinition<Task
         checkAnswerWanted(input.context),
         input.context.uncheckedPoints
       );
-      return input.context.researchMode === "local" ? result : uncheckedResult(result, input.context);
+      const said = cardPointsWanted(input.context) ? withPoints(result, raw, input.context) : result;
+      return input.context.researchMode === "local" ? said : uncheckedResult(said, input.context);
     }
   };
+}
+
+/** The reply with its points under the summary. A reply without any keeps its summary. */
+function withPoints(result: AiResult, raw: string, context: TaskContext): AiResult {
+  const { points } = JSON.parse(extractJsonObject(raw)) as { points?: unknown };
+  const good = cardPoints(pointsIn(points), {
+    title: context.title,
+    lead: summaryLead(result.summary),
+    // Only new findings came back: the note they join is read too.
+    text: previewCoversExistingNote(context) ? `${context.detail}\n${result.detail}` : result.detail
+  });
+  const summary = withCardPoints(result.summary, good);
+  return summary === result.summary ? result : { ...result, summary, cardPoints: true };
 }

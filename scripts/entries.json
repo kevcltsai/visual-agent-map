@@ -39,6 +39,11 @@
           "why": "several cards at once: the window says what it takes before it starts"
         },
         {
+          "entry": "再研究",
+          "kind": "asks",
+          "why": "a card whose quick research failed is done again at once; one that came out but found no web page opens the window, as there is a text to decide about"
+        },
+        {
           "entry": "chat:research_standard",
           "kind": "scope",
           "why": "one card or many; the user's words in the message (pictures, sources) go with that run only; a card asked for together with the cards below it is written from them (chat-research-run.ts, quickPlan)"
@@ -277,7 +282,7 @@
         {
           "entry": "outline import",
           "kind": "asks",
-          "why": "the outline is shown for review before it goes on the map"
+          "why": "the outline is shown for review before it goes on the map, so it may be several levels at once"
         }
       ],
       "test": [

@@ -69,12 +69,17 @@ async function route(item, language = 'en') {
   const node = item.target(h);
   node.title = node === h.root ? 'Root' : 'Kid1';
   h.kidReply = () => h.reply;
+  // A batch marks its cards without waiting for it (`aligned-to`, a write of its own): the chart step of the real app comes an AI
+  // call later, so the run here is over only when the marks are written too.
+  const marks = [], alignment = h.view.treeAlignment, mark = alignment.markAligned.bind(alignment);
+  alignment.markAligned = (...args) => { const done = mark(...args); marks.push(done); return done; };
   h.ai = async name => {
     h.reply = reply(name);
     // Research all plans only cards still to do: every run finds the map as a new one.
     if (item.research) for (const note of h.view.notes.values()) note.status = 'idea';
     h.asks.length = 0;
     await h.run();
+    await Promise.all(marks);
     return askOf(h, node);
   };
   /** The undo step of the last run's write to this card, as the view made it. */
@@ -292,6 +297,10 @@ for (const item of [ROUTES[0], ROUTES[2]]) for (const mode of ['merge', 'top', '
       const h = await keepHarness({ detail: '', style: { updateMode: mode === 'top' ? 'top' : 'merge' } }), node = item.target(h);
       h.view.plugin.settings.planThenSearch = false;
       h.kidReply = () => h.reply;
+  // A batch marks its cards without waiting for it (`aligned-to`, a write of its own): the chart step of the real app comes an AI
+  // call later, so the run here is over only when the marks are written too.
+  const marks = [], alignment = h.view.treeAlignment, mark = alignment.markAligned.bind(alignment);
+  alignment.markAligned = (...args) => { const done = mark(...args); marks.push(done); return done; };
       h.reply = reply('AI-ONE');
       await h.repo.updateNote(h.kids[1].path, { summary: 'K', detail: 'K' });
       await h.repo.updateNote(node.path, { summary: 'HAND', detail: 'Mine, revenue 42M [r](https://old.example/r).\n\nMine two.' });
@@ -339,6 +348,10 @@ test('plain research on hand-written Detail without headings: the new findings g
   const h = await keepHarness({ detail: '', style: { updateMode: 'merge' } }), node = h.kids[0];
   h.view.plugin.settings.planThenSearch = false;
   h.kidReply = () => h.reply;
+  // A batch marks its cards without waiting for it (`aligned-to`, a write of its own): the chart step of the real app comes an AI
+  // call later, so the run here is over only when the marks are written too.
+  const marks = [], alignment = h.view.treeAlignment, mark = alignment.markAligned.bind(alignment);
+  alignment.markAligned = (...args) => { const done = mark(...args); marks.push(done); return done; };
   const record = h.view.noteRecord.recordNoteWrite.bind(h.view.noteRecord);
   h.view.noteRecord.recordNoteWrite = (path, ...rest) => { record(path, ...rest); if (path === node.path) h.entry = h.view.history.undoEntry; };
   await h.repo.updateNote(node.path, { summary: 'HAND', detail: 'Mine first.\n\nMy last paragraph.' });

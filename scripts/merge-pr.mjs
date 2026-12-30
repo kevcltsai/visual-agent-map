@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { failuresOfRun } from "./ci-repeat-failures.mjs";
 import { NOT_PRODUCT, fixedLines, unprovenBy } from "./fixed.mjs";
-import { checkerRefusal, readVerdicts, sameChange } from "./checker-pass.mjs";
+import { checkerRefusal, readVerdicts, sameChange, wayBack } from "./checker-pass.mjs";
 import { INVENTORY, beforeRefusal, goneRefusal } from "./screens.mjs";
 import { listedMarks } from "./wander/old-marks.mjs";
 
@@ -302,7 +302,7 @@ async function main(number, checkOnly) {
   const fixed = fixedLines(pr.body, files.some(file => !NOT_PRODUCT.test(file.filename)));
   if (fixed.why) return fixed.why;
   git("fetch", "-q", "origin", "main", `refs/pull/${number}/head`);
-  const unchecked = checkerRefusal(number, pr.head.sha, files.map(file => file.filename), readVerdicts(number), commit => sameChange(root, commit, pr.head.sha));
+  const unchecked = wayBack(root, pr.head.sha) ? "" : checkerRefusal(number, pr.head.sha, files.map(file => file.filename), readVerdicts(number), commit => sameChange(root, commit, pr.head.sha));
   if (unchecked) return unchecked;
 
   const since = new Date(Date.now() - 14 * 86400000).toISOString().slice(0, 10);

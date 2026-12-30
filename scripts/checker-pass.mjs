@@ -5,7 +5,8 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const DOCS = /^(docs\/.*\.md|(README|CHANGELOG|INSTALL)[^/]*\.md)$/;
+// The release channel is switched by the release process, which has its own checks.
+const DOCS = /^(docs\/.*\.md|(README|CHANGELOG|INSTALL)[^/]*\.md|release-channel\.json)$/;
 
 /** verdicts: { <commit>: "過" | "不過" }; same(commit): whether that commit changes the same as the head. Only a merge of main keeps it the same. */
 export function checkerRefusal(number, head, files, verdicts, same) {
@@ -16,6 +17,13 @@ export function checkerRefusal(number, head, files, verdicts, same) {
   if (said.includes("不過")) return "the checker did not pass this content. Repair it, push, and have it checked again";
   if (said.includes("過")) return "";
   return `${Object.keys(verdicts).length ? "the checker saw other content than this" : "no checker has passed it"}. ${ask}`;
+}
+
+/** Whether the head is, file for file, one of the last 50 states of main: a plain way back, which has to be quick when a release is stopped. */
+export function wayBack(repo, head) {
+  const git = (...args) => spawnSync("git", args, { cwd: repo, encoding: "utf8" });
+  const tree = git("rev-parse", `${head}^{tree}`), states = git("log", "-50", "--first-parent", "--format=%T", "origin/main");
+  return !tree.status && !states.status && states.stdout.split("\n").includes(tree.stdout.trim());
 }
 
 /** null: the shared folder is not there. */

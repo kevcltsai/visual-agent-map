@@ -224,7 +224,7 @@ test('merge-pr: merges only an open PR into main with a green full run of its he
 });
 
 test('merge-pr: nothing merges without the pass of a checker on this very content', async () => {
-  const { checkerRefusal, readVerdicts, sameChange } = await mod('checker-pass.mjs');
+  const { checkerRefusal, readVerdicts, sameChange, wayBack } = await mod('checker-pass.mjs');
   const code = ['main.ts'], none = () => false;
   assert.match(checkerRefusal(7, 'h', code, {}, none), /no checker has passed it/);
   assert.equal(checkerRefusal(7, 'h', code, { h: '過' }, none), '');
@@ -251,6 +251,11 @@ test('merge-pr: nothing merges without the pass of a checker on this very conten
     git('checkout', '-q', 'main'); save('c.txt', 'three\n'); git('update-ref', 'refs/remotes/origin/main', 'main');
     git('checkout', '-q', 'work'); git('merge', '-q', '--no-edit', 'main'); const synced = git('rev-parse', 'HEAD');
     assert.equal(sameChange(dir, seen, synced), true, 'merging main keeps the pass');
+    assert.equal(wayBack(dir, synced), false);
+    git('checkout', '-q', 'main'); save('c.txt', 'worse\n'); git('update-ref', 'refs/remotes/origin/main', 'main');
+    git('revert', '--no-edit', 'HEAD'); assert.equal(wayBack(dir, 'HEAD'), true, 'a plain revert needs no checker');
+    save('d.txt', 'more\n'); assert.equal(wayBack(dir, 'HEAD'), false, 'a revert with something added does');
+    git('checkout', '-q', 'work');
     assert.equal(sameChange(dir, seen, save('b.txt', 'changed\n')), false, 'a later change needs a new one');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

@@ -223,6 +223,40 @@ test('merge-pr: merges only an open PR into main with a green full run of its he
   assert.match(refusal({ ...pr, base: { ref: 'other' } }, [green]), /into main/);
 });
 
+test('merge-pr: nothing merges without the pass of a checker on this very content', async () => {
+  const { checkerRefusal, readVerdicts, sameChange } = await mod('checker-pass.mjs');
+  const code = ['main.ts'], none = () => false;
+  assert.match(checkerRefusal(7, 'h', code, {}, none), /no checker has passed it/);
+  assert.equal(checkerRefusal(7, 'h', code, { h: '過' }, none), '');
+  assert.match(checkerRefusal(7, 'h', code, { h: '不過' }, none), /did not pass/);
+  assert.match(checkerRefusal(7, 'h', code, { old: '過' }, none), /other content/);
+  assert.equal(checkerRefusal(7, 'h', code, { old: '過' }, commit => commit === 'old'), '');
+  assert.match(checkerRefusal(7, 'h', code, { a: '過', b: '不過' }, () => true), /did not pass/);
+  assert.match(checkerRefusal(7, 'h', ['CLAUDE.md'], {}, none), /no checker/);
+  assert.equal(checkerRefusal(7, 'h', ['docs/a.md', 'README.md'], {}, none), '');
+  assert.match(checkerRefusal(7, 'h', code, null, none), /cannot be read/);
+  const { execFileSync } = require('node:child_process'), fs = require('node:fs'), path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'vam-checker-'));
+  try {
+    assert.equal(readVerdicts(7, dir), null);
+    fs.mkdirSync(path.join(dir, 'dcs/merges'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'dcs/since.json'), '{}');
+    assert.deepEqual(readVerdicts(7, dir), {});
+    fs.writeFileSync(path.join(dir, 'dcs/merges/visual-agent-map-7.json'), '{"h":"過"}');
+    assert.deepEqual(readVerdicts(7, dir), { h: '過' });
+    const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: dir, encoding: 'utf8' }).trim();
+    const save = (file, text) => { fs.writeFileSync(path.join(dir, file), text); git('add', file); git('commit', '-qm', file); return git('rev-parse', 'HEAD'); };
+    git('init', '-qb', 'main'); save('a.txt', 'one\n');
+    git('checkout', '-qb', 'work'); const seen = save('b.txt', 'two\n');
+    git('checkout', '-q', 'main'); save('c.txt', 'three\n'); git('update-ref', 'refs/remotes/origin/main', 'main');
+    git('checkout', '-q', 'work'); git('merge', '-q', '--no-edit', 'main'); const synced = git('rev-parse', 'HEAD');
+    assert.equal(sameChange(dir, seen, synced), true, 'merging main keeps the pass');
+    assert.equal(sameChange(dir, seen, save('b.txt', 'changed\n')), false, 'a later change needs a new one');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('merge-pr: a change that ran real AI names a complete sheet; an ordinary change needs none', async () => {
   const { usageRefusal } = await mod('merge-pr.mjs');
   const sheets = { '2026-12-26-try-tone': '', '2026-12-26-試語氣': '', '2026-12-26-half': '「上限」還沒填' };

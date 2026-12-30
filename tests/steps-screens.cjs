@@ -37,6 +37,10 @@ test('merge gate: what a screen showed is not taken away without the owner\'s ow
   const two = goneRefusal('Renamed: 按鈕：甲 | 按鈕：更多\nRenamed: 按鈕：乙 | 按鈕：更多', JSON.stringify({ 閱讀: ['按鈕：甲', '按鈕：乙'] }), JSON.stringify({ 閱讀: ['按鈕：更多'] }));
   assert.match(two, /1 item\(s\).*按鈕：乙/s, 'one new name does not stand in for two old ones');
   assert.match(says(points, { 文字頁: was.文字頁 }), /按鈕：分享/, 'a screen that is gone lost all it had');
+  const hide = (body, now) => goneRefusal(body, JSON.stringify({ 閱讀: ['按鈕：甲'], 設定: ['字：舊開關'] }), JSON.stringify({ 閱讀: [], 設定: now }));
+  assert.equal(hide('Hidden: 閱讀 | 按鈕：甲 | 字：顯示甲', ['字：舊開關', '字：顯示甲']), '', 'hidden behind a new setting');
+  assert.match(hide('Hidden: 閱讀 | 按鈕：甲 | 字：顯示甲', ['字：舊開關']), /are gone/, 'the setting is not there');
+  assert.match(hide('Hidden: 閱讀 | 按鈕：甲 | 字：舊開關', ['字：舊開關']), /are gone/, 'a setting that was there before');
   assert.match(goneRefusal('', JSON.stringify(was), null), /removes tests\/screen-inventory\.json/);
   assert.equal(goneRefusal('', null, JSON.stringify(now)), '');
 });

@@ -2003,7 +2003,7 @@ a.vam-link-scope.footnote-backref ~ a.footnote-backref { display: none; }
 .vam-view.is-notes-loading .vam-canvas-hint { display: none; }
 
 /* Progress line while the notes of an opened map are read: bottom left, above any status bar, never wider than the canvas. */
-.vam-view .vam-map-load-status { position: absolute; left: 12px; bottom: calc(10px + var(--vam-status-clearance, 0px)); z-index: 2; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-ui-smaller); color: color-mix(in srgb, var(--text-accent) 72%, var(--text-normal)); pointer-events: none; }
+.vam-view .vam-map-load-status { position: absolute; left: 12px; bottom: calc(10px + var(--vam-status-clearance, 0px)); z-index: 2; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-ui-smaller); padding: 2px 6px; border-radius: var(--radius-s); background: var(--background-primary); color: color-mix(in srgb, var(--text-accent) 72%, var(--text-normal)); pointer-events: none; }
 .vam-view .vam-map-load-status.is-lifted { bottom: calc(10px + var(--vam-load-lift, 0px) + var(--vam-status-clearance, 0px)); }
 
 /* Map search (Mod+F). */

@@ -149,3 +149,14 @@ test('the first copy of a map was cut off with Obsidian: the next start makes it
   h.notices[0].press(); await settle();
   assert.equal(h.contents.get(PATH), bareMap());
 });
+test('while Obsidian starts, the files it finds are not read at once (they would hold up the first map); the look after the start takes them', async () => {
+  const h = await harness(); const rescue = await h.start();
+  await h.fire('create', h.file);
+  assert.equal(h.timers.length, 0, 'found at the start');
+  await rescue.catchUp(h.isMap);
+  h.app.workspace.layoutReady = true;
+  await h.fire('create', h.file);
+  assert.equal(h.timers.length, 1, 'made later');
+  await h.write(''); await h.tick(); await h.tick();
+  assert.equal(h.notices.length, 1, 'the look after the start had taken a copy');
+});

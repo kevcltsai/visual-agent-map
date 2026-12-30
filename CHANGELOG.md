@@ -10,6 +10,10 @@
 - New setting "Link each note to its parent card" (Settings, Advanced, Mind map; off by default). Obsidian's graph then joins your cards the way the mind map does, instead of putting the map file in the middle. Older mind maps follow once you have moved VAM's data out of their notes; the window says how many there are.
 - Turning it on or off says first how many notes change. Your own words stay as they are, and turning it off takes the links out again.
 
+### Fixed
+
+- The first map and its cards open sooner in a vault whose files are slow to read, for example a synced folder or a network drive. While your maps are read, the tab says so. A card you drag meanwhile keeps its new place when you close the tab at once, and “Switch mind map” answers right away.
+
 ## [0.41.0] - 2026-12-30
 
 This version changes how AI writes for you: key points fit what each card needs, and research explains a card before comparing or judging.

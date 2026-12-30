@@ -3389,6 +3389,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.map_rescue_do_all": "全部救回",
   "ui.map_rescue_offers_0_1": "{0} 張心智圖的檔案壞了，打不開（{1}）。VAM 都留著完整內容。",
   "ui.map_rescue_done_0": "救回了 {0} 張心智圖。",
+  "ui.map_switch_waits_0": "還在讀取或儲存，完成後就會打開「{0}」。",
   "ui.settings_preview_size_desc": "滑鼠移到卡片時，預覽卡的大小。",
   "ui.settings_map_folder_desc_0": "在 {0}/ 底下。改名會連同既有檔案一起搬。",
   "ui.settings_advanced_name": "進階",

@@ -10,6 +10,7 @@ import type { SelectionState } from "../selection-state";
 import type { TopicSelection } from "../topic-selection";
 import type { TreeProofControl } from "../tree-proof-control";
 import { pictureReading } from "../picture-reading";
+import type { NoteLoading } from "../note-loading";
 import { LevelCards } from "./level-cards";
 import type { MapCamera } from "../map-camera";
 import type { LevelViewHost } from "./level-host";
@@ -17,6 +18,7 @@ import type { LevelViewHost } from "./level-host";
 export type ReadingPort = Pick<
   LevelViewHost,
   | "cards"
+  | "titleBefore"
   | "pictureOf"
   | "watchPictures"
   | "light"
@@ -42,6 +44,7 @@ export function readingPort(
     readonly cardMarks: CardMarks;
     readonly cardCoverLayer: CardCoverLayer;
     readonly mapCamera: Pick<MapCamera, "showAll" | "reveal">;
+    readonly noteLoading: Pick<NoteLoading, "preReadTitle">;
     readonly treeProof: Pick<TreeProofControl, "pictureTones" | "pictureTabs">;
   },
   mapCanvas: Pick<MapCanvas, "mapWindowIsActive" | "cardEls">,
@@ -55,6 +58,7 @@ export function readingPort(
   const { app } = view;
   return {
     cards: (...of) => new LevelCards(...of),
+    titleBefore: node => view.noteLoading.preReadTitle(node),
     pictures: () => pictureReading(app, view.treeProof.pictureTones, view.treeProof.pictureTabs),
     showAll: () => view.mapCamera.showAll(),
     pictureOf: node => {

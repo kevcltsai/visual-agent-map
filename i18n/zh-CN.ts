@@ -3389,6 +3389,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.map_rescue_do_all": "全部恢复",
   "ui.map_rescue_offers_0_1": "{0} 张思维导图的文件坏了，打不开（{1}）。VAM 都留着完整内容。",
   "ui.map_rescue_done_0": "恢复了 {0} 张思维导图。",
+  "ui.map_switch_waits_0": "还在读取或保存，完成后就会打开“{0}”。",
   "ui.settings_preview_size_desc": "鼠标移到卡片时，预览卡的大小。",
   "ui.settings_map_folder_desc_0": "在 {0}/ 下面。改名会连同既有文件一起搬。",
   "ui.settings_advanced_name": "高级",

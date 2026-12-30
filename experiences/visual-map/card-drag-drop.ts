@@ -184,7 +184,10 @@ export class CardDragDrop {
       const { x: dx, y: dy } = delta;
       // One change for the whole group, so one undo puts every card back.
       const edit = this.cardDrop.groupDropEdit(groupOrigins, dx, dy);
-      this.mapQueue.enqueueDrop(this.canvasHold.holdCanvas(() => this.mapWrite.mapChange(edit)));
+      this.mapQueue.enqueueDrop(
+        this.canvasHold.holdCanvas(() => this.mapWrite.mapChange(edit)),
+        () => this.mapWrite.laterPlaces(edit)
+      );
       return;
     }
     if (moved && (locked || pinned)) {
@@ -195,7 +198,8 @@ export class CardDragDrop {
       const dx = Math.round(position.x - origin.x),
         dy = Math.round(position.y - origin.y);
       this.mapQueue.enqueueDrop(
-        this.canvasHold.holdCanvas(() => this.canvasItemEdits.moveCanvasItem(rooted.id, dx, dy))
+        this.canvasHold.holdCanvas(() => this.canvasItemEdits.moveCanvasItem(rooted.id, dx, dy)),
+        () => this.mapWrite.laterPlaces(this.canvasItemEdits.itemMoved(rooted.id, dx, dy))
       );
     } else if (moved && landed) {
       // On a card: the dragged branch becomes its child; the picked cards stay picked.
@@ -211,7 +215,10 @@ export class CardDragDrop {
     } else if (moved) {
       paint();
       const edit = this.cardDrop.cardDropEdit(node.id, { ...position }, position.x + card.offsetWidth / 2);
-      this.mapQueue.enqueueDrop(this.canvasHold.holdCanvas(() => this.mapWrite.mapChange(edit)));
+      this.mapQueue.enqueueDrop(
+        this.canvasHold.holdCanvas(() => this.mapWrite.mapChange(edit)),
+        () => this.mapWrite.laterPlaces(edit)
+      );
     } else if (e.metaKey || e.ctrlKey) {
       // "Click A, then Cmd+click B" selects both; two or more picked cards is topic selection (the module decides).
       this.applySelectionChange(this.selection.cmdClick(node.id, { canMultiSelect: this.canSelectTopics() }));

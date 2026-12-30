@@ -3636,6 +3636,7 @@ export const en = {
   "ui.map_rescue_offers_0_1":
     "The files of {0} mind maps are damaged and cannot be opened ({1}). VAM kept the full content of each.",
   "ui.map_rescue_done_0": "{0} mind maps are back.",
+  "ui.map_switch_waits_0": "Still reading or saving. “{0}” opens right after.",
   "ui.settings_preview_size_desc": "Size of the preview card when you hover a card.",
   "ui.settings_map_folder_desc_0": "Inside {0}/. Renaming moves existing files too.",
   "ui.settings_advanced_name": "Advanced",

@@ -23,6 +23,7 @@ import { type PendingCard } from "./session/staged-edit";
 import { clone, type MapDocument, type MapNode } from "../../map-model";
 import { History, type FollowingMove } from "../../map-history";
 import { type Note, type NotePatch, type Repository, isPlaceholder } from "../../repository";
+import { isFolderCopy } from "../../core/folder-copy";
 import { justDoneOf } from "./just-done";
 import { followingMarks, keepLaterPreview, marksBack, previewBack } from "./note-undo";
 import { MapConflictModal } from "./modals";
@@ -260,6 +261,26 @@ export class MapWrite {
     change(map);
     await repo.saveMap(path, map, { preserveViewport: true });
     if (path === this.path) this.adoptSavedMap(map);
+  }
+  private late: { map: MapDocument; start: MapDocument; now: MapDocument; done: boolean } | null = null;
+  /**
+   * What a drop writes when its tab was closed before the notes were read: the places all drops so far gave, worked out while the cards
+   * still stand on the screen, for whatever in the file still stands where they found it. A copy that is only to be read stays as it is.
+   */
+  laterPlaces(edit: (map: MapDocument) => void): () => Promise<void> {
+    const { map, path } = this;
+    if (!map) return async () => {};
+    if (this.late?.map !== map) this.late = { map, start: clone(map), now: clone(map), done: false };
+    const { late } = this;
+    edit(late.now);
+    return async () => {
+      if (late.done) return;
+      late.done = true;
+      const { repo } = this.plugin;
+      const maps = (await repo.readableMaps()).map(item => ({ path: item.file.path, map: item.map }));
+      if (isFolderCopy(maps, path, card => !!this.app.vault.getAbstractFileByPath(card))) return;
+      await repo.updateMap(path, stored => movePlaces(stored, late.start, late.now));
+    };
   }
   /**
    * Moves cards because others grew: no undo step of its own, it goes with the step that made them grow. Going back (or forth)

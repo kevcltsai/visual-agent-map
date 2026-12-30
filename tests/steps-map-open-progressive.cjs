@@ -715,11 +715,15 @@ test('x (D1): the progress line is lifted above the zoom controls only when they
   view.contentEl.querySelector = sel => (sel === '.vam-zoom-controls' ? zoom : null);
   view.noteLoading.liftLoadStatus(el);
   assert.equal(classes.has('is-lifted'), true);
-  assert.equal(props.get('--vam-load-lift'), '44px');
+  assert.equal(props.get('--vam-load-lift'), '46px', 'its bottom 4px above the controls');
   zoom = { getBoundingClientRect: () => ({ left: 560, right: 748, top: 723, bottom: 763, height: 40 }) };
   view.noteLoading.liftLoadStatus(el);
   assert.equal(classes.has('is-lifted'), false, 'a wide canvas keeps the line at the bottom');
   assert.equal(props.get('--vam-load-lift'), '0px');
+  const help = { getBoundingClientRect: () => ({ left: 396, right: 500, top: 735, bottom: 763 }) };
+  view.contentEl.querySelector = sel => ({ '.vam-map-legend': help, '.vam-zoom-controls': zoom })[sel] ?? null;
+  view.noteLoading.liftLoadStatus(el);
+  assert.equal(props.get('--vam-load-lift'), '34px', 'nor does it stand behind the help buttons');
   const css = fs.readFileSync(nodePath.join(__dirname, '..', 'styles.css'), 'utf8');
   assert.ok(css.indexOf('.vam-view .vam-map-load-status.is-lifted') > 0 && css.indexOf('.vam-view .vam-map-load-status.is-lifted') < css.indexOf('/* Map search'));
   await finish();
@@ -858,4 +862,41 @@ test('R2: after a new layout, a picture still on its way is ordinary growth', as
   const { h, nextCardY } = await pictureOver('relaid', 231, h => { h.view.cardFit.heights.layOutAgain(); });
   assert.ok((await nextCardY()) >= 353);
   assert.ok(h.mutateCalls() > 0);
+});
+
+test('while Obsidian starts, the tab says it is there once the cards are drawn; later it waits for all of it', async () => {
+  const h = await harness(), { view } = h, { noteLoading } = view;
+  view.app.workspace.layoutReady = false;
+  const order = [];
+  const open = h.open().then(() => { order.push('read'); });
+  const shown = noteLoading.shown(open).then(() => { order.push('shown'); });
+  await tick();
+  assert.deepEqual(order, [], 'nothing to see yet');
+  fireFrame(); await shown;
+  assert.deepEqual(order, ['shown'], 'the notes are still being read');
+  assert.equal(noteLoading.notesLoading(), true, 'and nothing may be written until then');
+  h.release(0, 1, 2); await open;
+  view.app.workspace.layoutReady = true;
+  let end; const later = noteLoading.shown(new Promise(done => { end = done; })).then(() => { order.push('later'); });
+  await tick();
+  assert.deepEqual(order, ['shown', 'read']);
+  end(); await later;
+});
+
+test('a card dropped while reading keeps its place when the tab is closed at once: each drop counts, what moved since stays', async () => {
+  const h = await harness(), { view } = h;
+  const done = h.open();
+  await tick(); fireFrame();
+  const { path } = view, stored = JSON.parse(JSON.stringify(view.map)), [a, b, c] = stored.nodes;
+  view.plugin.repo.readableMaps = async () => [];
+  view.plugin.repo.updateMap = async (at, change) => { assert.equal(at, path); h.writes.push('late'); change(stored); };
+  const move = (id, x, y) => map => { Object.assign(map.nodes.find(node => node.id === id), { x, y }); };
+  const drop = edit => view.mapQueue.enqueueDrop(async () => { h.writes.push('drop'); }, () => view.mapWrite.laterPlaces(edit));
+  drop(move(a.id, 500, 600)); drop(move(b.id, 700, 800)); drop(move(a.id, 510, 610)); drop(move(c.id, 1, 2));
+  c.x = 9000;
+  view.closed = true; view.mapQueue.mapOpenEpoch++;
+  h.release(0, 1, 2);
+  await done; await h.chainDone();
+  assert.deepEqual(h.writes, ['late'], 'one write, not from the closed tab');
+  assert.deepEqual([a.x, a.y, b.x, b.y, c.x], [510, 610, 700, 800, 9000]);
 });

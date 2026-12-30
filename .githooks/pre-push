@@ -13,6 +13,11 @@ while read -r _local_ref local_sha remote_ref _remote_sha; do
     refs/heads/main|refs/tags/*)
       full=1
       commit=$(git rev-parse --verify "${local_sha}^{commit}" 2>/dev/null) || commit=""
+      version=${remote_ref#refs/tags/}
+      # A version tag is a release: only for a build already installed in the owner's Obsidian. A deleted tag has no commit.
+      if [ -n "$commit" ] && printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+        node scripts/check-owner-install.mjs "$version" "$commit" || exit 1
+      fi
       if [ -z "$commit" ] || ! run_id=$(sh scripts/find-green-ci-run.sh "$commit"); then
         reuse=0
       else

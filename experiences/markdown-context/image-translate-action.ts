@@ -376,6 +376,9 @@ export class ImageTranslateAction extends Component {
     embed: string,
     placement: Placement
   ): Promise<"ui.image_translate_replaced" | "ui.image_translate_added" | "ui.image_translate_appended"> {
+    // A card above may have been locked while the picture was made.
+    if (this.options.notes && (await this.options.notes().lockedAbove(note.path)))
+      throw new Error(t("ui.ai_locked_notice"));
     let outcome: "ui.image_translate_replaced" | "ui.image_translate_added" | "ui.image_translate_appended" =
       "ui.image_translate_appended";
     const edit = (text: string): string => {

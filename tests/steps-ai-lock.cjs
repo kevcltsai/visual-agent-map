@@ -1357,6 +1357,8 @@ test('an AI write to a card under a locked card changes nothing, whatever way it
   assert.equal(await repo.updateNoteGuarded(bottom.path, { summary: 'from the AI' }, { rejectAiCard: true }), 'discarded');
   assert.equal(await repo.updateNoteGuarded(bottom.path, { title: 'Renamed' }, { rejectAiLock: true }), 'discarded');
   assert.equal(await repo.updateNoteRawGuarded(bottom.path, text => `${text}AI`, { rejectAiCard: true }), 'discarded');
+  // The tone tabs' rewrite writes the raw text and only says it is AI's.
+  assert.equal(await repo.updateNoteRawGuarded(bottom.path, text => `${text}AI`, { expectedContent: before, byAi: true }), 'discarded');
   assert.equal(contents.get(bottom.path), before, 'byte for byte');
   assert.equal(await repo.updateNoteGuarded(bottom.path, { summary: 'mine' }), 'written');
 });

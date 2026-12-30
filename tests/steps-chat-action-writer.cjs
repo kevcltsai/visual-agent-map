@@ -52,6 +52,7 @@ function world(options = {}) {
       },
       // What a file edit keeps of the user's words is the repository's to say (steps-user-words-paths.cjs).
       userWords: { inEdit: (_path, _content, next) => next },
+      lockedAbove: async () => false,
       writeTopicAppearance: async (path, change) => log('writeTopicAppearance', path, plain(change))
     }
   };

@@ -820,14 +820,14 @@ export class Repository {
     options: { expectedContent?: string; authorize?: () => boolean; rejectAiCard?: boolean; byAi?: boolean } = {}
   ): Promise<"written" | "discarded"> {
     const { expectedContent, authorize, rejectAiCard, byAi } = options;
-    const above = !!options.rejectAiCard && (await this.lockedAbove(path));
+    const above = !!(rejectAiCard || byAi) && (await this.lockedAbove(path));
     let outcome: "written" | "discarded" = "written";
     await this.app.vault.process(this.file(path), content => {
       const locked = () => above || readAiLocked(frontmatter(content));
       if (
         rejectAiCard
           ? aiTextWriteBlocked(content, expectedContent, () => !authorize || authorize(), locked)
-          : (expectedContent !== undefined && content !== expectedContent) || (authorize && !authorize())
+          : above || (expectedContent !== undefined && content !== expectedContent) || (authorize && !authorize())
       ) {
         outcome = "discarded";
         return content;

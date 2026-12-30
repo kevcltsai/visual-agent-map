@@ -715,7 +715,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   /** A card note as the picture-book runner reads it (fields, text and the raw file). */
   private async readBookCard(path: string): Promise<PipelineCard> {
     const { note, content: raw } = await this.repo.readNoteSnapshot(path);
-    return bookCardOf(path, note, raw);
+    return { ...bookCardOf(path, note, raw), ...((await this.repo.lockedAbove(path)) && { aiLocked: true }) };
   }
   /** Every markdown view that has this note open (any mode), as the write coordinator edits it. */
   private openMarkdownViews(path: string): OpenNoteView[] {

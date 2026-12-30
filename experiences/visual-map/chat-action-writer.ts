@@ -713,6 +713,8 @@ export class ChatActionWriter {
           return skipped("ui.map_chat_skip_attached_read_only");
         let source = await this.ports.readChatFile(action.path);
         if (!source) return skipped("ui.map_chat_skip_file_missing");
+        // A card of any map under a locked one (the note of this map's own cards is refused before).
+        if (editKey && (await this.plugin.repo.lockedAbove(editKey))) return skipped("ui.ai_locked_notice");
         if (isMdStale(hashes, action.path, source.text)) return skipped("ui.map_chat_skip_stale");
         // The colours of a new diagram go. Those of one the edit works on are the user's: it is judged as it is, below.
         const replace = hasDiagramColors(action.find) ? action.replace : dropMermaidColors(action.replace);

@@ -134,3 +134,14 @@ test('a complete book reads in order: chapters added without a place follow the 
   const skipped = B.simulateStructure(input, [move('z', undefined, 'a'), add('n1', { after: 'z' })], new Set(['B']), { closers: new Set(['z']) });
   assert.deepEqual([skipped.applied.length, skipped.rejected.length], [1, 0], 'what is left out is not reported as refused');
 });
+
+test('a structure change adds and moves nothing under an AI locked card', () => {
+  const nodes = [{ id: 'B', parentId: null, title: 'Book' }, { id: 'A1', parentId: 'B', title: 'One' }, { id: 'A2', parentId: 'B', title: 'Two' }, { id: 'S', parentId: 'A2', title: 'Sec' }];
+  const locked = new Set(['A1', 'inside:A1']);
+  const sim = B.simulateStructure({ rootId: 'B', nodes }, [
+    { id: 'a', kind: 'add', ref: 'n1', parent: 'A1', title: 'New', reason: '' },
+    { id: 'm', kind: 'move', card: 'S', parent: 'A1', reason: '' }
+  ], locked);
+  assert.equal(sim.rejected.map(r => r.code).join(), 'locked,locked');
+  assert.equal(JSON.stringify(sim.result), JSON.stringify(nodes));
+});

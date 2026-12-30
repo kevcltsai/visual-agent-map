@@ -1249,7 +1249,8 @@ export const en = {
   "ui.card_menu_more": "More",
   "ui.book_card_menu": "Picture book",
   "ui.ai_running_ai": "AI running…",
-  "ui.ai_locked_notice": 'Card is locked; AI will not change it. To let AI change it, click "Locked" on the card',
+  "ui.ai_locked_notice":
+    'Card is locked; AI will not change it. A lock also holds for every card under it; to let AI change it, click "Locked" on the locked card',
   "ui.ai_lock": "AI lock",
   "ui.ai_lock_toggle": "Lock from AI",
   "ui.ai_lock_hint":
@@ -1261,7 +1262,8 @@ export const en = {
   "ui.ai_locked_some_0_1": "{0} of {1} locked",
   "ui.card_action_off_notes_loading": "Notes are still loading",
   "ui.card_action_off_merging": "This card is being merged; try again when it finishes",
-  "ui.card_action_off_ai_lock": 'This card is locked from AI; click "Locked" on the card to unlock it',
+  "ui.card_action_off_ai_lock":
+    'This card, or a card above it, is locked from AI; click "Locked" on the locked card to unlock it',
   "ui.card_action_off_book_lock": "The picture book is running on this mind map; try again when it stops",
   "ui.card_action_off_presentation": "Not available during a presentation",
   "ui.card_action_off_multi_select": "Not available while selecting several cards",

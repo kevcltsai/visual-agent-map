@@ -35,8 +35,8 @@ test('helper: nothing locked never blocks', () => {
 
 test('helper: a locked target refuses every op; write and addChild look only at the target', () => {
   for (const op of ['write', 'addChild', 'remove', 'move']) assert.equal(lock.aiLockBlock(op, ['a'], tree(), notesOf(['a'])), 'locked', op);
-  assert.equal(lock.aiLockBlock('write', ['a1'], tree(), notesOf(['a'])), null, 'a locked parent does not lock its child note');
-  assert.equal(lock.aiLockBlock('addChild', ['a1'], tree(), notesOf(['a'])), null);
+  for (const op of ['write', 'addChild']) assert.equal(lock.aiLockBlock(op, ['a1'], tree(), notesOf(['root'])), 'locked', 'a lock holds for every card under the locked one');
+  assert.equal(lock.aiLockBlock('write', ['c'], tree(), notesOf(['root'])), null, 'another tree is not under it');
 });
 
 test('helper: removing or moving a direct child of a locked topic is refused', () => {
@@ -1335,4 +1335,28 @@ test('1-ii refuse: a card that became an AI card on disk after the view cached i
   await assert.rejects(h.view.titleSuggest.resolveTitleSuggestion(h.rowOf(a), null));
   assert.equal(JSON.stringify([...h.contents]), before, 'the AI card bytes are unchanged');
   assert.equal(h.view.history.canUndo, false);
+});
+
+test('an AI write to a card under a locked card changes nothing, whatever way it comes; the user still writes', async () => {
+  const { repo, contents } = fixture('zh-TW');
+  const MAP_PATH = 'Agent Workspace/Topics/map-a/Map.md';
+  const mapDoc = { id: 'map-a', title: 'A', version: 1, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } };
+  repo.settings = { ...DEFAULT_SETTINGS };
+  await repo.ensureTopicFolders('Agent Workspace/Topics/map-a');
+  let parent = null;
+  for (const title of ['Top', 'Middle', 'Bottom']) {
+    const node = await repo.createNote(title, 'gpt-6-luna', mapDoc, MAP_PATH, 'workspace');
+    Object.assign(node, { parentId: parent, x: 0, y: 0 });
+    mapDoc.nodes.push(node); parent = node.id;
+  }
+  await repo.app.vault.create(MAP_PATH, core.serializeMap(mapDoc));
+  const [top, , bottom] = mapDoc.nodes;
+  await repo.writeAiLocked(top.path, true);
+  const before = contents.get(bottom.path);
+  assert.equal(await repo.lockedAbove(bottom.path), true);
+  assert.equal(await repo.updateNoteGuarded(bottom.path, { summary: 'from the AI' }, { rejectAiCard: true }), 'discarded');
+  assert.equal(await repo.updateNoteGuarded(bottom.path, { title: 'Renamed' }, { rejectAiLock: true }), 'discarded');
+  assert.equal(await repo.updateNoteRawGuarded(bottom.path, text => `${text}AI`, { rejectAiCard: true }), 'discarded');
+  assert.equal(contents.get(bottom.path), before, 'byte for byte');
+  assert.equal(await repo.updateNoteGuarded(bottom.path, { summary: 'mine' }), 'written');
 });

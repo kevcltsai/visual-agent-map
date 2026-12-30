@@ -636,6 +636,38 @@ export class Repository {
     return false;
   }
 
+  /** True when a card above the card of this note is AI locked: the lock holds for everything under a locked card. */
+  async lockedAbove(path: string): Promise<boolean> {
+    // The map is the Map.md of a folder above the note: found by path, so a broken note elsewhere stops nothing.
+    for (let folder = path; folder.includes("/"); ) {
+      folder = folder.slice(0, folder.lastIndexOf("/"));
+      const file = this.app.vault.getAbstractFileByPath(`${folder}/Map.md`);
+      if (!(file instanceof TFile)) continue;
+      let map: MapDocument;
+      try {
+        map = await this.readMap(file.path);
+      } catch {
+        continue;
+      }
+      const byId = new Map(map.nodes.map(node => [node.id, node]));
+      const managed = managedNodeIds(map);
+      const seen = new Set<string>();
+      let up = byId.get(map.nodes.find(node => node.path === path)?.parentId ?? "");
+      for (; up && !seen.has(up.id); up = byId.get(up.parentId ?? "")) {
+        seen.add(up.id);
+        if (managed.has(up.id)) return true;
+        const above = this.app.vault.getAbstractFileByPath(up.path);
+        if (!(above instanceof TFile)) continue;
+        try {
+          if (readAiLocked(frontmatter(await this.app.vault.cachedRead(above)))) return true;
+        } catch {
+          /* Properties that do not parse read as unlocked, as on the card itself. */
+        }
+      }
+    }
+    return false;
+  }
+
   async readNote(path: string, map?: MapDocument, ctx?: NoteReadContext): Promise<Note> {
     const held = this.pendingNotes.text(path);
     if (held !== undefined) return this.parseNote(path, held, map, ctx);
@@ -773,11 +805,12 @@ export class Repository {
   ): Promise<"written" | "discarded"> {
     const { expectedContent, authorize, finalize, rejectAiCard, rejectAiLock, ...writeOptions } = options;
     if (rejectAiCard) writeOptions.words = "unsure";
+    const above = !!(rejectAiCard || rejectAiLock) && (await this.lockedAbove(path));
     let outcome: "written" | "discarded" = "written";
     await this.app.vault.process(this.file(path), content => {
       if (
         rejectAiCard || rejectAiLock
-          ? this.aiWriteBlocked(content, expectedContent, () => !authorize || authorize(content))
+          ? this.aiWriteBlocked(content, expectedContent, () => !authorize || authorize(content), above)
           : (expectedContent !== undefined && content !== expectedContent) || (authorize && !authorize(content))
       ) {
         outcome = "discarded";
@@ -810,11 +843,12 @@ export class Repository {
     options: { expectedContent?: string; authorize?: () => boolean; rejectAiCard?: boolean; byAi?: boolean } = {}
   ): Promise<"written" | "discarded"> {
     const { expectedContent, authorize, rejectAiCard, byAi } = options;
+    const above = !!options.rejectAiCard && (await this.lockedAbove(path));
     let outcome: "written" | "discarded" = "written";
     await this.app.vault.process(this.file(path), content => {
       if (
         rejectAiCard
-          ? this.aiWriteBlocked(content, expectedContent, () => !authorize || authorize())
+          ? this.aiWriteBlocked(content, expectedContent, () => !authorize || authorize(), above)
           : (expectedContent !== undefined && content !== expectedContent) || (authorize && !authorize())
       ) {
         outcome = "discarded";
@@ -862,7 +896,12 @@ export class Repository {
    * caller's run still owns the write, the note is not `ai-locked` now, and it is still the text the caller read. The
    * The AI-card refusal stays in `admitAiWriter`, which throws its own message.
    */
-  private aiWriteBlocked(content: string, expectedContent: string | undefined, owned: () => boolean): boolean {
+  private aiWriteBlocked(
+    content: string,
+    expectedContent: string | undefined,
+    owned: () => boolean,
+    above: boolean
+  ): boolean {
     // Same order as before: the content check first, so `authorize` only runs on the text the caller read.
     if (
       aiWriteGate({
@@ -871,7 +910,7 @@ export class Repository {
       }).length
     )
       return true;
-    return aiWriteGate({ owned: owned(), aiLocked: readAiLocked(frontmatter(content)) }).length > 0;
+    return aiWriteGate({ owned: owned(), aiLocked: above || readAiLocked(frontmatter(content)) }).length > 0;
   }
 
   /**

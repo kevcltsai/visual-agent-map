@@ -52,6 +52,8 @@ export interface RunRepository {
   isDisposed?(): boolean;
   /** Whether the note file is still at this path (a card taken off the map while the AI ran is not). */
   hasNote?(path: string): boolean;
+  /** A card above this one is AI locked. */
+  lockedAbove?(path: string): Promise<boolean>;
   readNote(path: string, map?: MapDocument): Promise<Note>;
   /** Whether a link target written in the note at `fromPath` is a file of the vault; without it no local picture can be confirmed. */
   linkedFileExists?(target: string, fromPath: string): boolean;

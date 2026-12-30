@@ -24,6 +24,8 @@ export interface ImageTranslateOptions {
   saveImage: (dataUrl: string, notePath: string, name: string) => Promise<string>;
   /** Closed-file writes go through the Repository-guarded vault when given (a legacy AI card refuses there too). */
   processNote?: (file: TFile, edit: (text: string) => string) => Promise<unknown>;
+  /** A card above this note's card is AI locked. */
+  lockedAbove?: (notePath: string) => Promise<boolean>;
 }
 
 interface ImageTarget {
@@ -292,7 +294,7 @@ export class ImageTranslateAction extends Component {
     } catch {
       /* No editor text: the write checks the note again. */
     }
-    if (noteTextAiLocked(text, parseYaml)) {
+    if (noteTextAiLocked(text, parseYaml) || (await this.options.lockedAbove?.(target.path))) {
       new Notice(t("ui.ai_locked_notice"));
       return;
     }

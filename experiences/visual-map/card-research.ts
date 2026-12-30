@@ -356,7 +356,7 @@ export class CardResearchRun {
     const { note, used, styleLabel, treeRefs } = prelude;
     let context = prelude.context;
     // AI lock: a locked topic is refused before anything is written or any AI call is made.
-    if (note.aiLocked) {
+    if (note.aiLocked || (await repo.lockedAbove?.(path))) {
       handle.release();
       return notStarted(t("ui.ai_locked_notice"));
     }

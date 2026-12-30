@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,7 +10,7 @@ import { enterHeavy, keepProfile, refuseLocalFullRun } from "./heavy-lock.mjs";
 export { focusAction };
 import { copyShared, createTestVault, ensureSourceSelectionFixture } from "./create-onboarding-test-vault.mjs";
 import { applyProviderGuard, parseLive, withRecording, withSheet } from "./provider-guard.mjs";
-import { assertOwnerIdle, ownerHoldsExpression, ownerReasons, ownerRunningWork, recordBusyReasons, runningWorkExpression, QUIET_MS, waitOwnerIdle, WAIT_IDLE_TIMEOUT_MS } from "./owner-idle.mjs";
+import { assertOwnerIdle, ownerConfirmedExpression, ownerHoldsExpression, ownerReasons, ownerRunningWork, ownerUndoExpression, recordBusyReasons, undoMapPaths, QUIET_MS, waitOwnerIdle, WAIT_IDLE_TIMEOUT_MS } from "./owner-idle.mjs";
 import { queueOwnerInstall, queuedInstallBlocked } from "./owner-install-queue.mjs";
 import { connectCdp } from "./obsidian-cdp.mjs";
 import { sourceFingerprint } from "./candidate-id.mjs";
@@ -300,13 +300,23 @@ function installedObsidianRuntime() {
 // so the enabled list on disk is untouched) reads main.js from disk again: a new plugin instance is the proof (the manifest version is read at
 // startup and is the same across builds, so it proves nothing). A plugin the owner switched off is left off. No window is focused.
 export const reloadPluginExpression = `(async()=>{const id="visual-agent-map";if(!app.plugins.enabledPlugins.has(id))return {enabled:false};const before=app.plugins.plugins[id];await app.plugins.disablePlugin(id);await app.plugins.enablePlugin(id);const after=app.plugins.plugins[id];return {enabled:true,reloaded:!!after&&after!==before}})()`;
-export async function reloadRunningPlugin(vault, connect = connectCdp) {
+/** The reload, only if nothing holds it at that very moment: asked and done in one call, so that no typing can start in between. */
+export const guardedReload = guard => (guard ? `(${guard}).length?{held:true}:(${reloadPluginExpression})` : reloadPluginExpression);
+const HELD_TRIES = 3;
+export async function reloadRunningPlugin(vault, connect = connectCdp, { guard = null, beforeReload = () => {}, waitIdle = () => {} } = {}) {
   let cdp;
   // macOS keeps Obsidian running after its last window closes; the installed files load when a window opens, so that is not a failure.
   try { cdp = await connect(vault); }
   catch (error) { if (/No Obsidian main window/.test(error.message)) return { enabled: true, window: false }; throw error; }
   let result;
-  try { result = await cdp.evaluate(reloadPluginExpression); } finally { cdp.close(); }
+  try {
+    for (let tries = 0; tries < HELD_TRIES; tries++) {
+      waitIdle();
+      beforeReload();
+      result = await cdp.evaluate(guardedReload(guard));
+      if (!result?.held) break;
+    }
+  } finally { cdp.close(); }
   if (result?.enabled === false) return result;
   if (!result?.reloaded) throw new Error(`The new build is installed, but the running Obsidian did not load it (${JSON.stringify(result)}): the old plugin is still running. Reload the plugin or restart Obsidian.`);
   return result;
@@ -341,14 +351,47 @@ export function ownerHolds(vault, { running = ownerRunningWork, isOpen = vaultOp
   if (!isOpen(vault)) return reasons;
   try { return [...reasons, ...viaCli(vault)]; } catch { return reasons; }
 }
-export function reloadOwnerObsidian(vault, { isOpen = vaultOpenInObsidian, cliExists = () => existsSync(obsidianCliPath), runCli = runObsidianCli, waitIdle = () => {} } = {}) {
+/** The open maps of the owner's Obsidian that could still undo, asked on both ways in. `unknown` when neither could be asked. */
+export function ownerUndoMaps(vault, { probe = spawnSync, isOpen = vaultOpenInObsidian, runCli = runObsidianCli } = {}) {
+  const names = [];
+  let unknown = false;
+  const own = probe(process.execPath, [fileURLToPath(new URL("owner-idle.mjs", import.meta.url)), vault, "--undo"], { encoding: "utf8", timeout: 30_000 });
+  try { names.push(...JSON.parse(own.stdout)); } catch { unknown = true; }
+  if (isOpen(vault)) {
+    const result = runCli([`vault=${basename(vault)}`, "eval", `code=${ownerUndoExpression}`]);
+    try { names.push(...JSON.parse(/\[[^\]]*\]/.exec(result.stdout)[0])); } catch { unknown = true; }
+  }
+  return { maps: undoMapPaths(names), unknown };
+}
+/**
+ * A reload takes undo away, so before an install the folders of the maps that could undo (the file alone for a map that has no folder of
+ * its own) are copied beside the vault. It keeps them as they are now: what undo would have brought back is not in the copy.
+ */
+export function backUpUndoMaps(vault, maps, stamp) {
+  if (!maps.length) return null;
+  const to = join(dirname(vault), `vam-undo-backup-${stamp}`);
+  for (const map of maps) {
+    const own = basename(map) === "Map.md" && dirname(map) !== "." ? dirname(map) : map;
+    if (resolve(vault, own) === resolve(vault) || !resolve(vault, own).startsWith(`${resolve(vault)}/`)) throw new Error(`Cannot back up ${map}: not a map folder inside the vault.`);
+    if (!existsSync(join(vault, own))) continue; // the map is gone from disk: nothing to keep
+    mkdirSync(dirname(join(to, own)), { recursive: true });
+    cpSync(join(vault, own), join(to, own), { recursive: true });
+  }
+  return to;
+}
+export function reloadOwnerObsidian(vault, { isOpen = vaultOpenInObsidian, cliExists = () => existsSync(obsidianCliPath), runCli = runObsidianCli, waitIdle = () => {}, guard = null, beforeReload = () => {} } = {}) {
   if (!isOpen(vault)) return { open: false };
-  waitIdle(); // files were replaced before this point: work that started since then finishes first
-  if (!cliExists()) throw notReloaded(`${obsidianCliPath} not found`);
-  const result = runCli([`vault=${basename(vault)}`, "eval", `code=${reloadPluginExpression}`]);
-  if (result.error || result.status !== 0) throw notReloaded((result.error?.message || result.stderr || result.stdout || `exit ${result.status}`).trim().split("\n")[0]);
-  let parsed;
-  try { parsed = JSON.parse(/\{[^{}]*\}/.exec(result.stdout)?.[0]); } catch { /* reported below */ }
+  let result, parsed;
+  for (let tries = 0; tries < HELD_TRIES; tries++) {
+    waitIdle(); // files were replaced before this point: work that started since then finishes first
+    if (!cliExists()) throw notReloaded(`${obsidianCliPath} not found`);
+    beforeReload();
+    result = runCli([`vault=${basename(vault)}`, "eval", `code=${guardedReload(guard)}`]);
+    if (result.error || result.status !== 0) throw notReloaded((result.error?.message || result.stderr || result.stdout || `exit ${result.status}`).trim().split("\n")[0]);
+    parsed = undefined;
+    try { parsed = JSON.parse(/\{[^{}]*\}/.exec(result.stdout)?.[0]); } catch { /* reported below */ }
+    if (!parsed?.held) break;
+  }
   if (parsed?.enabled === false) return { open: true, enabled: false };
   if (parsed?.reloaded !== true) throw notReloaded(`no reloaded:true in ${JSON.stringify(result.stdout.trim().slice(0, 200))}`);
   return { open: true, enabled: true, reloaded: true };
@@ -821,7 +864,7 @@ export function main(args = process.argv.slice(2)) {
       // The install waits in a detached process until the owner's Obsidian has been quiet for a while, and this run ends at once.
       const result = queueOwnerInstall({ root });
       recordDevEvent("owner-install-queued", 0, "ok", { commit: result.commit });
-      process.stdout.write(`${JSON.stringify(result, null, 2)}\nThe install is queued. It lands once the owner's Obsidian was not in use and had no unfinished work, waiting plan or fresh undo for 5 minutes (log above).\n`);
+      process.stdout.write(`${JSON.stringify(result, null, 2)}\nThe install is queued. It lands once the owner's Obsidian had no unfinished work, waiting plan, typed words or open window for 30 seconds (log above).\n`);
       return;
     }
     if (ownerIdleConfirmed) process.stdout.write("--owner-idle-confirmed: skipping the owner-idle check (only after the owner said 「可以裝」).\n");
@@ -848,20 +891,35 @@ export function main(args = process.argv.slice(2)) {
     if (JSON.stringify(buildHashes(root)) !== JSON.stringify(artifacts)) throw new Error("Build artifacts changed before owner installation.");
     assertBuildMatchesManifest(root);
     const record = timedSync("install", () => updateCurrentTestVault({ source, ownerIdleConfirmed }));
+    // Asked right before the reload, which is what clears undo. A map that cannot be copied keeps the old plugin running.
+    let cleared = [];
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    const beforeReload = () => {
+      const undo = ownerUndoMaps(canonicalVault);
+      if (undo.unknown) throw notReloaded("cannot ask which maps could still undo, so none was backed up");
+      const to = backUpUndoMaps(canonicalVault, undo.maps, stamp);
+      cleared = undo.maps;
+      if (to) process.stdout.write(`還能「復原」的圖已備份在 ${to}：${undo.maps.map(map => (basename(map) === "Map.md" ? map : `${map}（只備份地圖檔，不含它的卡片筆記）`)).join("、")}\n`);
+    };
+    const tellCleared = () => { if (cleared.length) process.stdout.write(`這幾張圖的「復原」紀錄清掉了：${cleared.join("、")}（備份是安裝前的樣子，不能復原安裝前做過的那一步）\n`); };
+    const guard = ownerIdleConfirmed ? ownerConfirmedExpression : ownerHoldsExpression;
     const appProfile = join(canonicalVault, ".vam-app");
     if (!existsSync(join(appProfile, "obsidian.json")) || !readdirSync(appProfile).some(name => name.endsWith(".asar"))) prepareObsidianProfile(canonicalVault, runtime);
     process.stdout.write(`${JSON.stringify({ vault: canonicalVault, version: record.version, hashes: record.hashes, updatedInPlace: true, appProfile }, null, 2)}\n`);
     if (!instanceRunning(appProfile)) {
       if (spawnSync("pgrep", ["-f", "--", `^${obsidianApp}/Contents/MacOS/Obsidian`]).status !== 0) return launchObsidian(appProfile);
       const outcome = reloadOwnerObsidian(canonicalVault, {
-        // The owner's own 「可以裝」 covers a waiting plan and an open window, never running work. This wait holds the machine-wide lock, so it is
+        guard, beforeReload,
+        // --owner-idle-confirmed covers a waiting plan and an open window, never running work. This wait holds the machine-wide lock, so it is
         // the short one also for a queued install.
-        waitIdle: () => waitOwnerIdle(canonicalVault, { probe: vault => ownerBusyViaCli(vault, runObsidianCli, ownerIdleConfirmed ? runningWorkExpression : ownerHoldsExpression), sleep: ms => spawnSync("sleep", [String(ms / 1000)]) })
+        waitIdle: () => waitOwnerIdle(canonicalVault, { probe: vault => ownerBusyViaCli(vault, runObsidianCli, guard), sleep: ms => spawnSync("sleep", [String(ms / 1000)]) })
       });
+      tellCleared();
       process.stdout.write(!outcome.open ? "The owner's vault is not open in Obsidian; the new files load when it is opened.\n" : outcome.enabled === false ? "The plugin is switched off in the running Obsidian; left off (the new files load when it is switched on).\n" : "Reloaded the plugin in the running Obsidian.\n");
       return;
     }
-    return reloadRunningPlugin(canonicalVault).then(result => {
+    return reloadRunningPlugin(canonicalVault, connectCdp, { guard, beforeReload, waitIdle: () => waitOwnerIdle(canonicalVault, { probe: vault => ownerHolds(vault, ownerIdleConfirmed ? { running: asked => ownerRunningWork(asked, { command: [fileURLToPath(new URL("owner-idle.mjs", import.meta.url)), asked, "--confirmed"] }), viaCli: asked => ownerBusyViaCli(asked, runObsidianCli, ownerConfirmedExpression) } : {}), sleep: ms => spawnSync("sleep", [String(ms / 1000)]) }) }).then(result => {
+      tellCleared();
       process.stdout.write(result.enabled === false ? "The plugin is switched off in the running Obsidian; left off (the new files load when it is switched on).\n" : result.window === false ? "The running Obsidian has no window open; the new files load when a window opens.\n" : "Reloaded the plugin in the running Obsidian.\n");
     });
   }

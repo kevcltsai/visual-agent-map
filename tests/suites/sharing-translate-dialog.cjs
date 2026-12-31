@@ -340,6 +340,18 @@ test('share dialog: more than five leftovers stand in a list that opens, none le
   assert.doesNotMatch(d.text(), /Text inside images/, 'a file without pictures does not speak of them');
 });
 
+test('share dialog: two cards of one name are two places, and so are the text and the diagram of one card', async () => {
+  const nodes = manyNodes(3);
+  nodes[1].title = nodes[2].title = 'Conclusion';
+  nodes[1].detailHtml = '<p>永遠</p><svg id="q"><text>圖</text></svg>';
+  nodes[2].detailHtml = '<p>永遠</p>';
+  const d = dialog({ exporter: fakeExporter({ nodes }), runner: fakeRunner({ transform: text => (text === '永遠' ? 'T:永遠' : clean(text)) }), place: () => '/Users/me/Desktop/trip.html' });
+  await translate(d, 'en');
+  await until(() => d.log.placed.length === 1, 'saved');
+  assert.match(d.text(), /English: Translated; 3 places may/);
+  assert.match(d.text(), /“Conclusion” \(note\), “Conclusion” \(diagram\), “Conclusion” \(note\)/);
+});
+
 test('share dialog: a system without that save window waits for the press that may open one', async () => {
   const d = dialog({ place: () => { throw new Error('no window'); } });
   await translate(d, 'en');
@@ -879,6 +891,33 @@ test('share dialog layout: a book (card with a book role, no bookPipeline) offer
   row.dropdown.fn('map');
   assert.deepEqual(changes, ['map']);
   assert.equal(d.exporter.calls.assemble.at(-1).options.layout, 'map');
+});
+
+test('share dialog layout: a book sends no text of the map to AI and names none; made a mind map, only those are asked for before it is saved', async () => {
+  const exporter = fakeExporter();
+  const source = exporter.translationSource;
+  const texts = [{ kind: 'frame', text: '外框' }, { kind: 'reference', text: '永遠' }];
+  exporter.translationSource = (options, language) => ({ ...source(options, language), ...(options.layout === 'ebook' ? {} : { texts }) });
+  const runner = fakeRunner({ transform: text => (text === '永遠' ? 'T:永遠' : clean(text)) });
+  const d = dialog({ notes: [{ bookRole: 'chapter' }], exporter, runner, place: () => '/Users/me/Desktop/trip.html' });
+  await translate(d, 'en');
+  await until(() => d.log.placed.length === 1, 'the book is saved');
+  const sent = () => runner.state.calls.flatMap(call => (call.items ?? call.request?.items ?? []).map(item => item.text));
+  assert.ok(sent().length > 0);
+  assert.equal(sent().some(text => text === '外框' || text === '永遠'), false);
+  const before = sent().length;
+  d.setting('Layout').dropdown.fn('map');
+  assert.ok(d.button(translateLabel), 'it has something to translate again');
+  d.button(translateLabel).listeners.click();
+  await until(() => d.log.placed.length === 2, 'the map is saved');
+  assert.deepEqual([...new Set(sent().slice(before))].sort(), ['外框', '永遠'].sort());
+  assert.match(d.text(), /“永遠” \([^)]*reference/);
+  // Back to the book: nothing new to ask, and the texts of the map are no concern of it.
+  const all = sent().length;
+  d.setting('Layout').dropdown.fn('ebook');
+  assert.ok(d.button(saveFileLabel));
+  assert.doesNotMatch(d.text(), /永遠/);
+  assert.equal(sent().length, all);
 });
 
 test('share dialog layout: the remembered mind-map choice opens as Mind map; the row is hidden and unsent without full notes', async () => {

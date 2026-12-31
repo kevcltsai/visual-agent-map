@@ -513,6 +513,8 @@ export class ShareTranslateService {
           } catch (error) {
             if (signal.aborted || (error instanceof ShareTranslateError && error.code === "stopped")) throw stopped();
             firstError ??= (error as { message?: string } | null)?.message ?? String(error);
+            // No answer this time: asked again next time, whatever the first answer was.
+            refused.clear();
           }
         }
         for (const { text } of remaining)
@@ -691,9 +693,13 @@ export class ShareTranslateService {
     }
     const top: ShareMapTranslation = { title: field(source.title, true) ?? source.title };
     const texts = new Map<string, string>();
+    const named = new Set<string>();
     for (const { kind, text } of source.texts ?? []) {
       const translated = field(text, kind !== "text" && kind !== "bracket") ?? text;
-      if (!texts.has(text) && leftoverLetters(translated, language)) left(kind, text);
+      // The same words in two frames are one line; in a frame and a text block they are two.
+      const key = `${kind}|${text}`;
+      if (!named.has(key) && leftoverLetters(translated, language)) left(kind, text);
+      named.add(key);
       texts.set(text, translated);
     }
     const changed = [...texts].filter(([text, translated]) => translated !== text);

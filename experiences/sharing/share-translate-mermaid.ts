@@ -231,6 +231,14 @@ function frontMatterTitle(source: string): MermaidCut[] {
   return [{ start, end, text: match[2], quoted: true, write: text => JSON.stringify(text) }];
 }
 
+/** Kinds that find a slice, a bar, a node or a commit by its word: two that translate alike would become one. */
+const KEYED = /^(?:pie|sankey|gitgraph|treemap)/;
+function isKey(source: string, type: string, { start, quoted }: MermaidCut): boolean {
+  if (!quoted) return false;
+  const line = source.slice(source.lastIndexOf("\n", start - 1) + 1, start);
+  return KEYED.test(type) || (type.startsWith("xychart") && /^\s*x-axis\b.*\[/.test(line));
+}
+
 function cutsOf(source: string): Cut[] {
   const spans = mermaidLabelSpans(source).filter(span => /\p{L}/u.test(source.slice(span.start, span.end)));
   const cuts: Cut[] = spans.map(span => {
@@ -242,6 +250,7 @@ function cutsOf(source: string): Cut[] {
   });
   const head = FRONT_MATTER.exec(source)?.[0].length ?? 0;
   const body = source.slice(head);
+  for (const cut of cuts) if (isKey(source, diagramType(body), cut)) cut.name = true;
   const more = mermaidCuts(diagramType(body), body).map(cut => ({
     ...cut,
     start: cut.start + head,
@@ -270,27 +279,39 @@ export function prepareMermaidTranslation(source: string): MermaidPrepared {
     quoted: cuts.map(cut => cut.quoted),
     rebuild: (translated, labelsOnly = false) => {
       const texts = new Map(cuts.map((cut, index) => [cut, translated[index]?.trim()]));
-      const taken = new Map<string, string>();
-      let out = cleaned;
-      let applied = 0;
-      let names = 0;
-      for (const cut of [...all].reverse()) {
-        if (cut.extra && labelsOnly) continue;
-        let text = texts.get(cut);
-        if (cut.text) {
-          if (text === undefined || !isSafeMermaidLabel(text, cut.quoted)) continue;
-          if (cut.name) {
-            // Two names that translate alike would become one box.
-            const base = text;
-            for (let n = 2; (taken.get(text) ?? cut.text) !== cut.text; n++) text = `${base} ${n}`;
-            taken.set(text, cut.text);
+      const usable = (cut: Cut): boolean => {
+        const text = texts.get(cut);
+        return text !== undefined && isSafeMermaidLabel(text, cut.quoted) && !(cut.extra && labelsOnly);
+      };
+      const write = (chosen: (cut: Cut) => boolean): { source: string; applied: number; names: number } => {
+        // A name that stays is taken as well.
+        const taken = new Map(cuts.filter(cut => cut.name && !chosen(cut)).map(cut => [cut.text, cut.text]));
+        let out = cleaned;
+        let applied = 0;
+        let names = 0;
+        for (const cut of [...all].reverse()) {
+          if (cut.extra && labelsOnly) continue;
+          let text = texts.get(cut);
+          if (cut.text) {
+            if (text === undefined || !chosen(cut)) continue;
+            if (cut.name) {
+              // Two names that translate alike would become one box.
+              const base = text;
+              for (let n = 2; (taken.get(text) ?? cut.text) !== cut.text; n++) text = `${base} ${n}`;
+              taken.set(text, cut.text);
+            }
+            applied++;
+            if (cut.extra) names++;
           }
-          applied++;
-          if (cut.extra) names++;
+          out = out.slice(0, cut.start) + cut.write(text ?? "") + out.slice(cut.end);
         }
-        out = out.slice(0, cut.start) + cut.write(text ?? "") + out.slice(cut.end);
-      }
-      return isUnsafeMermaid(out) ? { source: cleaned, applied: 0, names: 0 } : { source: out, applied, names };
+        return { source: out, applied, names };
+      };
+      const whole = write(usable);
+      if (!isUnsafeMermaid(whole.source)) return whole;
+      // One word at the start of a line can read as a statement ("Call the client"): that one stays, not all of them.
+      const part = write(cut => usable(cut) && !isUnsafeMermaid(write(other => other === cut).source));
+      return isUnsafeMermaid(part.source) ? { source: cleaned, applied: 0, names: 0 } : part;
     }
   };
 }

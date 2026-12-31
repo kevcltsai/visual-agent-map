@@ -73,6 +73,9 @@ test('13: the share exporter turns the view\'s titles into the payload and the l
   assert.equal(/refs|reference/i.test(JSON.stringify(Object.keys(source))), false);
   const { texts, ...others } = source;
   assert.equal(JSON.stringify(others).includes('REFTITLE-XYZ'), false, 'nowhere else');
+  const book = new module.ShareExporter({ vault: { adapter: new FileSystemAdapter(), getName: () => 'V' } }, { map, notes: new Map([...map2].map(([id, n]) => [id, { ...n, bookRole: 'chapter' }])), mapPath: 'Folder/Map.md', refTitles: new Map([['ref-1', 'REFTITLE-XYZ']]) }, { vamVersion: '1', language: 'en' });
+  const asBook = layout => JSON.stringify(book.translationSource({ includeDetail: true, includeImages: false, layout }, 'en')).includes('REFTITLE-XYZ');
+  assert.deepEqual([asBook('ebook'), asBook('map')], [false, true], 'a book does not show it, so it is not given');
   const given = ref();
   for (const secret of [given.mapId, given.nodeId, given.pathHint].filter(Boolean)) assert.equal(JSON.stringify(texts).includes(secret), false, 'which map and card it is stays here');
 });

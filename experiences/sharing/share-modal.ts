@@ -312,7 +312,7 @@ export class ShareModal extends Modal {
             .onChange(value => {
               this.layout = value === "map" ? "map" : "ebook";
               this.options.onLayoutChange?.(this.layout);
-              this.reassemble();
+              this.layoutChanged();
             });
         });
     }
@@ -482,6 +482,19 @@ export class ShareModal extends Modal {
     this.render();
   }
 
+  /** A map shows texts that a book has not, so the book's translation does not hold them: only those are asked for. */
+  private layoutChanged(): void {
+    const known = this.translateSource?.texts?.length;
+    this.translateSource = null;
+    this.estimateMemo = null;
+    if (this.phase === "done" && !known && this.sourceForTranslation()?.texts?.length) {
+      this.phase = "idle";
+      this.translation = null;
+      this.forgetPlace();
+    }
+    this.reassemble();
+  }
+
   private refreshOriginal(): void {
     try {
       this.result = this.exporter.assemble(this.exportOptions());
@@ -493,8 +506,9 @@ export class ShareModal extends Modal {
 
   private sourceForTranslation(): ShareTranslateSource | null {
     if (!this.exporter.translationSource) return null;
+    const { includeDetail, includeImages, layout } = this.exportOptions();
     this.translateSource ??= this.exporter.translationSource(
-      { includeDetail: this.includeDetail, includeImages: this.includeImages },
+      { includeDetail, includeImages, ...(layout ? { layout } : {}) },
       this.sourceLanguage
     );
     return this.translateSource;
@@ -504,7 +518,7 @@ export class ShareModal extends Modal {
     const host = this.options.translation;
     const languages = this.selected();
     if (!host || !languages.length || !this.result) return null;
-    const key = `${languages.join(",")}|${this.resolvedModel()}|${this.includeDetail}|${this.includeImages}|${host.cache.size}`;
+    const key = `${languages.join(",")}|${this.resolvedModel()}|${this.includeDetail}|${this.includeImages}|${this.layout}|${host.cache.size}`;
     if (this.estimateMemo?.key === key) return this.estimateMemo.value;
     let value: ShareTranslateEstimate | null = null;
     try {
@@ -815,18 +829,13 @@ export class ShareModal extends Modal {
 
   /** Each place where the original language may still show, named so that the user finds it. */
   private leftoverLines(item: ShareLanguageResult): string[] {
-    // The same text twice on the map is one line; two places in one card are one entry.
-    const places = new Map<string, { name: string; kinds: Set<string> }>();
-    for (const { kind, name } of item.leftovers) {
+    const book = this.exportOptions().layout === "ebook";
+    return item.leftovers.flatMap(({ kind, name }) => {
       const inCard = kind === "card" || kind === "body" || kind === "diagram";
-      const key = inCard ? name : `${kind}\u0000${name}`;
-      const known = places.get(key) ?? { name: inCard ? name : shortName(name), kinds: new Set<string>() };
-      known.kinds.add(t(`share.translate_leftover_${kind.replace("-", "_") as LeftoverWord}`));
-      places.set(key, known);
-    }
-    return [...places.values()].map(({ name, kinds }) =>
-      t("share.translate_leftover_0_1", name, [...kinds].join(t("ui.list_separator")))
-    );
+      if (book && !inCard) return [];
+      const word = t(`share.translate_leftover_${kind.replace("-", "_") as LeftoverWord}`);
+      return [t("share.translate_leftover_0_1", inCard ? name : shortName(name), word)];
+    });
   }
 
   /** A few in a line, more in a list that opens; none is left out. */

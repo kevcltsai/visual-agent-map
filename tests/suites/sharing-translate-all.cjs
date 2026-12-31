@@ -50,6 +50,16 @@ test('share translate diagrams: two names with one translation stay two, a comma
   assert.equal(drawn('sankey-beta\n來源,去處,10', () => 'Place'), 'sankey-beta\nPlace 2,Place,10');
   assert.equal(drawn('sankey-beta\n來源,去處,10', label => (label === '來源' ? 'Here, now' : 'There')), 'sankey-beta\n"Here, now",There,10');
   assert.equal(drawn('graph LR\n開始 --> 結束', label => (label === '開始' ? 'x"] --> C["y' : 'End')), 'graph LR\n開始 --> 結束["End"]');
+  // Kinds that find a bar, a slice or a commit by its word, also where the word stands in quotes; a title may say the same.
+  const alike = () => 'PM';
+  assert.equal(drawn('xychart-beta\ntitle "誰"\nx-axis "職位" ["產品", "專案"]\nbar [1,2]', alike), 'xychart-beta\ntitle "PM"\nx-axis "PM" ["PM 2", "PM"]\nbar [1,2]');
+  assert.equal(drawn('pie\n"產品": 1\n"專案": 2', alike), 'pie\n"PM 2": 1\n"PM": 2');
+  assert.equal(drawn('sankey-beta\n"產品","專案",3', alike), 'sankey-beta\n"PM 2","PM",3');
+  assert.equal(drawn('gitGraph\ncommit id: "產品"\ncommit id: "專案"', alike), 'gitGraph\ncommit id: "PM 2"\ncommit id: "PM"');
+  // One that stays keeps its word to itself.
+  assert.equal(drawn('pie\n"Bad": 1\n"專案": 2', label => (label === 'Bad' ? 'x"y' : 'Bad')), 'pie\n"Bad": 1\n"Bad 2": 2');
+  // A word that would read as a statement at the start of its line stays; the others are translated.
+  assert.equal(drawn('journey\ntitle 一天\n打電話: 5: 我\n回家: 3: 我', label => ({ 一天: 'A day', 打電話: 'Call the client', 回家: 'Go home', 我: 'Me' })[label]), 'journey\ntitle A day\n打電話: 5: Me\nGo home: 3: Me');
   // Only what is written as a label, for a diagram the names would not draw in.
   const plan = mermaid.prepareMermaidTranslation('graph LR\n開始 --> 甲[乙]');
   assert.equal(plan.rebuild(['Start', 'B'], true).source, 'graph LR\n開始 --> 甲[B]');
@@ -124,6 +134,16 @@ test('share translate service: a diagram label that is refused is a leftover and
     await second.translate(source, options);
     assert.deepEqual(second.asked, next);
   }
+  // Refused first, then no answer at all: that is a failure, asked again next time.
+  let times = 0;
+  const options = baseOptions({ renderMermaid });
+  const run = new ShareTranslateService(async request => {
+    if (request.items.some(item => item.text === '弄壞') && ++times === 2) throw new Error('offline');
+    return JSON.stringify({ segments: request.items.map(({ id, text }) => ({ id, text: text === '弄壞' ? 'x] --> C[y' : 'Words' })) });
+  });
+  assert.equal((await run.translate(source, ['en'], options)).languages[0].failedSegments, 1);
+  await run.translate(source, ['en'], options);
+  assert.ok(times > 2, 'asked again');
   // A refused word counts whatever the languages are: nobody can tell English from Spanish by its letters.
   const spanish = await service(text => (text === '弄壞' ? 'x] --> C[y' : 'Words')).translate(source, baseOptions({ renderMermaid: async () => html.parse('<svg><rect></rect><text>ok</text></svg>').children[0] }), 'es');
   assert.deepEqual(plain(spanish.leftovers), [{ kind: 'diagram', name: '卡' }]);
@@ -151,6 +171,17 @@ test('share translate service: while many notes are put together the window gets
   assert.equal(Object.keys(result.nodes).length, 6);
   const stop = new AbortController();
   await assert.rejects(service(() => 'Words').translate(source, baseOptions({ signal: stop.signal, renderMermaid: slow, nextTurn: async () => stop.abort() })), error => error.code === 'stopped');
+});
+
+test('share translate service: the same words in a frame and a text block are two places, in two frames one; a video link gives up its title', async () => {
+  const texts = [{ kind: 'frame', text: '結論' }, { kind: 'text', text: '結論' }, { kind: 'frame', text: '結論' }];
+  const detailHtml = '<p>看 <a class="vam-video-link" href="https://www.youtube.com/watch?v=dQw4w9WgXcQ">▶ 貓的影片</a></p>';
+  const asked = service(text => (text === '結論' ? text : text.replace(/[\u3400-\u9fff]+/g, 'words')));
+  const result = await asked.translate({ mapId: 'map', title: 'T', sourceLanguage: 'zh-TW', texts, nodes: [note(detailHtml)] }, baseOptions());
+  assert.deepEqual(plain(result.leftovers), [{ kind: 'frame', name: '結論' }, { kind: 'text', name: '結論' }]);
+  assert.ok(asked.asked.some(text => text.includes('貓的影片')));
+  const { rebuilt } = build.rebuildTranslationsForPayload([{ id: 'a', detailHtml }], [{ language: 'en', piece: { top: result.top, nodes: result.nodes } }], { parse: html.parse, serialize: html.serialize, createDiv: () => html.makeDom().createDiv() });
+  assert.equal(rebuilt.en.a, '<p>words <a class="vam-video-link" href="https://www.youtube.com/watch?v=dQw4w9WgXcQ">▶ words</a></p>');
 });
 
 test('share translate: the words on the map outside the cards travel by their original, switch with the language and come back whole; a book has none', async () => {

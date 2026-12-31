@@ -2,7 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load, obsidian } = require('./support.cjs');
-const { huntCovers, COVER_CARD_MS, COVER_ASK_FLOOR_MS } = load('core/cover-hunt.ts', { obsidian });
+const { huntCovers, WEB_MAX, COVER_CARD_MS, COVER_ASK_FLOOR_MS } = load('core/cover-hunt.ts', { obsidian });
 const { coverTargets, coverCount } = load('core/cover-targets.ts', { obsidian });
 const { coverSearchStep, parseCoverAnswers, COVER_ASK_CARDS } = load('core/steps/cover-search/step.ts', { obsidian });
 const { createCoverSources } = load('experiences/visual-map/cover-sources.ts', { obsidian });
@@ -34,13 +34,13 @@ function world(over = {}) {
 }
 const outcomes = w => [...w.ended.values()];
 
-test('cover hunt: every card gets a cover, and 675 cards that succeed at once take 69 AI calls, not 675', async () => {
+test('cover hunt: every card gets a cover, and 675 cards that succeed at once take 137 AI calls, not 675', async () => {
   const w = world();
   assert.deepEqual(plain(await w.run(cards(675))), { kind: 'done' });
   assert.equal(w.placed.size, 675);
   assert.equal(new Set(w.placed.values()).size, 675, 'no picture serves two cards');
-  assert.equal(w.asks.length, 69);
-  assert.equal(w.asks[0].length, 5, 'a small group first, so that covers appear soon');
+  assert.equal(w.asks.length, 137);
+  assert.equal(w.asks[0].length, 3, 'a small group first, so that covers appear soon');
   assert.ok(w.asks.every(group => group.length <= COVER_ASK_CARDS));
   assert.equal(w.phrases.length, 675, 'one good answer of Commons is enough for a card');
 });
@@ -89,21 +89,114 @@ test('cover hunt: two cards never get the same picture', async () => {
   assert.deepEqual(outcomes(w), ['placed', 'placed', 'placed']); assert.equal(new Set(w.placed.values()).size, 3);
 });
 
-test('cover hunt: Commons asks to wait, and the wait is not taken from the card', async () => {
-  let limited = 3;
-  const w = world();
-  w.ports.commons = async phrase => (limited-- > 0 ? { ms: 100, limited: true } : { ms: 500, found: [picture(phrase)] });
-  await w.run(cards(3), 60_000);
-  assert.deepEqual(w.sleeps, [60_000, 60_000, 60_000]); assert.deepEqual(outcomes(w), ['placed', 'placed', 'placed'], 'three minutes of waiting, a limit of one');
+test('cover hunt: many cards and Commons busy: no minute is waited while the web search can go on', async () => {
+  const w = world({ commons: async () => ({ ms: 100, limited: true }) });
+  w.ports.web = async words => { w.webs.push(words); return [picture(words, 'web')]; };
+  assert.equal((await w.run(cards(10))).kind, 'done');
+  assert.equal(w.placed.size, 10); assert.deepEqual(w.sleeps, []);
 });
 
-test('cover hunt: Commons that is busy now and then is waited for however often; it is given up only after many waits in a row', async () => {
+test('cover hunt: many cards: 20 web searches in a run; while Commons stays busy the run then ends and says why, and what the last ones found is on the cards', async () => {
+  const w = world({ commons: async () => ({ ms: 100, limited: true }) }); let open = 0;
+  // A web search takes longer than Commons takes to say it is busy.
+  w.ports.web = async words => { w.webs.push(words); open++; for (let i = 0; i < 200; i++) await new Promise(resolve => setImmediate(resolve)); open--; return [picture(words, 'web')]; };
+  const end = await w.run(cards(60));
+  assert.equal(end.kind, 'failed'); assert.equal(end.error.why, 'webLimit');
+  assert.equal(w.webs.length, WEB_MAX); assert.equal(open, 0);
+  assert.equal(w.placed.size, WEB_MAX, 'no paid search is thrown away'); assert.equal(w.ended.size, WEB_MAX, 'the others have no outcome and can be looked for again');
+  assert.ok(w.sleeps.length <= 5, `${w.sleeps.length} waits`);
+});
+
+test('cover hunt: many cards: with the web searches used up, Commons that is busy now and then is waited for, and every card gets its cover', async () => {
   const w = world(); const { commons } = w.ports; let n = 0;
   w.ports.commons = async phrase => (++n % 2 ? { ms: 100, limited: true } : commons(phrase));
-  await w.run(cards(30));
-  assert.equal(w.placed.size, 30); assert.equal(w.webs.length, 0, 'the AI search is not needed');
-  const never = world({ commons: async () => ({ ms: 100, limited: true }) }); never.ports.web = async words => { never.webs.push(words); return [picture(words, 'web')]; };
-  await never.run(cards(3)); assert.deepEqual(outcomes(never), ['placed', 'placed', 'placed']); assert.equal(never.sleeps.filter(ms => ms === 60_000).length, 5);
+  w.ports.web = async words => { w.webs.push(words); return []; };
+  assert.equal((await w.run(cards(60), 900_000)).kind, 'done');
+  assert.equal(w.placed.size, 60); assert.equal(w.webs.length, WEB_MAX); assert.ok(w.sleeps.length > 0);
+});
+
+test('cover hunt: many cards: Commons that was busy for a while is asked again once the web searches are used up; the run does not end early', async () => {
+  for (const busy of [6, 40]) {
+    const w = world(); const { commons } = w.ports; let n = 0;
+    w.ports.commons = async phrase => (++n <= busy ? { ms: 100, limited: true } : commons(phrase));
+    w.ports.web = async words => { w.webs.push(words); return [picture(words, 'web')]; };
+    // The clock runs with the waits of all groups, so one wait of a group is a quarter of a minute here.
+    w.ports.sleep = async ms => { w.sleeps.push(ms); w.now += ms / 4; };
+    const end = await w.run(cards(60));
+    if (busy === 6) { assert.equal(end.kind, 'done'); assert.equal(w.placed.size, 60); }
+    else assert.equal(end.error?.why, 'webLimit', 'busy for longer than two minutes');
+  }
+});
+
+test('cover hunt: many cards: the web search does not work and Commons is busy for a moment: Commons is waited for and every card gets its cover', async () => {
+  const w = world({ web: async () => { throw new Error('offline'); } }); const { commons } = w.ports; let n = 0;
+  w.ports.commons = async phrase => (++n <= 6 ? { ms: 100, limited: true } : commons(phrase));
+  assert.equal((await w.run(cards(60))).kind, 'done'); assert.equal(w.placed.size, 60);
+});
+
+test('cover hunt: many cards: the AI fails for all groups at the same moment: that is one failure, and it is asked again', async () => {
+  const w = world(); const { ask } = w.ports; let failing = true;
+  w.ports.ask = async (...args) => { if (failing) { await new Promise(resolve => setImmediate(resolve)); w.now += 1; throw new Error('offline'); } return ask(...args); };
+  w.ports.sleep = async ms => { w.sleeps.push(ms); await settle(); failing = false; w.now += ms; };
+  assert.equal((await w.run(cards(60))).kind, 'done'); assert.equal(w.placed.size, 60);
+});
+
+test('cover hunt: many cards: whatever ends the run, a web search that still goes on puts its cover on the card first', async () => {
+  // Neither service works, but the fourth search was on its way.
+  const w = world({ commons: async () => ({ ms: 100, down: true }) }); const web = held(); w.ports.web = web.port;
+  const run = w.run(cards(60)); await settle(); assert.equal(web.calls.length, 4);
+  for (const call of web.calls.slice(0, 3)) call.reject(new Error('offline'));
+  await settle(); w.ports.web = async () => { throw new Error('offline'); }; web.calls[3].resolve([picture('late', 'web')]);
+  const end = await run; assert.equal(end.kind, 'failed'); assert.equal(end.error.message, 'offline'); assert.equal(w.placed.size, 1);
+  // The AI stops answering while a search goes on.
+  const x = world({ commons: async () => ({ ms: 100, limited: true }) }); const slow = held(); x.ports.web = slow.port; const { ask } = x.ports; let asks = 0;
+  x.ports.ask = async (...args) => { if (++asks > 1) { for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve)); throw new Error('no usage left'); } return ask(...args); };
+  const other = x.run(cards(60)); await settle(); assert.equal(slow.calls.length, 1); slow.calls[0].resolve([picture('late', 'web')]);
+  assert.equal((await other).error.message, 'no usage left'); assert.equal(x.placed.size, 1);
+});
+
+test('cover hunt: many cards the AI finds nothing fitting for do not go on searching the web without end', async () => {
+  const w = world({ commons: async () => ({ ms: 500, found: [] }) });
+  assert.equal((await w.run(cards(60))).kind, 'done');
+  assert.equal(w.webs.length, WEB_MAX); assert.equal(outcomes(w).filter(outcome => outcome === 'timeout').length, 60);
+});
+
+test('cover hunt: pictures of five different cards in a row that cannot be downloaded end the run with the reason; one that can starts the count anew', async () => {
+  const w = world({ download: async () => null });
+  const end = await w.run(cards(130));
+  assert.equal(end.kind, 'failed'); assert.equal(end.error.why, 'downloads'); assert.equal(w.ended.size, 0); assert.ok(w.asks.length <= 12, `${w.asks.length} AI calls`);
+  // Every other card's pictures cannot be had, four in all: no reason to stop.
+  const some = world(); some.ports.download = async item => (/^Topic c\d*[02468] /.test(item.title) ? item.url : null);
+  assert.equal((await some.run(cards(9))).kind, 'done'); assert.equal(some.placed.size, 5);
+  // One card with pictures that are all gone is not five cards.
+  const one = world({ download: async () => null }); assert.equal((await one.run(cards(3))).kind, 'done');
+});
+
+test('cover hunt: it tells which step goes on and counts only real results as progress', async () => {
+  const w = world(); const told = []; const moves = [];
+  Object.assign(w.ports, { doing: step => told.push(step), moved: searched => moves.push(searched) });
+  await w.run(cards(3));
+  assert.deepEqual([...new Set(told)], ['words', 'commons', 'pick', 'download', 'place']); assert.equal(moves.at(-1), 3);
+  assert.deepEqual(moves, [...moves].sort((a, b) => a - b));
+  // Busy, retries and failures are no progress.
+  const x = world({ commons: async () => ({ ms: 100, limited: true }), web: async () => { throw new Error('offline'); } }); const none = []; const steps = [];
+  let asked = 0; const { ask } = x.ports; x.ports.ask = async (...args) => { asked++; return ask(...args); };
+  Object.assign(x.ports, { doing: step => steps.push(step), moved: searched => none.push(searched) });
+  assert.equal((await x.run(cards(3))).kind, 'failed');
+  assert.equal(none.length, asked, 'only the answers of the AI'); assert.ok(none.every(n => n === 0)); assert.ok(steps.includes('webBusy') && steps.includes('busy'));
+});
+
+test('cover line: step, cards searched and the seconds since the last result; two quiet minutes are said; an earlier search is waited for', () => {
+  const { coverLiveWords, coverWords } = load('experiences/visual-map/map-chat-types.ts', { obsidian });
+  const live = { step: 'pick', searched: 12, startedAt: 900_000, movedAt: 1_000_000 };
+  const at = seconds => coverLiveWords(live, 1_000_000 + seconds * 1000);
+  assert.match(at(8), /12/); assert.match(at(8), /8/); assert.notEqual(at(8), at(9)); assert.notEqual(at(8), coverLiveWords({ ...live, step: 'webBusy' }, 1_008_000));
+  assert.doesNotMatch(at(119), /stuck/); assert.match(at(120), /2 min.*stuck/); assert.match(at(300), /5 min/);
+  assert.doesNotMatch(coverLiveWords({ step: null, searched: 0, startedAt: 0, movedAt: null }, 1_000_000), /stuck|ago/);
+  const first = seconds => coverLiveWords({ ...live, searched: 0, movedAt: null }, 900_000 + seconds * 1000);
+  assert.match(first(5), /5 s/); assert.doesNotMatch(first(5), /progress/, 'nothing came back yet'); assert.match(first(120), /stuck/);
+  const block = { total: 130, kept: 9, never: [], tab: [], placed: 0, missed: [], broken: [], undone: 0, unfinished: 130, state: 'searching', modelLabel: '' };
+  assert.equal(coverWords(block).more.length, 0, 'the cards that keep their cover are told at the end'); assert.equal(coverWords({ ...block, state: 'done' }).more.length, 1);
 });
 
 /** A port call that a test answers by hand; it ends with its signal, as the real ones do. */

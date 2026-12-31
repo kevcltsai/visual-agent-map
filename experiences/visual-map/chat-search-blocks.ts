@@ -12,7 +12,9 @@ export type ImagePatch = Partial<Pick<MapChatImages, "state" | "reason" | "items
 
 /** Changes whenever the row of the answer has to be laid out again for its cover searches. */
 export const coverSignature = (message: MapChatMessage): string =>
-  (message.covers ?? []).map(block => `${JSON.stringify(coverWords(block))}:${block.again ? 1 : 0}`).join(";");
+  (message.covers ?? [])
+    .map(block => `${JSON.stringify(coverWords(block))}:${block.again ? 1 : 0}${block.stop ? 1 : 0}`)
+    .join(";");
 
 /** The picture and cover searches that run under the answers: each starts under the last one and changes in place. */
 export class ChatSearchBlocks {

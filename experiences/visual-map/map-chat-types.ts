@@ -16,7 +16,7 @@ import { type MapChatComparison } from "../../core/map-chat-comparison";
 import type { MapChatUpgrade } from "../../core/steps/map-chat/step";
 import { type BookAsk } from "./map-chat-book-ask";
 import { clip as clipLine } from "../../core/clip";
-import { COVER_CARD_MS } from "../../core/cover-hunt";
+import { COVER_CARD_MS, type CoverStep } from "../../core/cover-hunt";
 import type { ModelChoice } from "../../ai/model-resolution";
 import type { CardStage } from "./chat-live-stage";
 import type { ModelMenuSource } from "./model-menu";
@@ -152,9 +152,22 @@ export function coverWords(block: MapChatCovers): { head: string; more: { text: 
       ...(state === "stopped" && reason ? [{ text: clip(reason, 160) }] : []),
       ...(undone && placed ? [{ text: t("ui.map_chat_covers_undone_0", undone) }] : []),
       ...rows.flatMap(([cards, text]) => (cards.length ? [{ text, cards: names(cards) }] : [])),
-      ...(kept ? [{ text: t("ui.map_chat_covers_kept_0", kept) }] : [])
+      ...(kept && state !== "searching" ? [{ text: t("ui.map_chat_covers_kept_0", kept) }] : [])
     ]
   };
+}
+/** After this long without a result the line says so: longer than any one step takes that goes well (an AI call is given up at 2 minutes). */
+export const COVER_QUIET_MS = 120_000;
+/** What a running search is doing and how long ago a step of it last brought something. Only a real result starts the seconds anew. */
+export function coverLiveWords({ step, searched, startedAt, movedAt }: MapChatCoverLive, now: number): string {
+  if (!step) return t("ui.map_chat_covers_queued");
+  const quiet = Math.max(0, now - (movedAt ?? startedAt));
+  if (quiet >= COVER_QUIET_MS) return t("ui.map_chat_covers_quiet_0", Math.floor(quiet / 60_000));
+  const doing = t(`ui.map_chat_covers_step_${step}`);
+  const seconds = Math.floor(quiet / 1000);
+  return movedAt === null
+    ? t("ui.map_chat_covers_start_0_1", doing, seconds)
+    : t("ui.map_chat_covers_live_0_1_2", searched, doing, seconds);
 }
 /** The same in one line. */
 export function coverLine(block: MapChatCovers): string {
@@ -393,6 +406,14 @@ export interface MapChatCoverCard {
   title: string;
 }
 /** One find_covers: a count and the cards left empty, never a row for each of what may be hundreds of cards. */
+export interface MapChatCoverLive {
+  /** Null while an earlier search has to end first. */
+  step: CoverStep | null;
+  searched: number;
+  startedAt: number;
+  /** When a step last brought a result; null before the first. */
+  movedAt: number | null;
+}
 export interface MapChatCovers {
   /** Cards that are looked for. */
   total: number;
@@ -415,6 +436,8 @@ export interface MapChatCovers {
   /** Why the search broke off, or why "look again" did not start. */
   reason?: string;
   modelLabel: string;
+  /** What a running search is doing; never saved. */
+  live?(): MapChatCoverLive;
   stop?(): void;
   /** Looks again for the cards still without a cover. */
   again?(): void;

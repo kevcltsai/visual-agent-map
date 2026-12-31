@@ -5,6 +5,7 @@ import {
   imageCheckWords,
   type MapChatLine,
   type MapChatChoices,
+  coverLiveWords,
   coverWords,
   type MapChatCovers,
   type MapChatImages,
@@ -36,6 +37,7 @@ export class ChatImages {
       });
       const { head, more } = coverWords(block);
       box.createDiv({ cls: "vam-map-chat-images-status", text: head });
+      this.buildCoverLive(box, block);
       for (const { text, cards } of more) {
         box.createDiv({ cls: "vam-map-chat-images-progress", text });
         if (cards) box.createDiv({ cls: "vam-map-chat-images-reason vam-map-chat-covers-cards", text: cards });
@@ -51,6 +53,25 @@ export class ChatImages {
         block.again && (() => block.again?.())
       );
     }
+  }
+  /** The line of each running search that is on screen now; a row built anew brings a new one. */
+  private readonly coverLines = new Map<MapChatCovers, HTMLElement>();
+  /** The line of a running search, changed in place once a second until the search ends (closing the view ends it too). */
+  private buildCoverLive(box: HTMLElement, block: MapChatCovers): void {
+    if (block.state !== "searching" || !block.live) return;
+    const line = box.createDiv({ cls: "vam-map-chat-images-progress" });
+    const paint = (): void => {
+      if (block.live) this.coverLines.get(block)?.setText(coverLiveWords(block.live(), Date.now()));
+    };
+    const running = this.coverLines.has(block);
+    this.coverLines.set(block, line);
+    paint();
+    if (running) return;
+    const timer = window.setInterval(() => {
+      if (block.state === "searching") return paint();
+      window.clearInterval(timer);
+      this.coverLines.delete(block);
+    }, 1000);
   }
   private buildImageResult(row: HTMLElement, blocks: MapChatImages[]): void {
     const pending = blocks.filter(block => block.state === "searching");

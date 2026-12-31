@@ -143,6 +143,8 @@ export interface ShareTranslateOptions {
    * and keep their original drawing.
    */
   renderMermaid?: (source: string) => Promise<Element | null>;
+  /** Resolves once the window has had its turn; called while many notes are put together. */
+  nextTurn?: () => Promise<void>;
   onProgress?: (progress: ShareTranslateProgress) => void;
 }
 export type ShareLanguageStatus = "complete" | "incomplete" | "failed" | "blocked";
@@ -348,6 +350,9 @@ const showsWords = (node: Node): boolean =>
   node.nodeType === 3
     ? /\p{L}/u.test(node.nodeValue ?? "")
     : (node as Element).localName !== "style" && Array.from(node.childNodes).some(showsWords);
+
+/** How long notes are put together before the window gets its turn. */
+const TURN_MS = 50;
 
 /** What Obsidian's sanitizer adds to every link. */
 const SANITIZER_LINK_ATTRIBUTES = [
@@ -599,7 +604,14 @@ export class ShareTranslateService {
       dropSanitizerLinkAttributes(copy);
       return canonicalChildren(copy) === canonicalChildren(reference);
     };
+    let since = Date.now();
     for (const node of prepared.nodes) {
+      // Hundreds of diagrams drawn in one go would keep the window from answering.
+      if (options.nextTurn && Date.now() - since > TURN_MS) {
+        await options.nextTurn();
+        if (signal.aborted) throw stopped();
+        since = Date.now();
+      }
       const { input } = node;
       const entry: ShareNodeTranslation = {
         title: field(input.title, true) ?? input.title,

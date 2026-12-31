@@ -602,6 +602,7 @@ export class ShareModal extends Modal {
           item => !this.allowModelNames || item.category !== "model-name"
         ),
         renderMermaid: diagram => this.exporter.renderDiagram?.(diagram, abort.signal) ?? Promise.resolve(null),
+        nextTurn: () => new Promise(done => window.setTimeout(done, 0)),
         onProgress: progress => {
           if (this.closed || abort.signal.aborted) return;
           const total = Math.max(progress.batchTotal, 1);

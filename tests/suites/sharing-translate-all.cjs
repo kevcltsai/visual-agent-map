@@ -141,6 +141,18 @@ test('share translate service: a drawing with other boxes than the original is t
   assert.deepEqual(plain(none.leftovers), [{ kind: 'diagram', name: '卡' }]);
 });
 
+test('share translate service: while many notes are put together the window gets its turn, and stopping then stops', async () => {
+  const nodes = Array.from({ length: 6 }, (_, i) => ({ id: `n${i}`, title: `卡${i}`, summary: '摘', detailHtml: '<svg><rect></rect><text>甲</text></svg>', diagrams: [{ svgIndex: 0, source: 'flowchart LR\nA[甲]' }] }));
+  const source = { mapId: 'map', title: '圖', sourceLanguage: 'zh-TW', nodes };
+  const slow = async () => { const end = Date.now() + 60; while (Date.now() < end); return html.parse('<svg><rect></rect><text>Words</text></svg>').children[0]; };
+  let turns = 0;
+  const result = await service(() => 'Words').translate(source, baseOptions({ renderMermaid: slow, nextTurn: async () => { turns++; } }));
+  assert.equal(turns, 5, 'between every two slow notes');
+  assert.equal(Object.keys(result.nodes).length, 6);
+  const stop = new AbortController();
+  await assert.rejects(service(() => 'Words').translate(source, baseOptions({ signal: stop.signal, renderMermaid: slow, nextTurn: async () => stop.abort() })), error => error.code === 'stopped');
+});
+
 test('share translate: the words on the map outside the cards travel by their original, switch with the language and come back whole; a book has none', async () => {
   const texts = [{ kind: 'frame', text: 'constructor' }, { kind: 'text', text: '一行\n兩行' }, { kind: 'relation', text: '因為' }, { kind: 'reference', text: '因為' }];
   const said = { constructor: 'Builder', '一行\n兩行': 'One\ntwo', 因為: 'Because' };

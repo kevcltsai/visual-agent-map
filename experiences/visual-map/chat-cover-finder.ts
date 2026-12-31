@@ -1,6 +1,9 @@
 import { TFile } from "obsidian";
+import { t } from "../../i18n";
 import { readCardCover } from "../../core/card-cover-note";
 import {
+  CoverHuntStop,
+  WEB_MAX,
   huntCovers,
   type CommonsAnswer,
   type CoverCandidate,
@@ -27,7 +30,7 @@ import { cleanImageQuery } from "./chat-image-finder";
 import type { ChatCoverWrites, CoverFile, CoverStep } from "./chat-cover-writes";
 import type { ChatView } from "./chat-view";
 import { acceptImage, imageSize } from "./image-input";
-import type { MapChatCovers } from "./map-chat-types";
+import type { MapChatCoverLive, MapChatCovers } from "./map-chat-types";
 import type { MapSession } from "./session/map-session";
 import type { ModelChoice } from "../../ai/model-resolution";
 
@@ -84,7 +87,16 @@ interface Run {
   wish: string;
   rewrite: boolean;
   map: MapDocument;
+  live: MapChatCoverLive;
 }
+
+/** Why a search ended by itself, without the full stop: the sentence goes on. */
+const whyEnded = (error: unknown): string =>
+  error instanceof CoverHuntStop
+    ? error.why === "downloads"
+      ? t("ui.map_chat_covers_why_downloads")
+      : t("ui.map_chat_covers_why_web_limit_0", WEB_MAX)
+    : errorMessage(error).replace(/[.。]+$/, "");
 
 /**
  * find_covers: finds the cover of each card it is asked for and puts it on the card, with no research and no word of the note's text
@@ -186,14 +198,16 @@ export class ChatCoverFinder {
     return null;
   }
 
-  private begin(of: Omit<Run, "controller" | "left">, ids: string[]): void {
+  private begin(of: Omit<Run, "controller" | "left" | "live">, ids: string[]): void {
     const { chat, block } = of;
     const controller = new AbortController();
     const left = new Map(ids.map(id => [id, this.titleOf(id)]));
-    const run: Run = { ...of, controller, left };
+    const live: MapChatCoverLive = { step: null, searched: 0, startedAt: 0, movedAt: null };
+    const run: Run = { ...of, controller, left, live };
     this.runs.add(run);
     block.again = undefined;
     block.stop = () => this.stop(run);
+    block.live = () => live;
     this.host.changed(chat, block);
     const step = this.host.writes().begin({
       undoing: () => this.stop(run),
@@ -207,7 +221,7 @@ export class ChatCoverFinder {
         end = { kind: "failed", error };
       }
       if (!this.runs.delete(run)) return;
-      if (end.kind === "failed") block.reason = errorMessage(end.error);
+      if (end.kind === "failed") block.reason = whyEnded(end.error);
       this.settle(run, end.kind === "done" ? "done" : end.kind, () => void this.again(run));
     };
     this.tail = this.tail.then(work, work);
@@ -220,6 +234,7 @@ export class ChatCoverFinder {
     const { block } = run;
     block.state = state;
     block.stop = undefined;
+    block.live = undefined;
     if (stillOpen(block)) block.again = again;
     this.host.changed(run.chat, block);
   }
@@ -260,6 +275,9 @@ export class ChatCoverFinder {
     const { signal } = run.controller;
     const { block, map, wish, rewrite } = run;
     if (signal.aborted) return { kind: "stopped" };
+    const { live } = run;
+    live.step = "words";
+    live.startedAt = Date.now();
     const nodes = new Map(map.nodes.map(node => [node.id, node]));
     const notes = new Map(host.session().notes);
     const read = async (id: string | null): Promise<{ title: string; summary: string } | null> => {
@@ -339,7 +357,12 @@ export class ChatCoverFinder {
       },
       download: file,
       place: (card, candidate, picture) => host.writes().place(step, card, candidate, picture, { rewrite, signal }),
-      settled
+      settled,
+      doing: step => void (live.step = step),
+      moved: searched => {
+        live.searched = searched;
+        live.movedAt = Date.now();
+      }
     });
   }
   private earlierCover(node: MapNode): { path: string; source: string; credit: string } | null {

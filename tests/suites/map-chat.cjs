@@ -5859,6 +5859,16 @@ integrationTest('find_covers: undo while the search is still going stops it firs
   eq([block.placed, block.undone, block.unfinished, typeof block.again], [0, 3, 1, 'function']);
 });
 
+integrationTest('find_covers: a second search waits for the first and says so, however long that takes; then it goes on by itself', async () => {
+  const { coverLiveWords } = load('experiences/visual-map/map-chat-types.ts', { obsidian });
+  const h = await coverHarness(); const gate = deferred(); const { ask } = h.sources; h.sources.ask = async request => { await gate.promise; return ask(request); }; h.plugin.searchImages = async () => { await gate.promise; return []; };
+  await apply(h, [coverAct(h, { nodeIds: [h.ids.a] })]); const first = lastCovers(h); await apply(h, [coverAct(h, { nodeIds: [h.ids.b] })]); const second = lastCovers(h);
+  await withTimeout(until(() => first.live().step)); const later = Date.now() + 300_000;
+  assert.match(coverLiveWords(first.live(), later), /may be stuck/); assert.match(coverLiveWords(second.live(), later), /Waiting for the search before it/);
+  gate.resolve(); await withTimeout(until(() => first.state === 'done' && second.state === 'done'), 4000);
+  eq([first.placed, second.placed, first.live ?? null, second.live ?? null], [1, 1, null, null]);
+});
+
 integrationTest('find_covers: a card whose cover points to a picture that is gone counts as empty; one with a web address the user wrote does not', async () => {
   const h = await coverHarness(); h.setKey('a', 'topic-cover: "[[gone.png]]"'); h.setKey('b', 'topic-cover: https://example.com/x.png');
   await apply(h, [coverAct(h, { nodeIds: [h.ids.a, h.ids.b] })]); await coversDone(h);

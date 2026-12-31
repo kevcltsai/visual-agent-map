@@ -11,7 +11,7 @@ import { needsSqueeze, squeezePunctuation } from "./punctuation";
 import { pageAt, paginate, watchSize, type EbookPage } from "./paginate";
 import { fillDetail, fillTranslatedDetail, linkRow } from "../viewer/detail";
 import { createViewerElement, labelLanguage } from "../viewer/dom";
-import { pickShareLanguage, shareLanguageKey, shareReadKey } from "../viewer/language";
+import { pickShareLanguage, shareLanguageKey, shareReadKey, aiNotice } from "../viewer/language";
 import { createScaleControl } from "../viewer/scale-control";
 import {
   CREDIT_LINE,
@@ -213,6 +213,8 @@ export function startEbook(doc: Document): void {
   }
   let ui = multilingual ? (uiSets.get(language) ?? baseUi) : baseUi;
   const isTranslated = (): boolean => multilingual && language !== original;
+  const translationLine = (): string =>
+    aiNotice(ui, book, original === UNKNOWN_ORIGINAL ? "" : nameOf(original, language));
   const langTag = (): string => (multilingual ? language : book.contentLanguage || ui.lang || "");
   const nameOf = (code: string, inLanguage?: string): string => {
     try {
@@ -518,14 +520,7 @@ export function startEbook(doc: Document): void {
     const invite = make("p", "at-invite", `${ui.invite} `);
     invite.append(vamLink(undefined, ui.aboutVam));
     if (!hosted) closing.push(invite);
-    if (isTranslated())
-      closing.push(
-        make(
-          "p",
-          undefined,
-          `${original === UNKNOWN_ORIGINAL ? ui.aiTranslatedUnknown : fill(ui.aiTranslated, nameOf(original, language))} ${ui.imageTextUntranslated}`
-        )
-      );
+    if (isTranslated()) closing.push(make("p", undefined, translationLine()));
     if (license) {
       license.classList.add("is-static");
       closing.push(license);
@@ -918,9 +913,7 @@ export function startEbook(doc: Document): void {
     drawer.append(tocList("eb-toc eb-drawer-toc"));
     const note = make("p", "eb-translate-note");
     if (isTranslated()) {
-      const notice =
-        original === UNKNOWN_ORIGINAL ? ui.aiTranslatedUnknown : fill(ui.aiTranslated, nameOf(original, language));
-      note.textContent = `${notice} ${ui.imageTextUntranslated}`;
+      note.textContent = translationLine();
       colophon.append(Object.assign(note, { className: "eb-col-translated" }));
     }
 

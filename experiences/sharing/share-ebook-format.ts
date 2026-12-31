@@ -138,7 +138,14 @@ export function toEbookPayload(
     ...(payload.contentLanguage !== undefined ? { contentLanguage: payload.contentLanguage } : {}),
     ...(payload.languages ? { languages: payload.languages } : {}),
     ...(isStoredBookKind(bookKind) ? { bookKind } : {}),
-    ...(payload.translations ? { translations: payload.translations } : {}),
+    ...(payload.translations
+      ? {
+          // The words on the map outside the cards are not in a book.
+          translations: Object.fromEntries(
+            Object.entries(payload.translations).map(([language, { title }]) => [language, { title }])
+          )
+        }
+      : {}),
     nodes,
     assets,
     ...(attachments.length ? { attachments: [...attachments] } : {})

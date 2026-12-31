@@ -49,6 +49,7 @@ const suites = [
   'sharing-export.cjs',
   'sharing-translate.cjs',
   'sharing-translate-dialog.cjs',
+  'sharing-translate-all.cjs',
   'sharing-mermaid-capture.cjs',
   'test-affected.cjs',
   'check-test-timing.cjs',

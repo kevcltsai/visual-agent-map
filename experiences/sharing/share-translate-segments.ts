@@ -100,8 +100,7 @@ const ATOM_CLASSES = new Set([
   "vam-mermaid-slot",
   "vam-attachment-card",
   "vam-media-link",
-  "vam-media-text",
-  "vam-video-link"
+  "vam-media-text"
 ]);
 /** A web address inside prose is never translated. */
 const URL_IN_TEXT = /(?:https?:\/\/|www\.)[^\s<>"'，。、；：）」』】》]+/gi;

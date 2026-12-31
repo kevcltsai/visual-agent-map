@@ -24,13 +24,35 @@ export const SLOT_CLASS = "vam-mermaid-slot";
 const ELEMENT_NODE = 1;
 const TEXT_NODE = 3;
 
-export type CompactDetailEntry = Pick<ShareNodeTranslation, "detailSegments" | "detailCheck" | "detailDiagrams">;
+export type CompactDetailEntry = Pick<
+  ShareNodeTranslation,
+  "detailSegments" | "detailCheck" | "detailDiagrams" | "detailMarks"
+>;
 
 /** True when a translated note uses the compact form (the viewer rebuilds it) rather than the legacy `detailHtml`. */
 export const isCompactEntry = (entry: object | null | undefined): boolean => {
   const value = entry as CompactDetailEntry | null | undefined;
-  return !!value && (Array.isArray(value.detailSegments) || Array.isArray(value.detailDiagrams));
+  return !!value && (Array.isArray(value.detailSegments) || Array.isArray(value.detailDiagrams) || !!value.detailMarks);
 };
+
+/** Where VAM's own words stand in a note: whole elements that `extractSegments` leaves alone. */
+const MARK_CLASSES = ["vam-image-omitted", "vam-mermaid-note", "vam-media-link", "vam-media-text"];
+const markTexts = (root: Element): Node[] =>
+  MARK_CLASSES.flatMap(name => elementsWithClass(root, name)).flatMap(element =>
+    Array.from(element.childNodes).filter(node => node.nodeType === TEXT_NODE)
+  );
+/** VAM's own words in a note, each once. */
+export const marksIn = (root: Element): string[] => [
+  ...new Set(markTexts(root).map(node => (node.nodeValue ?? "").trim()))
+];
+function applyMarks(root: Element, marks: unknown): void {
+  if (!marks || typeof marks !== "object") return;
+  const known = new Map(Object.entries(marks as Record<string, unknown>));
+  for (const node of markTexts(root)) {
+    const word = known.get((node.nodeValue ?? "").trim());
+    if (typeof word === "string") node.nodeValue = word;
+  }
+}
 
 const escapeText = (text: string): string => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const escapeAttribute = (text: string): string => text.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
@@ -274,5 +296,6 @@ export function reconstructTranslatedDetail(
     }
     slot.parentNode?.replaceChild(chosen, slot);
   }
+  applyMarks(root, entry.detailMarks);
   return report;
 }

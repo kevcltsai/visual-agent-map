@@ -107,10 +107,9 @@ const OVERSIZED = new Map([
   // ---
   ['ai/note-style-store.ts', 1880],
   // ---
-  ['core/book-pipeline/note-sections.ts', 1509],
+  ['core/book-pipeline/note-sections.ts', 1509]
   // ---
   // ---
-  ['experiences/sharing/ebook/main.ts', 1503]
 ]);
 const sizedSources = () => repoFiles(root, { skipDirectories: ['node_modules', '.git'] }).filter(file => file.endsWith('.ts') && !file.endsWith('.d.ts') && !/\.generated\./.test(file) && !/^(tests|i18n)\//.test(file));
 const lineCount = file => fs.readFileSync(path.join(root, file), 'utf8').split('\n').length - 1;

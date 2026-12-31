@@ -13,6 +13,7 @@ import type { PictureFetch } from "../../core/steps/book-pipeline/image-fit-chec
 import type { Note } from "../../repository";
 import { translate } from "../../i18n";
 import { createAssetRegistry, cleanShareMarkdown } from "./share-clean";
+import { mapTextsOf, translatePayload } from "./share-map-texts";
 import { anchorEmbeddedFiles, extractEmbedContent, isManagedShareEmbed, shareNoteMarkdown } from "./share-embeds";
 import { classifyShareTarget, markdownProtectedRanges, normalizeNewlines } from "./share-code";
 import { encodeShareImage } from "./share-picture";
@@ -37,11 +38,9 @@ import {
   assertCurrent,
   StaleBuildError,
   assetNamesInHtml,
-  attachTranslations,
   type AttachTranslationsOptions,
   leakCategoriesInTranslation,
   omitAssetImages,
-  rebuildTranslationsForPayload,
   type RebuildDom,
   pause,
   plainWikilinks,
@@ -1244,9 +1243,11 @@ export class ShareExporter {
    */
   translationSource(options: ShareOptionsInput, sourceLanguage: ShareOriginalLanguage): ShareTranslateSource {
     const { payload } = this.buildPayload(options);
+    const texts = options.layout === "ebook" && sharedAsBook(this.source) ? [] : mapTextsOf(payload);
     return {
       mapId: this.source.map.id,
       title: payload.title,
+      ...(texts.length ? { texts } : {}),
       sourceLanguage,
       nodes: payload.nodes.map(node => ({
         id: node.id,
@@ -1393,16 +1394,9 @@ export class ShareExporter {
     const { failed, notesWithContent, undrawn, blocked } = base;
     // Compact translations are rebuilt from this payload's own notes, and the gates scan what the viewer will show (D-2026-10-122).
     const rebuiltTranslations = translation
-      ? rebuildTranslationsForPayload(
-          base.payload.nodes,
-          translation.pieces,
-          this.config.rebuildDom ?? platformRebuildDom
-        )
+      ? translatePayload(base.payload, translation, language, this.config.rebuildDom ?? platformRebuildDom)
       : null;
-    const payload =
-      translation && rebuiltTranslations
-        ? attachTranslations(base.payload, { ...translation, pieces: rebuiltTranslations.pieces })
-        : base.payload;
+    const payload = rebuiltTranslations?.payload ?? base.payload;
     const ui = shareViewerUiFor(language);
     const forbidden = this.forbiddenStrings();
     // The shell text covers the interface text of every language the file carries.

@@ -296,6 +296,7 @@
     "related-tests.cjs": 10,
     "settings-and-models.cjs": 3,
     "sharing-export.cjs": 9,
+    "sharing-translate-all.cjs": 3,
     "sharing-translate-dialog.cjs": 8,
     "sharing-viewer-2.cjs": 72,
     "sharing-viewer-3.cjs": 83,

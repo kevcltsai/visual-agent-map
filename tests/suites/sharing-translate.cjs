@@ -565,7 +565,7 @@ test('share translate service: diagrams are translated through the injected rend
   const source = baseSource([{ id: 'a', title: 'A', summary: 'S', detailHtml: fixture('code-diagram.html'), diagrams: [{ svgIndex: 0, source: 'flowchart TD\n  %% private note\n  A[Start here] --> B[Heat the pan]' }] }]);
   const sources = [];
   const drawn = svgText => html.parse(svgText).children[0];
-  const renderMermaid = async text => { sources.push(text); return drawn('<svg id="m2" viewBox="0 0 10 10"><text>translated drawing</text></svg>'); };
+  const renderMermaid = async text => { sources.push(text); return drawn('<svg id="m2" viewBox="0 0 10 10"><rect></rect><text>translated drawing</text></svg>'); };
   const { run, state } = fakeRunner({ transform: text => `L:${text}` });
   const result = (await new ShareTranslateService(run).translate(source, ['ja'], baseOptions({ renderMermaid }))).languages[0];
   assert.deepEqual(plain(sources), ['flowchart TD\n  A[L:Start here] --> B[L:Heat the pan]'], 'comment lines are gone before the source is drawn');
@@ -733,7 +733,7 @@ test('share translate compact: diagrams in a note come back from the original, a
   const drawn = text => html.parse(text).children[0];
   for (const [label, drawing, kind] of [
     ['patch', '<svg id="m7" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 60" role="img" aria-label="flow"><style>.n{fill:#8a5cf5}</style><rect class="n" x="2" y="12" width="60" height="32"></rect><text class="t" x="14" y="33">Anfang</text></svg>', 'patch'],
-    ['whole', '<svg id="m7"><text>translated drawing</text></svg>', 'svg']
+    ['whole', '<svg id="m7"><rect></rect><text>translated drawing</text></svg>', 'svg']
   ]) {
     const { entry } = await serviceEntry(detailHtml, { transform: text => `L:${text}`, extra: { diagrams: [{ svgIndex: 0, source: 'flowchart TD\n  A[Start here] --> B[Heat the pan]' }] }, options: { renderMermaid: async () => drawn(drawing) } });
     assert.ok(kind in entry.detailDiagrams[0], `${label}: ${JSON.stringify(entry.detailDiagrams)}`);
@@ -880,9 +880,10 @@ test('share translate P6b: MathML and the source fallback are atoms; a translate
   assert.ok(out.includes('<math><msup><mi>x</mi><mn>2</mn></msup></math>') && out.includes('<math display="block"><mfrac><mn>1</mn><mn>3</mn></mfrac></math>') && out.includes('a_1'), out);
 });
 
-test('share translate segments: attachment cards and media links are atoms (names and hosts never translated)', () => {
+test('share translate segments: attachment cards and media links are atoms (names and hosts never translated); a video link gives its title', () => {
   const root = html.parse('<p>See <a class="vam-attachment-card" href="#vam-attachment-file-1">report.pdf</a> and <a class="vam-media-link" href="https://cdn.example/v">Video: cdn.example</a> or <span class="vam-media-text">Video</span> <a class="vam-video-link" href="https://youtu.be/x">▶ Cat</a> now.</p>');
   const texts = segments.extractSegments(root).units.map(unit => unit.text);
-  assert.ok(texts.every(text => !/report\.pdf|cdn\.example|Cat/.test(text.replace(/⟦\d+\/⟧/g, ''))), texts.join('|'));
+  assert.ok(texts.every(text => !/report\.pdf|cdn\.example|youtu/.test(text.replace(/⟦\d+\/⟧/g, ''))), texts.join('|'));
   assert.equal(texts.length, 1);
+  assert.match(texts[0], /▶ Cat/);
 });

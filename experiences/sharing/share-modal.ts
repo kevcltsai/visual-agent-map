@@ -155,6 +155,27 @@ export interface ShareModalOptions {
   onChangeTree?: () => void;
 }
 
+/** Leftovers named in one line; from the next on they stand in a list that opens. */
+const LEFTOVERS_IN_LINE = 5;
+type LeftoverWord =
+  | "card"
+  | "body"
+  | "diagram"
+  | "text"
+  | "bracket"
+  | "frame"
+  | "relation"
+  | "image"
+  | "anchor"
+  | "anchor_relation"
+  | "reference";
+/** A text of the map has no name: how it starts says which one it is. */
+const shortName = (text: string): string => {
+  const letters = Array.from(text.replace(/\s+/g, " ").trim());
+  // Cut: inside, only says which text is meant; the text itself stays whole on the map
+  return letters.length > 20 ? `${letters.slice(0, 20).join("")}…` : letters.join("");
+};
+
 /**
  * Preview and save dialog for sharing a map. It owns one BuildController: opening it and flipping a switch each start a
  * new build; closing it cancels, removes the hidden render container and writes nothing.
@@ -690,6 +711,10 @@ export class ShareModal extends Modal {
   private statusText(item: ShareLanguageResult): string {
     switch (item.status) {
       case "complete":
+        if (item.leftovers.length && !item.failedSegments) {
+          const count = this.leftoverLines(item).length;
+          return count === 1 ? t("share.translate_status_leftover_one") : t("share.translate_status_leftover_0", count);
+        }
         // A few parts may stay in the original and the language still counts as complete: say how many.
         return item.failedSegments > 0
           ? t("share.translate_status_incomplete_0_1", item.failedSegments, item.totalSegments)
@@ -704,6 +729,11 @@ export class ShareModal extends Modal {
           item.leakCategories.map(category => t(`share.leak_category_${category}`)).join(t("ui.list_separator"))
         );
     }
+  }
+
+  private showsPictures(): boolean {
+    const counts = this.result?.counts;
+    return !!counts && counts.images + (counts.webImages ?? 0) > 0;
   }
 
   private renderTranslation(): void {
@@ -731,7 +761,7 @@ export class ShareModal extends Modal {
         )
       );
       if (pieces.length && this.result?.html) note(t("share.translate_total_size_0", formatBytes(this.result.bytes)));
-      note(t("share.translate_images_note"));
+      if (this.showsPictures()) note(t("share.translate_images_note"));
     } else if (this.wantsTranslation) {
       const estimate = this.estimate();
       if (estimate)
@@ -747,7 +777,7 @@ export class ShareModal extends Modal {
                 host.modelLabel(this.resolvedModel())
               )
         );
-      note(t("share.translate_images_note"));
+      if (this.showsPictures()) note(t("share.translate_images_note"));
       if (this.translateNote) note(this.translateNote, "vam-share-warning");
     } else if (this.translateNote) {
       note(this.translateNote, "vam-share-warning");
@@ -765,8 +795,7 @@ export class ShareModal extends Modal {
     const row = container.createDiv({ cls: "vam-share-translate-row" });
     row.createDiv({ text: `${label}: ${this.statusText(item)}`, cls: "vam-share-note" });
     row.createDiv({ text: t("share.translate_result_model_0", host.modelLabel(item.model)), cls: "vam-share-note" });
-    if (item.diagramsKept > 0)
-      row.createDiv({ text: t("share.translate_diagrams_kept_0", item.diagramsKept), cls: "vam-share-note" });
+    if (item.status === "complete" || item.status === "incomplete") this.renderLeftovers(row, item);
     if (item.status === "complete" || item.status === "incomplete")
       if (UNVERIFIED_LANGUAGES.includes(item.language))
         row.createDiv({ text: t("share.translate_unverified_0", label), cls: "vam-share-note" });
@@ -781,6 +810,37 @@ export class ShareModal extends Modal {
         })
       );
     void note;
+  }
+
+  /** Each place where the original language may still show, named so that the user finds it. */
+  private leftoverLines(item: ShareLanguageResult): string[] {
+    // The same text twice on the map is one line; two places in one card are one entry.
+    const places = new Map<string, { name: string; kinds: Set<string> }>();
+    for (const { kind, name } of item.leftovers) {
+      const inCard = kind === "card" || kind === "body" || kind === "diagram";
+      const key = inCard ? name : `${kind}\u0000${name}`;
+      const known = places.get(key) ?? { name: inCard ? name : shortName(name), kinds: new Set<string>() };
+      known.kinds.add(t(`share.translate_leftover_${kind.replace("-", "_") as LeftoverWord}`));
+      places.set(key, known);
+    }
+    return [...places.values()].map(({ name, kinds }) =>
+      t("share.translate_leftover_0_1", name, [...kinds].join(t("ui.list_separator")))
+    );
+  }
+
+  /** A few in a line, more in a list that opens; none is left out. */
+  private renderLeftovers(row: HTMLElement, item: ShareLanguageResult): void {
+    const lines = this.leftoverLines(item);
+    if (!lines.length) return;
+    if (lines.length <= LEFTOVERS_IN_LINE) {
+      const text = t("share.translate_leftovers_0", lines.join(t("ui.list_separator")));
+      row.createDiv({ text, cls: "vam-share-note" });
+      return;
+    }
+    const list = row.createEl("details", { cls: "vam-share-note" });
+    list.createEl("summary", { text: t("share.translate_leftovers_many_0", lines.length) });
+    const items = list.createEl("ul");
+    for (const text of lines) items.createEl("li", { text });
   }
 
   private focusedIndex(container: HTMLElement): number {

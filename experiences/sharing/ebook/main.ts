@@ -1,6 +1,7 @@
 // The ebook reader: one book laid out in pages, one page per screen (phone and desktop alike), turned by keys, edge taps and
 // swipes. Cover, title page with nested contents, chapters (each opens a page), a thin running head, a page number, and bars
 // that a tap in the middle shows on a phone. Print stays one continuous text. No map code anywhere.
+import { hasPictures } from "../viewer/pictures";
 import type { EbookNode, EbookPayload } from "../share-ebook-format";
 import type { EbookViewerUi } from "../share-ebook-text";
 import type { ShareViewerUi } from "../share-viewer-ui";
@@ -213,6 +214,13 @@ export function startEbook(doc: Document): void {
   }
   let ui = multilingual ? (uiSets.get(language) ?? baseUi) : baseUi;
   const isTranslated = (): boolean => multilingual && language !== original;
+  const pictures = hasPictures(book);
+  /** Who translated the book and, where there are pictures, that they keep their text. */
+  const translationLine = (): string => {
+    const notice =
+      original === UNKNOWN_ORIGINAL ? ui.aiTranslatedUnknown : fill(ui.aiTranslated, nameOf(original, language));
+    return pictures ? `${notice} ${ui.imageTextUntranslated}` : notice;
+  };
   const langTag = (): string => (multilingual ? language : book.contentLanguage || ui.lang || "");
   const nameOf = (code: string, inLanguage?: string): string => {
     try {
@@ -518,14 +526,7 @@ export function startEbook(doc: Document): void {
     const invite = make("p", "at-invite", `${ui.invite} `);
     invite.append(vamLink(undefined, ui.aboutVam));
     if (!hosted) closing.push(invite);
-    if (isTranslated())
-      closing.push(
-        make(
-          "p",
-          undefined,
-          `${original === UNKNOWN_ORIGINAL ? ui.aiTranslatedUnknown : fill(ui.aiTranslated, nameOf(original, language))} ${ui.imageTextUntranslated}`
-        )
-      );
+    if (isTranslated()) closing.push(make("p", undefined, translationLine()));
     if (license) {
       license.classList.add("is-static");
       closing.push(license);
@@ -918,9 +919,7 @@ export function startEbook(doc: Document): void {
     drawer.append(tocList("eb-toc eb-drawer-toc"));
     const note = make("p", "eb-translate-note");
     if (isTranslated()) {
-      const notice =
-        original === UNKNOWN_ORIGINAL ? ui.aiTranslatedUnknown : fill(ui.aiTranslated, nameOf(original, language));
-      note.textContent = `${notice} ${ui.imageTextUntranslated}`;
+      note.textContent = translationLine();
       colophon.append(Object.assign(note, { className: "eb-col-translated" }));
     }
 

@@ -42,7 +42,8 @@ import {
   type MermaidPrepared
 } from "./share-translate-mermaid";
 import { ATTACHMENT_HREF_PREFIX, NODE_LINK_HREF_PREFIX } from "./share-node-links";
-import { placeholdersMatch, PLACEHOLDER_OPEN, type SegmentExtraction } from "./share-translate-segments";
+import { placeholdersMatch, PLACEHOLDER_OPEN, topLevelSvgs, type SegmentExtraction } from "./share-translate-segments";
+import { leftoverLetters, visibleWords, type ShareLeftover, type ShareMapText } from "./share-translate-leftover";
 import {
   canonicalChildren,
   detailCheckOf,
@@ -104,6 +105,8 @@ export interface ShareTranslateSource {
   mapId: string;
   title: string;
   sourceLanguage: ShareOriginalLanguage;
+  /** The words on the map outside its cards. */
+  texts?: ShareMapText[];
   nodes: ShareTranslateNodeInput[];
 }
 /** The DOM the service needs, supplied by the Obsidian side (and by a small stand-in in tests). */
@@ -152,6 +155,8 @@ export interface ShareLanguageResult {
   failedSegments: number;
   /** Diagrams that keep their original labels. */
   diagramsKept: number;
+  /** Where the reader may still meet the original language: each place once, in the order of the map. */
+  leftovers: ShareLeftover[];
   /** Notes whose rebuilt text did not survive the sanitizer unchanged and so show the original text (D-2026-10-122). */
   fallbackNodes: number;
   /** Set for `blocked`: categories only, never the matched text. */
@@ -198,8 +203,17 @@ interface Group {
   validate: (source: string, translated: string) => boolean;
   results: Map<string, string>;
   failed: Set<string>;
+  /** Diagram labels the AI answered with something no diagram can hold, twice: they stay as they were. */
+  refused: Set<string>;
   batches: TranslateItem[][];
+  /** Characters per call. */
+  limit: number;
+  /** Translations that still hold words of the original and were not asked for a second time yet. */
+  again: TranslateItem[][];
 }
+
+/** Beside a translation in the cache: this one was asked for a second time, and once more would change nothing. */
+const askedAgainKey = (text: string): string => `${segmentHash(text)}!`;
 
 const unique = (texts: Iterable<string>): string[] => [...new Set(texts)];
 
@@ -207,7 +221,7 @@ function prepareSource(
   source: ShareTranslateSource,
   options: Pick<ShareTranslateOptions, "dom" | "renderMermaid">
 ): Prepared {
-  const fieldTexts: string[] = [source.title];
+  const fieldTexts: string[] = [source.title, ...(source.texts ?? []).map(item => item.text)];
   const body: string[] = [];
   const labels: string[] = [];
   const bareLabels = new Set<string>();
@@ -258,16 +272,32 @@ function groupsFor(
     validate: Group["validate"],
     limit: number
   ): Group => {
-    const group: Group = { kind, step, texts, validate, results: new Map(), failed: new Set(), batches: [] };
+    const group: Group = {
+      kind,
+      step,
+      texts,
+      validate,
+      results: new Map(),
+      failed: new Set(),
+      refused: new Set(),
+      batches: [],
+      limit,
+      again: []
+    };
     const pending: TranslateItem[] = [];
+    const again: TranslateItem[] = [];
     for (const text of texts) {
       const cached = cache.get(mapId, language, model, segmentHash(text));
+      const asked = cache.has(mapId, language, model, askedAgainKey(text));
       if (cached !== undefined && validate(text, cached)) {
         group.results.set(text, cached);
         hits++;
-      } else pending.push({ id: String(pending.length + 1), text });
+        if (!asked && leftoverLetters(cached, language)) again.push({ id: String(again.length + 1), text });
+      } else if (asked && kind === "label") group.refused.add(text);
+      else pending.push({ id: String(pending.length + 1), text });
     }
     group.batches = planBatches(pending, limit);
+    group.again = planBatches(again, limit);
     return group;
   };
   const plainField = (source: string, translated: string): boolean =>
@@ -291,6 +321,28 @@ async function runPool(tasks: ReadonlyArray<() => Promise<void>>, limit: number,
   await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));
 }
 
+const SHAPES = new Set(["rect", "circle", "ellipse", "polygon", "polyline", "path", "line"]);
+/** Whether two drawings have as many boxes and lines: a translation changes words, never what the diagram says. */
+function sameShapes(a: Element, b: Element): boolean {
+  const count = (root: Element): string => {
+    const counts = new Map<string, number>();
+    const visit = (element: Element): void => {
+      const tag = element.localName.toLowerCase();
+      if (SHAPES.has(tag)) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      for (const child of Array.from(element.children)) visit(child);
+    };
+    visit(root);
+    return [...SHAPES].map(tag => counts.get(tag) ?? 0).join();
+  };
+  return count(a) === count(b);
+}
+/** The words a drawing shows. */
+const drawnWords = (node: Node): string =>
+  node.nodeType === 3
+    ? ` ${node.nodeValue ?? ""}`
+    : (node as Element).localName === "style"
+      ? ""
+      : Array.from(node.childNodes).map(drawnWords).join("");
 /** Whether a drawing shows any word: one of numbers only has nothing to translate, so nothing of it stayed behind. */
 const showsWords = (node: Node): boolean =>
   node.nodeType === 3
@@ -360,7 +412,7 @@ export class ShareTranslateService {
     const prepared = this.prepared(source, options);
     const perLanguage = languages.map(language => {
       const { groups } = groupsFor(prepared, language, source.mapId, options.model, options.cache);
-      return { language, calls: groups.reduce((sum, group) => sum + group.batches.length, 0) };
+      return { language, calls: groups.reduce((sum, group) => sum + group.batches.length + group.again.length, 0) };
     });
     const calls = perLanguage.reduce((sum, item) => sum + item.calls, 0);
     return { calls, minutes: estimateMinutes(calls), perLanguage };
@@ -396,9 +448,12 @@ export class ShareTranslateService {
     const stopped = (): ShareTranslateError => new ShareTranslateError("stopped", "Share translation stopped");
     const prepared = this.prepared(source, options);
     const { groups, hits } = groupsFor(prepared, language, source.mapId, model, cache);
+    const remember = (text: string, value: string): void =>
+      cache.set(source.mapId, language, model, segmentHash(text), value);
+    const askedAgain = (text: string): void => cache.set(source.mapId, language, model, askedAgainKey(text), "1");
     let languageCalls = 0;
     let firstError: string | undefined;
-    const batchTotal = groups.reduce((sum, group) => sum + group.batches.length, 0);
+    let batchTotal = groups.reduce((sum, group) => sum + group.batches.length + group.again.length, 0);
     let batchDone = 0;
     const progress = (phase: ShareTranslateProgress["phase"]): void =>
       options.onProgress?.({ language, languageIndex, languageCount, batchDone, batchTotal, phase });
@@ -417,25 +472,37 @@ export class ShareTranslateService {
       const raw = await this.run(request, signal, preparedStep);
       return preparedStep.parse(raw);
     };
+    const answersOf = async (group: Group, items: TranslateItem[]): Promise<Map<string, string>> => {
+      const output = await send(group, items);
+      const byId = new Map(output.segments.map(item => [item.id, item.text]));
+      const answers = new Map<string, string>();
+      for (const item of items) {
+        const answer = byId.get(item.id);
+        if (answer === undefined || !answer.trim()) continue;
+        if (group.kind === "label")
+          answers.set(item.text, drawableMermaidLabel(answer.trim(), !prepared.bareLabels.has(item.text)));
+        else answers.set(item.text, group.kind === "field" ? answer.trim() : answer);
+      }
+      return answers;
+    };
     const batchTask =
       (group: Group, batch: TranslateItem[]): (() => Promise<void>) =>
       async () => {
         let remaining = batch;
+        const refused = new Set<string>();
         for (let attempt = 0; attempt <= TRANSLATE_RETRIES && remaining.length; attempt++) {
           if (signal.aborted) throw stopped();
           try {
-            const output = await send(group, remaining);
-            const byId = new Map(output.segments.map(item => [item.id, item.text]));
-            remaining = remaining.filter(item => {
-              const answer = byId.get(item.id);
-              const translated =
-                answer !== undefined && group.kind === "label"
-                  ? drawableMermaidLabel(answer.trim(), !prepared.bareLabels.has(item.text))
-                  : answer;
-              if (translated === undefined || !group.validate(item.text, translated)) return true;
-              const value = group.kind === "field" ? translated.trim() : translated;
-              group.results.set(item.text, value);
-              cache.set(source.mapId, language, model, segmentHash(item.text), value);
+            const answers = await answersOf(group, remaining);
+            refused.clear();
+            remaining = remaining.filter(({ text }) => {
+              const value = answers.get(text);
+              if (value === undefined || !group.validate(text, value)) {
+                if (value !== undefined && group.kind === "label") refused.add(text);
+                return true;
+              }
+              group.results.set(text, value);
+              remember(text, value);
               return false;
             });
           } catch (error) {
@@ -443,12 +510,53 @@ export class ShareTranslateService {
             firstError ??= (error as { message?: string } | null)?.message ?? String(error);
           }
         }
-        for (const item of remaining) group.failed.add(item.text);
+        for (const { text } of remaining)
+          if (refused.has(text)) {
+            group.refused.add(text);
+            askedAgain(text);
+          } else group.failed.add(text);
+        batchDone++;
+        progress("translate");
+      };
+    /** A translation that still holds words of the original is asked for once more; the better one stays, and that is that. */
+    const againTask =
+      (group: Group, batch: TranslateItem[]): (() => Promise<void>) =>
+      async () => {
+        try {
+          const answers = await answersOf(group, batch);
+          for (const { text } of batch) {
+            const value = answers.get(text);
+            const first = group.results.get(text);
+            if (value === undefined || first === undefined) continue;
+            if (group.validate(text, value) && leftoverLetters(value, language) < leftoverLetters(first, language)) {
+              group.results.set(text, value);
+              remember(text, value);
+            }
+            askedAgain(text);
+          }
+        } catch (error) {
+          if (signal.aborted || (error instanceof ShareTranslateError && error.code === "stopped")) throw stopped();
+          // The first translation is there; the next run asks again.
+          firstError ??= (error as { message?: string } | null)?.message ?? String(error);
+        }
         batchDone++;
         progress("translate");
       };
     const tasks = groups.flatMap(group => group.batches.map(batch => batchTask(group, batch)));
     await runPool(tasks, TRANSLATE_CONCURRENCY, signal);
+    if (signal.aborted) throw stopped();
+    // What was just translated is looked at the same way as what the cache had.
+    const second = groups.flatMap(group => {
+      const known = new Set(group.again.flat().map(item => item.text));
+      const fresh = group.batches.flat().filter(({ text }) => {
+        const value = group.results.get(text);
+        return !known.has(text) && value !== undefined && leftoverLetters(value, language) > 0;
+      });
+      const batches = planBatches(fresh, group.limit);
+      batchTotal += batches.length;
+      return [...group.again, ...batches].map(batch => againTask(group, batch));
+    });
+    await runPool(second, TRANSLATE_CONCURRENCY, signal);
     if (signal.aborted) throw stopped();
 
     progress("assemble");
@@ -468,6 +576,11 @@ export class ShareTranslateService {
       (sum, node) => sum + (node.root ? (node.input.diagramsUnsourced ?? 0) : 0),
       0
     );
+    const diagramsLeft = new Set(
+      prepared.nodes.filter(node => node.root && node.input.diagramsUnsourced).map(node => node.input.id)
+    );
+    const leftovers: ShareLeftover[] = [];
+    const left = (kind: ShareLeftover["kind"], name: string): void => void leftovers.push({ kind, name });
     const nodes: Record<string, ShareNodeTranslation> = {};
     // What a viewer will show for each note once it has rebuilt it; this, not the work above, is what the gates scan.
     const rebuilt: Record<string, string> = {};
@@ -513,22 +626,26 @@ export class ShareTranslateService {
           const plan = node.plans[index];
           let replaced = false;
           if (plan?.ok && options.renderMermaid) {
-            const rebuiltSource = plan.rebuild(plan.labels.map(text => labels.results.get(text)));
-            if (rebuiltSource.applied > 0) {
+            const texts = plan.labels.map(text => labels.results.get(text));
+            // With the names too; should that not draw the same boxes and lines, only what is written as a label.
+            for (const labelsOnly of [false, true]) {
+              const { source: translated, applied, names } = plan.rebuild(texts, labelsOnly);
+              if (replaced || applied === 0 || (!labelsOnly && names === 0)) continue;
               try {
-                const drawn = await options.renderMermaid(rebuiltSource.source);
-                if (drawn && scrubMermaidSvg(drawn)) {
+                const drawn = await options.renderMermaid(translated);
+                if (drawn && sameShapes(original, drawn) && scrubMermaidSvg(drawn)) {
                   normalizeSvgId(drawn, original.getAttribute("id"));
                   stored = diagramEntryFor(original, drawn, serializeSvg);
                   replaced = true;
                 }
               } catch {
-                replaced = false;
                 stored = null;
               }
             }
           }
-          if (!replaced && plan && (plan.ok || plan.reason !== "no-labels" || showsWords(original))) diagramsKept++;
+          const kept = !replaced && !!plan && (plan.ok || plan.reason !== "no-labels" || showsWords(original));
+          if (kept) diagramsKept++;
+          if (kept || (plan?.ok && plan.labels.some(text => labels.refused.has(text)))) diagramsLeft.add(input.id);
           diagrams.push(stored);
         }
         if (diagrams.some(item => item !== null)) compact.detailDiagrams = diagrams;
@@ -551,10 +668,24 @@ export class ShareTranslateService {
         localRefs += countLocalReferences(root);
         rebuilt[input.id] = dom.serialize(root);
         Object.assign(entry, compact);
+        if (leftoverLetters(visibleWords(root), language)) left("body", input.title);
+        const words = topLevelSvgs(root).map(svg => drawnWords(svg));
+        if (diagramsLeft.has(input.id) || words.some(text => leftoverLetters(text, language)))
+          left("diagram", input.title);
       }
+      if ([entry.title, entry.summary, entry.reason].some(text => text && leftoverLetters(text, language)))
+        left("card", input.title);
       nodes[input.id] = entry;
     }
     const top: ShareMapTranslation = { title: field(source.title, true) ?? source.title };
+    const texts = new Map<string, string>();
+    for (const { kind, text } of source.texts ?? []) {
+      const translated = field(text, kind !== "text" && kind !== "bracket") ?? text;
+      if (!texts.has(text) && leftoverLetters(translated, language)) left(kind, text);
+      texts.set(text, translated);
+    }
+    const changed = [...texts].filter(([text, translated]) => translated !== text);
+    if (changed.length) top.texts = Object.fromEntries(changed);
 
     // The words in diagrams count too: a drawing with one of its five labels translated is not a finished one.
     const totalSegments = groups.reduce((sum, group) => sum + group.texts.length, 0);
@@ -568,6 +699,7 @@ export class ShareTranslateService {
       totalSegments,
       failedSegments,
       diagramsKept,
+      leftovers,
       fallbackNodes,
       calls: languageCalls,
       cacheHits: hits,

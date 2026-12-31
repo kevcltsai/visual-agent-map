@@ -39,7 +39,10 @@ const manyNodes = (count, withDiagram = false) => [
   ...Array.from({ length: count - 1 }, (_, i) => ({ id: `n${i}`, title: `主題${i}`, summary: `摘要${i}`, detailHtml: `<p>${`段落${i}。`.repeat(300)}</p>` }))
 ];
 
-function fakeExporter({ nodes = manyNodes(6), diagramResult = null } = {}) {
+/** A translation with nothing of the Chinese left in it. */
+const clean = text => `T:${text.replace(/[\u3400-\u9fff]+/g, 'words')}`;
+
+function fakeExporter({ nodes = manyNodes(6), diagramResult = null, images = 0 } = {}) {
   const forbidden = scan.forbiddenStringsFor({ vaultPath: '/Users/me/Vault', mapFolder: 'Folder' }, baseMap, []);
   const calls = { render: 0, images: 0, assemble: [], disposed: 0, sourceOptions: [], diagram: [] };
   const payload = { format: 'vam-share', version: 1, title: '我的地圖', language: 'en', exportedAt: 'x', source: { vamVersion: '1', mapId: 'map-1' }, viewport: { x: 0, y: 0, zoom: 1 }, nodes: nodes.map(node => ({ id: node.id, parentId: null, x: 0, y: 0, collapsed: false, status: 'idea', title: node.title, summary: node.summary, ...(node.detailHtml ? { detailHtml: node.detailHtml } : {}) })), assets: {} };
@@ -53,7 +56,7 @@ function fakeExporter({ nodes = manyNodes(6), diagramResult = null } = {}) {
       const rebuilt = translation ? build.rebuildTranslationsForPayload(payload.nodes, translation.pieces, { parse: html.parse, serialize: html.serialize, createDiv: () => html.makeDom().createDiv() }) : null;
       const full = translation ? build.attachTranslations(payload, { ...translation, pieces: rebuilt.pieces }) : payload;
       const hits = [...scan.scanPayloadForLeaks(full, forbidden), ...(rebuilt ? rebuilt.pieces.flatMap(item => build.leakCategoriesInTranslation(item.language, item.piece, forbidden, rebuilt.rebuilt[item.language]).map(category => ({ category }))) : [])];
-      const base = { payload: full, bytes: 0, counts: { topics: nodes.length, notesWithContent: nodes.length, images: 0 }, leakCategories: [...new Set(hits.map(hit => hit.category))], leakTopics: [], failedImages: 0, mermaidUndrawn: 0, mermaidBlocked: 0 };
+      const base = { payload: full, bytes: 0, counts: { topics: nodes.length, notesWithContent: nodes.length, images }, leakCategories: [...new Set(hits.map(hit => hit.category))], leakTopics: [], failedImages: 0, mermaidUndrawn: 0, mermaidBlocked: 0 };
       if (base.leakCategories.length) return base;
       const text = `<html>${JSON.stringify({ languages: full.languages ?? null, defaultLanguage: full.defaultLanguage ?? null, ja: full.translations?.ja?.title ?? null, en: full.translations?.en?.title ?? null, svgs: (rebuilt?.rebuilt.en?.a ?? rebuilt?.rebuilt.ja?.a ?? '').match(/<svg/g)?.length ?? 0 })}</html>`;
       return { ...base, html: text, bytes: text.length };
@@ -148,7 +151,7 @@ test('share dialog T1: the original language box is switched on, disabled and ma
 });
 
 test('share dialog T1: ticking languages shows the estimate and the translate button; the picker opens only on the second press', async () => {
-  const d = dialog();
+  const d = dialog({ exporter: fakeExporter({ images: 1 }), runner: fakeRunner({ transform: clean }) });
   await open(d);
   d.tick('en'); d.tick('ja');
   assert.ok(d.button(translateLabel), 'button text changed');
@@ -179,8 +182,8 @@ test('share dialog T1: ticking languages shows the estimate and the translate bu
   await until(() => d.log.written.length === 1, 'write');
   const file = JSON.parse(d.log.written[0].replace(/^<html>|<\/html>$/g, ''));
   assert.deepEqual(file.languages, ['zh-TW', 'en', 'ja']);
-  assert.equal(file.en, 'T:我的地圖');
-  assert.equal(file.ja, 'T:我的地圖');
+  assert.equal(file.en, 'T:words');
+  assert.equal(file.ja, 'T:words');
   assert.deepEqual(plain(d.notices.at(-1)), 'Saved 我的地圖.html (' + build.formatBytes(d.log.written[0].length) + ')');
 });
 
@@ -289,7 +292,6 @@ test('share dialog: words in a diagram that AI did not give back count as not tr
   const label = text => text === 'Start' || text === 'Finish';
   const faults = {
     'one label': { drop: (request, item) => item.text === 'Finish' },
-    'one label that would break the drawing': { transform: text => (text === 'Finish' ? 'End] --> C[x' : `T:${text}`) },
     'the whole call': { fail: request => request.items.some(item => label(item.text)) }
   };
   for (const [name, fault] of Object.entries(faults)) {
@@ -300,6 +302,42 @@ test('share dialog: words in a diagram that AI did not give back count as not tr
     assert.deepEqual(plain(d.log.placed), [], name);
     assert.match(d.text(), new RegExp(`English: Incomplete: ${name === 'the whole call' ? 2 : 1} of `), name);
   }
+});
+
+test('share dialog: a word in a diagram that would break it, twice, stays as it was: the file is saved and the card is named', async () => {
+  const nodes = manyNodes(2);
+  nodes[0].detailHtml += '<svg id="mm"><text>Start</text><text>Finish</text></svg>';
+  nodes[0].diagrams = [{ svgIndex: 0, source: 'flowchart TD\n A[Start] --> B[Finish]' }];
+  const cache = new planModule.ShareTranslationCache();
+  const asked = [];
+  for (const run of [1, 2]) {
+    const runner = fakeRunner({ transform: text => (text === 'Finish' ? 'End] --> C[x' : clean(text)) });
+    const drawn = html.parse('<svg id="mm"><text>T:Start</text><text>Finish</text></svg>').children[0];
+    const d = dialog({ cache, exporter: fakeExporter({ nodes, diagramResult: drawn }), runner, place: () => '/Users/me/Desktop/trip.html' });
+    await translate(d, 'en');
+    await until(() => d.log.placed.length === 1, `run ${run}: saved without another press`);
+    assert.match(d.text(), /English: Translated; 1 place may still show the original language/);
+    assert.match(d.text(), /May still show the original language: “根” \(diagram\)/);
+    asked.push(runner.state.calls.length);
+  }
+  assert.ok(asked[0] > 0);
+  assert.equal(asked[1], 0, 'the word is not asked for again');
+});
+
+test('share dialog: more than five leftovers stand in a list that opens, none left out; a text of the map is named by its kind and first 20 letters', async () => {
+  const nodes = manyNodes(5);
+  const exporter = fakeExporter({ nodes });
+  const source = exporter.translationSource;
+  const long = '這塊文字很長很長要在清單裡看到前面二十個字就好了吧';
+  exporter.translationSource = (...given) => ({ ...source(...given), texts: [{ kind: 'text', text: long }, { kind: 'frame', text: '外框' }, { kind: 'reference', text: 'Clean' }] });
+  const d = dialog({ exporter, runner: fakeRunner({ transform: text => (/段|這塊|外框/.test(text) ? `T:${text}` : clean(text)) }), place: () => '/Users/me/Desktop/trip.html' });
+  await translate(d, 'en');
+  await until(() => d.log.placed.length === 1, 'saved');
+  assert.match(d.text(), /English: Translated; 7 places may/);
+  const list = d.find(d.modal.modalEl, el => el.tag === 'details');
+  const rows = d.find(list, el => el.tag === 'ul').children.map(row => row.text);
+  assert.deepEqual(plain(rows), ['“根” (note)', '“主題0” (note)', '“主題1” (note)', '“主題2” (note)', '“主題3” (note)', `“${long.slice(0, 20)}…” (text block)`, '“外框” (frame)']);
+  assert.doesNotMatch(d.text(), /Text inside images/, 'a file without pictures does not speak of them');
 });
 
 test('share dialog: a system without that save window waits for the press that may open one', async () => {
@@ -414,7 +452,7 @@ test('share dialog: no model menu; translation runs on the model of the chat box
 });
 
 test('share dialog T1: a language that fails completely is left out and the rest is still saved', async () => {
-  const runner = fakeRunner({ fail: request => request.targetLanguage === 'ja' });
+  const runner = fakeRunner({ transform: clean, fail: request => request.targetLanguage === 'ja' });
   const d = dialog({ runner });
   await open(d);
   d.tick('en'); d.tick('ja');
@@ -470,7 +508,7 @@ test('share dialog T1: if the whole assembled file still holds private text the 
   // A service double that hands back a "complete" language whose text carries a vault path: the dialog's own full scan must catch it.
   const hostile = {
     estimate: () => ({ calls: 1, minutes: 1, perLanguage: [{ language: 'en', calls: 1 }] }),
-    translate: async () => ({ calls: 1, cacheHits: 0, languages: [{ language: 'en', model: 'claude:sonnet', status: 'complete', totalSegments: 1, failedSegments: 0, diagramsKept: 0, leakCategories: [], calls: 1, cacheHits: 0, top: { title: 'Safe' }, nodes: { a: { title: 'x', summary: 'see /Users/me/Vault/Folder/A.md' } } }] })
+    translate: async () => ({ calls: 1, cacheHits: 0, languages: [{ language: 'en', model: 'claude:sonnet', status: 'complete', totalSegments: 1, failedSegments: 0, diagramsKept: 0, leftovers: [], leakCategories: [], calls: 1, cacheHits: 0, top: { title: 'Safe' }, nodes: { a: { title: 'x', summary: 'see /Users/me/Vault/Folder/A.md' } } }] })
   };
   const d = dialog({ host: { service: hostile } });
   await open(d);
@@ -554,7 +592,7 @@ test('share dialog T1: a diagram that does not redraw keeps its original drawing
   assert.equal(exporter.calls.diagram.length, 1, 'the translated source was handed to the exporter to draw');
   assert.match(exporter.calls.diagram[0].source, /flowchart TD/);
   assert.equal(exporter.calls.diagram[0].aborted, false);
-  assert.match(d.text(), /1 diagrams could not be translated and keep their original labels\./);
+  assert.match(d.text(), /“根” \([^)]*diagram/);
   d.button(saveFileLabel).listeners.click();
   await until(() => d.log.written.length === 1, 'write');
   assert.equal(JSON.parse(d.log.written[0].replace(/^<html>|<\/html>$/g, '')).svgs, 2, 'both svgs (the author one and the diagram) are still in the translated note');

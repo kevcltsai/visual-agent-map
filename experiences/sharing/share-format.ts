@@ -88,10 +88,16 @@ export interface ShareNodeTranslation {
   detailSegments?: Array<string | null>;
   detailCheck?: string;
   detailDiagrams?: ShareDiagramTranslation[];
+  /** Optional: the words VAM itself wrote into the note, original to translated (share-program-words.ts). */
+  detailMarks?: Record<string, string>;
+  /** Optional: `outOfBook` in this language. */
+  outOfBook?: string;
 }
 /** The map-level text in a translated language. */
 export interface ShareMapTranslation {
   title: string;
+  /** Optional: the words that stand on the map outside the cards (text blocks, brackets, frames, relations, pictures, references), original to translated. A book has none. */
+  texts?: Record<string, string>;
 }
 
 /** Size thresholds (bytes) for the preview warning and the "leave the images out" suggestion. */

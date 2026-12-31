@@ -10,7 +10,7 @@ import {
 import { SHARE_ASSET_SCHEME } from "./share-clean";
 import { scanPayloadForLeaks, type ForbiddenString, type LeakCategory } from "./share-leak-scan";
 import { countLocalReferences } from "./share-dom";
-import { reconstructTranslatedDetail } from "./share-translate-compact";
+import { reconstructTranslatedDetail, isCompactEntry, marksIn } from "./share-translate-compact";
 
 /**
  * Pure helpers for the share dialog's build lifecycle. No obsidian import.
@@ -250,6 +250,7 @@ export interface RebuiltTranslations {
   localRefs: number;
 }
 
+const MAY_HOLD_MARKS = /vam-(?:image-omitted|mermaid-note|media-)/;
 /**
  * Rebuilds every compact translated note from the payload's own note HTML with the viewer's function (D-2026-10-122,
  * DP4): the privacy gates scan this result, not what the translation service saw earlier. A compact note whose check
@@ -258,15 +259,25 @@ export interface RebuiltTranslations {
 export function rebuildTranslationsForPayload(
   nodes: ReadonlyArray<{ id: string; detailHtml?: string }>,
   pieces: AttachTranslationsOptions["pieces"],
-  dom: RebuildDom
+  dom: RebuildDom,
+  /** VAM's own words in `language` (share-program-words.ts). */
+  wordIn: (text: string, language: string) => string | undefined = () => undefined
 ): RebuiltTranslations {
   const original = new Map(nodes.map(node => [node.id, node.detailHtml]));
+  const marks = new Map(
+    nodes.map(({ id, detailHtml = "" }) => [id, MAY_HOLD_MARKS.test(detailHtml) ? marksIn(dom.parse(detailHtml)) : []])
+  );
   const rebuilt: Record<string, Record<string, string>> = {};
   let localRefs = 0;
   const next = pieces.map(({ language, piece }) => {
     const entries: Record<string, ShareNodeTranslation> = {};
-    for (const [id, entry] of Object.entries(piece.nodes)) {
-      const compact = Array.isArray(entry.detailSegments) || Array.isArray(entry.detailDiagrams);
+    for (const [id, given] of Object.entries(piece.nodes)) {
+      const words = (marks.get(id) ?? []).flatMap((text): Array<[string, string]> => {
+        const word = wordIn(text, language);
+        return word === undefined || word === text ? [] : [[text, word]];
+      });
+      const entry: ShareNodeTranslation = words.length ? { ...given, detailMarks: Object.fromEntries(words) } : given;
+      const compact = isCompactEntry(entry);
       const html = original.get(id);
       if (!compact && entry.detailCheck === undefined) {
         entries[id] = entry;

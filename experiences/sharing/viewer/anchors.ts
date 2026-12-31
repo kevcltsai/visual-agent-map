@@ -85,6 +85,8 @@ export function createAnchors({ doc, nodes, images, items, ui, changed, pointed 
         const anchor = image.anchors.find(each => each.id === dot.dataset.anchorId);
         if (!anchor) continue;
         dot.setAttribute("aria-label", anchor.note ? fill(text.anchorNamed, anchor.note) : text.anchorUnnamed);
+        const note = dot.querySelector(".vam-anchor-tip-note");
+        if (note) note.textContent = anchor.note;
         const links = dot.querySelector(".vam-anchor-tip-links");
         if (!links) continue;
         const ref = anchorRef(image.id, anchor.id);

@@ -4,10 +4,11 @@
  * again. Only label text changes; everything the translated source could do beyond drawing (links, clicks, scripts)
  * is refused. Pure text, no DOM, no obsidian import.
  *
- * Label extraction covers flowchart/graph, sequence, mindmap, pie, gantt, journey and timeline diagrams. A diagram
- * of another kind contributes its quoted strings and `title` line; a diagram with nothing to translate is skipped
- * and keeps its original drawing.
+ * `mermaidLabelSpans` cuts what is written as a label: quoted strings, texts in shapes and on arrows, titles.
+ * share-translate-mermaid-cuts.ts adds the names that are their own label and the words of the kinds with a syntax of
+ * their own. A diagram with nothing to translate is skipped and keeps its original drawing.
  */
+import { mermaidCuts, type MermaidCut } from "./share-translate-mermaid-cuts";
 
 /** Lines that start with `%%` are comments or directives (`%%{init: …}%%`); a trailing `%%` comment is cut too. */
 export function stripMermaidComments(source: string): string {
@@ -47,6 +48,8 @@ const FLOW_OPEN = String.raw`\(\(\(|\(\(|\(\[|\[\[|\[\(|\[\/|\[\\|\[|\(|\{\{|\{|
 const FLOW_BRACKET = new RegExp(`(?:${FLOW_OPEN})([^"\\]\\)\\}\\n|]+)`, "g");
 const FLOW_SKIP_LINE = /^\s*(?:style|classDef|class|linkStyle|direction|accTitle|accDescr)\b/;
 const diagramType = (source: string): string => /^\s*([A-Za-z][A-Za-z-]*)/.exec(source)?.[1].toLowerCase() ?? "";
+/** The settings some diagrams start with, between two `---` lines; the diagram's title can stand there. */
+const FRONT_MATTER = /^---[ \t]*\n[\s\S]*?\n---[ \t]*\n\s*/;
 
 function overlaps(a: MermaidSpan, spans: readonly MermaidSpan[]): boolean {
   return spans.some(b => a.start < b.end && b.start < a.end);
@@ -71,17 +74,37 @@ function tailSpan(line: string, from: number, offset: number): MermaidSpan | nul
   return { start: offset + from + lead, end: offset + from + lead + text.length, quoted: false };
 }
 
+const oddQuotes = (line: string): boolean => (line.match(/"/g)?.length ?? 0) % 2 === 1;
+
 /** The label spans of a cleaned (comment-free) diagram source, in text order, never overlapping. */
 export function mermaidLabelSpans(source: string): MermaidSpan[] {
+  const head = FRONT_MATTER.exec(source)?.[0].length ?? 0;
+  if (head)
+    return mermaidLabelSpans(source.slice(head)).map(({ start, end, quoted }) => ({
+      start: start + head,
+      end: end + head,
+      quoted
+    }));
   const type = diagramType(source);
   const spans: MermaidSpan[] = [];
   const add = (span: MermaidSpan | null): void => {
     if (span && span.end > span.start && !overlaps(span, spans)) spans.push(span);
   };
   const lines = lineSpans(source);
-  // Quoted strings first: they win over any bracket that happens to sit inside them.
+  // Quoted strings first: they win over any bracket that happens to sit inside them. One can run over several lines.
+  const runsOver = (source.match(/"/g)?.length ?? 0) % 2 === 0 && lines.some(({ text }) => oddQuotes(text));
+  if (runsOver)
+    for (const match of source.matchAll(/"([^"]+)"/g)) {
+      let at = (match.index ?? 0) + 1;
+      for (const piece of match[1].split("\n")) {
+        const inner = /^[\s`]*(.*?)[\s`]*$/.exec(piece)?.[1] ?? "";
+        const start = at + piece.indexOf(inner);
+        add({ start, end: start + inner.length, quoted: true });
+        at += piece.length + 1;
+      }
+    }
   for (const { text, offset } of lines) {
-    if (FLOW_SKIP_LINE.test(text)) continue;
+    if (runsOver || FLOW_SKIP_LINE.test(text)) continue;
     for (const match of text.matchAll(/"([^"\n]+)"/g))
       add({
         start: offset + (match.index ?? 0) + 1,
@@ -184,10 +207,50 @@ export interface MermaidTranslationPlan {
   labels: string[];
   /** Whether label i sits between double quotes, where more signs are allowed. */
   quoted: boolean[];
-  /** The source with `translated[i]` in place of label i; a missing or unsafe translation leaves that label as it was. */
-  rebuild(translated: ReadonlyArray<string | undefined>): { source: string; applied: number };
+  /**
+   * The source with `translated[i]` in place of label i; a missing or unsafe translation leaves that label as it was.
+   * `labelsOnly` changes only what is written as a label in the source: for a diagram the names would not draw in.
+   */
+  rebuild(
+    translated: ReadonlyArray<string | undefined>,
+    labelsOnly?: boolean
+  ): { source: string; applied: number; names: number };
 }
 export type MermaidPrepared = { ok: false; reason: "unsafe" | "no-labels" } | ({ ok: true } & MermaidTranslationPlan);
+
+type Cut = MermaidCut & { extra: boolean };
+const keep = (text: string): string => text;
+
+/** The title in a diagram's front matter; it is written back in quotes, which YAML reads as plain text. */
+function frontMatterTitle(source: string): MermaidCut[] {
+  const head = FRONT_MATTER.exec(source)?.[0] ?? "";
+  const match = /^title:[ \t]*(["']?)(.+?)\1[ \t]*$/m.exec(head);
+  if (!match) return [];
+  const end = match.index + match[0].trimEnd().length;
+  const start = match.index + match[0].indexOf(match[2], 6) - match[1].length;
+  return [{ start, end, text: match[2], quoted: true, write: text => JSON.stringify(text) }];
+}
+
+function cutsOf(source: string): Cut[] {
+  const spans = mermaidLabelSpans(source).filter(span => /\p{L}/u.test(source.slice(span.start, span.end)));
+  const cuts: Cut[] = spans.map(span => {
+    const text = source.slice(span.start, span.end);
+    // Markdown in a label stands between backticks, which a translation may not hold.
+    const ticks = span.quoted && /^`[^`]+`$/.test(text) ? 1 : 0;
+    const [start, end] = [span.start + ticks, span.end - ticks];
+    return { start, end, text: source.slice(start, end), quoted: span.quoted, write: keep, extra: false };
+  });
+  const head = FRONT_MATTER.exec(source)?.[0].length ?? 0;
+  const body = source.slice(head);
+  const more = mermaidCuts(diagramType(body), body).map(cut => ({
+    ...cut,
+    start: cut.start + head,
+    end: cut.end + head
+  }));
+  for (const cut of [...frontMatterTitle(source), ...more])
+    if (!cuts.some(other => cut.start < other.end && other.start < cut.end)) cuts.push({ ...cut, extra: true });
+  return cuts.sort((a, b) => a.start - b.start || a.end - b.end);
+}
 
 /**
  * Strips `%%` lines, refuses sources that click, call or link, and cuts out the labels that contain letters.
@@ -196,23 +259,38 @@ export type MermaidPrepared = { ok: false; reason: "unsafe" | "no-labels" } | ({
 export function prepareMermaidTranslation(source: string): MermaidPrepared {
   const cleaned = stripMermaidComments(source);
   if (!cleaned || isUnsafeMermaid(cleaned)) return { ok: false, reason: "unsafe" };
-  const spans = mermaidLabelSpans(cleaned).filter(span => /\p{L}/u.test(cleaned.slice(span.start, span.end)));
-  if (!spans.length) return { ok: false, reason: "no-labels" };
+  const all = cutsOf(cleaned);
+  // A cut without a label only keeps names in their order; it goes in with the others.
+  const cuts = all.filter(cut => cut.text);
+  if (!cuts.length) return { ok: false, reason: "no-labels" };
   return {
     ok: true,
     cleaned,
-    labels: spans.map(span => cleaned.slice(span.start, span.end)),
-    quoted: spans.map(span => span.quoted),
-    rebuild: translated => {
+    labels: cuts.map(cut => cut.text),
+    quoted: cuts.map(cut => cut.quoted),
+    rebuild: (translated, labelsOnly = false) => {
+      const texts = new Map(cuts.map((cut, index) => [cut, translated[index]?.trim()]));
+      const taken = new Map<string, string>();
       let out = cleaned;
       let applied = 0;
-      for (let i = spans.length - 1; i >= 0; i--) {
-        const text = translated[i]?.trim();
-        if (text === undefined || !isSafeMermaidLabel(text, spans[i].quoted)) continue;
-        out = out.slice(0, spans[i].start) + text + out.slice(spans[i].end);
-        applied++;
+      let names = 0;
+      for (const cut of [...all].reverse()) {
+        if (cut.extra && labelsOnly) continue;
+        let text = texts.get(cut);
+        if (cut.text) {
+          if (text === undefined || !isSafeMermaidLabel(text, cut.quoted)) continue;
+          if (cut.name) {
+            // Two names that translate alike would become one box.
+            const base = text;
+            for (let n = 2; (taken.get(text) ?? cut.text) !== cut.text; n++) text = `${base} ${n}`;
+            taken.set(text, cut.text);
+          }
+          applied++;
+          if (cut.extra) names++;
+        }
+        out = out.slice(0, cut.start) + cut.write(text ?? "") + out.slice(cut.end);
       }
-      return isUnsafeMermaid(out) ? { source: cleaned, applied: 0 } : { source: out, applied };
+      return isUnsafeMermaid(out) ? { source: cleaned, applied: 0, names: 0 } : { source: out, applied, names };
     }
   };
 }

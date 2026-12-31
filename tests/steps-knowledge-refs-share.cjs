@@ -57,7 +57,7 @@ test('13: a map without references gives the payload it gave before: no refs key
   assert.equal(a, b);
 });
 
-test('13: the share exporter turns the view\'s titles into the payload and the leak gate stays shut on clean titles; the translation input never holds a title', () => {
+test('13: the share exporter turns the view\'s titles into the payload and the leak gate stays shut on clean titles; of a reference the translation input holds the title and nothing else', () => {
   class FileSystemAdapter { getBasePath() { return '/Users/me/Vault'; } }
   const module = load('experiences/sharing/share-exporter.ts', { obsidian: { ...obsidian, FileSystemAdapter, Component: class { load() {} unload() {} addChild() {} removeChild() {} } } });
   const map = baseMap({ knowledgeRefs: [ref()] });
@@ -68,8 +68,13 @@ test('13: the share exporter turns the view\'s titles into the payload and the l
   assert.equal(result.payload.refs[0].title, 'REFTITLE-XYZ');
   assert.ok(result.html.includes('REFTITLE-XYZ'), 'the title travels in the file');
   const source = exporter.translationSource({ includeDetail: false, includeImages: false }, 'en');
-  assert.equal(JSON.stringify(source).includes('REFTITLE-XYZ'), false, 'share-translate is never given a reference title');
+  // Until 2026-12-31 the title was not given either; then a translated page kept it in the original language.
+  assert.deepEqual(plain(source.texts), [{ kind: 'reference', text: 'REFTITLE-XYZ' }]);
   assert.equal(/refs|reference/i.test(JSON.stringify(Object.keys(source))), false);
+  const { texts, ...others } = source;
+  assert.equal(JSON.stringify(others).includes('REFTITLE-XYZ'), false, 'nowhere else');
+  const given = ref();
+  for (const secret of [given.mapId, given.nodeId, given.pathHint].filter(Boolean)) assert.equal(JSON.stringify(texts).includes(secret), false, 'which map and card it is stays here');
 });
 
 test('13: the translation plumbing reads no refs: no source file of share-translate names them', () => {

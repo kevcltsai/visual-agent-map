@@ -2968,7 +2968,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "share.translate_languages_included_0": "文件包含的语言：{0}",
   "share.translate_leftovers_0": "可能还有原文：{0}",
   "share.translate_leftovers_many_0": "{0} 处可能还有原文，点一下看是哪些",
-  "share.translate_leftover_0_1": "「{0}」（{1}）",
+  "share.translate_leftover_0_1": "“{0}”（{1}）",
   "share.translate_leftover_card": "卡片",
   "share.translate_leftover_body": "正文",
   "share.translate_leftover_diagram": "图表",

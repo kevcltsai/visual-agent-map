@@ -1,7 +1,6 @@
 // The ebook reader: one book laid out in pages, one page per screen (phone and desktop alike), turned by keys, edge taps and
 // swipes. Cover, title page with nested contents, chapters (each opens a page), a thin running head, a page number, and bars
 // that a tap in the middle shows on a phone. Print stays one continuous text. No map code anywhere.
-import { hasPictures } from "../viewer/pictures";
 import type { EbookNode, EbookPayload } from "../share-ebook-format";
 import type { EbookViewerUi } from "../share-ebook-text";
 import type { ShareViewerUi } from "../share-viewer-ui";
@@ -12,7 +11,7 @@ import { needsSqueeze, squeezePunctuation } from "./punctuation";
 import { pageAt, paginate, watchSize, type EbookPage } from "./paginate";
 import { fillDetail, fillTranslatedDetail, linkRow } from "../viewer/detail";
 import { createViewerElement, labelLanguage } from "../viewer/dom";
-import { pickShareLanguage, shareLanguageKey, shareReadKey } from "../viewer/language";
+import { pickShareLanguage, shareLanguageKey, shareReadKey, aiNotice } from "../viewer/language";
 import { createScaleControl } from "../viewer/scale-control";
 import {
   CREDIT_LINE,
@@ -214,13 +213,8 @@ export function startEbook(doc: Document): void {
   }
   let ui = multilingual ? (uiSets.get(language) ?? baseUi) : baseUi;
   const isTranslated = (): boolean => multilingual && language !== original;
-  const pictures = hasPictures(book);
-  /** Who translated the book and, where there are pictures, that they keep their text. */
-  const translationLine = (): string => {
-    const notice =
-      original === UNKNOWN_ORIGINAL ? ui.aiTranslatedUnknown : fill(ui.aiTranslated, nameOf(original, language));
-    return pictures ? `${notice} ${ui.imageTextUntranslated}` : notice;
-  };
+  const translationLine = (): string =>
+    aiNotice(ui, book, original === UNKNOWN_ORIGINAL ? "" : nameOf(original, language));
   const langTag = (): string => (multilingual ? language : book.contentLanguage || ui.lang || "");
   const nameOf = (code: string, inLanguage?: string): string => {
     try {

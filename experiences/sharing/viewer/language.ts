@@ -78,3 +78,21 @@ export function mapTitle(data: Pick<SharePayload, "title" | "translations">, lan
   for (const title of [translated, data.title]) if (typeof title === "string" && title.trim()) return title.trim();
   return "";
 }
+
+/** Whether the file shows a picture, its own or one from the web: only then is there text in pictures to speak of. */
+export const hasPictures = (data: {
+  assets?: SharePayload["assets"];
+  nodes: ReadonlyArray<{ detailHtml?: string }>;
+}): boolean =>
+  Object.values(data.assets ?? {}).some(value => typeof value === "string" && value.startsWith("data:image/")) ||
+  data.nodes.some(node => /<img\b[^>]*\ssrc="https?:/i.test(String(node?.detailHtml ?? "")));
+
+/** Who translated the page (`from`: the original's language, "" when unknown) and, where there are pictures, that they keep their text. */
+export function aiNotice(
+  ui: Record<"aiTranslated" | "aiTranslatedUnknown" | "imageTextUntranslated", string>,
+  data: Parameters<typeof hasPictures>[0],
+  from: string
+): string {
+  const notice = from ? ui.aiTranslated.replace("{0}", () => from) : ui.aiTranslatedUnknown;
+  return hasPictures(data) ? `${notice} ${ui.imageTextUntranslated}` : notice;
+}

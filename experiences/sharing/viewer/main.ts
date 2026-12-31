@@ -32,9 +32,8 @@ import { createViewerElement, labelLanguage } from "./dom";
 import { createReading, type Reading, type ReadingEntry } from "./reading";
 import { readTopicColor, readTopicStyle, type TopicColor } from "../../../topic-colors";
 import { markerSymbol, readTopicMarkers, type TopicMarker } from "../../../topic-markers";
-import { mapWords } from "./map-words";
-import { hasPictures } from "./pictures";
-import { mapTitle, pickShareLanguage, shareLanguageKey, shareReadKey } from "./language";
+import { cardWord, mapWords } from "./map-words";
+import { mapTitle, pickShareLanguage, shareLanguageKey, shareReadKey, aiNotice } from "./language";
 import { buildCover, placeCardCover, removeCardCover } from "./cover-dom";
 import { readLayout, readRefs, readSummaries, readTexts } from "./text-data";
 import { drawTextBlocks } from "./text-nodes";
@@ -224,9 +223,8 @@ export function startViewer(doc: Document): void {
   const originalUnknown = multilingual && original === UNKNOWN_ORIGINAL;
   const isTranslated = (): boolean => multilingual && language !== original;
   if (multilingual) ui = uiOf(language);
-  const showMapWords = mapWords(data, { texts, summaries, frames, relations, images, refs });
-  if (isTranslated()) showMapWords(language);
-  const pictures = hasPictures(data);
+  const lang = (): string | undefined => (isTranslated() ? language : undefined);
+  const showMapWords = mapWords(data, { texts, summaries, frames, relations, images, refs }, lang());
   speak(doc, multilingual ? language : doc.documentElement.lang, data.viewport, isTranslated());
   type Shown = Pick<ShareNodePayload, "title" | "summary" | "detailHtml" | "previewHtml"> & {
     /** A compact translation (D-2026-10-122): the note is rebuilt from `detailHtml`, the original, with it. */
@@ -244,11 +242,6 @@ export function startViewer(doc: Document): void {
         ? { compact: translation, detailHtml: item.detailHtml }
         : {})
     };
-  };
-  /** What the card says when the book leaves it out. */
-  const leftOutOf = (item: ShareNodePayload): string | undefined => {
-    const word = isTranslated() ? item.translations?.[language]?.outOfBook : undefined;
-    return isText(word) ? word : item.outOfBook;
   };
   const titleNow = (): string => mapTitle(data, isTranslated() ? language : undefined) || ui.untitledMap;
   /** A language's name for the menu; the platform's name in the interface language when the file gave none. */
@@ -887,17 +880,17 @@ export function startViewer(doc: Document): void {
       const unsourced = markTrust(card, make, ui, item, cjk() ? "：" : ": ");
       if (item.depth === 1 || item.depth === 2) drawSheets(card, item.depth, firstIn(card, make));
       const markedName = nameWithMarkers(String(shown.title ?? ""), markers);
-      const separator = cjk() ? "，" : ", ";
       const labelParts = [markedName];
       if (color) labelParts.push(fill(ui.colorLabel, ui.colorNames[color]));
       if (kind) labelParts.push(fill(ui.kindLabel, ui.kindNames[kind]));
       // The card itself shows no such mark, as in the map; a screen reader is told.
-      labelParts.push(...[item.status !== "completed" && ui.toResearch, unsourced, leftOutOf(item)].filter(isText));
-      card.setAttribute("aria-label", labelParts.join(separator));
+      const outOfBook = cardWord(item, lang());
+      labelParts.push(...[item.status !== "completed" && ui.toResearch, unsourced, outOfBook].filter(isText));
+      card.setAttribute("aria-label", labelParts.join(cjk() ? "，" : ", "));
       if (count) card.setAttribute("aria-expanded", String(!node.collapsed));
       const header = make("div", "vam-node-header");
       card.append(header);
-      headTags(card, header, make, ui, { ...item, outOfBook: leftOutOf(item) }, kind);
+      headTags(card, header, make, ui, { ...item, outOfBook }, kind);
       if (markers.length) header.append(markerRow(markers, "vam-card-markers vam-hypothesis-tag"));
       const cardTools = make("div", "vam-node-tools");
       card.append(cardTools);
@@ -1617,12 +1610,8 @@ export function startViewer(doc: Document): void {
   });
 
   // ---- text in the language on screen
-  /** Who translated the page and, where there are pictures, that they keep their text; empty while the original is on screen. */
-  const translationLine = (): string => {
-    if (!isTranslated()) return "";
-    const notice = originalUnknown ? ui.aiTranslatedUnknown : fill(ui.aiTranslated, nameOf(original, language));
-    return pictures ? `${notice} ${ui.imageTextUntranslated}` : notice;
-  };
+  const translationLine = (): string =>
+    isTranslated() ? aiNotice(ui, data, originalUnknown ? "" : nameOf(original, language)) : "";
   /** Sets every piece of text the reader sees from `ui` and the language on screen; run at start and on each switch. */
   function applyText(): void {
     const title = titleNow();
@@ -1675,8 +1664,7 @@ export function startViewer(doc: Document): void {
     if (isTranslated() && tones.any()) tones.clear();
     if (fromOriginal) originalPlaces = rememberPlaces(nodes, texts, images);
     else originalPlaces?.();
-    // After the places: those were kept with the words of the original.
-    showMapWords(isTranslated() ? code : undefined);
+    showMapWords(lang()); // after the places: those were kept with the words of the original
     placeImages();
     applyText();
     reading?.render();

@@ -1,5 +1,5 @@
 // The words on the map outside its cards (text blocks, brackets, frames, relations, pictures, references) in the language on screen.
-import type { SharePayload } from "../share-format";
+import type { ShareNodePayload, SharePayload } from "../share-format";
 import type { ViewerImage } from "./image-data";
 import { plainLine, type ViewerFrame, type ViewerRelation } from "./relation-data";
 import type { ViewerRef, ViewerSummary, ViewerText } from "./text-data";
@@ -13,8 +13,18 @@ interface MapParts {
   refs: ViewerRef[];
 }
 
+/** What a card says when the book leaves it out, in `language` or (undefined) as it was. */
+export function cardWord(item: ShareNodePayload, language?: string): string | undefined {
+  const word: unknown = language ? item.translations?.[language]?.outOfBook : undefined;
+  return typeof word === "string" && word.trim() ? word : item.outOfBook;
+}
+
 /** Puts the words of a language, or (undefined) those of the original, into the parts the page draws from. */
-export function mapWords(data: Pick<SharePayload, "translations">, parts: MapParts): (language?: string) => void {
+export function mapWords(
+  data: Pick<SharePayload, "translations">,
+  parts: MapParts,
+  first?: string
+): (language?: string) => void {
   const places: Array<{ text: string; set: (text: string) => void }> = [];
   const place = <K extends string>(items: ReadonlyArray<{ [key in K]: string | null }>, key: K): void => {
     for (const item of items) {
@@ -32,7 +42,7 @@ export function mapWords(data: Pick<SharePayload, "translations">, parts: MapPar
     place(image.links, "description");
   }
   place(parts.refs, "title");
-  return language => {
+  const show = (language?: string): void => {
     const known = new Map<string, string>();
     const texts: unknown = language ? data.translations?.[language]?.texts : undefined;
     if (texts && typeof texts === "object")
@@ -47,4 +57,6 @@ export function mapWords(data: Pick<SharePayload, "translations">, parts: MapPar
         }
     for (const { text, set } of places) set(known.get(text) ?? text);
   };
+  if (first) show(first);
+  return show;
 }

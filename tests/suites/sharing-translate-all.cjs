@@ -10,7 +10,7 @@ const words = load('experiences/sharing/share-program-words.ts');
 const build = load('experiences/sharing/share-build.ts');
 const ebook = load('experiences/sharing/share-ebook-format.ts');
 const { mapWords } = load('experiences/sharing/viewer/map-words.ts');
-const { hasPictures } = load('experiences/sharing/viewer/pictures.ts');
+const { hasPictures } = load('experiences/sharing/viewer/language.ts');
 const { ShareTranslationCache, segmentHash } = load('experiences/sharing/share-translate-plan.ts');
 const { ShareTranslateService } = load('experiences/sharing/share-translate-service.ts', { obsidian });
 

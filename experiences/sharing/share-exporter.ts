@@ -13,8 +13,7 @@ import type { PictureFetch } from "../../core/steps/book-pipeline/image-fit-chec
 import type { Note } from "../../repository";
 import { translate } from "../../i18n";
 import { createAssetRegistry, cleanShareMarkdown } from "./share-clean";
-import { cardWordIn, noteWordIn } from "./share-program-words";
-import type { ShareMapText } from "./share-translate-leftover";
+import { mapTextsOf, translatePayload } from "./share-map-texts";
 import { anchorEmbeddedFiles, extractEmbedContent, isManagedShareEmbed, shareNoteMarkdown } from "./share-embeds";
 import { classifyShareTarget, markdownProtectedRanges, normalizeNewlines } from "./share-code";
 import { encodeShareImage } from "./share-picture";
@@ -39,11 +38,9 @@ import {
   assertCurrent,
   StaleBuildError,
   assetNamesInHtml,
-  attachTranslations,
   type AttachTranslationsOptions,
   leakCategoriesInTranslation,
   omitAssetImages,
-  rebuildTranslationsForPayload,
   type RebuildDom,
   pause,
   plainWikilinks,
@@ -193,45 +190,6 @@ export interface ShareBuildResult {
   mermaidUndrawn: number;
   /** Diagrams left as source text because the vault has not allowed Mermaid. */
   mermaidBlocked: number;
-}
-
-/** The words that stand on the map outside its cards, as the page shows them. */
-function mapTextsOf(payload: SharePayload): ShareMapText[] {
-  const texts: ShareMapText[] = [];
-  const add = (kind: ShareMapText["kind"], text: string | undefined): void => {
-    if (text?.trim()) texts.push({ kind, text });
-  };
-  for (const item of payload.textNodes ?? []) add("text", item.text);
-  for (const item of payload.summaries ?? []) add("bracket", item.text);
-  for (const item of payload.boundaries ?? []) add("frame", item.label);
-  for (const item of payload.relations ?? []) add("relation", item.description);
-  for (const image of payload.images ?? []) {
-    add("image", image.note);
-    for (const anchor of image.anchors) add("anchor", anchor.note);
-    for (const link of image.links ?? []) add("anchor-relation", link.description);
-  }
-  for (const item of payload.refs ?? []) add("reference", item.title);
-  return texts;
-}
-
-/** What VAM says on a card its book leaves out, in each language of the file. */
-function withCardWords(payload: SharePayload, from: ShareLanguage): SharePayload {
-  const titled = new Map(payload.nodes.map(node => [node.title, node]));
-  const nodes = payload.nodes.map(node => {
-    const { outOfBook, translations } = node;
-    if (!outOfBook || !translations) return node;
-    const next = Object.entries(translations).map(([language, text]) => {
-      const word = cardWordIn(
-        outOfBook,
-        from,
-        language,
-        title => titled.get(title)?.translations?.[language]?.title ?? title
-      );
-      return [language, word === undefined ? text : { ...text, outOfBook: word }] as const;
-    });
-    return { ...node, translations: Object.fromEntries(next) };
-  });
-  return { ...payload, nodes };
 }
 
 /** `map`: in the texts of the map itself (its title, frames, pictures), not in a card. */
@@ -1436,20 +1394,9 @@ export class ShareExporter {
     const { failed, notesWithContent, undrawn, blocked } = base;
     // Compact translations are rebuilt from this payload's own notes, and the gates scan what the viewer will show (D-2026-10-122).
     const rebuiltTranslations = translation
-      ? rebuildTranslationsForPayload(
-          base.payload.nodes,
-          translation.pieces,
-          this.config.rebuildDom ?? platformRebuildDom,
-          (text, to) => noteWordIn(text, language, to)
-        )
+      ? translatePayload(base.payload, translation, language, this.config.rebuildDom ?? platformRebuildDom)
       : null;
-    const payload =
-      translation && rebuiltTranslations
-        ? withCardWords(
-            attachTranslations(base.payload, { ...translation, pieces: rebuiltTranslations.pieces }),
-            language
-          )
-        : base.payload;
+    const payload = rebuiltTranslations?.payload ?? base.payload;
     const ui = shareViewerUiFor(language);
     const forbidden = this.forbiddenStrings();
     // The shell text covers the interface text of every language the file carries.

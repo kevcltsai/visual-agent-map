@@ -917,6 +917,7 @@ test('share dialog layout: a book sends no text of the map to AI and names none;
   d.setting('Layout').dropdown.fn('ebook');
   assert.ok(d.button(saveFileLabel));
   assert.doesNotMatch(d.text(), /永遠/);
+  assert.match(d.text(), /English: Complete/, 'and not “0 places”');
   assert.equal(sent().length, all);
 });
 

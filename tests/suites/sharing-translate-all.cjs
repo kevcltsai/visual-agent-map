@@ -144,6 +144,10 @@ test('share translate service: a diagram label that is refused is a leftover and
   assert.equal((await run.translate(source, ['en'], options)).languages[0].failedSegments, 1);
   await run.translate(source, ['en'], options);
   assert.ok(times > 2, 'asked again');
+  // So does one that stays because it would read as a statement, where the letters do not tell.
+  const calling = { ...source, nodes: [{ ...note('<svg><rect></rect><text>甲</text></svg>'), diagrams: [{ svgIndex: 0, source: 'journey\n打電話: 5: 我' }] }] };
+  const stays = await service(text => (text === '打電話' ? 'Call 甲' : 'わたし')).translate(calling, baseOptions({ renderMermaid: async () => html.parse('<svg><rect></rect><text>甲</text></svg>').children[0] }), 'ja');
+  assert.deepEqual(plain(stays.leftovers), [{ kind: 'diagram', name: '卡' }]);
   // A refused word counts whatever the languages are: nobody can tell English from Spanish by its letters.
   const spanish = await service(text => (text === '弄壞' ? 'x] --> C[y' : 'Words')).translate(source, baseOptions({ renderMermaid: async () => html.parse('<svg><rect></rect><text>ok</text></svg>').children[0] }), 'es');
   assert.deepEqual(plain(spanish.leftovers), [{ kind: 'diagram', name: '卡' }]);

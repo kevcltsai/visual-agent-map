@@ -725,15 +725,15 @@ export class ShareModal extends Modal {
 
   private statusText(item: ShareLanguageResult): string {
     switch (item.status) {
-      case "complete":
-        if (item.leftovers.length && !item.failedSegments) {
-          const count = this.leftoverLines(item).length;
+      case "complete": {
+        const count = this.leftoverLines(item).length;
+        if (count && !item.failedSegments)
           return count === 1 ? t("share.translate_status_leftover_one") : t("share.translate_status_leftover_0", count);
-        }
         // A few parts may stay in the original and the language still counts as complete: say how many.
         return item.failedSegments > 0
           ? t("share.translate_status_incomplete_0_1", item.failedSegments, item.totalSegments)
           : t("share.translate_status_complete");
+      }
       case "incomplete":
         return t("share.translate_status_incomplete_0_1", item.failedSegments, item.totalSegments);
       case "failed":

@@ -200,6 +200,13 @@ export function drawableMermaidLabel(translated: string, quoted: boolean): strin
   return translated.replace(quoted ? /&/g : /[%&();#]/g, sign => WIDE[sign]);
 }
 
+export interface MermaidRebuilt {
+  source: string;
+  applied: number;
+  names: number;
+  /** A usable translation was left out, because the source would have read it as a statement. */
+  stayed?: true;
+}
 export interface MermaidTranslationPlan {
   /** The comment-free source the labels were cut from. */
   cleaned: string;
@@ -211,10 +218,7 @@ export interface MermaidTranslationPlan {
    * The source with `translated[i]` in place of label i; a missing or unsafe translation leaves that label as it was.
    * `labelsOnly` changes only what is written as a label in the source: for a diagram the names would not draw in.
    */
-  rebuild(
-    translated: ReadonlyArray<string | undefined>,
-    labelsOnly?: boolean
-  ): { source: string; applied: number; names: number };
+  rebuild(translated: ReadonlyArray<string | undefined>, labelsOnly?: boolean): MermaidRebuilt;
 }
 export type MermaidPrepared = { ok: false; reason: "unsafe" | "no-labels" } | ({ ok: true } & MermaidTranslationPlan);
 
@@ -283,7 +287,7 @@ export function prepareMermaidTranslation(source: string): MermaidPrepared {
         const text = texts.get(cut);
         return text !== undefined && isSafeMermaidLabel(text, cut.quoted) && !(cut.extra && labelsOnly);
       };
-      const write = (chosen: (cut: Cut) => boolean): { source: string; applied: number; names: number } => {
+      const write = (chosen: (cut: Cut) => boolean): MermaidRebuilt => {
         // A name that stays is taken as well.
         const taken = new Map(cuts.filter(cut => cut.name && !chosen(cut)).map(cut => [cut.text, cut.text]));
         let out = cleaned;
@@ -311,7 +315,7 @@ export function prepareMermaidTranslation(source: string): MermaidPrepared {
       if (!isUnsafeMermaid(whole.source)) return whole;
       // One word at the start of a line can read as a statement ("Call the client"): that one stays, not all of them.
       const part = write(cut => usable(cut) && !isUnsafeMermaid(write(other => other === cut).source));
-      return isUnsafeMermaid(part.source) ? { source: cleaned, applied: 0, names: 0 } : part;
+      return isUnsafeMermaid(part.source) ? { source: cleaned, applied: 0, names: 0 } : { ...part, stayed: true };
     }
   };
 }

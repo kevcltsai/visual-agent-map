@@ -643,7 +643,7 @@ export class ShareTranslateService {
             const texts = plan.labels.map(text => labels.results.get(text));
             // With the names too; should that not draw the same boxes and lines, only what is written as a label.
             for (const labelsOnly of [false, true]) {
-              const { source: translated, applied, names } = plan.rebuild(texts, labelsOnly);
+              const { source: translated, applied, names, stayed } = plan.rebuild(texts, labelsOnly);
               if (replaced || applied === 0 || (!labelsOnly && names === 0)) continue;
               try {
                 const drawn = await options.renderMermaid(translated);
@@ -651,6 +651,7 @@ export class ShareTranslateService {
                   normalizeSvgId(drawn, original.getAttribute("id"));
                   stored = diagramEntryFor(original, drawn, serializeSvg);
                   replaced = true;
+                  if (stayed) diagramsLeft.add(input.id);
                 }
               } catch {
                 stored = null;

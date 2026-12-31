@@ -172,6 +172,31 @@ test('cover hunt: pictures of five different cards in a row that cannot be downl
   const one = world({ download: async () => null }); assert.equal((await one.run(cards(3))).kind, 'done');
 });
 
+test('cover hunt: four cards that cannot be downloaded, one that can, four more: the run goes on', async () => {
+  const w = world(); const bad = new Set(['c0', 'c1', 'c2', 'c3', 'c5', 'c6', 'c7', 'c8']); const tried = new Set();
+  // Each of these cards loses its first picture only.
+  w.ports.download = async item => { const id = /c\d+/.exec(item.title)[0]; if (bad.has(id) && !tried.has(id)) { tried.add(id); return null; } return item.url; };
+  assert.equal((await w.run(cards(9))).kind, 'done'); assert.equal(w.placed.size, 9);
+});
+
+test('cover hunt: up to ten cards are one group; with more a group of three goes first, and at most four groups work at once', async () => {
+  for (const [count, groups] of [[10, [10]], [11, [3, 8]], [35, [3, 10, 10, 10]]]) {
+    const w = world(); const { ask } = w.ports; const release = []; w.ports.ask = async (...args) => { if (release.length < groups.length) await new Promise(resolve => release.push(resolve)); return ask(...args); };
+    const sizes = []; const wait = w.ports.ask; w.ports.ask = (group, ...rest) => { sizes.push(group.length); return wait(group, ...rest); };
+    const run = w.run(cards(count)); await settle(); assert.deepEqual(sizes, groups); release.forEach(go => go());
+    assert.equal((await run).kind, 'done'); assert.equal(w.placed.size, count);
+  }
+});
+
+test('cover hunt: the web search works again after Commons was busy for long: both are used again', async () => {
+  let offline = true; let busy = true; const w = world(); const { commons } = w.ports; const slow = held(); let webs = 0;
+  w.ports.commons = async (...args) => (busy ? { ms: 100, limited: true } : commons(...args));
+  w.ports.web = async (words, signal) => { if (++webs === 1) return slow.port(words, signal); if (offline) throw new Error('offline'); return [picture(words, 'web')]; };
+  const run = w.run(cards(60)); await settle(); assert.equal(w.ended.size, 0, 'the end waits for the search that still goes on');
+  offline = false; busy = false; slow.calls[0].resolve([picture('late', 'web')]);
+  assert.equal((await run).kind, 'done'); assert.equal(w.placed.size, 60); assert.ok(webs <= WEB_MAX, `${webs} web searches`);
+});
+
 test('cover hunt: it tells which step goes on and counts only real results as progress', async () => {
   const w = world(); const told = []; const moves = [];
   Object.assign(w.ports, { doing: step => told.push(step), moved: searched => moves.push(searched) });

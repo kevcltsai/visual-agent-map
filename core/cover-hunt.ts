@@ -436,6 +436,11 @@ export async function huntCovers<File>(
       // The one that runs beside Commons shares its time with that search, which is counted there.
       if (!beside) work.spent += ports.now() - start;
       fails.web = 0;
+      if (!webFull()) {
+        // There is a way to go on with again: how long Commons was busy counts anew.
+        busySince = null;
+        busyToEnd = false;
+      }
       moved(work);
     } catch (error) {
       going();

@@ -1,3 +1,4 @@
+import { RunClock } from "./cards-progress";
 import type { CheckedCard, NoteCheck, NoteChecks } from "./note-check-run";
 
 /** How many cards are compared at the same time. */
@@ -24,6 +25,7 @@ export interface CheckBatch {
   was: Map<string, NoteCheck | undefined>;
   /** The user put its line away. */
   seen: boolean;
+  clock: RunClock;
 }
 
 /** 核對 of several cards: a few at a time, told as one. Each card's result is the card's own (`NoteChecks`). */
@@ -81,7 +83,8 @@ export class NoteCheckBatches {
       running: false,
       ending: false,
       was: new Map<string, NoteCheck | undefined>(),
-      seen: false
+      seen: false,
+      clock: new RunClock("groups")
     };
     this.batches.set(mapId, batch);
     await this.run(batch, cards, new Set());
@@ -100,6 +103,7 @@ export class NoteCheckBatches {
   private async run(batch: CheckBatch, cards: readonly CheckedCard[], begun: ReadonlySet<CheckedCard>): Promise<void> {
     const was = new Map(cards.map(({ id }) => [id, this.checks.of(id)]));
     Object.assign(batch, { waiting: [...cards], running: true, ending: false, was, seen: false });
+    batch.clock = new RunClock(cards.length > 1 ? "groups" : "group");
     let failures = 0;
     const work = async (): Promise<void> => {
       while (!batch.ending) {
@@ -111,6 +115,7 @@ export class NoteCheckBatches {
         const check = await this.checks.start(card, begun.has(card));
         batch.now.delete(card.id);
         if (check) batch.ended.set(card.id, check);
+        if (check && !check.why && !check.gone) batch.clock.moved();
         failures = check?.why === "failed" || check?.why === "timeout" ? failures + 1 : 0;
         if (check?.why === "budget" || failures >= FAILURES) batch.ending = true;
         this.tell(batch);

@@ -34,6 +34,7 @@ import { mapPool, NOTE_READS } from "../../core/map-pool";
 import { MAX_BATCH_CONCURRENCY } from "./expansion-batch";
 import { withoutSourceQuotes } from "../../core/source-quotes";
 import { errorNotice } from "./note-style-picker";
+import { RunClock } from "./cards-progress";
 import { runReport, type SkipReason } from "./research-report";
 import type { PlanNode } from "./subtree-plan";
 import type { TreeProofControlHost } from "./tree-proof-control";
@@ -64,6 +65,7 @@ export interface PlainProgress {
   queued: ReadonlySet<string>;
   done: number;
   total: number;
+  clock: RunClock;
 }
 /** The order both write a tree in: the root and the cards right below it first, then branch after branch (as `cards` stand). */
 export function topFirst(cards: ReadonlyArray<{ id: string; parentId: string | null }>): {
@@ -252,7 +254,8 @@ export class PlainLanguageRun {
       const total = groups.reduce((sum, group) => sum + group.cards.length, 0);
       const queued = new Set(groups.flatMap(group => group.cards.map(card => card.id)));
       const writing = new Set<string>();
-      const show = (): void => run.progress({ writing, queued, done, total });
+      const clock = new RunClock("group");
+      const show = (): void => run.progress({ writing, queued, done, total, clock });
       // The calls of all trees share one limit.
       const queue: Array<{ top: boolean; run: () => Promise<void> }> = [];
       for (const { tree, tab, cards } of groups) {
@@ -284,6 +287,7 @@ export class PlainLanguageRun {
                   },
                   signal
                 );
+                clock.moved();
                 // A reply that came back is written even when a stop was pressed meanwhile.
                 // One write for the batch, so the open maps read its notes back once. What goes wrong is told below, not by the queue.
                 const broken: unknown[] = [];
@@ -339,6 +343,7 @@ export class PlainLanguageRun {
       }
       // Stable: within that, each tree keeps its branch after branch order.
       queue.sort((a, b) => Number(b.top) - Number(a.top));
+      if (queue.length > 1) clock.kind = "groups";
       show();
       const worker = async (): Promise<void> => {
         for (let next = queue.shift(); next && !signal.aborted; next = queue.shift()) await next.run();

@@ -11,6 +11,40 @@ export function quietWords(quietMs: number, steps: boolean): string | null {
   return steps ? t("ui.map_chat_covers_quiet_0", Math.floor(quietMs / 60_000)) : t("ui.research_slow_waiting");
 }
 
+/**
+ * What a run that is known by its own words (a count, a stage) says of its time. "groups": results come in between, so a long silence may
+ * mean it is stuck. "group": all of it is one call. "one": also one call, and without a count, so the time stays beside the sentence.
+ */
+export type RunKind = "groups" | "group" | "one";
+export class RunClock {
+  private readonly startedAt = Date.now();
+  private movedAt = this.startedAt;
+  constructor(public kind: RunKind) {}
+  /** A result came back; a call sent, a failure or a redraw is none. */
+  moved(): void {
+    this.movedAt = Date.now();
+  }
+  /** What is said after a long silence, or null. */
+  quiet(now = Date.now()): string | null {
+    return quietWords(now - this.movedAt, this.kind === "groups");
+  }
+  words(now = Date.now()): string {
+    const quiet = this.quiet(now);
+    const time = minutes(now - this.startedAt);
+    if (quiet === null) return time;
+    return this.kind === "one" ? t("ui.aim_stage_with_elapsed_0_1", time, quiet) : quiet;
+  }
+  /** The same where there is room for a few words only: a button, which has the sentence in its tooltip. */
+  brief(now = Date.now()): string {
+    return this.kind === "groups" && this.quiet(now) !== null ? t("ui.run_progress_stuck_short") : this.words(now);
+  }
+}
+/** "1:23", rounded as every clock on the map. */
+export function minutes(ms: number): string {
+  const seconds = Math.max(0, Math.round(ms / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
 /** How far a run over many cards is. Only a finished group of cards starts the seconds anew, never a call sent, a failure or a redraw. */
 export class CardsProgress {
   private readonly startedAt = Date.now();

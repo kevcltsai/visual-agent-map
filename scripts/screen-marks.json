@@ -1029,6 +1029,7 @@
         "ui.run_progress_started_0",
         "ui.run_progress_moved_0",
         "ui.run_progress_chat_first",
+        "ui.run_progress_stuck_short",
         "ui.map_chat_covers_quiet_0",
         "ui.map_chat_stop",
         "ui.merge_stop",

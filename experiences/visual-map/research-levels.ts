@@ -8,6 +8,7 @@ import { joinCardUndo, type CardUndoItem } from "../../map-history";
 import type { MapDocument } from "../../map-model";
 import { isPlaceholder, type Note } from "../../repository";
 import { ProgressRender } from "./progress-render";
+import { RunClock } from "./cards-progress";
 import { summaryOwner } from "../../core/detail-ai-hash";
 import { deepSummaryOf, summaryLead } from "../../core/deep-summary";
 import { withLostExamples } from "../../core/summary-examples";
@@ -153,6 +154,9 @@ interface OutlineRunState {
   writing: Set<string>;
   done: number;
   looking: number;
+  /** How many calls write its cards. */
+  groups: number;
+  clock: RunClock;
 }
 
 /**
@@ -235,9 +239,13 @@ export class ResearchLevels {
   private writing: ({ path: string; tabs: ReadonlyMap<string, PlainTab> } & PlainProgress) | null = null;
   private outlineRun: OutlineRunState | null = null;
   /** The notes whose summary is being written anew, each by its own call, with what stops it. */
-  private readonly rewriting = new Map<string, AbortController>();
+  private readonly rewriting = new Map<string, { controller: AbortController; clock: RunClock }>();
   rewriteOf(path: string): AbortController | undefined {
-    return this.rewriting.get(path);
+    return this.rewriting.get(path)?.controller;
+  }
+  /** The time of the card whose summary alone is written anew; a card of a whole run has none of its own. */
+  rewriteClock(id: string): RunClock | undefined {
+    return this.rewriting.get(this.session.map?.nodes.find(node => node.id === id)?.path ?? "")?.clock;
   }
   /** What the card actions run (card-actions.ts). */
   readonly cardActions: Pick<CardActionHost, "briefResearch" | "rewriteSummary"> = {
@@ -279,6 +287,15 @@ export class ResearchLevels {
   plainProgress(): { done: number; total: number } | null {
     const run = this.openPlain();
     return run?.total ? { done: run.done, total: run.total } : null;
+  }
+  plainClock(): RunClock | null {
+    return this.openPlain()?.clock ?? null;
+  }
+  outlineClock(): RunClock | null {
+    const run = this.openOutline();
+    // While something is looked up nothing comes in between.
+    if (run) run.clock.kind = run.groups > 1 && !run.looking ? "groups" : "group";
+    return run?.clock ?? null;
   }
   /** What the card shows is being written: 全部改寫 writes a tab, so only a card on that tab says so. */
   isWriting(id: string): boolean {
@@ -420,7 +437,7 @@ export class ResearchLevels {
     // Stop: goes on, the summary is written to its note also when the map is closed.
     const controller = new AbortController();
     const { signal } = controller;
-    this.rewriting.set(path, controller);
+    this.rewriting.set(path, { controller, clock: new RunClock("one") });
     try {
       this.host.render();
       await this.plugin.confirmAiUsage(model, async () => {
@@ -626,7 +643,9 @@ export class ResearchLevels {
         queued: new Set(),
         writing: new Set(),
         done: 0,
-        looking: 0
+        looking: 0,
+        groups: 0,
+        clock: new RunClock("group")
       };
       this.outlineRun = state;
       // After an unfinished run only what it did not write is written, unless nothing is left or the limit has changed since.
@@ -677,6 +696,7 @@ export class ResearchLevels {
       );
       // Stable: within that, each tree keeps its branch after branch order.
       queue.sort((a, b) => Number(b.top) - Number(a.top));
+      state.groups = queue.length;
       if (!run.signal.aborted)
         new Notice(
           rest
@@ -830,6 +850,7 @@ export class ResearchLevels {
           );
         } finally {
           state.looking--;
+          if (!signal.aborted) state.clock.moved();
           this.host.render();
         }
       })());
@@ -928,6 +949,7 @@ export class ResearchLevels {
           },
           signal
         );
+        state.clock.moved();
         // A researched card is only ever written from its own content, which no other call read.
         for (const [id, text] of reply)
           if (text.summary && !write.includes(id) && ids.includes(id) && (online || !spare.has(id)))

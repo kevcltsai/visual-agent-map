@@ -71,6 +71,10 @@ export interface TreeProofProgress {
   notChecked?: readonly string[];
   /** Of a "checked" event: the head of the family (a card is the head of its own family and a lower card of the one above). */
   head?: string;
+  /** Of a "checked" event: nothing came of it. */
+  failed?: boolean;
+  /** How many families the run has so far. */
+  families: number;
   done: number;
   total: number;
 }
@@ -258,7 +262,8 @@ export async function runTreeProofs(
         phase: "checking",
         cards: inPart.map(member => member.id),
         done: finished.size,
-        total: wanted.size
+        total: wanted.size,
+        families: result.families
       });
     }
     const state: FamilyState = {
@@ -465,7 +470,16 @@ export async function runTreeProofs(
     for (const id of cards) finished.add(id);
     const notChecked =
       outcome === "unaligned" || (outcome === "ok" && !headAligned) ? [item.head] : outcome === "ok" ? [] : cards;
-    ports.progress({ phase: "checked", cards, notChecked, head: item.head, done: finished.size, total: wanted.size });
+    ports.progress({
+      phase: "checked",
+      cards,
+      notChecked,
+      head: item.head,
+      done: finished.size,
+      total: wanted.size,
+      families: result.families,
+      failed: outcome !== "ok" && outcome !== "unaligned"
+    });
   }
 
   async function inPool<T>(items: readonly T[], work: (item: T) => Promise<void>): Promise<void> {
@@ -503,7 +517,16 @@ export async function runTreeProofs(
     if (outcome === "stopped") return;
     if (outcome !== "ok" && outcome !== "unaligned") result.notProofread.push({ card: head, reason: outcome });
     finished.add(head);
-    ports.progress({ phase: "checked", cards, notChecked: cards, head, done: finished.size, total: wanted.size });
+    ports.progress({
+      phase: "checked",
+      cards,
+      notChecked: cards,
+      head,
+      done: finished.size,
+      total: wanted.size,
+      families: result.families,
+      failed: outcome !== "ok" && outcome !== "unaligned"
+    });
   }
 
   /** Without the cards that quote, also through others, one that is still to be asked: they are read once, when all they quote is settled. */

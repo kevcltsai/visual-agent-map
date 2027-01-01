@@ -3332,7 +3332,7 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-number-fix { display: inline-flex; align-items: center; gap: 6px; padding-inline: 12px 0; border-radius: 14px; background: color-mix(in srgb, var(--color-blue) 12%, var(--background-primary)); color: var(--text-normal); }
 .vam-view .vam-toolbar .vam-research-progress > .vam-number-fix { flex: 0 1 auto; min-width: 0; }
 .vam-number-fix-text { flex: 0 1 auto; min-width: 0; padding-block: 3px; overflow: hidden; text-overflow: ellipsis; }
-.vam-number-fix-text > span + span { margin-inline-start: 10px; }
+.vam-number-fix-text > span + span:not(.vam-run-clock) { margin-inline-start: 10px; }
 .vam-number-fix-text:last-child { padding-inline-end: 12px; }
 .vam-toolbar .vam-number-fix button { display: inline-flex; flex: none; align-items: center; gap: 5px; height: auto; padding: 3px 8px; border: 0; border-radius: 14px; box-shadow: none; background: transparent; color: var(--text-normal); font-size: inherit; cursor: pointer; }
 .vam-toolbar .vam-number-fix button.vam-number-fix-new { padding-inline: 12px; background: color-mix(in srgb, var(--interactive-accent) 80%, black); color: var(--text-on-accent); }
@@ -3342,6 +3342,17 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 /* Where the header has no room for it the line gets a row of its own; in a narrow pane going back is only in 「細項」 (no tick = back). */
 @container (max-width: 1240px) { .vam-view .vam-toolbar > .vam-research-progress.has-numbers { order: 1; flex: 1 0 100%; max-width: none; } }
 @container (max-width: 560px) { .vam-toolbar .vam-number-fix-new + .vam-number-fix-old, .vam-view .vam-toolbar .vam-research-progress.has-numbers > :not(.vam-number-fix) { display: none; } }
+/* A running line that tells its time is read whole: short of room it gets a row of its own, where it may wrap. */
+.vam-run-clock { font-variant-numeric: tabular-nums; }
+.vam-research-all > .vam-run-clock { margin-inline-start: -4px; }
+.vam-view :is(.vam-research-all.is-running, .vam-proof-tag) > .vam-run-clock { color: color-mix(in srgb, var(--interactive-accent) 55%, var(--text-normal)); }
+@container (max-width: 1240px) {
+  .vam-view .vam-toolbar > .vam-research-progress.has-clock { order: 1; flex: 1 0 100%; flex-wrap: wrap; max-width: none; }
+  .vam-view .vam-toolbar .vam-research-progress.has-clock > :is(.vam-status-running, .vam-check-line, .vam-number-fix) { flex: 0 1 auto; max-width: 100%; }
+  .vam-toolbar .has-clock :is(.vam-check-line > span, .vam-number-fix-text), .vam-toolbar .has-clock > .vam-status-running { white-space: normal; overflow: visible; }
+}
+/* These runs have their only Stop here, so a narrow header keeps it. */
+.vam-view.is-header-narrow .vam-research-all.is-only-stop { display: inline-flex; }
 .vam-number-fix-icon { display: inline-flex; }
 .vam-number-fix-icon svg { width: 14px; height: 14px; }
 .vam-number-row-head { display: flex; align-items: center; gap: 4px; }

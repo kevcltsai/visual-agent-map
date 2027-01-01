@@ -5209,6 +5209,7 @@ export const en = {
   "ui.run_progress_started_0": "Just started, {0} s so far",
   "ui.run_progress_moved_0": "Last progress {0} s ago",
   "ui.run_progress_chat_first": "Waiting for the AI chat to finish before writing to the cards",
+  "ui.run_progress_stuck_short": "May be stuck",
   "ui.merged_cards_relinked_0":
     "Fixed cards that an earlier merge had linked to the wrong note: {0}. The cards they were merged from are in “Unassigned notes”.",
   "ui.just_done_0": "{0} just finished. Press to mark all as seen.",

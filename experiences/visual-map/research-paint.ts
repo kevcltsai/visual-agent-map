@@ -42,6 +42,7 @@ import { holdsKeptLines } from "../../core/steps/task/merge-check";
 import { errorNotice } from "./note-style-picker";
 import type { ResearchStatus } from "./research-status";
 import type { NoteCheckHere } from "./note-check-view";
+import type { RunClock } from "./cards-progress";
 
 export interface ResearchPaintHost {
   session(): MapSession;
@@ -366,30 +367,32 @@ export class ResearchPaint {
     const progress = parent.createDiv("vam-research-progress");
     this.meter = { el: progress, plain };
     this.renderSaved(progress);
-    this.host.owner().noteCheck.render(progress);
+    this.host.owner().noteCheck.render(progress, this.researchStageClock);
     if (book) return this.renderRunLeft(progress, nodes, ABOUT_TEXT);
     // Only while 全部研究 runs, and only that run (owner 2026-12-23: a standing count of researched cards is not needed). A full count
     // would read as finished, so the last closing steps show none.
     const run = this.host.researchRun();
     if (run) this.renderRun(progress, run);
     else this.renderDone(progress);
-    this.host.owner().researchBar.numberFix.paint(progress, nodes);
+    this.host.owner().researchBar.numberFix.paint(progress, nodes, this.researchStageClock);
     this.renderRunLeft(progress, nodes);
-    if (plain)
-      progress.createSpan({
-        cls: "vam-status vam-status-running",
-        text: t("ui.plain_writing_0_1", plain.done, plain.total)
-      });
-    const outline = this.host.cardMarks().outlineLevels.outlineProgress();
+    const { outlineLevels } = this.host.cardMarks();
+    const running = (text: string, clock: RunClock | null): void => {
+      progress.addClass("has-run", "has-clock");
+      const line = progress.createSpan({ cls: "vam-status vam-status-running", text });
+      this.researchStageClock.showRun(line, clock);
+    };
+    if (plain) running(t("ui.plain_writing_0_1", plain.done, plain.total), outlineLevels.plainClock());
+    const outline = outlineLevels.outlineProgress();
     if (outline)
-      progress.createSpan({
-        cls: "vam-status vam-status-running",
-        text: t(
+      running(
+        t(
           outline.looking ? "ui.research_outline_looking_0_1" : "ui.research_outline_progress_0_1",
           outline.done,
           outline.total
-        )
-      });
+        ),
+        outlineLevels.outlineClock()
+      );
   }
   /** While a research runs: how far it is, in the place where the finished cards are counted after it. */
   private renderRun(parent: HTMLElement, run: ResearchMeter): void {

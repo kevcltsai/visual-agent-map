@@ -4681,7 +4681,7 @@ export class VisualAgentMapView extends ItemView {
   }
   private researchStageClockState?: ResearchStageClock;
   /** A running research's stage text, announcement, elapsed seconds and task preview (research-stage-clock.ts). */
-  private get researchStageClock(): ResearchStageClock {
+  get researchStageClock(): ResearchStageClock {
     return (this.researchStageClockState ??= new ResearchStageClock({
       session: () => this.session,
       plugin: () => this.plugin,

@@ -23,6 +23,7 @@ import type { HistoryTravel } from "./history-travel";
 import type { ChatView } from "./chat-view";
 import type { ChatSourceCheck } from "./map-chat-types";
 import type { ResearchPaint } from "./research-paint";
+import type { ResearchStageClock } from "./research-stage-clock";
 import { squeezed } from "../../core/steps/research-proof/outcome";
 import type { MapQueue } from "./map-queue";
 import type { NoteWriteRecord } from "./note-write-record";
@@ -611,7 +612,7 @@ export class NoteCheckHere {
   }
 
   /** 「核對中」 with 「停止核對」, then 「核對好了，2 句要看 ✕」: in the header row, in the place of what a run says. */
-  render(parent: HTMLElement): void {
+  render(parent: HTMLElement, clock: Pick<ResearchStageClock, "showRun">): void {
     const { map } = this.host.session();
     const { checks, desk } = this;
     if (!map) return;
@@ -631,7 +632,11 @@ export class NoteCheckHere {
           ? t("ui.note_check_running_0", running.length)
           : t("ui.note_check_running");
       const el = chip(running.map(check => check.card.title).join("\n"));
-      el.createSpan({ text, attr: { role: "status" } });
+      parent.addClass("has-clock");
+      const line = el.createSpan();
+      line.createSpan({ text, attr: { role: "status" } });
+      // Of several checked each by itself the one that runs longest.
+      clock.showRun(line, batch?.running ? batch.clock : running[0].clock);
       el.createEl("button", { text: t("ui.note_check_stop"), attr: { type: "button" } }).addEventListener(
         "click",
         () => {

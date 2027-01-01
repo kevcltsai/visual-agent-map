@@ -5,7 +5,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load } = require('./support.cjs');
-const { CardsProgress } = load('experiences/visual-map/cards-progress.ts');
+const { CardsProgress, RunClock } = load('experiences/visual-map/cards-progress.ts');
 
 const after = (run, seconds) => run.words(Date.now() + seconds * 1000);
 
@@ -57,4 +57,20 @@ test('the seconds are rounded: cut off, one of them would stand for almost two o
   run.asks(60, 8); run.finished(4);
   const at = ms => Number(/(\d+) s ago/.exec(run.words(run.movedAt + ms))[1]);
   assert.deepEqual([0, 400, 600, 1400, 1600].map(at), [0, 0, 1, 1, 2]);
+});
+
+test('a run with words of its own: the time since it began, and what a long silence means for its kind', () => {
+  const at = (clock, seconds, how = 'words') => clock[how](clock.startedAt + seconds * 1000);
+  const groups = new RunClock('groups');
+  assert.deepEqual([at(groups, 0), at(groups, 83), at(groups, 119)], ['0:00', '1:23', '1:59']);
+  assert.equal(at(groups, 185), 'Nothing for 3 min. It may be stuck.');
+  assert.equal(at(groups, 185, 'brief'), 'May be stuck');
+  // A result: the time goes on from the start, it does not begin anew.
+  groups.movedAt += 180_000;
+  assert.equal(at(groups, 185), '3:05');
+  // One call only says nothing in between, so nobody can know that it is stuck.
+  const group = new RunClock('group');
+  assert.equal(at(group, 125), 'Responding slowly, still waiting');
+  assert.equal(at(group, 125, 'brief'), 'Responding slowly, still waiting');
+  assert.equal(at(new RunClock('one'), 125), '2:05 · Responding slowly, still waiting');
 });

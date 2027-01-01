@@ -42,6 +42,7 @@ import { webUrlKey } from "../../core/web-sources";
 import type { ContentLanguage } from "../../i18n";
 import type { MapDocument } from "../../map-model";
 import type { Note, NotePatch } from "../../repository";
+import { RunClock } from "./cards-progress";
 import type { AiNoteWriter, GuardedNoteStore } from "./ai-note-write";
 import type { ExactBytes } from "./note-undo";
 import { followUpWrite, stepReason } from "./research-guard";
@@ -62,6 +63,7 @@ export interface CheckedCard {
 export interface NoteCheck {
   card: CheckedCard;
   running: boolean;
+  clock: RunClock;
   items: CheckItem[];
   /** The sentences nobody compared yet: it was stopped, something failed, or they are more than one check takes. */
   left: { key: string; text: string }[];
@@ -260,6 +262,7 @@ export class NoteChecks {
     const check: NoteCheck = {
       card,
       running: true,
+      clock: new RunClock("one"),
       items: before?.items ?? [],
       left: before?.left ?? [],
       language: before?.language ?? "zh-TW",

@@ -6,6 +6,7 @@ import type { HistoryTravel } from "./history-travel";
 import { NumberDoneModal, NumberRowsModal, type NumberFixDone } from "./number-fix-modals";
 import { numberChangesOf, type NumberRow } from "./number-changes";
 import type { ResearchBar } from "./research-bar";
+import type { ResearchStageClock } from "./research-stage-clock";
 import type { Action, MapSession } from "./session/map-session";
 import type { TreeProofControl } from "./tree-proof-control";
 import type { TreeProofResult } from "./tree-proof-run";
@@ -68,18 +69,21 @@ export class NumberFix {
     return this.running;
   }
   /** Draws what there is to say; false: nothing. */
-  paint(parent: HTMLElement, nodes: readonly MapNode[]): boolean {
+  paint(parent: HTMLElement, nodes: readonly MapNode[], clock: Pick<ResearchStageClock, "showRun">): boolean {
     const { map, notes, history } = this.host.session();
     if (!map) return false;
     const store = numberChangesOf(this.host.plugin());
     const rows = store.rows(map.id, nodes, notes);
     if (this.running) {
       const run = this.host.treeProof().proof;
-      const box = this.box(parent);
-      box.createSpan({
-        cls: "vam-number-fix-text",
-        text: run?.total ? t("ui.number_fix_running_0_1", run.done, run.total) : t("ui.number_fix_running")
+      const box = this.box(parent, false);
+      parent.addClass("has-clock");
+      const line = box.createSpan("vam-number-fix-text");
+      line.createSpan({
+        text: run?.total ? t("ui.number_fix_running_0_1", run.done, run.total) : t("ui.number_fix_running"),
+        attr: { role: "status" }
       });
+      clock.showRun(line, run?.clock);
       this.button(box, "vam-number-fix-stop", t("ui.related_stop"), undefined, () =>
         this.host.treeProof().stopTreeProof()
       );
@@ -100,9 +104,10 @@ export class NumberFix {
     return true;
   }
 
-  private box(parent: HTMLElement): HTMLElement {
+  /** `spoken`: all of it is read aloud; not while a clock runs in it. */
+  private box(parent: HTMLElement, spoken = true): HTMLElement {
     parent.addClass("has-run", "has-numbers");
-    return parent.createDiv({ cls: "vam-number-fix", attr: { role: "status" } });
+    return parent.createDiv({ cls: "vam-number-fix", attr: spoken ? { role: "status" } : {} });
   }
   private tell(box: HTMLElement, parts: readonly string[]): void {
     const text = box.createDiv({ cls: "vam-number-fix-text", attr: { title: parts.join(t("ui.proof_join")) } });

@@ -54,11 +54,11 @@ test('ci shard: file split is deterministic, balanced to within one file and ord
 
 test('ci shard: long files run beside the others in a process of their own, and what a runner does afterwards counts', async () => {
   const { shardParts, splitFiles } = await mod('test-integration.mjs');
-  const weight = file => (file === 'tests/f22.cjs' ? 400 : file > 'tests/f19.cjs' ? 90 : 5);
+  const weight = file => (file === 'tests/f22.cjs' ? 400 : file > 'tests/f19.cjs' ? 120 : 5);
   const list = [{ name: 'node', args: ['--test', ...FILES] }];
   const runners = [1, 2, 3, 4].map(index => shardParts(list, { index, count: 4 }, { splitNodeTest: true, weight }));
   for (const parts of runners) for (const part of parts) {
-    const files = part.args.slice(1), long = files.filter(file => weight(file) >= 60);
+    const files = part.args.slice(1), long = files.filter(file => weight(file) >= 100);
     assert.ok(long.length === 0 || long.length === files.length, `${part.name} mixes long and short files`);
     assert.deepEqual(part.flags, [`--test-concurrency=${long.length ? 1 : 2}`]);
   }

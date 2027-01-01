@@ -64,8 +64,8 @@ export function splitFiles(files, count, weight = secondsOf, start = []) {
 }
 // The files of one `node --test` part, for every runner two parts that run beside each other. `node --test` starts its files by name, so a long file such as
 // steps-screen-contrast.cjs (minutes) only began when most others were done: the long files get a process of their own, one after the other.
-// The limit decides how even the two are: in January 2027 files from 70 seconds on gave both about the same time on every runner.
-const LONG_SECONDS = 70;
+// The limit decides how even the two are: in January 2027 files from 100 seconds on left the runner with the longest file the least to do beside it.
+const LONG_SECONDS = 100;
 function splitNodeFiles(files, count, weight) {
   const later = laterSeconds(count), long = files.filter(file => weight(file) >= LONG_SECONDS);
   const longs = splitFiles(long, count, weight, later);

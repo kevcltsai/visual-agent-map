@@ -196,6 +196,7 @@ async function limitsOfMap(cdp, vault, topic, cards, report, groups) {
   if (does("typing")) {
   await focus("perf-b1-l4");
   await cdp.press("F2"); await delay(300);
+  for (let i = 0; i < 40 && (await fieldText(".vam-card-title-input")) === null; i++) await delay(50);
   await measure("type a card title", "hand", () => typeInto(".vam-card-title-input", "typing a title here"));
   await measure("save the title", "click", () => cdp.press("Enter"), `()=>/typing/.test(${shownView}.notes.get("perf-b1-l4").title)`);
   await openChat();
@@ -216,8 +217,9 @@ async function limitsOfMap(cdp, vault, topic, cards, report, groups) {
   await measure("undo the delete", "click", () => cdp.press("Mod+z"), count(n));
   await measure("redo the delete", "click", () => cdp.press("Mod+Shift+z"), count(n - 1));
   await measure("undo again", "click", () => cdp.press("Mod+z"), count(n));
-  await measure("move 10 cards to another parent", "click", js(`const ten=v.map.nodes.filter(x=>x.parentId==="perf-b1").slice(0,10);v.selection.replaceMulti(ten.map(x=>x.id));await p.mutate(()=>v.topicMove.moveBranches(ten,n("perf-b0")))`), `()=>${shownView}.map.nodes.filter(x=>x.parentId==="perf-b0").length>=20`);
-  await measure("undo the move", "click", () => cdp.press("Mod+z"), `()=>${shownView}.map.nodes.filter(x=>x.parentId==="perf-b0").length<20`);
+  const ten = parent => `()=>window.__vamTen?.length>0&&window.__vamTen.every(id=>${shownView}.map.nodes.find(x=>x.id===id)?.parentId==="${parent}")`;
+  await measure("move 10 cards to another parent", "click", js(`const ten=v.map.nodes.filter(x=>x.parentId==="perf-b1").slice(0,10);window.__vamTen=ten.map(x=>x.id);v.selection.replaceMulti(ten.map(x=>x.id));await p.mutate(()=>v.topicMove.moveBranches(ten,n("perf-b0")))`), ten("perf-b0"));
+  await measure("undo the move", "click", () => cdp.press("Mod+z"), ten("perf-b1"));
   await measure("tidy the map", "click", js(`await v.layoutControls.autoLayout()`));
   await measure("delete a branch of 20", "click", js(`await p.mutate(()=>v.topicRemoval.removeInQueue(n("perf-b0"),true))`), `()=>!${cardOf("perf-b0")}`);
   await measure("undo the branch", "click", () => cdp.press("Mod+z"), count(n));
@@ -247,6 +249,8 @@ async function limitsOfMap(cdp, vault, topic, cards, report, groups) {
   await research("type while 5 cards are researched", "perf-b1");
   // Two more maps in tabs: every open map takes part in what a finished card sets off.
   await js(`await p.openMapInNewTab(${JSON.stringify(other)});await p.openMapInNewTab(${JSON.stringify(third)});app.workspace.setActiveLeaf(p.views().find(x=>x.path===${JSON.stringify(path)}).leaf)`)();
+  // On a big map the tabs take longer than that to open, and the last step takes the keyboard.
+  for (let i = 0; i < 100 && (await cdp.evaluate("window.__vamWorking")); i++) await delay(100);
   await delay(2500);
   await research("the same with 3 maps open", "perf-b2");
   await cdp.evaluate(`(()=>{for(const v of ${plugin}.views())if(v.path!==${JSON.stringify(path)})v.leaf.detach();return true})()`);

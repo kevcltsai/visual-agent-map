@@ -1,4 +1,5 @@
 import { t } from "../../i18n";
+import { RunClock } from "./cards-progress";
 import { coverLine, coverWords, placedImage } from "./map-chat-types";
 import type { MapChatCovers, MapChatImages, MapChatMessage } from "./map-chat-types";
 
@@ -8,6 +9,9 @@ export interface ChatSearchBlocksHost {
   renderLog(): void;
   announce(text: string): void;
 }
+/** The time of the picture searches that run together under one answer; never saved with them. */
+const clocks = new WeakMap<MapChatImages, RunClock>();
+export const imagesClock = (block: MapChatImages): RunClock | undefined => clocks.get(block);
 export type ImagePatch = Partial<Pick<MapChatImages, "state" | "reason" | "items" | "code">>;
 
 /** Changes whenever the row of the answer has to be laid out again for its cover searches. */
@@ -26,6 +30,10 @@ export class ChatSearchBlocks {
   addImages(block: MapChatImages): void {
     const last = this.lastAnswer();
     if (!last) return;
+    const together = last.images?.find(other => other.state === "searching");
+    const clock = (together && clocks.get(together)) ?? new RunClock("group");
+    if (together) clock.kind = "groups";
+    clocks.set(block, clock);
     last.images = [...(last.images ?? []), block];
     this.host.renderLog();
   }
@@ -37,6 +45,7 @@ export class ChatSearchBlocks {
     if (block.state !== "searching") {
       block.stop = undefined;
       block.looking = undefined;
+      if (block.state !== "failed") imagesClock(block)?.moved();
     }
     this.host.renderLog();
     // One sentence for the whole group, once its last search has ended (a sentence per card would flood the reader).

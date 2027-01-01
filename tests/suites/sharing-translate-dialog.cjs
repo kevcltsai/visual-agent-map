@@ -74,7 +74,7 @@ function dialog({ exporter = fakeExporter(), runner = fakeRunner(), host = {}, c
     createDiv(value) { const c = element('div', typeof value === 'string' ? { cls: value } : value); this.children.push(c); return c; },
     createEl(name, value = {}) { const c = element(name, typeof value === 'string' ? { cls: value } : value); this.children.push(c); return c; },
     createSpan(value = {}) { const c = element('span', value); this.children.push(c); return c; },
-    empty() { this.children = []; this.text = ''; }, setText(value) { this.text = value; }, setAttr() {}, addClass() {}, focus() { this.focused++; },
+    empty() { this.children = []; this.text = ''; }, setText(value) { this.text = value; }, setAttr() {}, addClass() {}, toggleClass() {}, focus() { this.focused++; },
     addEventListener(name, fn) { this.listeners[name] = fn; }
   });
   const find = (rootEl, predicate) => predicate(rootEl) ? rootEl : rootEl.children.map(c => find(c, predicate)).find(Boolean);

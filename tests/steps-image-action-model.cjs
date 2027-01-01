@@ -51,7 +51,7 @@ function setup(modelRef, inMenu = true, page = {}) {
   const globals = {
     HTMLElement: FakeElement, HTMLImageElement, HTMLTextAreaElement: class {}, HTMLButtonElement: class {},
     document: { activeElement: null },
-    window: { getSelection: () => null, innerWidth: 1000, innerHeight: 800, requestAnimationFrame: () => 1, cancelAnimationFrame() {}, setTimeout, clearTimeout }
+    window: { getSelection: () => null, innerWidth: 1000, innerHeight: 800, requestAnimationFrame: () => 1, cancelAnimationFrame() {}, setTimeout: (run, ms) => setTimeout(run, ms).unref(), clearTimeout }
   };
   const { MarkdownImageAction, markdownImageTarget } = load('experiences/markdown-context/image-action.ts', { obsidian }, globals);
   const markdown = page.markdown ?? 'Intro. Selected words here. Outro.';

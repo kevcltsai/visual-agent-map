@@ -19,10 +19,12 @@ export type RunKind = "groups" | "group" | "one";
 export class RunClock {
   private readonly startedAt = Date.now();
   private movedAt = this.startedAt;
+  private results = false;
   constructor(public kind: RunKind) {}
   /** A result came back; a call sent, a failure or a redraw is none. */
   moved(): void {
     this.movedAt = Date.now();
+    this.results = true;
   }
   /** What is said after a long silence, or null. */
   quiet(now = Date.now()): string | null {
@@ -33,6 +35,11 @@ export class RunClock {
     const time = minutes(now - this.startedAt);
     if (quiet === null) return time;
     return this.kind === "one" ? t("ui.aim_stage_with_elapsed_0_1", time, quiet) : quiet;
+  }
+  /** For a run with a line of its own: how long ago something came back. */
+  since(now = Date.now()): string {
+    const seconds = Math.max(0, Math.round((now - this.movedAt) / 1000));
+    return this.quiet(now) ?? t(this.results ? "ui.run_progress_moved_0" : "ui.run_progress_started_0", seconds);
   }
   /** The same where there is room for a few words only: a button, which has the sentence in its tooltip. */
   brief(now = Date.now()): string {

@@ -37,12 +37,15 @@ import { publishInstructions } from "./share-publish";
 import { figuresOf, type FigureProblem } from "./share-image-check";
 import { shareNoteMarkdown } from "./share-embeds";
 import { browserSaveEnvironment, placeName, saveShareFile, type SaveEnvironment, type SaveOutcome } from "./share-save";
+import { RunClock } from "../visual-map/cards-progress";
+import { showRunTime } from "../visual-map/run-line";
 import type { ShareTranslationCache } from "./share-translate-plan";
 import type { PictureFetch } from "../../core/steps/book-pipeline/image-fit-check";
 import type {
   ShareLanguageResult,
   ShareTranslateDom,
   ShareTranslateEstimate,
+  ShareTranslateProgress,
   ShareTranslateResult,
   ShareTranslateService,
   ShareTranslateSource
@@ -196,6 +199,7 @@ export class ShareModal extends Modal {
   private translation: ShareTranslateResult | null = null;
   private translateAbort: AbortController | null = null;
   private translateProgress = "";
+  private translateClock: RunClock | null = null;
   private translateNote = "";
   private translateSource: ShareTranslateSource | null = null;
   private estimateMemo: { key: string; value: ShareTranslateEstimate | null } | null = null;
@@ -603,6 +607,8 @@ export class ShareModal extends Modal {
     this.translateAbort = abort;
     this.phase = "translating";
     this.translateProgress = "";
+    const clock = (this.translateClock = new RunClock("group"));
+    let last: ShareTranslateProgress | null = null;
     this.render();
     this.translateInfoEl?.scrollIntoView?.({ block: "nearest" });
     try {
@@ -620,6 +626,10 @@ export class ShareModal extends Modal {
         onProgress: progress => {
           if (this.closed || abort.signal.aborted) return;
           const total = Math.max(progress.batchTotal, 1);
+          if (total > 1 || progress.languageCount > 1) clock.kind = "groups";
+          if (last && (progress.batchDone > last.batchDone || progress.languageIndex > last.languageIndex))
+            clock.moved();
+          last = progress;
           this.translateProgress = t(
             "share.translate_progress_0_1_2_3_4",
             this.languageLabel(progress.language),
@@ -758,10 +768,13 @@ export class ShareModal extends Modal {
     // Rebuilding the list must not drop keyboard focus from the control the user just used.
     const focusIndex = this.focusedIndex(container);
     container.empty();
+    container.toggleClass("is-translating", this.translating);
     const note = (text: string, cls = ""): void =>
       void container.createDiv({ text, cls: `vam-share-note ${cls}`.trim() });
     if (this.translating) {
-      container.createDiv({ text: this.translateProgress || t("share.progress_start"), cls: "vam-share-progress" });
+      const text = this.translateProgress || t("share.progress_start");
+      const line = container.createDiv({ text, cls: "vam-share-progress" });
+      if (this.translateClock) showRunTime(line, this.translateClock, true);
     } else if (this.phase === "done" && this.translation) {
       container.createDiv({ text: t("share.translate_results"), cls: "vam-share-translate-heading" });
       for (const item of this.translation.languages) this.renderLanguageResult(container, item, host, note);

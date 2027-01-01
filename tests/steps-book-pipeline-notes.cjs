@@ -151,7 +151,7 @@ function world({ chapters = ['N/c.md'], files = {} } = {}) {
       addAction: (label, run) => {
         const action = { label, run, removed: false };
         tab.actions.push(action);
-        return { setLabel: next => { action.label = next; }, setDisabled: reason => { action.disabled = reason; }, remove: () => { action.removed = true; } };
+        return { setLabel: next => { action.label = next; }, setRunning() {}, setDisabled: reason => { action.disabled = reason; }, remove: () => { action.removed = true; } };
       }
     };
     return tab;

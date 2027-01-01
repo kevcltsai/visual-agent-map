@@ -1085,7 +1085,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
   private get stageLine(): ChatStageLine {
     return (this.stageLinePart ??= new ChatStageLine({
       stage: () => this.stage,
-      replied: () => !!this.stageMessage()?.text,
+      reply: () => this.stageMessage()?.text ?? "",
       now: () => this.clockNow(),
       resent: () => {
         // The focus would fall to the page: it goes to Stop, the one control of a waiting turn.

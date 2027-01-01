@@ -1,11 +1,12 @@
 import { t } from "../../i18n";
 import type { StageWords } from "./chat-live-stage";
+import { quietWords } from "./cards-progress";
 import type { MapChatStage } from "./map-chat-types";
 
 export interface ChatStageLineHost {
   stage(): { kind: MapChatStage; since: number } | null;
-  /** The reply has text already: the line is small. */
-  replied(): boolean;
+  /** What the reply says so far; once it has text the line is small. */
+  reply(): string;
   now(): number;
   /** "Resend" was pressed; the button leaves with the notice. */
   resent(): void;
@@ -22,7 +23,9 @@ export class ChatStageLine {
   /** The stage line inside the AI bubble, with the two texts that change. */
   els: { box: HTMLElement; label: HTMLElement; elapsed: HTMLElement; slow: HTMLElement | null } | null = null;
   /** The slow notice of the running turn (no model event for a long while) and what its button does. Null when not shown. */
-  slow: { text: string; resend: () => void } | null = null;
+  slow: { text: string; resend?: () => void } | null = null;
+  /** What a card's work said last and since when, for its slow notice. */
+  private told = { text: "", since: 0 };
   constructor(private readonly host: ChatStageLineHost) {}
 
   begin(model: string): void {
@@ -38,7 +41,9 @@ export class ChatStageLine {
   }
   /** The running turn is the work of a card: `words` says what the card shows, or null for the turn's own stage. */
   say(words: () => StageWords | null): void {
-    if (this.host.stage()) this.words = words;
+    if (!this.host.stage()) return;
+    this.words = words;
+    this.told = { text: "", since: this.host.now() };
   }
   /** The stage name, with the model that does the work after it; applying a plan is local work and names none. */
   label(kind: MapChatStage): string {
@@ -55,6 +60,24 @@ export class ChatStageLine {
   }
   tick(): void {
     this.els?.elapsed.setText(this.elapsed());
+    this.watch();
+  }
+  /** A card's work that is one AI call after another has nothing that tells it is slow: two minutes without a new word do. */
+  private watch(): void {
+    if (!this.words || this.words()) return;
+    const text = `${this.host.stage()?.kind} ${this.host.reply()}`;
+    // The first look only notes what stands there.
+    this.told.text ||= text;
+    if (text !== this.told.text) {
+      this.told = { text, since: this.host.now() };
+      if (!this.slow || this.slow.resend) return;
+      this.slow = null;
+    } else {
+      const quiet = quietWords(this.host.now() - this.told.since, false);
+      if (this.slow || !quiet) return;
+      this.slow = { text: quiet };
+    }
+    this.paintSlow();
   }
   /** The work behind the turn moved. */
   moved(): void {
@@ -69,7 +92,7 @@ export class ChatStageLine {
     els.label.setText(label);
     if (this.nowEl?.isConnected) this.nowEl.setText(label);
     els.elapsed.setText(this.elapsed());
-    els.box.toggleClass("is-compact", this.host.replied());
+    els.box.toggleClass("is-compact", !!this.host.reply());
     const work = this.words?.();
     // The card speaks its own slow notice once; here it only shows.
     if (work?.slow) this.slow ??= { text: t("ui.research_slow_waiting"), resend: () => this.words?.()?.resend?.() };
@@ -90,15 +113,16 @@ export class ChatStageLine {
     if (els.slow) return;
     const notice = els.box.createDiv({ cls: "vam-map-chat-progress-slow" });
     notice.createSpan({ cls: "vam-map-chat-progress-slow-text", text: slow.text });
+    els.slow = notice;
+    if (!slow.resend) return;
     const button = notice.createEl("button", {
       cls: "vam-map-chat-progress-resend",
       text: t("ui.map_chat_resend"),
       attr: { type: "button" }
     });
     button.addEventListener("click", () => {
-      this.slow?.resend();
+      this.slow?.resend?.();
       this.host.resent();
     });
-    els.slow = notice;
   }
 }

@@ -397,7 +397,7 @@ test('atlas refind: the controller adds the note to the "replaced" notice for an
     assert.ok(table['ui.book_refind_atlas_note'] && table['ui.book_refind_atlas_note'].length > 5, file);
   }
   const actions = [];
-  const ports = { run: async (path, url, signal) => ({ kind: 'replaced', path, before: 'a', after: 'b', swap: {}, language: 'en', ...(globalThis.__atlas ? { atlas: true } : {}) }), cancel() {}, mapBusy: () => null, codeOf: () => undefined, refusalText: () => '', reasonText: () => '', write: async () => 'written', notice() {}, noticeAction: (message) => { actions.push(message); return { hide() {} }; }, changed() {}, setTimer: () => 1, clearTimer() {} };
+  const ports = { run: async (path, url, signal) => ({ kind: 'replaced', path, before: 'a', after: 'b', swap: {}, language: 'en', ...(globalThis.__atlas ? { atlas: true } : {}) }), cancel() {}, mapBusy: () => null, codeOf: () => undefined, refusalText: () => '', reasonText: () => '', write: async () => 'written', notice() {}, working: () => ({ hide() {} }), noticeAction: (message) => { actions.push(message); return { hide() {} }; }, changed() {}, setTimer: () => 1, clearTimer() {} };
   for (const atlas of [false, true]) {
     globalThis.__atlas = atlas;
     const ctl = new BookRefindSlot(ports);

@@ -406,7 +406,7 @@ test('undo: with the chapter open, the swap is one editor transaction and one Ct
 
 function ctlRig(run) {
   const c = { timers: [], next: 1 };
-  const r = { notices: [], actions: [], cancels: [], changed: 0, writes: [] };
+  const r = { notices: [], working: [], actions: [], cancels: [], changed: 0, writes: [] };
   r.text = 'T0';
   r.ports = {
     run: (path, url, signal, direction) => run(path, url, signal, r, direction),
@@ -417,6 +417,7 @@ function ctlRig(run) {
     reasonText: e => `reason:${e.name}`,
     write: async (path, transform) => { const next = transform(r.text); r.writes.push(path); if (next === r.text) return 'unchanged'; r.text = next; return 'written'; },
     notice: m => r.notices.push(m),
+    working: stop => { const w = { stop, hidden: false }; r.working.push(w); return { hide: () => { w.hidden = true; } }; },
     noticeAction: (message, label, onClick, ms) => { const a = { message, label, onClick, ms, hidden: false }; r.actions.push(a); return { hide: () => { a.hidden = true; } }; },
     changed: () => { r.changed++; },
     setTimer: (fn, ms) => { const h = c.next++; c.timers.push({ h, fn, ms }); return h; },
@@ -435,7 +436,7 @@ test('controller: press runs, a second press cancels (no write), the 3-minute li
   r.ctl.press('N/c.md', URL1);
   await tick();
   assert.equal(r.ctl.isRunning('N/c.md'), true);
-  assert.deepEqual(r.notices, [t('ui.book_refind_started')]);
+  assert.deepEqual([r.notices, r.working.map(w => w.hidden)], [[], [false]], 'the search says itself that it goes on');
   r.ctl.press('N/c.md', URL1);
   await settle();
   assert.deepEqual(r.cancels, ['N/c.md']);
@@ -571,7 +572,7 @@ test('controller find: a swap shows the annotation wording with undo; none, fail
   const out = await ok.ctl.find(result.path, URL1, direction, new AbortController().signal, '已照註解換成另一張圖');
   assert.deepEqual(JSON.parse(JSON.stringify(out)), { replaced: true });
   assert.deepEqual(JSON.parse(JSON.stringify(seen)), [direction], 'the direction reaches the run port');
-  assert.equal(ok.notices.length, 0, 'no started notice');
+  assert.equal(ok.notices.length + ok.working.length, 0, 'no second message beside the annotation line');
   assert.equal(ok.actions.length, 1);
   assert.equal(ok.actions[0].message, '已照註解換成另一張圖 · ');
   assert.equal(ok.ctl.canUndo(), true);
@@ -676,4 +677,27 @@ test('repairChapterPaths: a usable pipeline gives its reading order; a book whos
   assert.deepEqual(repairChapterPaths({ nodes }, p => written.has(p)), ['N/a.md', 'N/c.md']);
   assert.deepEqual(repairChapterPaths({ nodes }, () => false), []);
   assert.deepEqual(repairChapterPaths({ nodes, bookPipeline: { v: 999, broken: true } }, p => written.has(p)), ['N/a.md', 'N/c.md'], 'an unusable record falls back too');
+});
+
+test('controller: the message of a running search stays until it ends, its Stop stops the search, and it goes before the result is said', async () => {
+  let end;
+  const ends = { done: () => end.resolve({ kind: 'none' }), broken: () => end.reject(new TypeError('x')), stop: r => r.working[0].stop() };
+  for (const [name, act] of Object.entries(ends)) {
+    const r = ctlRig((path, url, signal) => Promise.race([aborted(signal), new Promise((resolve, reject) => { end = { resolve, reject }; })]));
+    const notice = r.ports.notice;
+    let atNotice;
+    r.ports.notice = m => { atNotice = r.working[0].hidden; notice(m); };
+    r.ctl.press('N/c.md', URL1);
+    await settle();
+    assert.equal(r.working[0].hidden, false, name);
+    act(r);
+    await settle();
+    assert.deepEqual([atNotice, r.working.length, r.notices.length], [true, 1, 1], name);
+    if (name === 'stop') assert.deepEqual([r.notices[0], r.cancels], [t('ui.book_refind_cancelled'), ['N/c.md']]);
+  }
+  const closed = ctlRig((path, url, signal) => aborted(signal));
+  closed.ctl.press('N/c.md', URL1);
+  closed.ctl.dispose();
+  await settle();
+  assert.deepEqual([closed.working[0].hidden, closed.notices], [true, []], 'the program is switched off');
 });

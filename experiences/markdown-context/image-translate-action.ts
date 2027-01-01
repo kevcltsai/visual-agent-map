@@ -1,4 +1,6 @@
 import { errorNotice } from "../visual-map/note-style-picker";
+import { RunClock } from "../visual-map/cards-progress";
+import { showRunTime } from "../visual-map/run-line";
 import { Component, MarkdownView, Notice, parseYaml, setIcon, type App, type TFile } from "obsidian";
 import { noteTextAiLocked } from "../../note-values";
 import { legacyAiCardText } from "../../core/legacy-ai-card";
@@ -110,6 +112,7 @@ export function imageFileBase(alt: string): string {
 export class ImageTranslateAction extends Component {
   private popover: HTMLElement | null = null;
   private running: AbortController | null = null;
+  private clock = new RunClock("one");
   private language: ContentLanguage | null = null;
   private halo: HTMLElement | null = null;
   private haloFrame = 0;
@@ -273,6 +276,7 @@ export class ImageTranslateAction extends Component {
 
   private showRunning(status: HTMLElement, actions: HTMLElement): void {
     status.setText(t("ui.image_translate_running"));
+    showRunTime(status, this.clock);
     status.addClass("is-running");
     actions.empty();
     actions.createEl("button", { text: t("ui.context_ai_stop") }).addEventListener("click", () => {
@@ -305,6 +309,7 @@ export class ImageTranslateAction extends Component {
     }
     const controller = new AbortController();
     this.running = controller;
+    this.clock = new RunClock("one");
     this.showRunning(status, actions);
     this.startHalo(target.image, target.view.containerEl);
     const choices = imageLanguageChoices();

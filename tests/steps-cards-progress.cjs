@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const { load } = require('./support.cjs');
 const { CardsProgress, RunClock } = load('experiences/visual-map/cards-progress.ts');
 const dom = require('./support-dom.cjs');
+const { ChatStageLine } = load('experiences/visual-map/chat-stage-line.ts');
 
 const after = (run, seconds) => run.words(Date.now() + seconds * 1000);
 
@@ -96,4 +97,31 @@ test('a run that only a notice tells of: its words follow the count, its time st
   assert.deepEqual(words(), ['Tea: Checking, 1 of 4', ' · 0:00']);
   dom.find(containerEl, item => item.tag === 'button').click();
   assert.deepEqual([stopped, shown[0].gone], [1, true]);
+});
+
+test('a run with a line of its own says how long ago something came back', () => {
+  const run = new RunClock('groups');
+  const at = seconds => run.since(run.movedAt + seconds * 1000);
+  assert.deepEqual([at(12), at(125)], ['Just started, 12 s so far', 'Nothing for 2 min. It may be stuck.']);
+  run.moved();
+  assert.deepEqual([at(4), at(125)], ['Last progress 4 s ago', 'Nothing for 2 min. It may be stuck.']);
+  const one = new RunClock('group');
+  assert.equal(one.since(one.startedAt + 125_000), 'Responding slowly, still waiting');
+});
+
+test('the work of a card in the chat: two minutes without a new word say that it is slow, with nothing to press', () => {
+  let now = 0, reply = '';
+  const line = new ChatStageLine({ stage: () => ({ kind: 'waiting', since: 0 }), reply: () => reply, now: () => now, resent() {} });
+  const box = dom.element('div');
+  line.begin('');
+  line.els = { box, label: box.createSpan(), elapsed: box.createSpan(), slow: null };
+  const at = seconds => { now = seconds * 1000; line.tick(); return dom.findAll(box, item => item.cls?.includes('progress-slow-text')).map(item => item.text); };
+  assert.deepEqual([at(1), at(125)], [[], []], 'a question of the chat itself has its own notice');
+  line.say(() => null);
+  assert.deepEqual([at(126), at(240)], [[], []]);
+  assert.deepEqual(at(250), ['Responding slowly, still waiting']);
+  assert.equal(dom.findAll(box, item => item.tag === 'button').length, 0);
+  reply = 'Step 2 of 3';
+  assert.deepEqual([at(251), at(365)], [[], []], 'the next step: something came back');
+  assert.equal(at(372).length, 1);
 });

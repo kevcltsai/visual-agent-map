@@ -5,7 +5,7 @@ import type { RefindDirection, RefindResult } from "./book-pipeline-run";
 import type { NoteWriteResult } from "./book-pipeline-callouts";
 
 /**
- * The reader's side of "find another picture" (V3.3 P5.1b): one job per chapter note with a cancel (press again) and a time limit, the
+ * The reader's side of "find another picture" (V3.3 P5.1b): one job per chapter note with a cancel (press again, or Stop on its message) and a time limit, the
  * messages, and the undo of the last swap (same session, offered for 10 s). The search and the swap are the runner's `refindSlot`;
  * everything here goes through ports.
  */
@@ -14,6 +14,8 @@ export const REFIND_TIMEOUT_MS = 3 * 60_000;
 export const REFIND_UNDO_MS = 10_000;
 
 export interface RefindSlotPorts extends ChapterJobPorts {
+  /** Says that a search goes on and for how long, with a Stop, until `hide`. */
+  working(stop: () => void): { hide(): void };
   /** Runs the runner's job for the picture at `url` (throws a refusal or a failure). */
   run(path: string, url: string, signal: AbortSignal, direction?: RefindDirection): Promise<RefindResult>;
 }
@@ -22,6 +24,8 @@ interface Job {
   abort: AbortController;
   cancelled: boolean;
   timedOut: boolean;
+  /** What says that the search goes on; an annotation that started it says so itself. */
+  notice?: { hide(): void };
 }
 /** What `find` did for the annotation run: the picture was swapped, or why not (`none`: the search found no other fitting picture). */
 export type FindOutcome = { replaced: true } | { replaced: false; none: boolean; reason: string };
@@ -105,12 +109,14 @@ export class BookRefindSlot {
     else link?.signal.addEventListener("abort", cancel, { once: true });
     this.jobs.set(path, job);
     this.ports.changed();
-    if (!link) this.ports.notice(t("ui.book_refind_started"));
+    job.notice = link ? undefined : this.ports.working(cancel);
     try {
       const result = await this.ports.run(path, url, abort.signal, link?.direction);
+      job.notice?.hide();
       if (this.disposed) return { replaced: false, none: false, reason: t("ui.book_refind_cancelled") };
       return this.done(result, link?.doneMessage, !link);
     } catch (error) {
+      job.notice?.hide();
       // An annotation on a picture the reader put in says where another picture can come from (the menu keeps its refusal).
       const reason =
         link && this.ports.codeOf(error) === "not_slot" ? t("ui.annotation_picture_not_book") : this.failed(job, error);
@@ -177,7 +183,10 @@ export class BookRefindSlot {
   /** Plugin unload: every job is cancelled, nothing is shown afterwards. */
   dispose(): void {
     this.disposed = true;
-    for (const job of this.jobs.values()) job.abort.abort();
+    for (const job of this.jobs.values()) {
+      job.notice?.hide();
+      job.abort.abort();
+    }
     this.undoNotice?.hide();
     this.undoNotice = null;
     this.lastUndo = null;

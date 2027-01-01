@@ -4144,7 +4144,7 @@ export const en = {
   "ui.book_refind_cancel": "Stop finding another picture",
   "ui.command_book_refind_image": "Picture book: AI re-finds this picture online",
   "ui.command_book_dedupe_pictures": "Picture book: remove repeated pictures",
-  "ui.book_refind_started": "Looking for another picture. Choose the menu item again to stop.",
+  "ui.book_refind_started": "Looking for another picture",
   "ui.book_refind_done": "The picture was replaced",
   "ui.book_refind_atlas_note": "The text beside the picture may need a redo.",
   "ui.book_refind_none": "No other fitting picture was found. The chapter was not changed.",
@@ -5212,6 +5212,7 @@ export const en = {
   "ui.run_progress_moved_0": "Last progress {0} s ago",
   "ui.run_progress_chat_first": "Waiting for the AI chat to finish before writing to the cards",
   "ui.run_progress_stuck_short": "May be stuck",
+  "ui.run_progress_line_0_1": "{0}. {1}",
   "ui.merged_cards_relinked_0":
     "Fixed cards that an earlier merge had linked to the wrong note: {0}. The cards they were merged from are in “Unassigned notes”.",
   "ui.just_done_0": "{0} just finished. Press to mark all as seen.",

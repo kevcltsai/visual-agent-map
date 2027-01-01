@@ -1,4 +1,6 @@
 import { t } from "../../i18n";
+import { imagesClock } from "./chat-search-blocks";
+import { showRunTime } from "./run-line";
 import {
   placedImage,
   canvasMissedKey,
@@ -90,12 +92,14 @@ export class ChatImages {
       );
       // "Handled" includes the ones with no picture found; those are named apart so the count is not read as pictures placed.
       const notFound = blocks.filter(block => block.state !== "searching" && !placedImage(block)).length;
-      box.createDiv({
+      const line = box.createDiv({
         cls: "vam-map-chat-images-progress",
         text: notFound
           ? t("ui.map_chat_images_progress_missed_0_1_2", blocks.length - pending.length, blocks.length, notFound)
           : t("ui.map_chat_images_progress_0_1", blocks.length - pending.length, blocks.length)
       });
+      const clock = imagesClock(pending[0]);
+      if (clock) showRunTime(line, clock, true);
       const stop = box.createEl("button", {
         cls: "vam-map-chat-images-stop",
         text: t("ui.map_chat_images_stop"),

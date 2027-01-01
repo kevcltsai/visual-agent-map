@@ -1030,6 +1030,7 @@
         "ui.run_progress_moved_0",
         "ui.run_progress_chat_first",
         "ui.run_progress_stuck_short",
+        "ui.run_progress_line_0_1",
         "ui.map_chat_covers_quiet_0",
         "ui.map_chat_stop",
         "ui.merge_stop",
@@ -1210,7 +1211,7 @@
     },
     "ui/background-run.ts": {
       "n": 2,
-      "what": "the function the upgrade notices use; a check goes on for a map that is on no screen; it goes when the check ends, with its Stop, or when the map is opened"
+      "what": "the function the upgrade notices use; or a check goes on for a map that is on no screen, or a search for another picture of a book: it goes when that ends, with its Stop, or when the map is opened"
     },
     "ui/other-language-notice.ts": {
       "n": 1,

@@ -133,13 +133,15 @@ test('translate image: a saved image that cannot be removed is named in a notice
 test('translate image ring: styles are written only when the image moved, and a missing image is looked for on a slow timer', () => {
   class Component { registerDomEvent() {} }
   const frames = [], timers = [];
-  const { ImageTranslateAction } = load('experiences/markdown-context/image-translate-action.ts', { obsidian: { Component, MarkdownView: class {}, Notice: class {}, setIcon() {} } }, { window: { requestAnimationFrame: fn => frames.push(fn), cancelAnimationFrame() {}, setTimeout: fn => timers.push(fn), clearTimeout() {} } });
+  const { ImageTranslateAction } = load('experiences/markdown-context/image-translate-action.ts', { obsidian: { Component, MarkdownView: class {}, Notice: class {}, setIcon() {} } }, { window: { requestAnimationFrame: fn => frames.push(fn), cancelAnimationFrame() {}, setTimeout: (fn, ms) => { if (ms === 250) timers.push(fn); }, clearTimeout() {} } });
   let writes = 0, queries = 0;
-  const halo = { setAttribute() {}, createDiv() {}, toggleClass() {}, remove() {}, style: new Proxy({}, { set() { writes++; return true; } }) };
+  const shown = [], part = options => { if (options.text) shown.push(options.text); return { createSpan: part, createDiv: part }; };
+  const halo = { setAttribute() {}, createDiv: part, toggleClass() {}, remove() {}, style: new Proxy({}, { set() { writes++; return true; } }) };
   const rect = { left: 1, top: 2, right: 11, bottom: 12, width: 10, height: 10 };
   const image = { isConnected: true, getAttribute: () => 'egg.png', getBoundingClientRect: () => rect, closest: () => null };
   const action = new ImageTranslateAction({ workspace: { containerEl: { createDiv: () => halo } } }, {});
   action.startHalo(image, { querySelectorAll: () => { queries++; return []; } });
+  assert.match(shown.join(''), /^AI is translating…? · 0:00$/, 'the picture says for how long, also with the small window closed');
   const first = writes;
   for (let i = 0; i < 20; i++) frames.pop()();
   assert.equal(writes, first, 'an image that stays put needs no style writes');

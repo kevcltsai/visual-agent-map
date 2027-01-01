@@ -1,3 +1,5 @@
+import { RunClock } from "./cards-progress";
+import { showRunTime } from "./run-line";
 import { App, Modal, Notice } from "obsidian";
 import { t } from "../../i18n";
 import {
@@ -404,6 +406,7 @@ export class OutlineImportModal extends Modal {
       this.generation = controller;
       generate.setText(t("ui.outline_ai_stop"));
       status.setText(t("ui.outline_ai_running"));
+      showRunTime(status, new RunClock("one"));
       // Everything the window holds right now, kept by the host when AI starts so a reopened window matches it.
       const inputs = (): OutlineDraftInputs => {
         const noteStyle = this.noteStyle();

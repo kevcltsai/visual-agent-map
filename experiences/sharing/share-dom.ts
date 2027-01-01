@@ -7,6 +7,10 @@
  * strips mermaid's `<style>` and the `foreignObject` that holds its labels, which leaves the diagram without text).
  */
 
+import { cssIsInert } from "./share-css";
+
+export { cssIsInert };
+
 const BLOCKED_TAGS = new Set([
   "script",
   "iframe",
@@ -69,6 +73,8 @@ const URL_ATTRIBUTES = new Set([
   "codebase",
   "usemap"
 ]);
+/** Words of the note: shown or read out as they are, never as a style or an address. */
+const TEXT_ATTRIBUTES = new Set(["alt", "title", "class", "id", "lang", "value", "data-callout-metadata"]);
 const FORBIDDEN_SCHEMES = /(?:app|obsidian|file|capacitor):\/\//i;
 const SAFE_DATA_IMAGE = /^data:image\/(?:png|jpe?g|gif|webp|avif|bmp)[;,]/;
 
@@ -90,20 +96,12 @@ function allowedUrl(tag: string, name: string, value: string): boolean {
   if (!url) return false;
   const isLink = name === "href" || name === "xlink:href";
   if (isLink && url.startsWith("#")) return true;
-  if (/^https?:\/\//.test(url)) return name !== "data" && name !== "action" && name !== "formaction";
+  // A web address only where a reader opens it, or as a picture of the note. Anything else loads it unseen.
+  if (/^https?:\/\//.test(url))
+    return isLink ? tag === "a" || tag === "area" : name === "cite" || (tag === "img" && /^src(?:set)?$/.test(name));
   if (name === "href" && tag === "a" && url.startsWith("mailto:")) return true;
   if (name === "src" && tag === "img") return url.startsWith("vam-asset:") || SAFE_DATA_IMAGE.test(url);
   return false;
-}
-
-/** CSS that fetches or runs anything. Fragment references (`url(#arrow)`) are the only `url()` mermaid needs. */
-export function cssIsInert(css: string): boolean {
-  const lower = css.toLowerCase();
-  if (lower.includes("@import") || lower.includes("expression(") || lower.includes("javascript:")) return false;
-  if (lower.includes("behavior:") || lower.includes("-moz-binding")) return false;
-  for (const match of lower.matchAll(/url\(\s*(['"]?)([^'")]*)\1\s*\)/g))
-    if (!match[2].trim().startsWith("#")) return false;
-  return !FORBIDDEN_SCHEMES.test(lower);
 }
 
 function scrubAttributes(element: Element, tag: string, report: ScrubReport): void {
@@ -116,6 +114,9 @@ function scrubAttributes(element: Element, tag: string, report: ScrubReport): vo
     else if (URL_ATTRIBUTES.has(lower)) drop = !allowedUrl(tag, lower, value);
     else if (lower === "style") drop = !cssIsInert(value);
     else if (FORBIDDEN_SCHEMES.test(value)) drop = true;
+    // `fill`, `mask`, `cursor`, … of a drawing are styles too.
+    else if (value.includes("(") && !TEXT_ATTRIBUTES.has(lower) && !lower.startsWith("aria-"))
+      drop = !cssIsInert(value);
     if (drop) {
       element.removeAttribute(name);
       report.attributes++;

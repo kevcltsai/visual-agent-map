@@ -62,6 +62,35 @@ test('share dom: scrub removes script-capable elements, handlers, private URLs a
   assert.ok(!tags(root).some(tag => ['script', 'iframe', 'object', 'form', 'video', 'link', 'style', 'button'].includes(tag)));
 });
 
+test('share dom: a shared page keeps only styles that stay inside the page', () => {
+  const inert = dom.cssIsInert, T = 'https://example.org/x.png';
+  for (const css of ['fill:url(#g)', 'fill:url( "#g" )', `content:"url(${T})"`, 'font-family:var(--f,"trebuchet ms")', 'background:linear-gradient(90deg,#fde,#def)', 'a:not([x="y"]){color:red}', 'clip-path:path("M0 0")', `/* url(${T}) */color:red`, 'translate(3,4)', ''])
+    assert.equal(inert(css), true, css);
+  const outside = [
+    `background:url(${T})`, `background:url("${T}")`, `background:url(${T}`, `background:url("${T}`, `b:url("${T}?a='b'(c)")`, `b:URL(${T})`, 'b:url()', `b:/**/url(${T})`,
+    `background:\\75 rl(${T})`, 'b:url(\\68ttps://example.org/x)', `@\\69mport "${T}"`, `@import "${T}"`, `b:image-set("${T}" 1x)`, `b:image\\2d set("${T}" 1x)`,
+    `--a:"${T}";b:image-set(var(--a) 1x)`, `b:-webkit-cross-fade(url(#a),"${T}",1)`, `b:src("${T}")`, `b:filter("${T}",blur(1px))`, `b:\u00d7url(${T})`, `a{}/*" */b{c:url(//example.org/x)}`, `b:"a\nurl(${T})`
+  ];
+  for (const css of outside) assert.equal(inert(css), false, css);
+});
+
+test('share dom: a drawing opens no address by itself, a link and a picture of the note stay', () => {
+  const T = 'https://example.org/x', html = el('div', {}, [
+    el('a', { href: T }), el('img', { src: `${T}.png`, alt: 'f(x) = url(y)' }), el('blockquote', { cite: T }),
+    el('svg', {}, [el('image', { href: `${T}.png` }), el('use', { 'xlink:href': `${T}#a` }), el('use', { href: '#a' }), el('rect', { fill: 'url(#g)' }), el('rect', { fill: `url(${T})` }), el('rect', { cursor: `url(${T}),auto` }), el('g', { transform: 'translate(3,4)' })]),
+    el('input', { src: T }), el('p', { title: 'url(https://example.org)', style: `background:\\75 rl(${T})` })
+  ]);
+  dom.scrubShareTree(html);
+  const walk = node => node.children.flatMap(child => [[child.localName, Object.fromEntries(child.attrs)], ...walk(child)]);
+  const all = walk(html), of = tag => plain(all.filter(([name]) => name === tag).map(([, attributes]) => attributes));
+  assert.deepEqual([of('a'), of('img'), of('blockquote')], [[{ href: T }], [{ src: `${T}.png`, alt: 'f(x) = url(y)' }], [{ cite: T }]]);
+  assert.deepEqual(of('use'), [{}, { href: '#a' }]);
+  assert.deepEqual(of('rect'), [{ fill: 'url(#g)' }, {}, {}]);
+  assert.deepEqual(of('g'), [{ transform: 'translate(3,4)' }]);
+  assert.deepEqual(of('p'), [{ title: 'url(https://example.org)' }]);
+  for (const [tag, attributes] of all) if (!['a', 'img', 'blockquote', 'p'].includes(tag)) assert.ok(!Object.values(attributes).some(value => value.includes('example.org')), tag);
+});
+
 test('share dom: internal links become plain spans, web and mail links stay', () => {
   const root = el('div', {}, [
     el('p', {}, [el('a', { class: 'internal-link', href: 'Private', 'data-href': 'Private' }, [el('b', {}, [], 'text')])]),

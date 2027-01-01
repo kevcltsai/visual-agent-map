@@ -27,15 +27,15 @@ import { joinSteps } from "../../map-history";
 import { isBookRoot, type MapDocument, type MapNode } from "../../map-model";
 import type { Note, NotePatch } from "../../repository";
 import { pointsOf } from "./levels/card-points";
-import {
-  IDLE_CHECK_MS,
-  type ConcludeOptions,
-  type ConcludeResult,
-  type OwnStep,
-  type ParentConclusionsHost,
-  type PointsChange
+import type {
+  ConcludeOptions,
+  ConcludeResult,
+  OwnStep,
+  ParentConclusionsHost,
+  PointsChange
 } from "./parent-conclusions";
 import { hasDetailSummary } from "./research-levels";
+import { IDLE_CHECK_MS, CardsProgress } from "./cards-progress";
 import type { Action } from "./session/map-session";
 
 /**
@@ -52,8 +52,11 @@ export type PointsScope = "new" | "texts" | "again" | "all" | "rewrite";
 type Standing = "lacks" | "old" | "theirs" | null;
 /** A card and the points it gets. `hash`: they were read from its text, which was this. */
 type Writing = Pick<PointsTarget, "id" | "title" | "now"> & Partial<Pick<TextPointsTarget, "hash" | "bare">>;
-/** One call: what it answers by card. */
-type Ask = (options: ConcludeOptions, signal: AbortSignal) => Promise<ReadonlyMap<Writing, readonly string[]>>;
+/** One call: how many cards it asks about, and what it answers by card. */
+interface Ask {
+  cards: number;
+  send: (options: ConcludeOptions, signal: AbortSignal) => Promise<ReadonlyMap<Writing, readonly string[]>>;
+}
 /** The cards of a run, and what the AI is told of the trees some of them stand in. */
 interface PointsWork {
   cards: PointsTarget[];
@@ -88,6 +91,8 @@ const CALLS_AT_ONCE = 4;
 export class QuickPoints {
   private running: AbortController | null = null;
   private last: Promise<unknown> = Promise.resolve();
+  /** How far the run is that goes on now, or the last one. */
+  progress: CardsProgress | null = null;
   constructor(private readonly host: ParentConclusionsHost) {}
 
   get busy(): boolean {
@@ -122,6 +127,7 @@ export class QuickPoints {
     // Stop: nothing lost, every card keeps its sentence and the points already written stay; the command writes the rest.
     const controller = new AbortController();
     this.running = controller;
+    const progress = (this.progress = new CardsProgress(() => this.host.progressed()));
     this.host.runningChanged();
     const alive = (): boolean => same() && !controller.signal.aborted;
     const watch = window.setInterval(() => {
@@ -131,13 +137,19 @@ export class QuickPoints {
     let written = 0;
     let failure: Error | undefined;
     try {
-      await mapPool(this.asks(await this.targets(scope, options.only)), CALLS_AT_ONCE, async ask => {
+      const asks = this.asks(await this.targets(scope, options.only));
+      progress.asks(
+        asks.reduce((sum, { cards }) => sum + cards, 0),
+        asks.length
+      );
+      await mapPool(asks, CALLS_AT_ONCE, async ask => {
         // After a failure the calls under way are used, and no new one is sent.
         if (!alive() || failure) return;
         try {
           // Calls run at once: `written += await …` would read the count before waiting and lose what the others added.
-          const saved = await this.write(ask, options, controller.signal, own, alive, scope);
+          const saved = await this.write(ask, options, controller.signal, own, alive, scope, progress);
           written += saved;
+          if (alive()) progress.finished(ask.cards);
         } catch (error) {
           failure ??= error instanceof Error ? error : new Error(String(error));
         }
@@ -161,16 +173,22 @@ export class QuickPoints {
       ...this.host.usageMapField()
     });
     return [
-      ...pointsCalls(cards).map((call): Ask => async (options, signal) => {
-        const { asked = "" } = options;
-        const request = { asked, trees: trees(call.targets), cards: call.cards, ...by(options) };
-        const given = `${asked}\n${JSON.stringify(request.trees)}`;
-        return pointsOfReply(await runQuickPoints(this.host.aiCalls(), request, signal), call, given);
-      }),
-      ...textPointsCalls(texts).map((call): Ask => async (options, signal) => {
-        const request = { trees: trees(call.targets), cards: call.cards, ...by(options) };
-        return textPointsOfReply(await runTextPoints(this.host.aiCalls(), request, signal), call);
-      })
+      ...pointsCalls(cards).map((call): Ask => ({
+        cards: call.targets.length,
+        send: async (options, signal) => {
+          const { asked = "" } = options;
+          const request = { asked, trees: trees(call.targets), cards: call.cards, ...by(options) };
+          const given = `${asked}\n${JSON.stringify(request.trees)}`;
+          return pointsOfReply(await runQuickPoints(this.host.aiCalls(), request, signal), call, given);
+        }
+      })),
+      ...textPointsCalls(texts).map((call): Ask => ({
+        cards: call.targets.length,
+        send: async (options, signal) => {
+          const request = { trees: trees(call.targets), cards: call.cards, ...by(options) };
+          return textPointsOfReply(await runTextPoints(this.host.aiCalls(), request, signal), call);
+        }
+      }))
     ];
   }
   private async write(
@@ -179,18 +197,18 @@ export class QuickPoints {
     signal: AbortSignal,
     own: PointsStep,
     alive: () => boolean,
-    scope: PointsScope
+    scope: PointsScope,
+    progress: CardsProgress
   ): Promise<number> {
-    const points = await ask(options, signal);
+    const points = await ask.send(options, signal);
+    if (!points.size) return 0;
     // A reply that is being made was asked about the cards as they are: they stay until it is done.
-    while (points.size && alive()) {
-      if (this.host.chatBusy()) await new Promise(resolve => window.setTimeout(resolve, IDLE_CHECK_MS));
-      else {
-        const saved = await this.save(points, options, own, alive, scope);
-        if (saved !== null) return saved;
-      }
-    }
-    return 0;
+    const saved = await progress.afterChat(
+      () => this.host.chatBusy(),
+      alive,
+      () => this.save(points, options, own, alive, scope)
+    );
+    return saved ?? 0;
   }
 
   private get map(): MapDocument | null {

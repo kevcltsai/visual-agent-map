@@ -28,6 +28,7 @@ import {
   type ParentConclusionsHost
 } from "./parent-conclusions";
 import { QuickPoints, type PointsPlan, type PointsScope } from "./quick-points";
+import type { ResearchStageClock } from "./research-stage-clock";
 import type { RunAvailability } from "./run-availability";
 import type { TopicSelection } from "./topic-selection";
 
@@ -62,6 +63,8 @@ export interface ConcludeMapHost {
   updateHistoryButtons(): void;
 }
 
+type BarClock = Pick<ResearchStageClock, "trackText" | "tickTexts">;
+
 /** One way to run the points that the user may choose. */
 export interface PointsOffer {
   label: string;
@@ -76,6 +79,8 @@ export interface PointsOffer {
 export class ConcludeMap {
   readonly sentences: ParentConclusions;
   readonly points: QuickPoints;
+  /** What keeps the seconds of the bar going; there once the bar was drawn. */
+  private clock?: BarClock;
   constructor(private readonly host: ConcludeMapHost) {
     const runs = () => host.runAvailability();
     const writes: ParentConclusionsHost = {
@@ -108,7 +113,8 @@ export class ConcludeMap {
       usageMapField: () => host.cardContext().usageMapField(),
       updateHistoryButtons: () => host.updateHistoryButtons(),
       drawnOnce: work => drawnOnce(host.repaints(), work),
-      runningChanged: () => host.repaints().render()
+      runningChanged: () => host.repaints().render(),
+      progressed: () => this.clock?.tickTexts()
     };
     this.sentences = new ParentConclusions(writes);
     this.points = new QuickPoints(writes);
@@ -187,19 +193,28 @@ export class ConcludeMap {
     this.host.chat()?.dropLines(isUnfinished(label));
   }
   /** It runs behind the map, so the map says so and has its Stop. */
-  renderBar(parent: HTMLElement): void {
+  renderBar(parent: HTMLElement, clock: BarClock): void {
+    this.clock = clock;
     const bar = (writer: ParentConclusions | QuickPoints, title: string): void => {
       if (!writer.busy) return;
       renderBackgroundStatus(parent, {
         title,
         value: "",
         running: true,
+        detail: el => this.renderProgress(el, writer),
         onStop: () => writer.stop(),
         stopLabel: t("ui.map_chat_stop")
       });
     };
     bar(this.sentences, t("ui.parent_conclusions_bar"));
     bar(this.points, t("ui.quick_points_bar"));
+  }
+  private renderProgress(bar: HTMLElement, writer: ParentConclusions | QuickPoints): void {
+    const words = (): string => writer.progress?.words() ?? "";
+    bar.addClass("has-run-progress");
+    // Hidden from screen readers: the bar is a live region, and these words change every second.
+    const line = bar.createSpan({ cls: "vam-run-progress", text: words(), attr: { "aria-hidden": "true" } });
+    this.clock?.trackText(line, words);
   }
   private failed(error: unknown): void {
     this.host.plugin().logs.appendLog("error", `Cards of a new map: ${errorMessage(error)}`);

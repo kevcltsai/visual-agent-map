@@ -5204,6 +5204,11 @@ export const en = {
   "ui.run_left_draft": "AI finished, but you changed a card meanwhile. What it wrote waits as a draft.",
   "ui.run_replaced_0": "{0} with new text",
   "ui.run_replaced_close": "Clear these reminders. The earlier versions are kept until you close Obsidian.",
+  "ui.run_progress_reading_0": "Reading the cards, {0} s so far",
+  "ui.run_progress_count_0_1_2": "{0} of {1} cards done. {2}",
+  "ui.run_progress_started_0": "Just started, {0} s so far",
+  "ui.run_progress_moved_0": "Last progress {0} s ago",
+  "ui.run_progress_chat_first": "Waiting for the AI chat to finish before writing to the cards",
   "ui.merged_cards_relinked_0":
     "Fixed cards that an earlier merge had linked to the wrong note: {0}. The cards they were merged from are in “Unassigned notes”.",
   "ui.just_done_0": "{0} just finished. Press to mark all as seen.",

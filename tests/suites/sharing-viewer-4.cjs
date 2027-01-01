@@ -292,14 +292,19 @@ test('sharing ebook reader: a card link to a root with no note is plain text, an
     await evaluate('localStorage.clear()');
     await go(url + '#eb-end');
     result.stored = await evaluate(`Object.entries(localStorage).filter(([k]) => k.startsWith('vam-read-pos:')).map(([, v]) => v)`);
+    const storage = await guardStorage({ evaluate, send });
+    await storage.keep();
     await go('about:blank');
     await go(url);
+    await storage.note('new visit');
+    result.storage = storage.report();
     result.start = await evaluate(`document.querySelector('.eb-start').textContent`);
     return result;
   }, book);
   if (!report) return;
   assert.deepEqual([report.link.anchors, report.link.gotoRoot, report.link.text], [0, 0, true], 'a link to a root without a note keeps its text and is not an <a>');
   assert.deepEqual(report.stored, ['eb-end'], 'the end matter is stored as the place');
+  assertStorageKept(t, report.storage);
   assert.ok(/Continue/.test(report.start), `and the cover offers to continue: ${report.start}`);
 });
 test('sharing ebook reader: resume returns to a subsection with its chapter in the head, an unknown address opens the cover, a throwing localStorage does not break the page (headless Chrome, 375x640)', async t => {
@@ -317,8 +322,12 @@ test('sharing ebook reader: resume returns to a subsection with its chapter in t
     await evaluate('localStorage.clear()');
     await go(url + '#amino');
     result.stored = await evaluate(`Object.entries(localStorage).filter(([k]) => k.startsWith('vam-read-pos:')).map(([, v]) => v)`);
+    const storage = await guardStorage({ evaluate, send });
+    await storage.keep();
     await go('about:blank');
     await go(url);
+    await storage.note('new visit');
+    result.storage = storage.report();
     result.resumeHash = await evaluate('location.hash');
     // A later visit opens on the page read last; the contents page still offers to continue there.
     result.later = await evaluate(EB_STATE);
@@ -345,6 +354,7 @@ test('sharing ebook reader: resume returns to a subsection with its chapter in t
   }, ebookBook());
   if (!report) return;
   assert.deepEqual(report.stored, ['amino'], 'the place is stored by node id');
+  assertStorageKept(t, report.storage);
   assert.deepEqual([report.later.cover, report.laterAmino], [false, true], `a later visit opens on the page of the stored place: ${JSON.stringify(report.later)}`);
   assert.ok(report.later.run.includes('Chapter 1'), `the head shows the chapter of the subsection: ${report.later.run}`);
   assert.ok(/Continue/.test(report.later.start), `the contents page offers to continue: ${report.later.start}`);
@@ -385,6 +395,11 @@ async function guardStorage({ evaluate, send }) {
     note: async step => { if (await evaluate('window.__storageLost === true')) lost.push(step); },
     report: () => ({ lost, emptied })
   };
+}
+/** Says what Chrome lost; fails when the page did it. */
+function assertStorageKept(t, { lost, emptied }) {
+  if (lost.length) t.diagnostic(`Chrome lost the localStorage at: ${lost.join(', ')}; the test put it back before the book started`);
+  assert.ok(!(lost.length && emptied), `the page itself emptied the storage that holds the reader's place: ${JSON.stringify({ lost, emptied })}`);
 }
 for (const [width, height] of [[375, 640], [1280, 800]]) {
   test(`sharing ebook reader: one page per screen, no vertical scroll, keys and edge clicks flip, page numbers, chapters open a page, figures fit a page (headless Chrome, ${width}x${height})`, async t => {
@@ -552,8 +567,7 @@ for (const [width, height] of [[375, 640], [1280, 800]]) {
     assert.ok(report.aaText && /Water/.test(report.aaText), `a chapter 2 paragraph was on the page: ${report.aaText}`);
     assert.equal(report.aaAfter.shown, true, `Aa keeps the same paragraph on screen: ${JSON.stringify([report.aaText, report.aaBefore, report.aaAfter])}`);
     assert.notEqual(report.aaAfter.scale, '1');
-    if (report.storage.lost.length) t.diagnostic(`Chrome lost the localStorage at: ${report.storage.lost.join(', ')}; the test put it back before the book started`);
-    assert.ok(!(report.storage.lost.length && report.storage.emptied), `the page itself emptied the storage that holds the reader's place: ${JSON.stringify(report.storage)}`);
+    assertStorageKept(t, report.storage);
     assert.deepEqual(report.afterReload, report.beforeReload, 'a reload shows the same page');
     assert.deepEqual(report.newVisit, report.beforeReload, 'a new visit opens on the page read last');
   });

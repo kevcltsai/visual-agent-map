@@ -146,6 +146,23 @@ async function limitsOfMap(cdp, vault, topic, cards, report, groups) {
   const point = async (id, fx = 0.06, fy = 0.5) => cdp.evaluate(`(()=>{const r=${cardOf(id)}.getBoundingClientRect();return{x:r.left+r.width*${fx},y:r.top+r.height*${fy}}})()`);
   const focus = async id => { await cdp.evaluate(`(()=>{const v=${shownView};v.mapCamera.focusNode(v.map.nodes.find(x=>x.id==="${id}"),false);return true})()`); await delay(500); const p = await point(id); await cdp.click(p.x, p.y); await delay(300); await cdp.evaluate(`${cardOf(id)}.focus()`); };
   const type = async text => { for (const letter of text) { await cdp.press(letter === " " ? "Space" : letter); await delay(60); } };
+  // Keys that land elsewhere would be measured as typing that costs nothing: what stands in the field afterwards is compared.
+  const fieldText = async selector => cdp.evaluate(`(()=>{const e=document.activeElement;return e?.matches(${JSON.stringify(selector)})?(e.value??e.innerText).replace(/\\s/g," "):null})()`);
+  const typeInto = async (selector, text, times = async () => false) => {
+    const before = await fieldText(selector);
+    if (before === null) throw new Error(`The keyboard is not in ${selector}.`);
+    let sent = "";
+    do { await type(text); sent += text; } while (await times());
+    const now = await fieldText(selector);
+    if (!now?.replace(/ +$/, "").endsWith(sent.trimEnd())) throw new Error(`Typed "${sent.slice(0, 40)}", but the field says "${String(now).slice(-40)}".`);
+  };
+  const chatField = ".vam-map-chat-input";
+  const openChat = async () => {
+    const there = `!!${shownView}.containerEl.querySelector("${chatField}")?.offsetParent`;
+    if (!(await cdp.evaluate(there))) await cdp.evaluate(`(${shownView}.toggleMapChat(),true)`);
+    for (let i = 0; i < 40 && !(await cdp.evaluate(there)); i++) await delay(50);
+    await cdp.evaluate(`(${shownView}.containerEl.querySelector("${chatField}")?.focus(),true)`);
+  };
   const size = async () => cdp.evaluate(`${shownView}.map.nodes.length`);
 
   await cdp.evaluate(`(()=>{for(const l of app.workspace.getLeavesOfType("visual-agent-map-view"))l.detach();app.workspace.leftSplit.collapse();app.workspace.rightSplit.collapse();return true})()`);
@@ -179,12 +196,13 @@ async function limitsOfMap(cdp, vault, topic, cards, report, groups) {
   if (does("typing")) {
   await focus("perf-b1-l4");
   await cdp.press("F2"); await delay(300);
-  await measure("type a card title", "hand", () => type("typing a title here"));
+  for (let i = 0; i < 40 && (await fieldText(".vam-card-title-input")) === null; i++) await delay(50);
+  await measure("type a card title", "hand", () => typeInto(".vam-card-title-input", "typing a title here"));
   await measure("save the title", "click", () => cdp.press("Enter"), `()=>/typing/.test(${shownView}.notes.get("perf-b1-l4").title)`);
-  await cdp.evaluate(`(()=>{const v=${shownView};v.containerEl.querySelector(".vam-map-chat-input")?.focus();return true})()`);
-  await measure("type in the map chat", "hand", () => type("a question about the map"));
+  await openChat();
+  await measure("type in the map chat", "hand", () => typeInto(chatField, "a question about the map"));
   await cdp.evaluate(`(()=>{const v=${shownView};v.mapFind.openMapSearch(null);return true})()`); await delay(300);
-  await measure("type in the map search", "hand", () => type("sentence that stands"));
+  await measure("type in the map search", "hand", () => typeInto(".vam-map-search input", "sentence that stands"));
   await cdp.evaluate(`(()=>{const v=${shownView};v.mapFind.closeMapSearch(false);return true})()`);
   }
   let n = await size();
@@ -199,8 +217,9 @@ async function limitsOfMap(cdp, vault, topic, cards, report, groups) {
   await measure("undo the delete", "click", () => cdp.press("Mod+z"), count(n));
   await measure("redo the delete", "click", () => cdp.press("Mod+Shift+z"), count(n - 1));
   await measure("undo again", "click", () => cdp.press("Mod+z"), count(n));
-  await measure("move 10 cards to another parent", "click", js(`const ten=v.map.nodes.filter(x=>x.parentId==="perf-b1").slice(0,10);v.selection.replaceMulti(ten.map(x=>x.id));await p.mutate(()=>v.topicMove.moveBranches(ten,n("perf-b0")))`), `()=>${shownView}.map.nodes.filter(x=>x.parentId==="perf-b0").length>=20`);
-  await measure("undo the move", "click", () => cdp.press("Mod+z"), `()=>${shownView}.map.nodes.filter(x=>x.parentId==="perf-b0").length<20`);
+  const ten = parent => `()=>window.__vamTen?.length>0&&window.__vamTen.every(id=>${shownView}.map.nodes.find(x=>x.id===id)?.parentId==="${parent}")`;
+  await measure("move 10 cards to another parent", "click", js(`const ten=v.map.nodes.filter(x=>x.parentId==="perf-b1").slice(0,10);window.__vamTen=ten.map(x=>x.id);v.selection.replaceMulti(ten.map(x=>x.id));await p.mutate(()=>v.topicMove.moveBranches(ten,n("perf-b0")))`), ten("perf-b0"));
+  await measure("undo the move", "click", () => cdp.press("Mod+z"), ten("perf-b1"));
   await measure("tidy the map", "click", js(`await v.layoutControls.autoLayout()`));
   await measure("delete a branch of 20", "click", js(`await p.mutate(()=>v.topicRemoval.removeInQueue(n("perf-b0"),true))`), `()=>!${cardOf("perf-b0")}`);
   await measure("undo the branch", "click", () => cdp.press("Mod+z"), count(n));
@@ -211,6 +230,7 @@ async function limitsOfMap(cdp, vault, topic, cards, report, groups) {
   // Chat and research with the fake AI: the 400 ms of every answer are taken off `done`.
   await cdp.evaluate(fakeAi);
   await cdp.evaluate(`(()=>{${plugin}.__fakeAi.chat={reply:"Ten cards.",actions:Array.from({length:10},(_,i)=>({kind:"add_child",parentId:"perf-b0",title:"Chat card "+i,summary:"From the chat."})),remaining:""};return true})()`);
+  await openChat();
   await cdp.evaluate(`(()=>{const i=${shownView}.containerEl.querySelector(".vam-map-chat-input");i.value="";i.dispatchEvent(new Event("input",{bubbles:true}));i.focus();return true})()`);
   await cdp.imeCommit("在 Branch 0 底下新增十張卡片");
   await delay(4000); // Writing a message takes a few seconds; the plugin reads the other maps' cards meanwhile.
@@ -221,13 +241,16 @@ async function limitsOfMap(cdp, vault, topic, cards, report, groups) {
     await js(`window.__vamSettled=false;void v.multiResearch.startMultiResearch({request:{requirements:"",rewrite:true},ids:["l0","l1","l2","l3","l4"].map(x=>"${branch}-"+x)}).then(o=>{window.__vamSettled=true;if(o.succeeded!==5)window.__vamError="research: "+JSON.stringify(o).slice(0,300)})`)();
     await cdp.evaluate(`${shownView}.containerEl.querySelector(".vam-map-chat-input").focus();true`);
     // The press that starts the run is a click; from here on it is typing.
-    await type("typing on "); await cdp.evaluate("__vamLimits.begin()");
-    for (let i = 0; i < 60 && !(await cdp.evaluate("window.__vamSettled")); i++) await type("typing on ");
+    await typeInto(chatField, "typing on "); await cdp.evaluate("__vamLimits.begin()");
+    let more = 60;
+    if (!(await cdp.evaluate("window.__vamSettled"))) await typeInto(chatField, "typing on ", async () => --more > 0 && !(await cdp.evaluate("window.__vamSettled")));
     await cdp.evaluate("__vamLimits.typed()");
   }, "()=>window.__vamSettled", 90000);
   await research("type while 5 cards are researched", "perf-b1");
   // Two more maps in tabs: every open map takes part in what a finished card sets off.
   await js(`await p.openMapInNewTab(${JSON.stringify(other)});await p.openMapInNewTab(${JSON.stringify(third)});app.workspace.setActiveLeaf(p.views().find(x=>x.path===${JSON.stringify(path)}).leaf)`)();
+  // On a big map the tabs take longer than that to open, and the last step takes the keyboard.
+  for (let i = 0; i < 100 && (await cdp.evaluate("window.__vamWorking")); i++) await delay(100);
   await delay(2500);
   await research("the same with 3 maps open", "perf-b2");
   await cdp.evaluate(`(()=>{for(const v of ${plugin}.views())if(v.path!==${JSON.stringify(path)})v.leaf.detach();return true})()`);
@@ -243,6 +266,8 @@ export async function runLimits({ vault, sizes = [50, 100, 200], run, groups, on
   const cdp = await connectCdp(vault);
   try {
     await cdp.evaluate(limitProbe);
+    // Every card at once, the most work; "read" would open only the upper levels, and the cards used below are not among them.
+    await cdp.evaluate(`(async()=>{const p=${plugin};p.settings.mapView="all";await p.saveSettings();return true})()`);
     for (const cards of sizes) {
       const topic = `Limits ${run} ${cards}`;
       await limitsOfMap(cdp, vault, topic, cards, onResult, groups);

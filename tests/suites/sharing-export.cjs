@@ -64,7 +64,7 @@ test('share dom: scrub removes script-capable elements, handlers, private URLs a
 
 test('share dom: a shared page keeps only styles that stay inside the page', () => {
   const inert = dom.cssIsInert, T = 'https://example.org/x.png';
-  for (const css of ['fill:url(#g)', 'fill:url( "#g" )', 'font-family:var(--f,"trebuchet ms")', 'background:linear-gradient(90deg,#fde,rgba(1,2,3,.5))', 'a:not([x="y"]){color:red}', '@media (max-width:9px){a{width:calc(1px + 2em)}}', 'clip-path:path("M0 0")', '/* note */color:red', 'content:"\\201C"', 'translate(3,4)', ''])
+  for (const css of ['fill:url(#g)', 'fill:url( "#g" )', 'font-family:var(--f,"trebuchet ms")', 'background:linear-gradient(90deg,#fde,rgba(1,2,3,.5))', 'a:not([x="y"]){color:red}', '@media (max-width:9px){a{width:calc(1px + 2em)}}', 'clip-path:path("M0 0")', '/* note */color:red', 'content:"\\201C"', 'translate(3,4)', 'background:-moz-linear-gradient(top,#fff,#000);background:-webkit-repeating-linear-gradient(red,blue 9px)', 'width:calc(1px*sin(1))', ''])
     assert.equal(inert(css), true, css);
   const outside = [
     `background:url(${T})`, `background:url("${T}")`, `background:url(${T}`, `background:url("${T}`, `b:url("${T}?a='b'(c)")`, `b:URL(${T})`, 'b:url()', `b:/**/url(${T})`,
@@ -76,6 +76,15 @@ test('share dom: a shared page keeps only styles that stay inside the page', () 
     `b:url( '${T}' )`, 'b:expression(1)', 'behavior:x', '-moz-binding:x', 'b:javascript:x', 'b:app://x', 'b:url()'
   ];
   for (const css of outside) assert.equal(inert(css), false, css);
+});
+
+test('share dom: a very long word or a long row of signs in a style is read at once', () => {
+  const long = 200000;
+  for (const [css, kept] of [[`--a:${'a'.repeat(long)}`, true], ['-'.repeat(long), true], [`b:url(#${'a'.repeat(long)}`, false], [`b:url(${' '.repeat(long)}`, false], ['\\61 '.repeat(long / 4), true], ['b:url(#a);'.repeat(long / 10), true]]) {
+    const start = performance.now();
+    assert.equal(dom.cssIsInert(css), kept, css.slice(0, 12));
+    assert.ok(performance.now() - start < 1000, `${css.slice(0, 12)} took ${Math.round(performance.now() - start)} ms`);
+  }
 });
 
 test('share dom: a drawing opens no address by itself, a link and a picture of the note stay', () => {

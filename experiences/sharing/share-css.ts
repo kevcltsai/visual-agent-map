@@ -9,6 +9,10 @@
 const FUNCTIONS = new Set([
   ...["rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch", "color", "color-mix", "light-dark"],
   ...["linear-gradient", "radial-gradient", "conic-gradient", "-webkit-linear-gradient", "-webkit-radial-gradient"],
+  ...["-moz-linear-gradient", "-moz-radial-gradient", "-o-linear-gradient", "-o-radial-gradient"],
+  ...["-webkit-repeating-linear-gradient", "-webkit-repeating-radial-gradient", "-moz-repeating-linear-gradient"],
+  ...["-moz-repeating-radial-gradient", "-o-repeating-linear-gradient", "-o-repeating-radial-gradient"],
+  ...["sin", "cos", "tan", "asin", "acos", "atan", "atan2", "pow", "sqrt", "hypot", "log", "exp"],
   ...["repeating-linear-gradient", "repeating-radial-gradient", "repeating-conic-gradient", "-webkit-gradient"],
   ...[
     "from",
@@ -57,7 +61,8 @@ function withoutEscapes(css: string): string {
 function staysInside(css: string): boolean {
   if (FORBIDDEN.test(css)) return false;
   for (const match of css.matchAll(/@([\w-]*)/g)) if (!AT_RULES.has(match[1])) return false;
-  for (const match of css.matchAll(/([\w-]+)\(/g)) {
+  // From the start of a word only: tried from each of its letters, one very long word would take minutes.
+  for (const match of css.matchAll(/(?<![\w-])([\w-]+)\(/g)) {
     if (match[1] === "url" ? !OWN_PLACE.test(css.slice(match.index + 4)) : !FUNCTIONS.has(match[1])) return false;
   }
   return true;

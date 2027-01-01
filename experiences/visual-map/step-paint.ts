@@ -1,5 +1,6 @@
 import { type MapDocument, type MapNode } from "../../map-model";
 import { type Note } from "../../repository";
+import { BIG_MAP_CARDS } from "./card-fit";
 import { type CardCoverLayer } from "./card-cover-layer";
 import { type CardPaintPass } from "./card-paint-pass";
 import { type MapCanvas } from "./map-canvas";
@@ -123,11 +124,16 @@ export class StepPaint {
 
   constructor(private readonly host: StepPaintHost) {}
 
-  /** The whole map is drawn now. `keep`: it is slow to draw, so how each card is built is kept for the steps to come. */
-  begins(keep: boolean): void {
+  /**
+   * The whole map is drawn now. When that is slow, how each card is built is kept for the steps to come. A map of many cards is
+   * slow whatever the last paint took: its first change after opening is followed like the next ones. `open`: the view is not closed.
+   */
+  begins(open: boolean): void {
     this.stop();
-    this.host.mapCanvas().byHand = false;
-    this.built = keep ? new Map() : null;
+    const canvas = this.host.mapCanvas();
+    canvas.byHand = false;
+    const slow = canvas.pace.slow || (this.host.session().map?.nodes.length ?? 0) > BIG_MAP_CARDS;
+    this.built = open && slow ? new Map() : null;
     this.topEl = this.itemsEl = this.lateEl = null;
   }
   /**
@@ -203,7 +209,8 @@ export class StepPaint {
   }
   /**
    * The user drags these cards where they stand: wherever they are let go, the next step puts them where the map has them. False
-   * when that is not known for each of them: then only a redraw of the whole map does.
+   * when that is not known for each of them: then only a redraw of the whole map does. So it is for pictures that go along, and
+   * what hangs on them.
    */
   dragged(ids: Iterable<string>): boolean {
     const held = [...ids].map(id => this.built?.get(id));

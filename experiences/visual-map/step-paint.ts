@@ -69,6 +69,8 @@ const BREAK_MS = 16;
 const PLACED_AT_ONCE = 40;
 /** A change that brings more new cards than this (a branch opened, a book) is drawn as a whole. */
 const NEW_AT_ONCE = 40;
+/** Where a card stands that the user dragged: no place of the map. */
+const DRAGGED = "dragged";
 /** While the user presses or types, the step looks again after this. */
 const LOOK_AGAIN_MS = 50;
 
@@ -193,6 +195,15 @@ export class StepPaint {
   touched(id: string): void {
     const built = this.built?.get(id);
     if (built) built.html = "";
+  }
+  /**
+   * The user drags these cards where they stand: wherever they are let go, the next step puts them where the map has them. False
+   * when that is not known for each of them: then only a redraw of the whole map does.
+   */
+  dragged(ids: Iterable<string>): boolean {
+    const held = [...ids].map(id => this.built?.get(id));
+    for (const built of held) if (built) built.left = DRAGGED;
+    return held.every(Boolean);
   }
   /** Follows a step of a run. False when only a redraw of the whole map can show it. */
   follow(): boolean {

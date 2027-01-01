@@ -156,6 +156,16 @@ test('a map behind another tab waits; what the user moved or sized by hand goes 
       })`);
       assert.ok(await evaluate('window.away'), 'the card was dragged');
       assert.deepEqual(drag.differs, [], 'a card dropped where the layout puts it back');
+      assert.equal(drag.whole, 0, 'the map is not drawn as a whole for one dragged card');
+      const moved = await evaluate(`scene(async ({ view, node, wait }) => {
+        const card = view.mapCanvas.cardEls.get('leaf'), at = card.getBoundingClientRect(), was = { x: node('leaf').x, y: node('leaf').y };
+        card.setPointerCapture = () => {};
+        const fire = (type, far) => card.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX: at.x + 20 + far, clientY: at.y + 8 + far }));
+        fire('pointerdown', 0); fire('pointermove', 400); await wait(60); fire('pointerup', 400); await wait(600);
+        const now = view.map.nodes.find(({ id }) => id === 'leaf'); window.movedBy = [now.x - was.x, now.y - was.y];
+      })`);
+      assert.notDeepEqual(await evaluate('window.movedBy'), [0, 0], 'the card has a new place in the map');
+      assert.deepEqual([moved.whole, moved.differs], [0, []], 'dropped somewhere else: followed, and the same as drawn as a whole');
       const sized = await evaluate(`scene(async ({ view, plugin, wait }) => {
         const { saveMap } = plugin.repo;
         view.cardResize.drawCardSize(['leaf'], { width: 520 });

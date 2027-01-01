@@ -22,13 +22,25 @@ export interface TabColumn {
   colour: number;
 }
 
+/** What is read of the canvas; the map hands it over when it has looked already in this turn of the wheel. */
+export interface ColumnCanvas {
+  left: number;
+  top: number;
+  clientWidth: number;
+  clientHeight: number;
+}
+
 /** Moves the columns to where the screen now is; `view` is the canvas and where it looks. */
 export function placeColumns(
-  { el, x, y, zoom }: { el: HTMLElement; x: number; y: number; zoom: number },
+  { el, x, y, zoom, place }: { el: HTMLElement; x: number; y: number; zoom: number; place?: ColumnCanvas },
   columns: readonly TabColumn[]
 ): void {
-  const canvas = el.getBoundingClientRect?.();
-  if (!columns.length || !canvas || !el.clientWidth) return;
+  if (!columns.length) return;
+  const seen = place ? null : el.getBoundingClientRect?.();
+  const canvas: ColumnCanvas | null =
+    place ??
+    (seen ? { left: seen.left, top: seen.top, clientWidth: el.clientWidth, clientHeight: el.clientHeight } : null);
+  if (!canvas?.clientWidth) return;
   const root = el.closest?.<HTMLElement>(".vam-view");
   const boxOf = (selector: string): Box[] => {
     const rect = root?.querySelector<HTMLElement>(selector)?.getBoundingClientRect();
@@ -44,7 +56,7 @@ export function placeColumns(
   };
   // On a narrow screen the card panel lies over the canvas: what is left of it is the canvas that can be seen.
   const panel = boxOf(".vam-inspector")[0];
-  const width = panel && panel.left < el.clientWidth ? Math.max(0, panel.left) : el.clientWidth;
+  const width = panel && panel.left < canvas.clientWidth ? Math.max(0, panel.left) : canvas.clientWidth;
   const controls = CONTROLS.flatMap(boxOf);
   const trees = columns.map(({ rect }) => ({
     left: x + rect.x * zoom,
@@ -53,7 +65,7 @@ export function placeColumns(
     bottom: y + (rect.y + rect.h) * zoom
   }));
   // A short window: the bookmarks shrink, their names cut.
-  const [top, bottom] = roomAt(width - 42, 42, el.clientHeight, controls);
+  const [top, bottom] = roomAt(width - 42, 42, canvas.clientHeight, controls);
   for (const { bar } of columns) {
     bar.style.maxHeight = `${Math.max(0, bottom - top)}px`;
     // Still too tall with the names cut: the buttons give up their room for a name, so none ends up under a control.
@@ -61,7 +73,7 @@ export function placeColumns(
     if (bar.scrollHeight > bar.offsetHeight + 1) bar.classList.toggle("is-tight", true);
   }
   const sizes = columns.map(({ bar }) => ({ width: bar.offsetWidth || 42, height: bar.offsetHeight || 0 }));
-  const places = placeMarks(trees, sizes, { width, height: el.clientHeight }, controls);
+  const places = placeMarks(trees, sizes, { width, height: canvas.clientHeight }, controls);
   columns.forEach(({ rect, bar, line, colour }, i) => {
     const at = places[i];
     bar.style.visibility = at ? "" : "hidden";

@@ -178,7 +178,7 @@ import { SuggestedInView } from "./suggested-cards/in-view";
 import { Summaries } from "./summaries";
 
 import { type BackgroundHooks, NoteCollectionModal } from "./modals";
-import { CardFit } from "./card-fit";
+import { BIG_MAP_CARDS, CardFit } from "./card-fit";
 import { TopicRemoval } from "./topic-removal";
 import { CanvasImageLayer } from "./canvas-image-layer";
 import { HistoryTravel } from "./history-travel";
@@ -2615,7 +2615,9 @@ export class VisualAgentMapView extends ItemView {
     // The dragged card is about to be replaced, so its pointer events would never arrive and the drag would stay "on".
     this.canvasHold.dragCleanup?.();
     this.canvasImageLayer.suspendEdits();
-    this.stepPaint.begins(!this.closed && this.mapCanvas.pace.slow);
+    // A map of this many cards is slow to draw whatever the last paint took: its first change after opening is followed like the next ones.
+    const big = (this.map?.nodes.length ?? 0) > BIG_MAP_CARDS;
+    this.stepPaint.begins(!this.closed && (big || this.mapCanvas.pace.slow));
     if (this.closed) return;
     this.treeProof.plain.settle();
     this.levels.settle();
@@ -4071,7 +4073,8 @@ export class VisualAgentMapView extends ItemView {
       const groupFollow = group ? this.canvasImageLayer.ringDragPreview({ topics: [...group.keys()] }) : null;
       const groupEdges = group && !groupFollow ? this.cardDragLines.groupDragEdges(group) : null;
       const placeGroup = (dx: number, dy: number): void => {
-        this.mapCanvas.byHand = true;
+        // Pictures that go along, and what hangs on them, only come back with a redraw of the whole map.
+        if (groupFollow || !this.stepPaint.dragged(group?.keys() ?? [])) this.mapCanvas.byHand = true;
         for (const [id, el] of group ?? []) {
           const from = groupOrigins.get(id);
           if (!from) continue;
@@ -4088,7 +4091,7 @@ export class VisualAgentMapView extends ItemView {
           placeGroup(delta.x, delta.y);
           return;
         }
-        this.mapCanvas.byHand = true;
+        if (rooted || !this.stepPaint.dragged([node.id])) this.mapCanvas.byHand = true;
         card.style.left = `${position.x}px`;
         card.style.top = `${position.y}px`;
         edges?.update(position.x, position.y);

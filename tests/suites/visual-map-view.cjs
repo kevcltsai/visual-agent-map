@@ -4288,7 +4288,7 @@ function toolsHarness({ cardLeft, cardWidth = 280, toolsWidth = 345, canvasLeft 
     window: { setTimeout, clearTimeout }, CSS: { escape: s => s }, createDiv: o => dom.element('div', o), createEl: (tag, o) => dom.element(tag, o)
   });
   const classes = new Set();
-  const style = { removeProperty: key => { delete style[key.replace(/-(\w)/g, (m, c) => c.toUpperCase())]; } };
+  const style = { setProperty(key, value) { this[key] = value; }, removeProperty: key => { delete style[key.replace(/-(\w)/g, (m, c) => c.toUpperCase())]; } };
   const tools = { style, getBoundingClientRect() { const max = parseFloat(style.maxWidth) * zoom * Math.max(1, 1 / zoom); return { width: Number.isFinite(max) ? Math.min(toolsWidth, max) : toolsWidth }; }, toggleClass: (name, on) => (on ? classes.add(name) : classes.delete(name)) };
   const card = { offsetWidth: cardWidth, getBoundingClientRect: () => ({ left: cardLeft, right: cardLeft + cardWidth, width: cardWidth }), querySelector: () => tools };
   const chat = chatRight === null ? null : { getBoundingClientRect: () => ({ left: 0, right: chatRight }) };
@@ -4446,7 +4446,7 @@ test('UX-A canvas: zoomed out, the tool row wraps in screen pixels (its own scal
   assert.match(css, /\.vam-node > \.vam-node-tools\.is-align-left \{[^}]*transform-origin: left bottom/);
   assert.match(css, /\.vam-node > \.vam-node-tools \{[^}]*transform: translateY\(4px\)/, 'the reveal animation keeps its own transform');
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/map-camera.ts'), 'utf8');
-  assert.match(source, /this\.mapCanvas\.stageEl\.style\.setProperty\("--vam-zoom", counterZoom\)/);
+  assert.match(source, /this\.mapCanvas\.stageEl!?\.style\.setProperty\("--vam-zoom", counterZoom\)/);
 });
 integrationTest('hypothesis-leaning: styles.css dims a disabled choice with not-allowed, and lays the four strengths in one row without touching other choice groups', () => {
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');

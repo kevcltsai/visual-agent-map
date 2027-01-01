@@ -9,6 +9,7 @@
 - When something may still show the original language, the share dialog says so and names the card. A sentence that came back mixed is asked for once more, not every time; a map you translated before may use some tokens for this once.
 - One chart label that cannot be used no longer keeps the whole file from being saved; that label stays in the original language and its card is named. Files you shared before need to be shared again.
 - A mind map saved as a web page is smaller when its cards have cover pictures: a cover is now carried at 1024 px at most, and small print on it stays readable at the largest zoom on a card of the usual width. A picture that several notes use is carried once, however each note writes its path. Pictures in your notes, pictures on the map, cropped covers and books keep their size, and nothing in your vault changes. Save a page again to get the smaller one.
+- Large mind maps (more than 60 cards) follow the hand better: zooming, letting a dragged card go, folding a branch, searching and the first change after opening a map no longer stop the screen for a moment. While the wheel turns, what changes with the zoom (the overview, the small buttons) now follows when the wheel rests. Smaller maps work as before.
 
 ## [0.41.1] - 2026-12-30
 

@@ -139,6 +139,8 @@ export class CardToolbar {
       this.mapCanvas.viewportEl.getBoundingClientRect().left,
       chat ? chat.getBoundingClientRect().right : 0
     );
+    // Rows that do not show are left at the size of an earlier zoom (counter-zoom.ts).
+    tools.style.setProperty("--vam-zoom", String(Math.min(zoom, 1)));
     // Measured in its natural single row: forget what an earlier fit did first.
     tools.toggleClass("is-wrapped", false);
     tools.style.removeProperty("max-width");

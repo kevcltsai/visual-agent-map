@@ -826,7 +826,7 @@ test('zoomed in, the card of a tab is not held at a fixed height (its longer tex
       offsetHeight: 600, scrollHeight: 600, clientHeight: 600, dataset: {}, style: { height: '', setProperty() {}, removeProperty(name) { if (name === 'height') this.height = ''; } },
       classList: { contains: name => classes.has(name) },
       toggleClass: (name, on) => classes[on ? 'add' : 'delete'](name),
-      querySelector: () => ({})
+      querySelector: () => ({ style: { setProperty() {}, removeProperty() {} } })
     };
   };
   const one = card();

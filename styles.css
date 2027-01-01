@@ -174,7 +174,7 @@
 .vam-view button.vam-annotated-showall { flex: none; height: auto; padding: 0 6px; font-size: var(--font-ui-smaller); line-height: 1.4; color: color-mix(in srgb, var(--interactive-accent) 72%, var(--text-normal)); background: transparent; border: 1px solid var(--interactive-accent); border-radius: 4px; box-shadow: none; cursor: pointer; }
 .vam-view button.vam-annotated-showall:hover { background: color-mix(in srgb, var(--interactive-accent) 12%, transparent); }
 /* An image root (the picture's topic): its card is the picture's one-line title bar, as wide as the picture, standing on its top edge. The card keeps its own states (selected, running, error, locked) from the .vam-node rules. */
-.vam-view .vam-node.is-image-root { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 12px; border-radius: 8px 8px 0 0; font-weight: 650; }
+.vam-view .vam-node.is-image-root { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 12px; --vam-card-corner: 8px 8px 0 0; font-weight: 650; }
 .vam-view .vam-node.is-image-root > .vam-card-title { order: 0; flex: 1 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
 .vam-view .vam-node.is-image-root > .vam-node-header { order: 1; flex: none; flex-wrap: nowrap; }
 .vam-view .vam-node.is-image-root > .vam-annotated-count { order: 2; flex: none; font-size: var(--font-ui-smaller); font-weight: 400; color: var(--text-muted); white-space: nowrap; }
@@ -195,7 +195,7 @@
 .vam-boundary-label-input { position: absolute; z-index: 5; left: 12px; top: -14px; width: 220px; height: 28px; pointer-events: auto; transform: scale(max(1, calc(1 / var(--vam-zoom, 1)))); transform-origin: left center; }
 .vam-boundary-label.is-empty { min-width: 28px; min-height: 12px; }
 .vam-view, .vam-stage, .vam-tokens { --vam-space-1: var(--size-4-1, 4px); --vam-space-2: var(--size-4-2, 8px); --vam-space-3: var(--size-4-3, 12px); --vam-space-4: var(--size-4-4, 16px); --vam-space-5: var(--size-4-6, 24px); --vam-card-padding: var(--vam-space-3); --vam-radius-card: 8px; --vam-radius-control: 6px; --vam-surface: var(--background-primary); --vam-text: var(--text-normal); --vam-muted: var(--text-muted); --vam-border: var(--background-modifier-border); --vam-accent: var(--interactive-accent); --vam-focus: var(--interactive-accent); --vam-selected: var(--interactive-accent); --vam-error: var(--text-error); --vam-warning: var(--color-orange); --vam-card-title-size: var(--font-ui-medium, 15px); --vam-card-summary-size: var(--font-ui-small, 13px); }
-.vam-node { --vam-card-bg: var(--vam-surface); position: absolute; box-sizing: border-box; width: 280px; padding: var(--vam-card-padding); border: 1px solid var(--vam-border); border-radius: var(--vam-radius-card); background: var(--vam-card-bg); box-shadow: var(--shadow-s); cursor: grab; user-select: none; transition: border-color 160ms ease-out, box-shadow 160ms ease-out; }
+.vam-node { --vam-card-bg: var(--vam-surface); --vam-card-corner: var(--vam-radius-card); position: absolute; box-sizing: border-box; width: 280px; padding: var(--vam-card-padding); border: 1px solid var(--vam-border); border-radius: var(--vam-card-corner); background: var(--vam-card-bg); box-shadow: var(--shadow-s); cursor: grab; user-select: none; transition: border-color 160ms ease-out, box-shadow 160ms ease-out; }
 .vam-node:hover { border-color: var(--background-modifier-border-hover); }
 /* Fixed-height cards (card-height). Obsidian's review forbids clip-path (scripts/check-css.mjs), and overflow on the card itself would also cut what is drawn outside its box (the tool row above it, the "+", the handles, the scan line, the shape outline). So a card whose content does not fit (.is-clipped, set by the view and the share viewer after layout, measured with the class off) becomes a flex column and its content children shrink and cut themselves; nothing else changes. The fade and the ellipsis are real elements because ::after is the scan line. */
 .vam-node.is-clipped { display: flex; flex-direction: column; }
@@ -232,11 +232,11 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 :where([data-node-id]).vam-node.vam-aim-hidden:where([data-aim-kind]) { border-color: color-mix(in srgb, var(--text-muted) 45%, var(--background-modifier-border-hover)); }
 :where([data-node-id]).vam-node.vam-aim-hidden:where([data-aim-kind]:not(.is-selected)):hover { border-color: color-mix(in srgb, var(--vam-muted) 75%, var(--background-modifier-border-hover)); }
 .vam-node > .vam-card-label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; white-space: nowrap; border: 0; }
-.vam-node[data-aim-kind="topic"] { border-radius: 48% / 28%; padding: 22px 24px; }
+.vam-node[data-aim-kind="topic"] { --vam-card-corner: 48% / 28%; padding: 22px 24px; }
 .vam-node[data-aim-kind="question"] { isolation: isolate; border-color: transparent; background: transparent; box-shadow: none; }
 .vam-node[data-aim-kind="question"]::before { content: ""; position: absolute; z-index: -1; width: 174px; height: 174px; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(45deg); border: 1px solid var(--vam-border); border-radius: 10px; background: var(--vam-card-bg); box-shadow: var(--shadow-s); }
-.vam-node[data-aim-kind="answer"] { border: 1px solid var(--vam-accent); border-radius: 18px; }
-.vam-node[data-aim-kind="research"] { border-radius: 4px; }
+.vam-node[data-aim-kind="answer"] { border: 1px solid var(--vam-accent); --vam-card-corner: 18px; }
+.vam-node[data-aim-kind="research"] { --vam-card-corner: 4px; }
 .vam-node[data-aim-kind="synthesis"] { border-style: dashed; border-color: var(--vam-accent); }
 .vam-edge-convergence { stroke: var(--interactive-accent); stroke-dasharray: 5 5; opacity: 1; }
 /* Semantic lines (V1.6): six patterns in the text colour, told apart by pattern and end, not by hue. */
@@ -510,7 +510,7 @@ button.vam-card-error-report:hover { background: transparent; color: var(--text-
 [data-topic-kind="atomic"][data-status="error"].vam-node:not([data-aim-kind]), [data-topic-kind="hypothesis"][data-status="error"].vam-node:not([data-aim-kind]), [data-topic-kind="evidence"][data-status="error"].vam-node:not([data-aim-kind]), [data-topic-kind="conclusion"][data-status="error"].vam-node:not([data-aim-kind]), [data-topic-kind="action"][data-status="error"].vam-node:not([data-aim-kind]) { --vam-kind-line: var(--color-red); }
 [data-topic-kind="atomic"].vam-node.is-selected:not([data-aim-kind]), [data-topic-kind="hypothesis"].vam-node.is-selected:not([data-aim-kind]), [data-topic-kind="evidence"].vam-node.is-selected:not([data-aim-kind]), [data-topic-kind="conclusion"].vam-node.is-selected:not([data-aim-kind]), [data-topic-kind="action"].vam-node.is-selected:not([data-aim-kind]) { --vam-kind-line: color-mix(in srgb, var(--vam-accent) 80%, var(--text-normal)); --vam-kind-width: 3px; }
 /* Action: the ordinary card with a 3px corner, the type's tint and line; the existing status rules (dashed idea / queued) stay. */
-[data-topic-kind="action"].vam-node:not([data-aim-kind]) { border-radius: 3px; border-color: var(--vam-kind-line); background: var(--vam-kind-fill); }
+[data-topic-kind="action"].vam-node:not([data-aim-kind]) { --vam-card-corner: 3px; border-color: var(--vam-kind-line); background: var(--vam-kind-fill); }
 /* Atomic, hypothesis, evidence, conclusion: an SVG shape behind the text replaces the card frame, shadow and fill. The padding here is the fallback; view.ts sets the real one from shapeInsets() and the measured text. */
 [data-topic-kind="atomic"].vam-node:not([data-aim-kind]), [data-topic-kind="hypothesis"].vam-node:not([data-aim-kind]), [data-topic-kind="evidence"].vam-node:not([data-aim-kind]), [data-topic-kind="conclusion"].vam-node:not([data-aim-kind]) { isolation: isolate; padding: 28px 40px; border-color: transparent; background: transparent; box-shadow: none; }
 [data-topic-kind="atomic"][data-status="running"].vam-node:not([data-aim-kind])::after, [data-topic-kind="hypothesis"][data-status="running"].vam-node:not([data-aim-kind])::after, [data-topic-kind="evidence"][data-status="running"].vam-node:not([data-aim-kind])::after, [data-topic-kind="conclusion"][data-status="running"].vam-node:not([data-aim-kind])::after { display: none; }
@@ -2360,7 +2360,8 @@ a.vam-link-scope.footnote-backref ~ a.footnote-backref { display: none; }
 /* Zoomed out, the label is dropped and the button sits in the card's bottom-right corner (not on the header row, so it never covers a status label), counter-scaled to a readable icon that stays inside the card. */
 .vam-viewport.is-zoomed-out .vam-node-header > .vam-node-rerun { position: absolute; right: 4px; bottom: 4px; font-size: 0; gap: 0; padding: 2px 6px; transform: scale(calc(0.6 / var(--vam-zoom, 1))); transform-origin: right bottom; z-index: 2; }
 /* Zoom tiers (view-only, see zoom-tier.ts). Overview (below 60%): only the title, anomaly labels and the stop button show; the rest is hidden with visibility, so no card changes size. */
-.vam-viewport.is-zoom-overview .vam-node > :not(svg) { visibility: hidden; }
+/* By name: "all but the title" makes the browser work out every element on the map at this one turn of the wheel, twice the wait. tests/steps-zoom-tier.cjs fails when a card gets something that is not named here. */
+.vam-viewport.is-zoom-overview .vam-node > :is(.vam-node-header, .vam-node-tools, .vam-card-edge, .vam-card-summary, .vam-card-summary-add, .vam-card-summary-input, .vam-card-sources, .vam-card-side, .vam-card-cover, .vam-card-label, .vam-card-loading-bars, .vam-card-book-issue, .vam-card-error, .vam-card-error-details, .vam-card-fade, .vam-card-more, .vam-card-resize, .vam-card-resize-y, .vam-card-resize-corner, .vam-card-title-suggestion, .vam-suggest-panel, .vam-search-temp-label, .vam-sr-only, .vam-image-relations-mark, .vam-annotated-count, .vam-annotated-showall, .vam-tree-kind-label) { visibility: hidden; }
 .vam-viewport.is-zoom-overview .vam-node > .vam-card-title, .vam-viewport.is-zoom-overview .vam-node > .vam-card-title-input { visibility: visible; }
 /* Overview: the title grows as the map zooms out (zoom keeps a topic's own text size and wraps inside the card), up to 2.2 times and two lines, so the topic stays readable. It is placed over the card (absolute, inside the padding) so the card keeps its size. */
 /* The words on frames, brackets and text blocks grow like the card titles, or on the whole map they alone could not be read; as far as they have room (--vam-grow, text-blocks.ts), so none is cut. */
@@ -2372,7 +2373,6 @@ a.vam-link-scope.footnote-backref ~ a.footnote-backref { display: none; }
 .vam-view .vam-viewport.is-zoom-overview .vam-node[data-detail-hold] > .vam-card-title { --vam-overview-title-room: calc((var(--vam-held-height, 1000px) - 2px - 2 * var(--vam-card-padding)) / var(--vam-overview-title-zoom)); bottom: auto; min-height: 1lh; max-height: clamp(1lh, round(down, calc(var(--vam-overview-title-room) + 0.2lh), 1lh), 2lh); -webkit-line-clamp: clamp(1, round(down, tan(atan2(calc(var(--vam-overview-title-room) + 0.2lh), 1lh)), 1), 2); }
 /* An image root's bar is 44 px high and keeps one line: its overview title is not laid over the whole padded card (that left it 15-20 px and cut the line). It stays one line, centred on the bar, up to 1.4 times, so the line always fits. */
 .vam-view .vam-viewport.is-zoom-overview .vam-node.is-image-root > .vam-card-title { --vam-overview-title-zoom: min(1.4, calc(0.9 / var(--vam-zoom, 1))); inset: auto calc(var(--vam-card-padding) / var(--vam-overview-title-zoom)); top: 50%; transform: translateY(-50%); display: block; -webkit-line-clamp: unset; max-height: none; white-space: nowrap; text-overflow: ellipsis; }
-.vam-viewport.is-zoom-overview .vam-node-header > :not(.vam-status-error):not(.vam-node-stop) { visibility: hidden; }
 /* A folded image root keeps its "Expand n" button in the bar in the overview too (it is the only sign that the root is folded): up to 1.2 times, at the right end, and the title ends before it. */
 .vam-view .vam-viewport.is-zoom-overview .vam-node.is-image-root > .vam-node-header { margin-left: auto; }
 .vam-view .vam-viewport.is-zoom-overview .vam-node.is-image-root > :is(.vam-annotated-count, .vam-annotated-showall) { display: none; }
@@ -2791,13 +2791,16 @@ body.theme-dark { --vam-hot-bg: #4a3a10; --vam-hot-border: #e0aa35; --vam-hot-in
 .vam-viewport.is-zoom-overview .vam-node > .vam-proof-tag { transform-origin: left bottom; }
 /* 可信度: the card's frame, one hue, deeper and wider the more trusted (so it also reads in grey). Nothing is drawn on the card; the
    card's fill and left bar stay the user's own colours. At a small zoom the line is drawn wider, up to 1.6 times, so it does not fade. */
-.vam-view .vam-stage { --vam-trust-px: calc(1px * min(1.6, max(1, calc(1 / var(--vam-zoom, 1))))); }
+@property --vam-own-zoom { syntax: "*"; inherits: false; }
+@property --vam-trust-px { syntax: "*"; inherits: false; }
+@property --vam-trust-frame { syntax: "*"; inherits: false; }
+.vam-view .vam-stage :is(.vam-node[data-trust], .vam-depth-sheets, .vam-depth-shape, .vam-done-glow) { --vam-trust-px: calc(1px * min(1.6, max(1, calc(1 / var(--vam-own-zoom, var(--vam-zoom, 1)))))); }
 .vam-view [data-trust="1"] { --vam-trust-line: color-mix(in srgb, var(--text-muted) 55%, var(--background-primary)); --vam-trust-inner: 0; --vam-trust-kind: 1px; }
 .vam-view [data-trust="2"] { --vam-trust-line: color-mix(in srgb, var(--color-cyan) 85%, var(--background-primary)); --vam-trust-inner: 1.2; --vam-trust-kind: 2px; }
 .vam-view [data-trust="3"] { --vam-trust-line: color-mix(in srgb, var(--color-cyan) 42%, var(--text-normal)); --vam-trust-inner: 2; --vam-trust-kind: 3.5px; }
 .vam-view .vam-node[data-trust]:not([data-aim-kind], [data-status="running"], [data-status="queued"], [data-status="error"]) { border-style: solid; border-color: var(--vam-trust-line); }
 .vam-view .vam-node[data-trust]:not([data-aim-kind], [data-status="running"], [data-status="queued"], [data-status="error"])[data-trust="1"]:not(.vam-structure-suggested, .vam-book-working) { box-shadow: none; }
-.vam-view .vam-node[data-trust]:not([data-aim-kind], [data-status="running"], [data-status="queued"], [data-status="error"]):not([data-trust="1"]) { --vam-trust-frame: inset 0 0 0 calc(var(--vam-trust-inner) * var(--vam-trust-px)) var(--vam-trust-line); box-shadow: var(--vam-trust-frame), var(--shadow-s); }
+.vam-view .vam-node[data-trust]:not([data-aim-kind], [data-status="running"], [data-status="queued"], [data-status="error"]):not([data-trust="1"]) { --vam-trust-frame: inset 0 0 0 calc(var(--vam-trust-inner) * var(--vam-trust-px, 1px)) var(--vam-trust-line); box-shadow: var(--vam-trust-frame), var(--shadow-s); }
 .vam-view .vam-node[data-trust]:not([data-aim-kind], [data-status="running"], [data-status="queued"], [data-status="error"]):not([data-trust="1"]).vam-structure-suggested { box-shadow: var(--vam-trust-frame), 0 0 0 3px var(--background-primary), 0 0 0 6px var(--color-orange); }
 .vam-view .vam-node[data-trust]:not([data-aim-kind], [data-status="running"], [data-status="queued"], [data-status="error"]):not([data-trust="1"]).vam-book-working { box-shadow: var(--vam-trust-frame), 0 0 0 3px var(--background-primary), 0 0 0 6px var(--interactive-accent); }
 /* On a dark map 中 and 高 differ less in tone, so 高 is wider there. */
@@ -3278,24 +3281,23 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-book-one-what { min-width: 0; }
 .vam-book-one-why { color: var(--vam-muted, var(--text-muted)); font-size: var(--font-ui-smaller); }
 /* How much there is to read in a card (card-depth.ts): one or two sheets of paper under it, in a neutral colour. A shadow is drawn outside its box only, so the card's own fill and 可信度 frame are never touched. */
-.vam-view :is(.vam-stage, .vam-level-read) { --vam-sheet-step: calc(4 * var(--vam-trust-px)); --vam-sheet-line: calc(1.4 * var(--vam-trust-px)); --vam-sheet-edge: color-mix(in srgb, var(--text-muted) 75%, var(--background-primary)); }
-.vam-depth-sheets { position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; --vam-sheet-one: var(--vam-sheet-step) var(--vam-sheet-step) 0 calc(-1 * var(--vam-sheet-line)) var(--vam-surface), var(--vam-sheet-step) var(--vam-sheet-step) 0 0 var(--vam-sheet-edge); box-shadow: var(--vam-sheet-one); }
+.vam-view :is(.vam-depth-sheets, .vam-depth-shape, .vam-done-glow) { --vam-sheet-step: calc(4 * var(--vam-trust-px, 1px)); --vam-sheet-line: calc(1.4 * var(--vam-trust-px, 1px)); --vam-sheet-edge: color-mix(in srgb, var(--text-muted) 75%, var(--background-primary)); }
+/* The corner comes by its variable: with `border-radius: inherit` any change to a card makes the browser work out what is in it again. */
+.vam-depth-sheets { position: absolute; inset: -1px; border-radius: var(--vam-card-corner); pointer-events: none; --vam-sheet-one: var(--vam-sheet-step) var(--vam-sheet-step) 0 calc(-1 * var(--vam-sheet-line)) var(--vam-surface), var(--vam-sheet-step) var(--vam-sheet-step) 0 0 var(--vam-sheet-edge); box-shadow: var(--vam-sheet-one); }
 .vam-depth-sheets:is([data-depth="2"] > *) { box-shadow: var(--vam-sheet-one), calc(2 * var(--vam-sheet-step)) calc(2 * var(--vam-sheet-step)) 0 calc(-1 * var(--vam-sheet-line)) var(--vam-surface), calc(2 * var(--vam-sheet-step)) calc(2 * var(--vam-sheet-step)) 0 0 var(--vam-sheet-edge); }
 .vam-depth-shape { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; overflow: visible; pointer-events: none; }
 /* A diamond's lower edges run almost along the offset, so its sheets need more of it to be told apart. */
-[data-topic-kind="hypothesis"] > :is(.vam-depth-shape, .vam-done-glow) { --vam-sheet-step: calc(6.5 * var(--vam-trust-px)); }
+[data-topic-kind="hypothesis"] > :is(.vam-depth-shape, .vam-done-glow) { --vam-sheet-step: calc(6.5 * var(--vam-trust-px, 1px)); }
 .vam-depth-shape.is-sheet-1 { transform: translate(var(--vam-sheet-step), var(--vam-sheet-step)); }
 .vam-depth-shape.is-sheet-2 { transform: translate(calc(2 * var(--vam-sheet-step)), calc(2 * var(--vam-sheet-step))); }
 .vam-depth-shape > :first-child { fill: var(--vam-surface); stroke: var(--vam-sheet-edge); stroke-width: var(--vam-sheet-line); }
 .vam-depth-shape > :not(:first-child) { display: none; }
-/* The overview hides what a card holds besides its title; these are part of its outline. */
-:is(.vam-depth-sheets, .vam-done-glow):is(.vam-viewport.is-zoom-overview .vam-node > *) { visibility: visible; }
 /* The cards a research has just written and nobody opened yet (just-done.ts). */
-.vam-done-glow { position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; --vam-glow: calc(5 * var(--vam-trust-px)) calc(1 * var(--vam-trust-px)) color-mix(in srgb, var(--color-blue) 65%, transparent); box-shadow: 0 0 var(--vam-glow); }
+.vam-done-glow { position: absolute; inset: -1px; border-radius: var(--vam-card-corner); pointer-events: none; --vam-glow: calc(5 * var(--vam-trust-px, 1px)) calc(1 * var(--vam-trust-px, 1px)) color-mix(in srgb, var(--color-blue) 65%, transparent); box-shadow: 0 0 var(--vam-glow); }
 /* The light follows the steps of the sheets: one more shadow for each. It stays under half the space to the next card. */
 .vam-done-glow:is([data-depth="1"] > *) { box-shadow: 0 0 var(--vam-glow), var(--vam-sheet-step) var(--vam-sheet-step) var(--vam-glow); }
 .vam-done-glow:is([data-depth="2"] > *) { box-shadow: 0 0 var(--vam-glow), var(--vam-sheet-step) var(--vam-sheet-step) var(--vam-glow), calc(2 * var(--vam-sheet-step)) calc(2 * var(--vam-sheet-step)) var(--vam-glow); }
-.vam-done-glow.is-shape { inset: 0; z-index: -1; box-shadow: none; filter: drop-shadow(0 0 calc(3 * var(--vam-trust-px)) var(--color-blue)); }
+.vam-done-glow.is-shape { inset: 0; z-index: -1; box-shadow: none; filter: drop-shadow(0 0 calc(3 * var(--vam-trust-px, 1px)) var(--color-blue)); }
 .vam-toolbar button.vam-just-done { display: inline-flex; align-items: center; gap: 5px; height: auto; padding: 3px 10px; border: 0; border-radius: 14px; box-shadow: none; background: color-mix(in srgb, var(--color-blue) 12%, var(--background-primary)); color: var(--text-normal); font-size: inherit; cursor: pointer; }
 .vam-toolbar button.vam-just-done:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
 .vam-toolbar button:is(.vam-just-done-undo, .vam-just-done-check) { display: inline-flex; align-items: center; gap: 5px; height: auto; padding: 3px 10px; border: 1px solid var(--background-modifier-border); border-radius: 14px; box-shadow: none; background: var(--background-primary); color: var(--text-normal); font-size: inherit; cursor: pointer; }
@@ -3447,7 +3449,7 @@ h3 > .vam-level-status { max-width: calc(100% - 8px); }
 @keyframes vam-turn { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { :is(.is-name, .vam-card-name) > .vam-level-status.vam-status-running.vam-status-running::before { animation: none; } }
 /* A card being read. */
-.vam-level-read { position: absolute; inset: 0; z-index: 3; container: vam-level-read / inline-size; background: var(--background-secondary); outline: none; --vam-trust-px: 1px; }
+.vam-level-read { position: absolute; inset: 0; z-index: 3; container: vam-level-read / inline-size; background: var(--background-secondary); outline: none; }
 .theme-dark .vam-level-read { background: var(--background-primary); }
 .vam-level-menu { position: absolute; left: 0; top: 0; bottom: 0; overflow: hidden auto; scrollbar-width: none; }
 .vam-level-menu::-webkit-scrollbar { display: none; }

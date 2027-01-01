@@ -121,7 +121,7 @@ export class PanSelect {
         event.preventDefault();
         // The hint teaches drag and wheel; it goes once the user has used one of them (a zoom button does not count).
         this.host.markCanvasHintSeen();
-        const rect = viewport.getBoundingClientRect();
+        const rect = this.host.mapCanvas().canvasPlace() ?? viewport.getBoundingClientRect();
         this.host.zoomBy(Math.exp(-event.deltaY * (event.deltaMode === 0 ? 0.002 : 0.04)), {
           x: event.clientX - rect.left,
           y: event.clientY - rect.top

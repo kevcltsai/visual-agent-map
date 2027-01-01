@@ -94,7 +94,9 @@ export class LevelSwitch {
     let known = this.labelWidths.get(label);
     // A map behind another tab measures 0: asked again when it shows.
     if (!known?.width || known.text !== label.textContent) {
-      const zoom = Number(this.host.mapCanvas().stageEl?.style.getPropertyValue("--vam-zoom")) || 1;
+      // The size the name is drawn at now (counter-zoom.ts): set on it, or taken over from the stage it was drawn on.
+      const sized = [label, this.host.mapCanvas().stageEl].map(el => el?.style?.getPropertyValue?.("--vam-zoom"));
+      const zoom = Number(sized.find(Boolean)) || 1;
       const width = (label.getBBox?.().width ?? 0) / Math.min(2, Math.max(1, 0.9 / zoom));
       this.labelWidths.set(label, (known = { text: label.textContent, width }));
     }

@@ -64,12 +64,16 @@ test('share dom: scrub removes script-capable elements, handlers, private URLs a
 
 test('share dom: a shared page keeps only styles that stay inside the page', () => {
   const inert = dom.cssIsInert, T = 'https://example.org/x.png';
-  for (const css of ['fill:url(#g)', 'fill:url( "#g" )', `content:"url(${T})"`, 'font-family:var(--f,"trebuchet ms")', 'background:linear-gradient(90deg,#fde,#def)', 'a:not([x="y"]){color:red}', 'clip-path:path("M0 0")', `/* url(${T}) */color:red`, 'translate(3,4)', ''])
+  for (const css of ['fill:url(#g)', 'fill:url( "#g" )', 'font-family:var(--f,"trebuchet ms")', 'background:linear-gradient(90deg,#fde,rgba(1,2,3,.5))', 'a:not([x="y"]){color:red}', '@media (max-width:9px){a{width:calc(1px + 2em)}}', 'clip-path:path("M0 0")', '/* note */color:red', 'content:"\\201C"', 'translate(3,4)', ''])
     assert.equal(inert(css), true, css);
   const outside = [
     `background:url(${T})`, `background:url("${T}")`, `background:url(${T}`, `background:url("${T}`, `b:url("${T}?a='b'(c)")`, `b:URL(${T})`, 'b:url()', `b:/**/url(${T})`,
     `background:\\75 rl(${T})`, 'b:url(\\68ttps://example.org/x)', `@\\69mport "${T}"`, `@import "${T}"`, `b:image-set("${T}" 1x)`, `b:image\\2d set("${T}" 1x)`,
-    `--a:"${T}";b:image-set(var(--a) 1x)`, `b:-webkit-cross-fade(url(#a),"${T}",1)`, `b:src("${T}")`, `b:filter("${T}",blur(1px))`, `b:\u00d7url(${T})`, `a{}/*" */b{c:url(//example.org/x)}`, `b:"a\nurl(${T})`
+    `--a:"${T}";b:image-set(var(--a) 1x)`, `b:-webkit-cross-fade(url(#a),"${T}",1)`, `b:src("${T}")`, `b:filter("${T}",blur(1px))`, `b:\u00d7url(${T})`, `a{}/*" */b{c:url(//example.org/x)}`, `b:"a\nurl(${T})`,
+    // Where a browser ends a comment, a text or a name makes no difference, and a name nobody has seen yet is not kept.
+    `#url(#/*)"*/);b:url(${T});x:"`, `@url(#/*)"*/);b:url(${T});x:"`, `<!--url(/*);b:url(${T})`, `/* url(${T}) */color:red`, `content:"url(${T})"`, `b:later("${T}")`, '@later x;',
+    // What was refused before this reading.
+    `b:url( '${T}' )`, 'b:expression(1)', 'behavior:x', '-moz-binding:x', 'b:javascript:x', 'b:app://x', 'b:url()'
   ];
   for (const css of outside) assert.equal(inert(css), false, css);
 });

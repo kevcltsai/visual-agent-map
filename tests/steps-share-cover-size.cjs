@@ -13,9 +13,9 @@ const createEl = () => {
 };
 const COVER = '1024x768@0.75', FULL = '1600x1200@0.82', PREVIEW = '640x480@0.82';
 const FILES = ['Pics/p.png', 'Pics/q.png', 'Pics/small.png', 'Pics/two words.png', 'Else/p.png'];
+const MarkdownRenderer = { render: async (_app, markdown, host) => { host.html = markdown.replace(/!\[[^\]]*\]\((vam-asset:[^)]+|https:[^)]+)\)/g, '<img src="$1">'); } };
 class FileSystemAdapter { getBasePath() { return '/Users/me/Vault'; } }
-const sharing = load('experiences/sharing/share-exporter.ts', { obsidian: { ...obsidian, FileSystemAdapter, Component: class { load() {} unload() {} addChild() {} removeChild() {} } } }, { createEl }, { banner: { js: BROWSER } });
-const clean = load('experiences/sharing/share-clean.ts');
+const sharing = load('experiences/sharing/share-exporter.ts', { obsidian: { ...obsidian, FileSystemAdapter, Component: class { load() {} unload() {} addChild() {} removeChild() {} }, MarkdownRenderer } }, { createEl }, { banner: { js: BROWSER } });
 const ticket = { generation: 0, signal: new AbortController().signal, isCurrent: () => true };
 
 /** `cards`: id -> { detail, preview, cover, frame, tones, previewCover }; the first is the root. Returns path -> sizes in the file. */
@@ -36,11 +36,10 @@ const exporting = ({ cards, items, embedded, everyTree, book, web }) => {
     ...(having('tones').size ? { tones: { texts: having('tones'), trees: [] } } : {})
   };
   const exporter = new sharing.ShareExporter(app, source, { vamVersion: '1', language: 'en', ...(web ? { fetchWebImage: async () => ({ status: 200, bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2]).buffer }) } : {}) });
-  exporter.renderOne = async (markdown, _titles, _ids, embeds, fromPath) => {
-    const cleaned = clean.cleanShareMarkdown(markdown, { titleOf: () => undefined, embedOf: target => embeds.get(target), assets: clean.registryByFile(exporter.registry, ref => exporter.locateFile(ref, fromPath)?.path) });
-    const html = cleaned.markdown.replace(/!\[[^\]]*\]\((vam-asset:[^)]+|https:[^)]+)\)/g, '<img src="$1">');
-    return { html, diagrams: [], diagramsUnsourced: 0, localRefs: 0, attachments: cleaned.attachments.map(item => item.name), files: [], mermaidUndrawn: 0, mermaidBlocked: 0 };
-  };
+  // The real renderOne; Obsidian's renderer and the page cleaning after it need a browser, so only the pictures are drawn.
+  exporter.host = () => ({ createDiv: () => ({ html: '', remove() {} }) });
+  exporter.settleMermaid = async () => {};
+  exporter.finish = host => ({ html: host.html, diagrams: [], unsourced: 0, localRefs: 0, undrawn: 0, blocked: 0 });
   const build = async () => {
     await exporter.ensureRendered(ticket, () => {});
     await exporter.ensureImages(ticket, () => {});

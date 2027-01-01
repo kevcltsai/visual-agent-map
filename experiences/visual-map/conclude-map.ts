@@ -60,9 +60,10 @@ export interface ConcludeMapHost {
   onTab(node: MapNode): boolean;
   repaints(): HeldRepaints;
   selection(): Pick<TopicSelection, "state">;
-  clock(): Pick<ResearchStageClock, "trackText" | "tickTexts">;
   updateHistoryButtons(): void;
 }
+
+type BarClock = Pick<ResearchStageClock, "trackText" | "tickTexts">;
 
 /** One way to run the points that the user may choose. */
 export interface PointsOffer {
@@ -78,6 +79,8 @@ export interface PointsOffer {
 export class ConcludeMap {
   readonly sentences: ParentConclusions;
   readonly points: QuickPoints;
+  /** What keeps the seconds of the bar going; there once the bar was drawn. */
+  private clock?: BarClock;
   constructor(private readonly host: ConcludeMapHost) {
     const runs = () => host.runAvailability();
     const writes: ParentConclusionsHost = {
@@ -111,7 +114,7 @@ export class ConcludeMap {
       updateHistoryButtons: () => host.updateHistoryButtons(),
       drawnOnce: work => drawnOnce(host.repaints(), work),
       runningChanged: () => host.repaints().render(),
-      progressed: () => host.clock().tickTexts()
+      progressed: () => this.clock?.tickTexts()
     };
     this.sentences = new ParentConclusions(writes);
     this.points = new QuickPoints(writes);
@@ -190,7 +193,8 @@ export class ConcludeMap {
     this.host.chat()?.dropLines(isUnfinished(label));
   }
   /** It runs behind the map, so the map says so and has its Stop. */
-  renderBar(parent: HTMLElement): void {
+  renderBar(parent: HTMLElement, clock: BarClock): void {
+    this.clock = clock;
     const bar = (writer: ParentConclusions | QuickPoints, title: string): void => {
       if (!writer.busy) return;
       renderBackgroundStatus(parent, {
@@ -210,7 +214,7 @@ export class ConcludeMap {
     bar.addClass("has-run-progress");
     // Hidden from screen readers: the bar is a live region, and these words change every second.
     const line = bar.createSpan({ cls: "vam-run-progress", text: words(), attr: { "aria-hidden": "true" } });
-    this.host.clock().trackText(line, words);
+    this.clock?.trackText(line, words);
   }
   private failed(error: unknown): void {
     this.host.plugin().logs.appendLog("error", `Cards of a new map: ${errorMessage(error)}`);

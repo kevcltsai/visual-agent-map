@@ -2158,7 +2158,6 @@ export class VisualAgentMapView extends ItemView {
       onTab: node => this.treeProof.plain.locks(node.id),
       repaints: () => this,
       selection: () => this.selection,
-      clock: () => this.researchStageClock,
       updateHistoryButtons: () => this.historyTravel.updateHistoryButtons()
     }));
   }

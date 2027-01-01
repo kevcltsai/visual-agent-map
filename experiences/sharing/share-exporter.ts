@@ -12,16 +12,17 @@ import type { MapDocument, MapNode } from "../../map-model";
 import type { PictureFetch } from "../../core/steps/book-pipeline/image-fit-check";
 import type { Note } from "../../repository";
 import { translate } from "../../i18n";
-import { createAssetRegistry, cleanShareMarkdown } from "./share-clean";
+import { createAssetRegistry, cleanShareMarkdown, registryByFile } from "./share-clean";
 import { mapTextsOf, translatePayload } from "./share-map-texts";
 import { anchorEmbeddedFiles, extractEmbedContent, isManagedShareEmbed, shareNoteMarkdown } from "./share-embeds";
 import { classifyShareTarget, markdownProtectedRanges, normalizeNewlines } from "./share-code";
 import { encodeShareImage } from "./share-picture";
+import { picturesInTexts, picturesOnMap, ShareImageSizes } from "./share-image-sizes";
 import { figureBeside } from "../../core/live-figure-files";
 import { DARK_ASSET } from "./viewer/image-data";
 import type { MapTones } from "../visual-map/plain-texts";
 import { carriedTones, renderTones, shareTones } from "./share-tones";
-import { onlyPicturesOf, previewCovers, PREVIEW_COVER_EDGE, previewMarkdown, type PreviewCover } from "./share-preview";
+import { onlyPicturesOf, previewCovers, previewMarkdown, type PreviewCover } from "./share-preview";
 import { MERMAID_UNIT, watchDrawnDiagrams } from "./share-drawn-diagrams";
 import { applyNodeLinks } from "./share-node-links";
 import { replaceMediaWithLinks } from "./share-media";
@@ -444,8 +445,7 @@ export class ShareExporter {
   private readonly coverNames = new Map<string, string>();
   private readonly imageNames = new Map<string, string>();
   private readonly previewNames = new Map<string, string>();
-  /** The pictures only a preview shows: kept small. */
-  private readonly smallImages = new Set<string>();
+  private readonly sizes = new ShareImageSizes();
   /** topic id -> how many pictures its embedded notes name that the vault does not have (they become plain text). */
   private readonly lostEmbedded = new Map<string, number>();
   private readonly component = new Component();
@@ -571,16 +571,19 @@ export class ShareExporter {
    * matter, not in the detail). A cover the detail already embeds is not shown twice. Empty when there is neither.
    */
   private renderSource(id: string): string {
+    const { cover, detail } = this.sourceParts(id);
+    return cover ? `![[${cover}]]\n\n${detail}` : detail;
+  }
+  private sourceParts(id: string): { cover?: string; detail: string } {
     const raw = shareNoteMarkdown(this.source.notes.get(id));
     const book = isIllustratedBook(this.source);
     const kept = withoutFigures(raw, this.leftOut(id));
     const detail = book ? cleanBookForReader(kept) : kept;
     const node = this.source.map.nodes.find(item => item.id === id);
     const cover = node && this.coverOf(node);
-    if (!cover) return detail;
+    if (!cover) return { detail };
     const base = cover.split("/").pop() ?? cover;
-    if (detail.includes(cover) || detail.includes(base)) return detail;
-    return `![[${cover}]]\n\n${detail}`;
+    return detail.includes(cover) || detail.includes(base) ? { detail } : { cover, detail };
   }
 
   /** Renders every note's detail once; later builds reuse the result. */
@@ -720,7 +723,7 @@ export class ShareExporter {
       embedOf: target => embeds.get(target),
       attachmentOf: ref => this.registerFile(ref, fromPath),
       embedTitle: title => translate(this.config.language, "share.embed_title_0", title),
-      assets: this.registry
+      assets: registryByFile(this.registry, ref => this.locateFile(ref, fromPath)?.path)
     });
     const host = this.host().createDiv();
     const child = new Component();
@@ -1039,26 +1042,26 @@ export class ShareExporter {
     this.coverNames.clear();
     this.imageNames.clear();
     this.previewNames.clear();
-    this.smallImages.clear();
+    this.sizes.clear();
     const nameOfFile = new Map<string, string>();
+    const files = new Map<string, string>();
     for (const { name, ref } of this.registry.entries()) {
       const file = this.resolveImageFile(name, ref)?.path;
       if (file && !nameOfFile.has(file)) nameOfFile.set(file, name);
+      if (file) files.set(name, file);
     }
     for (const node of this.source.map.nodes) {
       const cover = this.coverOf(node);
       if (cover) this.coverNames.set(node.id, this.assetNameFor(cover, node.path, nameOfFile));
     }
-    for (const item of this.source.map.canvasItems ?? []) {
-      const raw = item as unknown as Record<string, unknown>;
-      if (
-        (raw.kind === "annotated-image" || raw.kind === "image") &&
-        typeof raw.id === "string" &&
-        typeof raw.path === "string" &&
-        raw.path
-      )
-        this.imageNames.set(raw.id, this.assetNameFor(raw.path, this.source.mapPath, nameOfFile));
-    }
+    for (const { id, path } of picturesOnMap(this.source.map.canvasItems))
+      this.imageNames.set(id, this.assetNameFor(path, this.source.mapPath, nameOfFile));
+    for (const [file, name] of nameOfFile) files.set(name, file);
+    const inTexts = [...this.rendered].flatMap(([id, note]) =>
+      picturesInTexts(note, this.sourceParts(id).cover, files)
+    );
+    if (!sharedAsBook(this.source))
+      this.sizes.findCovers(files, this.coverNames, this.source.coverLooks, [...inTexts, ...this.imageNames.values()]);
     const large = new Set(nameOfFile.values());
     const nodes = this.source.map.nodes;
     // A picture left out of a note is not brought back by a preview, whatever card it stands on.
@@ -1068,7 +1071,7 @@ export class ShareExporter {
       if (!cover || out.has(cover.path)) continue;
       const name = this.assetNameFor(cover.path, node.path, nameOfFile);
       this.previewNames.set(node.id, name);
-      if (!large.has(name)) this.smallImages.add(name);
+      if (!large.has(name)) this.sizes.addPreview(name);
     }
   }
 
@@ -1099,7 +1102,7 @@ export class ShareExporter {
       ])
     ];
     this.shownImages = new Set(names);
-    const todo = names.filter(name => !this.images.has(name));
+    const todo = names.filter(name => !this.images.has(name) || !this.sizes.isCurrent(name));
     const web = this.config.fetchWebImage
       ? [...new Set([...this.rendered.values()].flatMap(note => webImageSources(note.html)))]
       : [];
@@ -1118,8 +1121,7 @@ export class ShareExporter {
         let data: string | null = null;
         try {
           const found = this.resolveImage(todo[index], refs.get(todo[index]));
-          const edge = this.smallImages.has(todo[index]) ? PREVIEW_COVER_EDGE : undefined;
-          if (found) data = await encodeShareImage(await found.bytes, found.mime, edge);
+          if (found) data = await encodeShareImage(await found.bytes, found.mime, ...this.sizes.settings(todo[index]));
         } catch {
           data = null;
         }
@@ -1127,7 +1129,10 @@ export class ShareExporter {
         if (this.disposed) return;
         converted[index] = data;
         // Stored in the order of `names`, whichever picture is ready first: it is the order the file carries them in.
-        for (; converted[stored] !== undefined; stored++) this.images.set(todo[stored], converted[stored]);
+        for (; converted[stored] !== undefined; stored++) {
+          this.images.set(todo[stored], converted[stored]);
+          this.sizes.done(todo[stored]);
+        }
         done++;
       }
     };

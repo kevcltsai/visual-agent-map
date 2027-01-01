@@ -2,6 +2,7 @@
 // without the texts, one without the lines. What differs between them is the text or the line, whatever style, theme filter, opacity or
 // drawing library made its colour. The owner, 2026-12-28: the arrows of a diagram were black on black in an exported page, because the
 // newer Obsidian leaves the colours of a diagram to the page, and only diagrams of an older one had ever been measured, never the page.
+const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
@@ -145,4 +146,49 @@ async function tooFaint({ send }, tries = 5) {
   };
   return { count: things.length, kinds: [...new Set(things.map(({ kind }) => kind))], faint: things.map(thing => ({ ...thing, ratio: Math.round(measure(thing) * 100) / 100 })).filter(({ ratio, needs }) => ratio < needs).map(({ kind, name, ratio, needs }) => ({ kind, name, ratio, needs })) };
 }
-module.exports = { drawBlocks, pixelsOf, ratioOf, tooFaint };
+
+// What both files of this check use (steps-screen-contrast.cjs and steps-screen-contrast-pages.cjs). With VAM_CONTRAST_SHRINK=1 run them one after the other: both write the list.
+const KNOWN = path.join(__dirname, 'fixtures/color/too-faint.json');
+const THEMES = { light: '淺色', dark: '深色' };
+
+/** Collects the worst place of every kind of thing: `淺色 | 地圖 | 字 .vam-hint` → its ratio. */
+function collector() {
+  const worst = {}, seen = {};
+  return {
+    worst, seen,
+    add(theme, place, { count, kinds, faint }) {
+      const key = `${THEMES[theme]} | ${place}`;
+      const had = seen[key] ??= { count: 0, kinds: new Set() };
+      had.count += count; kinds.forEach(kind => had.kinds.add(kind));
+      for (const { kind, name, ratio, needs } of faint) {
+        const line = `${key} | ${kind} ${name.replace(/「.*$/, '')}`, one = worst[line] ??= { ratio: 99, names: new Set(), clearly: new Set() };
+        if (ratio < one.ratio) Object.assign(one, { ratio, needs, example: name });
+        one.names.add(name.replace(/\d+/g, '#'));
+        // The edge of a letter is drawn a little differently on another machine: 4.4 is not yet a fault.
+        if (ratio < needs - 0.1) one.clearly.add(name.replace(/\d+/g, '#'));
+      }
+    }
+  };
+}
+/** Compares with the list of what was too faint when this check was made: kind of thing → [its worst ratio, how many different ones]. Nothing may be added to it; what was repaired leaves it. */
+function verdict(now, place) {
+  const all = fs.existsSync(KNOWN) ? JSON.parse(fs.readFileSync(KNOWN, 'utf8')) : {}, known = Object.fromEntries(Object.entries(all).filter(([line]) => line.split(' | ')[1] === place));
+  if (process.env.VAM_CONTRAST_FOUND) fs.appendFileSync(process.env.VAM_CONTRAST_FOUND, Object.entries(now).filter(([, { clearly }]) => clearly.size).map(([line, { ratio, clearly }]) => `${JSON.stringify([line, [ratio, clearly.size]])}\n`).join(''));
+  const bad = Object.entries(now).filter(([line, { ratio, clearly }]) => clearly.size && (!known[line] || ratio < known[line][0] - 0.25 || clearly.size > known[line][1]))
+    .map(([line, { ratio, needs, example, clearly }]) => `${ratio} (needs ${needs}) ${line}: ${example}${known[line] ? `, it was ${known[line][0]}` : ''}; ${clearly.size} of them${known[line] ? `, there were ${known[line][1]}` : ''}: ${[...clearly].slice(0, 6).join(' ')}`);
+  assert.deepEqual(bad, [], 'too faint to read. Give it a colour that follows the theme (Light and dark in CLAUDE.md); tests/fixtures/color/too-faint.json takes no new lines');
+  if (process.env.VAM_CONTRAST_SHRINK) {
+    const kept = Object.entries(all).filter(([line]) => !known[line] || now[line]).map(([line, was]) => [line, known[line] ? [Math.max(was[0], now[line].ratio), Math.min(was[1], now[line].names.size)] : was]);
+    fs.writeFileSync(KNOWN, `{\n${kept.map(([line, value]) => `  ${JSON.stringify(line)}: [${value.join(', ')}]`).join(',\n')}\n}\n`);
+    return;
+  }
+  assert.deepEqual(Object.keys(known).filter(line => !now[line]), [], 'these can be read now: take them off the list with VAM_CONTRAST_SHRINK=1 and this test');
+}
+function chromeOr(t) {
+  const chrome = require('./support-sharing-viewer.cjs').findChrome();
+  assert.ok(chrome || !process.env.CI, 'CI has no Chrome to look at the screens with');
+  if (!chrome) t.skip('no Chrome on this machine; CI has one');
+  return chrome;
+}
+
+module.exports = { THEMES, collector, verdict, chromeOr, drawBlocks, pixelsOf, ratioOf, tooFaint };

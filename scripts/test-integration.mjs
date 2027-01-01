@@ -64,12 +64,14 @@ export function splitFiles(files, count, weight = secondsOf, start = []) {
 }
 // The files of one `node --test` part, for every runner two parts that run beside each other. `node --test` starts its files by name, so a long file such as
 // steps-screen-contrast.cjs (minutes) only began when most others were done: the long files get a process of their own, one after the other.
-// The limit decides how even the two are: in January 2027 files from 100 seconds on left the runner with the longest file the least to do beside it.
 const LONG_SECONDS = 100;
+// A file that keeps all processors busy (it has about eight pages of Chrome open at once) slows down what runs beside it: in CI the same amount of other files
+// took 1.7 times as long there. Its runner counts as having these seconds of the others already.
+const BUSY_SECONDS = { "tests/steps-screen-contrast.cjs": 300 };
 function splitNodeFiles(files, count, weight) {
   const later = laterSeconds(count), long = files.filter(file => weight(file) >= LONG_SECONDS);
   const longs = splitFiles(long, count, weight, later);
-  const others = splitFiles(files.filter(file => !long.includes(file)), count, weight, later.map(value => value * 2)); // two at a time
+  const others = splitFiles(files.filter(file => !long.includes(file)), count, weight, later.map((value, i) => value * 2 + longs[i].reduce((sum, file) => sum + (BUSY_SECONDS[file] ?? 0), 0))); // two at a time
   return longs.map((list, i) => ({ long: list, others: others[i] }));
 }
 // What each runner still has to do after the unit layer: the integration parts, which run.cjs shard goes where as in shardParts with `reverse`.

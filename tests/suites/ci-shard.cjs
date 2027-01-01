@@ -66,6 +66,14 @@ test('ci shard: long files run beside the others in a process of their own, and 
   assert.deepEqual(longs.map(files => files.length), [1, 1, 1], 'three long files, three runners');
   assert.deepEqual(splitFiles(['a', 'b', 'c'], 2, () => 10, [25, 0]), [[], ['a', 'b', 'c']], 'the busy runner gets nothing until the other caught up');
 });
+test('ci shard: the runner whose long file keeps every processor busy gets less beside it', async () => {
+  const { shardParts } = await mod('test-integration.mjs');
+  const busy = 'tests/steps-screen-contrast.cjs', weight = file => (file === busy ? 400 : 20), list = [{ name: 'node', args: ['--test', busy, ...FILES.flatMap(file => [file, `${file}x`])] }];
+  const others = [1, 2, 3, 4].map(index => shardParts(list, { index, count: 4 }, { splitNodeTest: true, weight }).map(part => part.args.slice(1)));
+  const at = others.findIndex(parts => parts.flat().includes(busy)), counts = others.map(parts => parts.flat().filter(file => file !== busy).length);
+  assert.equal(counts.reduce((sum, count) => sum + count, 0), FILES.length * 2, 'every other file still runs once');
+  assert.ok(counts.every((count, i) => i === at || count > counts[at]), `${counts}, the busy one is ${at + 1}`);
+});
 // The gate counts a part of run.cjs as one unit and cannot see which suites are in it.
 test('ci shard: the parts of run.cjs hold every suite exactly once, in both layers', () => {
   const { shardOf } = require('../support-shards.cjs');

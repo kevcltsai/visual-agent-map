@@ -54,6 +54,8 @@ const SCENES = {
   'a card fails': { replaced: ['empty'], change: `({ plugin, node }) => plugin.mutate(() => plugin.repo.updateNote(node('empty').path, { status: 'error', lastError: '〔新的失敗〕' }))` },
   'a card above others gets a text': { replaced: ['root', 'open'], change: `({ plugin, node }) => plugin.mutate(() => plugin.repo.updateNote(node('open').path, { summary: '〔議題的新結論〕' }))` },
   'nothing changed': { replaced: [], change: '() => {}' },
+  'another card is picked, and then none': { replaced: [], change: `({ view }) => { for (const id of ['leaf', 'open', null]) { const was = view.selection.state.selected; view.selection.state.selected = id; view.selectionState.commitSelection(was, id); } }` },
+  'another card is picked': { replaced: [], change: `({ view }) => { const was = view.selection.state.selected; view.selection.state.selected = 'open'; view.selectionState.commitSelection(was, 'open'); }` },
   'a card grew and pushed others': { replaced: [], change: `({ node }) => { for (const id of ['failed', 'empty', 'guess']) node(id).y += 90; }` },
 };
 /** Every card at once, the topic too: with these words a card can need more room, and the reading view lays its cards out anew. */

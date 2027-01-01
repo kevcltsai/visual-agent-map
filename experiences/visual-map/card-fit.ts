@@ -43,6 +43,7 @@ export interface CardFitHost {
 const COVER_PLACEHOLDER = 96;
 
 const TITLE = ":scope > .vam-card-title";
+const HEIGHT_HANDLE = ".vam-card-resize-y";
 /** A map with so many cards that what touches all of them at once stops the hand on the wheel. */
 export const BIG_MAP_CARDS = 60;
 export const isBig = (cards: ReadonlyMap<string, HTMLElement> | undefined): boolean =>
@@ -143,7 +144,7 @@ export class CardFit {
     free.forEach((card, i) => {
       if (heights[i])
         card
-          .querySelector<HTMLElement>(".vam-card-resize-y")
+          .querySelector<HTMLElement>(HEIGHT_HANDLE)
           ?.setAttribute("aria-valuenow", String(clampCardHeight(heights[i])));
     });
   }
@@ -277,7 +278,10 @@ export class CardFit {
    * its card and a frame must hold it. `drawn`: the lines are there already.
    */
   holdPainted(drawn = true): void {
-    if (this.noteLoading.noteLoad || this.mapCanvas.hiddenTab() || this.mapCanvas.zoomTier === "normal") return;
+    const { zoomTier, cardEls } = this.mapCanvas;
+    if (this.noteLoading.noteLoad || this.mapCanvas.hiddenTab() || zoomTier === "normal") return;
+    // Detail draws a card as normal zoom does: on a big map nothing is held there (map-camera.ts), so nothing is held again.
+    if (zoomTier === "detail" && isBig(cardEls)) return;
     if (this.holdDetailHeights(false) && drawn) this.host.edgeLayer().drawEdges();
   }
   private cardsOf(ids: readonly string[]): HTMLElement[] {
@@ -356,6 +360,8 @@ export class CardFit {
     const held: Array<[HTMLElement, number]> = [];
     const unknown: Array<[HTMLElement, number]> = [];
     let taller = false;
+    // In the overview nothing of a card shows that could be cut (styles.css): on a big map nobody looks for a cut there.
+    const unseen = this.mapCanvas.zoomTier === "overview" && isBig(this.mapCanvas.cardEls);
     for (const [id, card] of this.mapCanvas.cardEls) {
       if (held.length >= most) break;
       if (card.dataset.detailHold || card.style.height !== "") continue;
@@ -392,14 +398,15 @@ export class CardFit {
       // On the title alone: on the card, everything in every card would be worked out again at this one turn of the wheel.
       this.titleOf(card).style.setProperty("--vam-held-height", `${height}px`);
       card.dataset.detailHold = "1";
-      // On a big map going into the overview nothing of a card shows that could be cut: the parts that mark a cut wait until one is looked for.
-      if (most === Infinity) this.ensureClipParts(card);
+      // Painted in the overview, the handle was told the height of a card whose title is laid over it.
+      if (!live) card.querySelector?.(HEIGHT_HANDLE)?.setAttribute("aria-valuenow", String(clampCardHeight(height)));
+      if (!unseen) this.ensureClipParts(card);
     }
     if (live) return held.length > 0;
     // The areas were drawn from the zoomed-out card heights; the cards now hold their normal ones.
     // Behind 逐層看 nobody sees whether a held card is cut, and leaving that view draws the map again.
     this.measureClippedBatch(
-      held.map(([card]) => card).filter(card => !card.classList?.contains("is-in-levels")),
+      unseen ? [] : held.map(([card]) => card).filter(card => !card.classList?.contains("is-in-levels")),
       () => held.length && this.host.edgeLayer().drawTreeZones()
     );
     return held.length > 0;
@@ -450,7 +457,8 @@ export class CardFit {
       this.releaseDetailHeights();
       if ([...held].some(([card, height]) => card.isConnected && Math.abs(card.offsetHeight - height) > 1))
         this.host.edgeLayer().drawEdges();
-      this.settleFirstLookAfterTier();
+      // In detail the cards are not looked at; the return to normal zoom does it.
+      if (this.mapCanvas.zoomTier === "normal") this.settleFirstLookAfterTier();
     };
     this.lettingGo = window.setTimeout(step, LET_GO_REST_MS);
   }

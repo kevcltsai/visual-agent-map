@@ -76,14 +76,19 @@ const LOOK_AGAIN_MS = 50;
 
 /**
  * A card's HTML without what differs each time it is built (its label's running number, how far its cover picture has loaded) and
- * without its place, which is compared on its own.
+ * without its place and whether it is picked, which are compared on their own.
  */
 export const builtHtml = (html: string): string =>
   html
+    .replace(/^<div [^>]*>/, tag => tag.replace(" is-selected", "").replace(/ (?:aria-selected|tabindex)="[^"]*"/g, ""))
     .replace(/^(<div [^>]*?style=")left: [^;"]*; top: [^;"]*;/, "$1")
     .replace(/vam-card-(label|cut)-\d+/g, "vam-card-$1")
     .replace(/<div class="vam-card-cover[^>]*>/g, "<div cover>")
     .replace(/<img [^>]*?data-src="([^"]*)"[^>]*>/g, '<img src="$1">');
+
+/** Picking another card changes this on the cards where they stand (SelectionState.paintCards): what a card says now counts. */
+const pickedAs = (card: HTMLElement | undefined): string =>
+  card ? [card.hasClass("is-selected"), card.getAttribute("aria-selected"), card.getAttribute("tabindex")].join() : "";
 
 const sameNote = (a: Note | undefined, b: Note | undefined): boolean =>
   a === b || (!!a && !!b && JSON.stringify(a) === JSON.stringify(b));
@@ -388,7 +393,7 @@ export class StepPaint {
             host.cardCoverLayer().releaseCardCover(fresh);
             fresh.remove();
           }
-          if (!this.same(node.id, this.last)) sweep.changed.push(node.id);
+          if (!this.same(node.id, this.last) || pickedAs(fresh) !== pickedAs(old)) sweep.changed.push(node.id);
         } while (sweep.left.length && performance.now() < until);
       })
     );

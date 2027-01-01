@@ -252,7 +252,7 @@ function fakeCard(height) {
     get scrollHeight() { return this.tall ? this.natural * 2 : this.natural; },
     get clientHeight() { return this.offsetHeight; },
     toggleClass(name, on) { on ? this.classes.add(name) : this.classes.delete(name); },
-    querySelector(selector) { if (selector === ':scope > .vam-card-title') return this.title; return selector === '.vam-card-cover' && !this.pictured ? null : {}; }
+    querySelector(selector) { if (selector === ':scope > .vam-card-title') return this.title; return selector === '.vam-card-cover' && !this.pictured ? null : { setAttribute() {} }; }
   };
   return card;
 }
@@ -504,4 +504,37 @@ test('a big map: back from the overview the cards are let go after a pause, and 
   for (const zoom of [0.7, 0.5, 0.7, 1]) big.setZoom(zoom);
   await big.rest(600);
   assert.deepEqual([big.log, big.held()], [[], 0]);
+});
+
+test('a big map: from the overview past normal zoom into detail no card is held again and none is looked at there', async () => {
+  const big = bigView();
+  big.setZoom(0.5);
+  await big.rest(400);
+  assert.equal(big.held(), 150);
+  let looks = 0;
+  const { heights } = big.view.cardFit, look = heights.look.bind(heights);
+  heights.look = seen => { looks++; return look(seen); };
+  for (const zoom of [0.8, 1, 1.4]) big.setZoom(zoom);
+  await big.rest(600);
+  assert.deepEqual([big.view.mapCanvas.zoomTier, big.held(), big.edges(), looks], ['detail', 0, 0, 0]);
+  big.setZoom(1);
+  await big.rest(600);
+  assert.deepEqual([big.held(), looks], [0, 1], 'back at normal zoom they are looked at once');
+});
+
+test('a big map drawn in the overview: its cards are held, none is asked whether it is cut, and the height handle tells the held height', async () => {
+  const big = bigView();
+  big.setZoom(0.5);
+  await big.rest(400);
+  const said = {}, asked = [];
+  for (const [id, card] of Object.entries(big.cards)) {
+    card.style.height = '';
+    delete card.dataset.detailHold;
+    const { querySelector } = card, toggle = card.toggleClass;
+    card.querySelector = selector => selector === '.vam-card-resize-y' ? { setAttribute: (name, value) => { said[id] = `${name}=${value}`; } } : querySelector?.call(card, selector) ?? null;
+    card.toggleClass = function (name, on) { if (name === 'is-measuring') asked.push(id); return toggle?.call(this, name, on); };
+  }
+  big.view.cardFit.holdPainted(false);
+  assert.deepEqual([big.held(), asked], [150, []]);
+  assert.deepEqual([said.c0, said.c149], ['aria-valuenow=100', 'aria-valuenow=249']);
 });

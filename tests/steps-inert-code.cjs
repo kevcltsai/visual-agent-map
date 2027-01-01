@@ -90,3 +90,13 @@ test('a text ten times as long takes about ten times as long, not a hundred', ()
     assert.ok(large < 40 * small + 20, `${name}: ${small.toFixed(1)} ms, then ${large.toFixed(1)} ms`);
   }
 });
+
+test('a line of many list marks or quote signs is read as fast as a short one', () => {
+  const time = text => { const from = performance.now(); inertCode(text); return performance.now() - from; };
+  for (const mark of ['*  ', '-\t ', '1.  ', '> ', '> -  ']) {
+    time(`<%\n${mark.repeat(8)}x`);
+    const short = time(`<%\n${mark.repeat(8)}x`), long = time(`<%\n${mark.repeat(27)}x`);
+    assert.ok(long < 40 * short + 20, `${JSON.stringify(mark)}: ${short.toFixed(2)} ms, then ${long.toFixed(1)} ms`);
+    assert.ok(inertCode(`<%\n${mark.repeat(300)}x`).endsWith('x'));
+  }
+});

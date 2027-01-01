@@ -25,9 +25,9 @@ interface Piece extends TextChange {
 const SPACE = "\u200b";
 /** A backtick run, or a `<code>` tag, followed (after any spaces, line breaks or `>` marks) by `=` or `$=`. */
 const QUERY = /(?:(?<!`)(`+)|<code\b[^<>]*>)[\s>]*(?=\$?=)/gi;
-/** The opening line of a `dataviewjs` block, also inside a quote, callout or list item. */
+/** The opening line of a `dataviewjs` block, also inside a quote, callout or list item. The space between two marks is read in one place only. */
 const SCRIPT_BLOCK =
-  /^((?:[ \t]*>|[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+)*[ \t]*)(`{3,}|~{3,})([^\S\n]*\{?[^\S\n]*)dataviewjs(?![\w-])/gim;
+  /^((?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t])))*[ \t]*)(`{3,}|~{3,})([^\S\n]*\{?[^\S\n]*)dataviewjs(?![\w-])/gim;
 const TEMPLATE = /<%/g;
 /** Nothing of the three is possible without one of these. */
 const MAY_RUN = /[`>][\s>]*\$?=|dataviewjs|<%/i;

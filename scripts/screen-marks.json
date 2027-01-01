@@ -1209,8 +1209,8 @@
       "what": "which cards got their links back; one notice for all, a click closes it"
     },
     "ui/background-run.ts": {
-      "n": 1,
-      "what": "the function the upgrade notices use"
+      "n": 2,
+      "what": "the function the upgrade notices use; a check goes on for a map that is on no screen; it goes when the check ends, with its Stop, or when the map is opened"
     },
     "ui/other-language-notice.ts": {
       "n": 1,
@@ -1251,10 +1251,6 @@
     "ui/math-repair-notice.ts": {
       "n": 1,
       "what": "the formulas of many notes were changed at once, with the Undo no map holds; Undo or a click closes it"
-    },
-    "experiences/visual-map/note-check-view.ts": {
-      "n": 1,
-      "what": "a check goes on for a map that is on no screen; it goes when the check ends, with its Stop, or when the map is opened"
     }
   },
   "built": {

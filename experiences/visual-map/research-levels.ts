@@ -834,7 +834,7 @@ export class ResearchLevels {
         try {
           // The summaries written so far do not make it another question: a run that goes on after a stop or a failure asks the same.
           const question = [language, map.title, cards.map(({ id, title, parentId }) => [id, title, parentId])];
-          return await this.lookups.of(this.treeKey(tree, map), question, () =>
+          const found = await this.lookups.of(this.treeKey(tree, map), question, () =>
             this.lookUp(
               {
                 ...(base.usageMapPath ? { usageMapPath: base.usageMapPath } : {}),
@@ -848,9 +848,11 @@ export class ResearchLevels {
               signal
             )
           );
+          // A look-up that failed brings nothing.
+          if (found && !signal.aborted) state.clock.moved();
+          return found;
         } finally {
           state.looking--;
-          if (!signal.aborted) state.clock.moved();
           this.host.render();
         }
       })());

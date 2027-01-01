@@ -8,7 +8,7 @@ import { isPlaceholder } from "../../core/note-placeholder";
 import { t, type TranslationKey } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
 import type { MapNode } from "../../map-model";
-import { backgroundResultNotice } from "../../ui/background-run";
+import { backgroundResultNotice, runningNotice, type RunningNotice } from "../../ui/background-run";
 import { CARD_ACTION_REASONS, type CardActionHost } from "./card-actions";
 import type { CardRuns } from "./card-runs";
 import { withNoteFile } from "./map-copy/map-copies";
@@ -23,7 +23,9 @@ import type { HistoryTravel } from "./history-travel";
 import type { ChatView } from "./chat-view";
 import type { ChatSourceCheck } from "./map-chat-types";
 import type { ResearchPaint } from "./research-paint";
+import type { RunClock } from "./cards-progress";
 import type { ResearchStageClock } from "./research-stage-clock";
+import { showRunTime } from "./run-line";
 import { squeezed } from "../../core/steps/research-proof/outcome";
 import type { MapQueue } from "./map-queue";
 import type { NoteWriteRecord } from "./note-write-record";
@@ -114,6 +116,7 @@ interface Told {
   mapId: string;
   title: string;
   words: string;
+  clock: RunClock;
   running: boolean;
   seen: boolean;
   stop: () => void;
@@ -125,7 +128,7 @@ export class CheckDesk {
   readonly checks: NoteChecks;
   readonly batches: NoteCheckBatches;
   /** The Notice that stands for a check whose map is not open. */
-  private readonly notices = new Map<string, Notice>();
+  private readonly notices = new Map<string, RunningNotice>();
   constructor(private readonly plugin: VisualAgentMapPlugin) {
     this.checks = new NoteChecks({
       proof: () => plugin.topicRuns.proofPorts()!,
@@ -197,6 +200,7 @@ export class CheckDesk {
       mapId,
       title,
       words: checkWords(check),
+      clock: check.clock,
       running: check.running,
       seen: check.seen,
       stop: () => this.checks.stop(id),
@@ -212,6 +216,7 @@ export class CheckDesk {
       mapId,
       title: mapPath.split("/").at(-2) ?? mapPath,
       words: batchWords(this, batch),
+      clock: batch.clock,
       running,
       seen,
       stop: () => this.batches.stop(mapId),
@@ -225,7 +230,7 @@ export class CheckDesk {
       .catch(error => errorNotice(error));
   }
   /** A check of a map that is on no screen, closed or behind the tab of a note: that it goes on, with Stop, and once what it came to. A map in sight says both itself. */
-  private tell({ key, of, mapId, title, words, running, seen, stop, see }: Told): void {
+  private tell({ key, of, mapId, title, words, clock, running, seen, stop, see }: Told): void {
     const notice = this.notices.get(key);
     if (this.viewOf(mapId)) {
       notice?.hide();
@@ -237,9 +242,12 @@ export class CheckDesk {
     if (running) {
       // It goes on where an earlier one ended: its end is told again.
       this.told.delete(of);
-      if (notice) return;
+      if (notice) return notice.say(`${title}: ${words}`);
       const button = { label: t("ui.note_check_stop"), open: stop };
-      this.notices.set(key, backgroundResultNotice(`${title}: ${t("ui.note_check_running")}`, button, 0));
+      this.notices.set(
+        key,
+        runningNotice(`${title}: ${words}`, button, line => showRunTime(line, clock))
+      );
       return;
     }
     if (!notice && seen) return;

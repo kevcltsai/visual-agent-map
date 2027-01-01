@@ -3348,9 +3348,9 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-view :is(.vam-research-all.is-running, .vam-proof-tag) > .vam-run-clock { color: color-mix(in srgb, var(--interactive-accent) 55%, var(--text-normal)); }
 @container (max-width: 1240px) {
   .vam-view .vam-toolbar > .vam-research-progress.has-clock { order: 1; flex: 1 0 100%; flex-wrap: wrap; max-width: none; }
-  .vam-view .vam-toolbar .vam-research-progress.has-clock > :is(.vam-status-running, .vam-check-line, .vam-number-fix) { flex: 0 1 auto; max-width: 100%; }
-  .vam-toolbar .has-clock :is(.vam-check-line > span, .vam-number-fix-text), .vam-toolbar .has-clock > .vam-status-running { white-space: normal; overflow: visible; }
 }
+.vam-view .vam-toolbar .vam-research-progress.has-clock > :is(.vam-status-running, .vam-check-line, .vam-number-fix) { flex: 0 1 auto; max-width: 100%; }
+.vam-toolbar .has-clock :is(.vam-check-line > span, .vam-number-fix-text), .vam-toolbar .has-clock > .vam-status-running { white-space: normal; overflow: visible; }
 /* These runs have their only Stop here, so a narrow header keeps it. */
 .vam-view.is-header-narrow .vam-research-all.is-only-stop { display: inline-flex; }
 .vam-number-fix-icon { display: inline-flex; }

@@ -3700,6 +3700,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.note_check_locked_note": "這篇筆記鎖住了，AI 不能改。先解除鎖定，才能在這裡改字。",
   "ui.note_check_press_edited": "沒有改：筆記裡那個地方已經不一樣了。",
   "ui.note_check_press_failed": "沒有寫進去，什麼都沒改。請再按一次。",
+  "ui.note_check_press_code": "沒有改：那一句裡有你寫的程式碼，請在筆記裡自己改。",
   "ui.note_check_nothing": "沒有需要和網頁比的句子。",
   "ui.note_check_history": "核對後的修改",
   "ui.note_check_other_text": "核對的是卡片上的字，和上面這段答案不完全一樣。",

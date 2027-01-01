@@ -102,7 +102,7 @@
   "experiences/visual-map/image-drop.ts": {"writes": 1, "whose": "the user's: the picture they dropped"},
   "experiences/visual-map/integrated-node.ts": {"writes": 1, "ai": true},
   "experiences/visual-map/map-chat-record-writer.ts": {"writes": 3, "whose": "the record of the chat, outside the notes of the map"},
-  "experiences/visual-map/map-rescue.ts": {"writes": 1, "whose": "the user's: a map put together again from its notes"},
+  "experiences/visual-map/map-rescue.ts": {"writes": 1, "whose": "the user's: the map as its newest copy has it"},
   "experiences/visual-map/map-transaction.ts": {"writes": 3, "ai": true},
   "experiences/visual-map/map-write.ts": {"writes": 4, "ai": true},
   "experiences/visual-map/math-repair.ts": {"writes": 1, "whose": "the program: a formula that lost its signs"},

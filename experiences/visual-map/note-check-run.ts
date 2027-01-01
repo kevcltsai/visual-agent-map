@@ -650,7 +650,7 @@ export class NoteChecks {
     items: readonly string[],
     action: CheckAction,
     how: CheckPress
-  ): Promise<"written" | "edited" | "locked" | "failed"> {
+  ): Promise<"written" | "edited" | "code" | "locked" | "failed"> {
     const check = this.checks.get(id);
     if (!check || check.running) return "failed";
     const { card } = check;
@@ -733,10 +733,10 @@ export class NoteChecks {
     items: readonly string[],
     action: CheckAction,
     how: CheckPress
-  ): Promise<"written" | "edited" | "locked" | "failed"> {
+  ): Promise<"written" | "edited" | "code" | "locked" | "failed"> {
     const { card } = check;
     const wanted = new Set(items);
-    let answer: "written" | "edited" | "failed" = "edited";
+    let answer: "written" | "edited" | "code" | "failed" = "edited";
     try {
       const before = await this.host.plain().read(card.path);
       if (await this.host.plain().locked(card.path, before)) return "locked";
@@ -745,7 +745,7 @@ export class NoteChecks {
       const next = pressed(textsOf(saved), chosen, action, check.language);
       if (next) {
         const after = inertChange(before, plainContent(before, next.detail));
-        answer = after === undefined ? "edited" : await this.host.plain().write(card.path, before, after);
+        answer = after === undefined ? "code" : await this.host.plain().write(card.path, before, after);
         if (answer === "written" && after !== undefined) {
           how.recordPlain?.(card.path, before, after);
           check.items = check.items.map(item => (wanted.has(item.id) ? { ...item, done: doneBy(action) } : item));

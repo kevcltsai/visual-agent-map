@@ -50,6 +50,20 @@ const WRITES = {
 for (const [name, patch] of Object.entries(WRITES))
   test(`${name}: write, undo, redo give the same bytes`, async () => { await roundTrip(SEED, patch); });
 
+// What the AI writes is made text when it is saved (core/inert-code.ts); the step is of the file, so both directions keep it, and the user's own code.
+const CODE = 'Mine: `= this.mine`.';
+for (const [name, patch] of Object.entries({
+  'a summary': { summary: `${CODE} New \`= this.new\`.`, aiDetail: 'result' },
+  'a detail': { detail: `${CODE}\n\n\`\`\`dataviewjs\ndv.new\n\`\`\``, aiDetail: 'result' },
+  'both without the user\'s code': { summary: 'New <% tp.new %>', detail: 'New `$= dv.new`', aiDetail: 'result' }
+}))
+  test(`${name} with code from an AI over the user's own code: write, undo, redo give the same bytes`, async () => {
+    const { repo, path, entry } = await roundTrip({ ...SEED, summary: CODE, detail: CODE }, patch);
+    await entry.undo();
+    const note = await repo.readNote(path);
+    assert.deepEqual([note.summary, note.detail], [CODE, CODE]);
+  });
+
 test('a failed card that completes: undo brings the error and its status back', async () => {
   // A removed frontmatter key comes back at the end of the block, so this one is compared line by line in any order.
   await roundTrip({ ...SEED, status: 'error', lastError: 'broke' }, { detail: 'New detail', status: 'completed' }, text => text.split('\n').sort().join('\n'));

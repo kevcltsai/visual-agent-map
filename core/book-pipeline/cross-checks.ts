@@ -210,7 +210,7 @@ function measureOf(clause: string, quantity: Quantity): string | undefined {
 export function subjectsOf(chapters: readonly CheckChapter[]): string[] {
   const found = new Set<string>();
   for (const chapter of chapters)
-    for (const match of chapter.text.matchAll(/^\s*(?:#{1,6}\s+|\*\*)([^：:\n*]{2,6})[：:]/gmu)) {
+    for (const match of chapter.text.matchAll(/^(?<!^\s+?)\s*(?:#{1,6}\s+|\*\*)([^：:\n*]{2,6})[：:]/gmu)) {
       const name = match[1].trim();
       if (Array.from(name).every(c => HAN.test(c)) && !/[0-9一二三四五六七八九十]/u.test(name)) found.add(name);
     }

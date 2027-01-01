@@ -1,8 +1,8 @@
 import { isOpenQuestionsHeading } from "../ai/section-aliases";
 import { fencedLines } from "./book-pipeline/note-sections";
 
-const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
-const ITEM = /^[ \t]{0,3}(?:[-*+]|\d{1,3}[.)])[ \t]+(.+?)[ \t]*$/;
+const HEADING = /^ {0,3}(#{1,6})[ \t]+(?![ \t])(.+(?<![ \t])(?=[ \t]+#+[ \t]*$)|.*(?<![ \t])|)(?:[ \t]+#+)?[ \t]*$/;
+const ITEM = /^[ \t]{0,3}(?:[-*+]|\d{1,3}[.)])[ \t]+((?![ \t]).+(?<![ \t])|[ \t](?![ \t]))[ \t]*$/;
 /** Filler a note writes under the heading when it has nothing to list. */
 const NOTHING = /^(?:本次無新增內容|本次无新增内容|無|无|none|n\/a|no new content this time)[。.]?$/i;
 
@@ -11,8 +11,8 @@ function plain(item: string): string {
   return item
     .replace(/^\[[ xX]\][ \t]+/, "")
     .replace(/\[\^[^\]]*\]/g, "")
-    .replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, "$2")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/(?<!\[)\[\[([^\]|]*\|)?([^\]]*)\]\]/g, "$2")
+    .replace(/(?<!\[)\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/(\*\*|__|\*|_|`)/g, "")
     .replace(/\s+/g, " ")
     .trim();

@@ -125,7 +125,7 @@ export class ChatSources {
     const marker = markers.find(value => note.detail.includes(value));
     if (!marker) return [];
     const section = note.detail.slice(note.detail.indexOf(marker) + marker.length);
-    const paths = [...section.matchAll(/\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]/g)].map(match => {
+    const paths = [...section.matchAll(/(?<!\[)\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]/g)].map(match => {
       const link = match[1],
         direct = link.endsWith(".md") ? link : `${link}.md`;
       if (this.app.vault.getAbstractFileByPath(direct) instanceof TFile) return direct;

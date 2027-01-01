@@ -41,7 +41,7 @@ export function sanitizeModelTitle(text: string): string {
   return inertCode(
     neutralizeMathCommands(
       sanitizeGeneratedTitle(text)
-        .replace(/!+(?=\[)/g, "")
+        .replace(/(?<!!)!+(?=\[)/g, "")
         .replace(/<(?=[A-Za-z/!?%])/g, "＜")
     )
   );

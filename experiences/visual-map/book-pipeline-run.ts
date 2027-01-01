@@ -95,6 +95,7 @@ import {
   type PipelineStep
 } from "../../core/book-pipeline/model";
 import { findNotes } from "../../core/book-pipeline/book-notes";
+import { emptyExpandStats } from "../../core/book-pipeline/expand-stats";
 import {
   neutralizeDetail,
   quoteAll,
@@ -104,7 +105,6 @@ import {
   chapterBody,
   detailBlockOf,
   dropProcessNotes,
-  emptyExpandStats,
   expandChapterDetail,
   replaceDetailBlock
 } from "../../core/book-pipeline/note-sections";

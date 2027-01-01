@@ -11,7 +11,8 @@ import { isTailHeading } from "./picture-slots";
 const YOUTUBE_HOSTS: ReadonlySet<string> = new Set(["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"]);
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 /** `![alt](url)` or `![alt](<url> "title")`: the url is one run without spaces (or an angle-bracket one). */
-const EMBED = /!\[([^\]\n]*)\]\(\s*(?:<([^>\n]*)>|([^\s)]*))(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)/g;
+const EMBED =
+  /(?<!!\[)!\[([^\]\n]*)\]\(\s*(?:<([^>\n]*)>|((?!\s)[^\s)]*|(?=\s["'])))(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)/g;
 
 /** The 11-character id of a YouTube watch, short, embed, shorts or live URL; null for anything else (also a look-alike host). */
 export function youtubeVideoId(rawUrl: string): string | null {
@@ -35,7 +36,7 @@ export function youtubeVideoId(rawUrl: string): string | null {
 /** The plain YouTube video urls written in `text` (what a user pasted), in order; trailing punctuation is not part of a url. */
 export function videoUrlsInText(text: string): string[] {
   return (text.match(/https?:\/\/[^\s<>"'()[\]]+/gi) ?? [])
-    .map(url => url.replace(/[.,;:!?，。；：！？、]+$/u, ""))
+    .map(url => url.replace(/(?<![.,;:!?，。；：！？、])[.,;:!?，。；：！？、]+$/u, ""))
     .filter(url => youtubeVideoId(url) !== null);
 }
 
@@ -56,7 +57,7 @@ const HTML_SOURCE = /\b(?:src|data)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i;
 const DEFINITION =
   /^( {0,3}\[([^\]\n]+)\]:[ \t]*)(?:<([^>\n]*)>|(\S+))((?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?[ \t]*)$/;
 /** `![alt][ref]`, `![ref][]`; a shortcut `![ref]` is read apart (it must not be followed by `(` or `[`). */
-const IMAGE_REFERENCE = /!\[([^\]\n]*)\]\[([^\]\n]*)\]|!\[([^\]\n]+)\](?![([])/g;
+const IMAGE_REFERENCE = /(?<!!\[)!\[([^\]\n]*)\]\[([^\]\n]*)\]|(?<!!\[)!\[([^\]\n]+)\](?![([])/g;
 const REMOVED = "\u0000";
 const labelKey = (label: string): string => label.trim().replace(/\s+/g, " ").toLowerCase();
 const htmlSource = (tag: string): string => {
@@ -154,7 +155,7 @@ export function keepOpenedVideoEmbeds(detail: string, openedUrls: readonly strin
         const rest = line.split(REMOVED).join("");
         // A line that held only removed embeds goes entirely, also a list item left with only its marker.
         if (!rest.trim() || /^\s*(?:[-*+]|\d+[.)])\s*$/.test(rest)) continue;
-        out.push(rest.replace(/[ \t]+$/, ""), eol);
+        out.push(rest.replace(/(?<![ \t])[ \t]+$/, ""), eol);
       }
     }
     pending = [];
@@ -203,8 +204,9 @@ export async function dropUnplayableVideos(
   return keepOpenedVideoEmbeds(detail, good);
 }
 
-const HEADING = /^#{1,6}[ \t]+(.*)$/;
-const MD_LINK = /(?<!!)\[([^\]\n]*)\]\(\s*(?:<([^>\n]*)>|([^\s)]*))(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)/;
+const HEADING = /^#{1,6}[ \t]+(?![ \t])(.*)$/;
+const MD_LINK =
+  /(?<!!)\[(?<!(?<!!)\[[^\]\n]*?\[)([^\]\n]*)\]\(\s*(?:<([^>\n]*)>|((?!\s)[^\s)]*|(?=\s["'])))(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)/;
 const HTML_LINK = /<a\b[^>]*>[\s\S]*?<\/a\s*>/i;
 const watchUrl = (id: string): string => `https://www.youtube.com/watch?v=${id}`;
 
@@ -283,7 +285,7 @@ export function restoreDroppedMedia(
         const html = new RegExp(HTML_LINK.source, "gi");
         for (const m of piece.matchAll(html)) {
           if (youtubeVideoId(htmlHref(m[0])) !== id) continue;
-          const text = m[0].replace(/<[^>]*>/g, "").trim();
+          const text = m[0].replace(/(?<!<)<[^>]*>/g, "").trim();
           out = `${piece.slice(0, m.index)}![${text.replace(/[[\]\n]/g, " ")}](${watchUrl(id)})${piece.slice((m.index ?? 0) + m[0].length)}`;
           converted = true;
           break;
@@ -322,7 +324,7 @@ export function restoreDroppedMedia(
   }
   let head = text.slice(0, at);
   const rest = text.slice(at);
-  if (head) head = head.replace(/(?:\r?\n)*$/, "") + eol + eol;
+  if (head) head = head.replace(/(?<!\n)(?:\r?\n)*$/, "") + eol + eol;
   const block = added.join(eol + eol) + eol;
   return { detail: head + block + (rest ? eol + rest : ""), restoredVideoIds };
 }

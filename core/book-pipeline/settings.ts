@@ -490,7 +490,7 @@ export function chapterLength(body: string, unit: LengthUnit): number {
     .replace(/〔圖位[^〕]*〕/g, " ")
     .replace(/!\[\[[^\]]*\]\]/g, " ")
     .replace(/!\[[^\]\n]*\]\([^)\n]*\)/g, " ")
-    .replace(/\[([^\]\n]*)\]\([^)\n]*\)/g, "$1")
+    .replace(/(?<!\[)\[([^\]\n]*)\]\([^)\n]*\)/g, "$1")
     .replace(/https?:\/\/\S+/g, " ");
   const cjk = (text.match(CJK) ?? []).length;
   const words = (text.replace(CJK, " ").match(WORD) ?? []).length;

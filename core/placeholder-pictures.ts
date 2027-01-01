@@ -28,7 +28,7 @@ const PLACEHOLDER_HOST = /(?:^|\.)(?:placeholder\.com|placehold\.(?:it|co)|place
 
 /** A whole line in brackets that only promises a picture: `[圖片待補]`, `（此處插入圖片：…）`, `[Image placeholder: …]`. */
 const PROMISE =
-  /^\s*(?:>\s*)*(?:[-*+]\s+)?[*_]{0,2}!?[[(（【［]([^\]\n)）】］]{1,120})[\])）】］][*_]{0,2}\s*[。.]?\s*$/;
+  /^\s*(?:>\s*)*(?:[-*+]\s+)?[*_]{0,2}!?[[(（【［]([^\]\n)）】］]{1,120})[\])）】］][*_]{0,2}\s*(?:[。.]\s*)?$/;
 const PICTURE = "(?:示意|插|附|配)?(?:圖片|图片|圖像|图像|圖表|图表|照片|圖|图)";
 const LATER = "(?:待補充?|待补充?|待插入|待加入|待附上?)";
 const DRAWN = "(?:image|picture|photo|figure|illustration|diagram)";
@@ -57,7 +57,7 @@ const decoded = (text: string): string => {
 function targetOf(inner: string): string {
   const text = inner.replace(/\u200b/g, "").trim();
   const angle = /^<([^>]*)>/.exec(text);
-  return (angle ? angle[1] : text.replace(/\s+(?:"[^"]*"|'[^']*'|\([^()]*\)|=\d*x\d*)$/, "")).trim();
+  return (angle ? angle[1] : text.replace(/(?<!\s)\s+(?:"[^"]*"|'[^']*'|\([^()]*\)|=\d*x\d*)$/, "")).trim();
 }
 const wikiTarget = (inner: string): string => inner.split("|")[0].replace(/\\$/, "").trim();
 function sourceOf(tag: string): string {

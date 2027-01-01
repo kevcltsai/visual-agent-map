@@ -73,7 +73,7 @@ export function imageSearchText(card: PipelineCard): string {
     [card.title, card.summary, ...works.map(work => `《${work}》`)]
       .filter(Boolean)
       .join(" / ")
-      .replace(/\S*:\/\/\S*/g, " "),
+      .replace(/(?<!\S)\S*:\/\/\S*/g, " "),
     SEARCH_TEXT_MAX
   );
 }

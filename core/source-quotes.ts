@@ -34,7 +34,7 @@ export const SOURCE_QUOTE_SENTENCE_MAX = 160;
 /** A sentence up to this long is the whole text fragment of the link; a longer one is its start and end. */
 const FRAGMENT_WHOLE_MAX = 80;
 
-const MARK = /[ \t]*%%vam-q:([0-9a-f]{8})%%[ \t]*\r?$/;
+const MARK = /(?<![ \t])[ \t]*%%vam-q:([0-9a-f]{8})%%[ \t]*\r?$/;
 /**
  * Characters a quote may not hold: they would make Markdown, a comment, a table cell, HTML or a math command of it (a backslash
  * starts every command, including those that load an address, such as \style; see core/title-safety.ts).
@@ -161,7 +161,7 @@ export function passageUrl(url: string, passages: readonly string[]): string {
   base = base.replace(/\(/g, "%28").replace(/\)/g, "%29").replace(/ /g, "%20");
   const fragments = passages.map(passage => {
     // One over several lines of the page (a table row) is its first and last line.
-    const lines = passage.trim().split(/\s*\n\s*/);
+    const lines = passage.trim().split(/(?:(?<!\s)\s+)?\n\s*/);
     if (lines.length > 1) return [lines[0], lines[lines.length - 1]].map(term).join(",");
     return [...lines[0]].length <= FRAGMENT_WHOLE_MAX ? term(lines[0]) : startAndEnd(lines[0]).map(term).join(",");
   });
@@ -200,7 +200,9 @@ function shownLine(words: string): string {
   if (chars.length <= SOURCE_QUOTE_SENTENCE_MAX) return line;
   const cut = chars.slice(0, SOURCE_QUOTE_SENTENCE_MAX).join("");
   // Not in the middle of a word, or of a number.
-  const whole = /[\w.,]/.test(chars[SOURCE_QUOTE_SENTENCE_MAX]) ? cut.replace(/[\w.,]+$/, "").trimEnd() : cut;
+  const whole = /[\w.,]/.test(chars[SOURCE_QUOTE_SENTENCE_MAX])
+    ? cut.replace(/(?<![\w.,])[\w.,]+$/, "").trimEnd()
+    : cut;
   return `${whole || cut}…`;
 }
 

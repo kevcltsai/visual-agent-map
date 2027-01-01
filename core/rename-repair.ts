@@ -117,9 +117,9 @@ export function linkSpans(content: string, pairs: readonly RenamePair[], notePat
     });
   };
   const spans: [number, number][] = [];
-  for (const m of content.matchAll(/!?\[\[([^\]|#^\n]+)(?:[#^|][^\]\n]*)?\]\]/g))
+  for (const m of content.matchAll(/(?:(?<!\[\[)!|(?<![![]))\[\[([^\]|#^\n]+)(?:[#^|][^\]\n]*)?\]\]/g))
     if (matches(m[1])) spans.push([m.index, m.index + m[0].length]);
-  for (const m of content.matchAll(/!?\[[^\]\n]*\]\(<?([^)#>\n]+)(?:#[^)\n]*)?>?\)/g)) {
+  for (const m of content.matchAll(/(?:(?<!\[)!|(?<![![]))\[[^\]\n]*\]\(<?([^)#>\n]+)(?:#[^)\n]*)?>?\)/g)) {
     let target = m[1];
     try {
       target = decodeURIComponent(target);
@@ -240,13 +240,13 @@ export function followRenamedLinks(content: string, pairs: readonly RenamePair[]
     if (!moved) return target;
     return encoded ? encodeURI(found + extension) : found + extension;
   };
-  const wiki = /(!?\[\[)([^\]|#^\n]+)((?:[#^|][^\]\n]*)?\]\])/g;
+  const wiki = /((?:(?<!\[\[)!|(?<![![]))\[\[)([^\]|#^\n]+)((?:[#^|][^\]\n]*)?\]\])/g;
   const followed = content
     .replace(wiki, (all, open: string, target: string, rest: string, at: number) =>
       inside(at) ? all : `${open}${rename(target, false)}${rest}`
     )
     .replace(
-      /(!?\[[^\]\n]*\]\(<?)([^)#>\n]+)((?:#[^)\n]*)?>?\))/g,
+      /((?<!\[)!?\[[^\]\n]*\]\(<?)([^)#>\n]+)((?:#[^)\n]*)?>?\))/g,
       (all, open: string, target: string, rest: string, at: number) =>
         inside(at) ? all : `${open}${rename(target, true)}${rest}`
     );

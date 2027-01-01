@@ -33,7 +33,7 @@ export type BodyPart = string | LinkPart | FilePart;
 const START = "<!-- visual-agent-map:detail:start -->";
 const END = "<!-- visual-agent-map:detail:end -->";
 const PROGRAM_COMMENT = /<!--\s*(?:visual-agent-map|vam-|book-|aim-|agent-map)[\s\S]*?-->/g;
-const PROGRAM_MARK = /[ \t]*(?:%%|％％)vam-[^%％\n]*(?:%%|％％)/g;
+const PROGRAM_MARK = /(?<![ \t])[ \t]*(?:%%|％％)vam-[^%％\n]*(?:%%|％％)/g;
 /** The sections the program reads or writes; every other `## ` section of a card's note is the user's. */
 const PROGRAM_SECTIONS = new Set([
   ...NOTE_HEADING_SETS.flatMap(set => [...Object.keys(set), ...Object.values(set)]),
@@ -63,7 +63,7 @@ export function ownWords(raw: string): string {
       inDetail = false;
       mine = true;
     } else if (!inDetail) {
-      const heading = code[at] ? undefined : /^## (.+?)\s*$/.exec(line)?.[1];
+      const heading = code[at] ? undefined : /^## (.*\S|.)\s*$/.exec(line)?.[1];
       if (heading !== undefined) mine = !PROGRAM_SECTIONS.has(heading);
       if (mine && !/^# /.test(line) && heading !== "User Notes") own.push(line);
     }
@@ -79,7 +79,7 @@ export function ownWords(raw: string): string {
 function tidy(text: string): string {
   const lines = withoutHiddenCallouts(text.replace(/\r\n?/g, "\n").split("\n")).join("\n");
   return withoutEmptyLog(outsideCode(lines, prose => cleanProse(prose), figureTable))
-    .replace(/[ \t]+$/gm, "")
+    .replace(/(?<![ \t])[ \t]+$/gm, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
@@ -105,7 +105,7 @@ function withoutEmptyLog(text: string): string {
   const lines = text.split("\n");
   const code = fencedLines(lines);
   const heading = (at: number): string | undefined =>
-    code[at] ? undefined : /^#{1,6}\s+(.+?)\s*$/.exec(lines[at] ?? "")?.[1];
+    code[at] ? undefined : /^#{1,6}\s+(\S(?:.*\S)?|.(?=[\n\r\u2028\u2029]*$))\s*$/.exec(lines[at] ?? "")?.[1];
   const gone = new Set<number>();
   lines.forEach((_, at) => {
     if (!names.has(heading(at)?.toLowerCase() ?? "")) return;
@@ -180,7 +180,7 @@ const decoded = (ref: string): string => {
   }
 };
 const nameOf = (target: string): string => (target.split("#")[0].split("/").pop() ?? target).replace(/\.md$/i, "");
-const REFERENCE = /(!?)\[\[([^\]\n]+)\]\]|(!?)\[([^\]\n]*)\]\((<[^>\n]*>|[^)\n]+)\)/g;
+const REFERENCE = /((?<!\[\[)!|(?<![![]))\[\[([^\]\n]+)\]\]|((?<!\[)!?)\[([^\]\n]*)\]\((<[^>\n]*>|[^)\n]+)\)/g;
 
 /** The cleaned text, with its links to notes and its files as parts. */
 export function bodyParts(text: string): BodyPart[] {
@@ -225,7 +225,7 @@ function reference(match: RegExpMatchArray, cell: boolean): BodyPart {
   const raw = address
     .trim()
     .replace(/^<([^>]*)>.*$/, "$1")
-    .replace(/\s+["'][^"']*["']$/, "");
+    .replace(/(?<!\s)\s+["'][^"']*["']$/, "");
   if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(raw)) return /^(?:file|obsidian|app):/i.test(raw) ? (text ?? "") : all;
   return part(decoded(raw), text ?? "", !!embed, cell);
 }

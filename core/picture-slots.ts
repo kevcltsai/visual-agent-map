@@ -14,7 +14,7 @@ export const PICTURE_WANT_MAX = 60;
 const line = (value: unknown, max: number): string =>
   typeof value === "string" ? [...value.replace(/\s+/g, " ").trim()].slice(0, max).join("") : "";
 const noAddress = (value: unknown): unknown =>
-  typeof value === "string" ? value.replace(/\S*(?::\/\/|www\.|@)\S*/g, " ") : value;
+  typeof value === "string" ? value.replace(/(?<!\S)\S*(?::\/\/|www\.|@)\S*/g, " ") : value;
 
 export function parsePictureSlots(value: unknown): PictureSlot[] {
   if (!Array.isArray(value)) return [];
@@ -58,7 +58,7 @@ function blocksOf(lines: readonly string[]): Block[] {
   let fence = "";
   lines.forEach((raw, i) => {
     const mark = /^[ \t>]*(`{3,}|~{3,})/.exec(raw)?.[1];
-    const heading = !fence && /^(#{1,6})[ \t]+(.*)$/.exec(raw);
+    const heading = !fence && /^(#{1,6})[ \t]+(?![ \t])(.*)$/.exec(raw);
     if (!fence && !raw.trim()) {
       const next = lines.slice(i + 1).find(later => later.trim()) ?? "";
       if (!open || !(/^[ \t]/.test(next) || (LIST_ITEM.test(open.text) && LIST_ITEM.test(next)))) open = undefined;
@@ -124,7 +124,10 @@ export function placePictures(
   // From the bottom up, so the line numbers above stay right.
   for (const at of [...inserts.keys()].sort((a, b) => b - a)) {
     const all = out.split("\n");
-    const head = all.slice(0, at).join("\n").replace(/\n+$/, "");
+    const head = all
+      .slice(0, at)
+      .join("\n")
+      .replace(/(?<!\n)\n+$/, "");
     const rest = all.slice(at).join("\n").replace(/^\n+/, "");
     out = [head, ...inserts.get(at)!, rest].filter(Boolean).join("\n\n");
   }

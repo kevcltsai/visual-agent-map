@@ -22,7 +22,12 @@ export const pointsIn = (value: unknown): SaidPoint[] =>
   (Array.isArray(value) ? (value as unknown[]) : []).flatMap(item => {
     const { name, says } = (item && typeof item === "object" ? item : {}) as { name?: unknown; says?: unknown };
     return typeof says === "string" && says.trim()
-      ? [{ name: typeof name === "string" ? name.trim() : "", says: says.replace(/\s*\[S\d+\]/g, "").trim() }]
+      ? [
+          {
+            name: typeof name === "string" ? name.trim() : "",
+            says: says.replace(/(?:(?<!\s)\s+)?\[S\d+\]/g, "").trim()
+          }
+        ]
       : [];
   });
 

@@ -79,7 +79,7 @@ export function cardNotes(
   const definitions =
     /^ {0,3}\[(\^[^\]\n]+)\]:[ \t]*(.*(?:\n(?! {0,3}(?:\[\^[^\]\n]+\]:|#))[ \t]*\S.*|\n\n+(?! {0,3}\[\^[^\]\n]+\]:)[ \t]+\S.*)*)/gm;
   for (const [, mark, body] of `${note.summary}\n\n${note.detail}`.replace(/\r\n?/g, "\n").matchAll(definitions)) {
-    const link = /^\[\[([^[\]|#\n]+)[^[\]\n]*\]\](?:%%vam-src:([^:%\n]+):[^%\n]*%%)?$/.exec(body.trim());
+    const link = /^\[\[([^[\]|#\n]+)(?:[|#][^[\]\n]*)?\]\](?:%%vam-src:([^:%\n]+):[^%\n]*%%)?$/.exec(body.trim());
     found.set(mark, (link && !found.has(mark) && cardOf(link[1].trim().replace(/\.md$/, ""), link[2])) || "");
   }
   return Object.fromEntries([...found].filter(([, name]) => name));
@@ -195,7 +195,7 @@ export function takesOldQuote(
 /** The sentence without the links that are no "see [[a card]]" (a comparison with a card is not where the number is from). */
 export const quotesOnly = (sentence: string): string =>
   sentence.replace(
-    /((?:見|见|依|依據|依据|根據|根据|引用|\b(?:see|from|per))\s*)?\[\[[^\]\n]*\]\]/gi,
+    /(?:((?:見|见|依|依據|依据|根據|根据|引用|\b(?:see|from|per))\s*)|(?<!\[))\[\[[^\]\n]*\]\]/gi,
     (all, see?: string) => (see ? all : "")
   );
 

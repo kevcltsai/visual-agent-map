@@ -76,7 +76,7 @@ export interface NoteText {
 type Parts = readonly string[];
 
 const ONLY_PICTURE = /^\s*(?:!\[\[[^\]\n]*\]\]|!\[[^\]\n]*\]\([^)\n]*\))\s*$/;
-const HEADING = /^[ \t]{0,3}(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*$/;
+const HEADING = /^[ \t]{0,3}(#{1,6})[ \t]+(?![ \t])(.+(?:(?<![ \t#])|(?<=#)(?=[ \t]+#))|)[ \t]*(?:#+[ \t]*)?$/;
 const LOG_NAMES = updateLogKeys();
 const isSystemHeading = (name: string, sources: boolean): boolean =>
   LOG_NAMES.has(name.trim().toLocaleLowerCase()) ||

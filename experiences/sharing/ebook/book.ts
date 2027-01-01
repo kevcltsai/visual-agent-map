@@ -1,5 +1,6 @@
 // Pure book structure and text rules of the ebook reader (no DOM here except the source-folding helper).
 // Must not import viewer/main.ts, reading.ts, layouts/* or map-*.
+import { withoutOpenBracket, withoutUnverified } from "../../../core/plain-trim";
 import type { EbookNode } from "../share-ebook-format";
 
 const DIGITS = "〇一二三四五六七八九";
@@ -229,7 +230,7 @@ export function buildTree(nodes: readonly EbookNode[]): BookTree {
  */
 export function bareSourceHost(text: string): string | null {
   const match =
-    /^[*_\s]*(?:(?:圖片|图片|資料|资料|數據|数据)?(?:來源|来源|出處|出处)|sources?)[ \t]*[:：][ \t]*[*_\s]*(?:https?:\/\/)?(?:www\.)?([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,})(?:\/[^\s/]{0,24}){0,2}\/?[*_\s]*$/i.exec(
+    /^[*_\s]*(?:(?:圖片|图片|資料|资料|數據|数据)?(?:來源|来源|出處|出处)|sources?)[ \t]*[:：][*_\s]*(?:https?:\/\/)?(?:www\.)?([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,})(?:\/[^\s/]{0,24}){0,2}\/?[*_\s]*$/i.exec(
       text
     );
   return match ? match[1].toLowerCase() : null;
@@ -291,7 +292,7 @@ function localizeLinks(anchors: readonly Element[], words: EndNoteWords): void {
       /^\)/.test(after.textContent ?? "")
     ) {
       const [open, close = ""] = words.linkWrap.split("{0}");
-      before.textContent = (before.textContent ?? "").replace(/\s*\($/, open);
+      before.textContent = withoutOpenBracket(before.textContent ?? "", open);
       after.textContent = (after.textContent ?? "").replace(/^\)/, close);
     }
   }
@@ -303,10 +304,7 @@ function unverifiedWords(root: Node, words: EndNoteWords): void {
   for (const child of Array.from(root.childNodes)) {
     if (child.nodeType === 1) unverifiedWords(child, words);
     else if (child.nodeType === 3)
-      child.textContent = (child.textContent ?? "").replace(
-        /(\s*)\(source not verified\)/g,
-        (_all, space: string) => (words.sourceUnverified.startsWith("(") ? space : "") + words.sourceUnverified
-      );
+      child.textContent = withoutUnverified(child.textContent ?? "", words.sourceUnverified);
   }
 }
 

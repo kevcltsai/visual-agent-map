@@ -290,7 +290,7 @@ export function coverDeclaredTarget(raw: string): string | undefined {
 /** The raw `topic-cover` value of the frontmatter (quotes removed), or undefined when the key is absent. */
 function declaredCover(raw: string): string | undefined {
   const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(raw);
-  const line = frontmatter ? /^topic-cover:[ \t]*(.*?)[ \t]*$/m.exec(frontmatter[1]) : null;
+  const line = frontmatter ? /^topic-cover:[ \t]*(?![ \t])(.*(?<![ \t])|)[ \t]*$/m.exec(frontmatter[1]) : null;
   return line ? line[1].replace(/^["']|["']$/g, "") : undefined;
 }
 

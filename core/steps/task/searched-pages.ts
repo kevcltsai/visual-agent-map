@@ -57,7 +57,7 @@ export function takeSearchedPages(detail: string, keepLinks = false): { detail: 
     // The model may copy the block with another heading level, its name in bold or as plain text, or another name above the same line.
     const name = code[index] ? "" : lower(line.replace(/^#{1,6}[ \t]+|[*：:]+/g, ""));
     const next = lines.slice(index + 1, index + 4).find(item => item.trim()) ?? "";
-    const heading = !code[index] && (HEADINGS.has(name) || /^(?:#{1,6}[ \t]+.+|\*\*.+\*\*[ \t]*)$/.test(line));
+    const heading = !code[index] && (HEADINGS.has(name) || /^(?:#{1,6}[ \t].+|\*\*.+\*\*[ \t]*)$/.test(line));
     if (heading) {
       inside = HEADINGS.has(name) || (/^(?:####|\*\*)/.test(line) && EXPLAINED.has(lower(next)));
       found ||= inside;

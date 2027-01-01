@@ -30,7 +30,7 @@ const SCRIPT_BLOCK =
   /^((?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t])))*[ \t]*)(`{3,}|~{3,})([^\S\n]*\{?[^\S\n]*)dataviewjs(?![\w-])/gim;
 const TEMPLATE = /<%/g;
 /** Nothing of the three is possible without one of these. */
-const MAY_RUN = /[`>][\s>]*\$?=|dataviewjs|<%/i;
+const MAY_RUN = /(?:`|(?<![`>])>)[\s>]*\$?=|dataviewjs|<%/i;
 
 const lineEndAt = (text: string, at: number): number => {
   const end = text.indexOf("\n", at);
@@ -144,7 +144,7 @@ function running(text: string): Piece[] {
     }
     const at = match.index + match[0].length;
     const to = run ? spanEnd(at, run) : (codeTag(at)?.end ?? lineEndAt(text, at));
-    const low = match.index + match[0].trimEnd().replace(/[\s>]+$/, match[1] ? "" : ">").length;
+    const low = match.index + match[0].trimEnd().replace(/(?<![\s>])[\s>]+$/, match[1] ? "" : ">").length;
     const sure = !run || (opening ??= openRuns(text)).has(from);
     found.push({ start: at, end: at, text: SPACE, from, to, low, high: text.indexOf("=", at), sure });
   }

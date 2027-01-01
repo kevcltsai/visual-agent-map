@@ -168,7 +168,7 @@ export function locateClaim(text: string): RegExp {
 /** 約 and 近 are a word of their own, not the end of one (合約, 節約, 最近). */
 const APPROX = "(?:大約|大约|(?<![\\u4e00-\\u9fff])[約约近]|\\babout|\\baround|~|≈)";
 /** What stands beside a cell's number that was taken out and says nothing without it: 約 before it, （推算） after it. */
-const NO_NUMBER = /(?<![\]`\w])\s*\(([^()|]*)\)/g; // not a link's or a picture's address, nor code
+const NO_NUMBER = /(?:(?<![\]`\w\s])|(?<=[\]`\w]\s))\s*\(([^()|]*)\)/g; // not a link's or a picture's address, nor code
 function tidyCell(cell: string): string {
   const bare = cell
     .replace(new RegExp(`${APPROX}\\s*—`, "gi"), "—")
@@ -286,7 +286,7 @@ export function cutFromSummary(
       if (code[at] || DEFINITION.test(line) || !states(line)) return line;
       if (/^[\s>]*\|/.test(line)) return removeClaims(line, gone, claim => patterns.get(claim)!).text;
       return linkSafeSentences(line)
-        .map(sentence => (states(sentence) ? sentence.replace(/([；;]?)(\s*)$/, `${mark}$1$2`) : sentence))
+        .map(sentence => (states(sentence) ? sentence.replace(/([；;]|(?<![\s；;]))(\s*)$/, `${mark}$1$2`) : sentence))
         .join("");
     })
     .join("\n");

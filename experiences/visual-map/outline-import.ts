@@ -59,10 +59,10 @@ export interface OutlineParse {
   readable: string;
 }
 
-const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?[ \t]*$/;
-const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(?![ \t])(.*(?<![ \t])|))?[ \t]*$/;
+const FENCE_OPEN = /^ {0,3}(`{3,}(?!`)|~{3,}(?!~))(.*)$/;
 const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
-const MARKDOWN_FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*(markdown|md)?[ \t]*$/i;
+const MARKDOWN_FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*(?:(markdown|md)[ \t]*)?$/i;
 
 /** Heading text as plain text: Markdown emphasis, code and link syntax removed, escapes resolved. */
 export function outlineTitle(raw: string): string {
@@ -81,13 +81,19 @@ export function outlineTitle(raw: string): string {
     }
   );
   const plain = protectedText
-    .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, "$2")
-    .replace(/\[\[([^\]]+)\]\]/g, "$1")
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, "$1")
-    .replace(/(^|[^\p{L}\p{N}_])__(?=\S)(.+?)(?<=\S)__(?![\p{L}\p{N}_])/gu, "$1$2")
-    .replace(/\*(?=\S)(.+?)(?<=\S)\*/g, "$1")
-    .replace(/(^|[^\p{L}\p{N}_])_(?=\S)(.+?)(?<=\S)_(?![\p{L}\p{N}_])/gu, "$1$2");
+    .replace(/(?<!\[)\[\[([^\]|]+)\|([^\]]+)\]\]/g, "$2")
+    .replace(/(?<!\[)\[\[([^\]]+)\]\]/g, "$1")
+    .replace(/(?:(?<!\[)!|(?<![![]))\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\*\*(?=\S)(.+?)\*\*(?<=\S\*\*)/g, "$1")
+    .replace(
+      /(^|[^\p{L}\p{N}_])__(?=\S)(?<!(?:(?:^|\s)__(?=[^\s_])|[^\p{L}\p{N}_\s]__(?=[\p{L}\p{N}]))(?:(?!\S__(?![\p{L}\p{N}_])).)*?[^\p{L}\p{N}_\n\r\u2028\u2029]__)(.+?)(?<=\S)__(?![\p{L}\p{N}_])/gu,
+      "$1$2"
+    )
+    .replace(/\*(?=\S)(.+?)\*(?<=\S\*)/g, "$1")
+    .replace(
+      /(^|[^\p{L}\p{N}_])_(?=\S)(?<!(?:(?:^|\s)_(?=[^\s_])|[^\p{L}\p{N}_\s]_(?=[\p{L}\p{N}]))(?:(?!\S_(?![\p{L}\p{N}_])).)*?[^\p{L}\p{N}_\n\r\u2028\u2029]_)(.+?)(?<=\S)_(?![\p{L}\p{N}_])/gu,
+      "$1$2"
+    );
   return plain.replace(new RegExp(`${mark}(\\d+)${mark}`, "g"), (_match, index: string) => kept[Number(index)]).trim();
 }
 
@@ -141,7 +147,7 @@ export function sanitizeOutlineDraft(markdown: string): string {
     .map(line => {
       const heading = HEADING.exec(line);
       if (!heading) return line;
-      const title = outlineTitle((heading[2] ?? "").replace(/(^|[ \t]+)#+[ \t]*$/, ""));
+      const title = outlineTitle((heading[2] ?? "").replace(/(^|(?<![ \t])[ \t]+)#+[ \t]*$/, ""));
       let safe = sanitizeModelTitle(title);
       if (safe === title) return line;
       // The box is parsed again, which resolves escapes once more (`\\!\\[x]` is `\!\[x]`, then `![x]`): a rewritten title must read
@@ -251,7 +257,7 @@ export function parseOutline(
     headingLines++;
     const level = heading[1].length;
     const text = heading[2] ?? "";
-    const raw = text.replace(/(^|[ \t]+)#+[ \t]*$/, "");
+    const raw = text.replace(/(^|(?<![ \t])[ \t]+)#+[ \t]*$/, "");
     const title = outlineTitle(raw);
     if (!title) {
       errors.push({ line: lineNumber, key: "ui.outline_error_empty_title", values: [lineNumber] });

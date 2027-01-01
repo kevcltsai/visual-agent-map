@@ -218,7 +218,7 @@ const noteContent = ({
   const own = preview.replace(summaryLead(summary), "");
   if (!proofBody(detail)) return proofBody(previewAutoHash && followed !== null ? followed : own);
   return proofBody(
-    `${followed !== null ? own.replace(/^\s*[^\s#>|<!*+\-`][^\n]*(?=\n\s*\n|\s*$)/, "") : own}\n\n${detail}`
+    `${followed !== null ? own.replace(/^\s*[^\s#>|<!*+\-`][^\n]*(?![^\n])(?=\n\s*\n|\s*$)/, "") : own}\n\n${detail}`
   );
 };
 

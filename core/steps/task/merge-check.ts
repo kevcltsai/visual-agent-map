@@ -52,7 +52,7 @@ function withoutUpdateLog(text: string, logHeadings: string[]): string {
   const isLog = (line: string): RegExpExecArray | null => {
     const match = UPDATE_LOG_HEADING.exec(line);
     if (match) return match;
-    const heading = /^(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*$/.exec(line);
+    const heading = /^(#{1,6})[ \t]+(?![ \t])(.+(?:(?<![ \t#])|(?<=#)(?=[ \t]+#))|)[ \t]*(?:#+[ \t]*)?$/.exec(line);
     return heading && names.has(heading[2].trim().toLocaleLowerCase()) ? heading : null;
   };
   const lines = text.replace(/\r\n/g, "\n").split("\n"),
@@ -80,7 +80,9 @@ export function withoutLogSections(text: string): string {
   let skipping = 0;
   return lines
     .filter((line, index) => {
-      const heading = fenced[index] ? null : /^(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*\r?$/.exec(line);
+      const heading = fenced[index]
+        ? null
+        : /^(#{1,6})[ \t]+(?![ \t])(.+(?:(?<![ \t#])|(?<=#)(?=[ \t]+#))|)[ \t]*(?:#+[ \t]*)?\r?$/.exec(line);
       if (heading && (!skipping || heading[1].length <= skipping))
         skipping = UPDATE_LOG_HEADING.test(line) || isResearchNotesHeading(heading[2]) ? heading[1].length : 0;
       return !skipping || (!fenced[index] && /^\[\^[^\]]+\]:/.test(line));
@@ -96,7 +98,10 @@ function withoutListMarkers(text: string): string {
 function numbersOf(texts: string[], logHeadings: string[]): Set<string> {
   const out = new Set<string>();
   for (const text of texts) {
-    const body = withoutListMarkers(withoutUpdateLog(text, logHeadings)).replace(/!?\[\[[^\]]*\]\]/g, "");
+    const body = withoutListMarkers(withoutUpdateLog(text, logHeadings)).replace(
+      /(?:(?<!\[\[)!|(?<![![]))\[\[[^\]]*\]\]/g,
+      ""
+    );
     for (const token of noteNumbers(body)) out.add(normalNumber(token));
   }
   return out;
@@ -177,7 +182,7 @@ export function findingList(items: string[], none: string, limit = 30): string {
   return lines.join("\n");
 }
 
-const HEADING_ANY = /^(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*$/;
+const HEADING_ANY = /^(#{1,6})[ \t]+(?![ \t])(.+(?:(?<![ \t#])|(?<=#)(?=[ \t]+#))|)[ \t]*(?:#+[ \t]*)?$/;
 const KEPT_LOCALES: ContentLanguage[] = ["zh-TW", "zh-CN", "en"];
 const key = (value: string): string => value.trim().toLocaleLowerCase();
 
@@ -342,7 +347,7 @@ function addedLines(base: string, now: string): string[] {
 export function holdsKeptLines(detail: string): boolean {
   const titles = keptTitles();
   return detail.split("\n").some(line => {
-    const match = /^>[ \t]*\[!note\][ \t]*(.+)$/.exec(line.trim());
+    const match = /^>[ \t]*\[!note\][ \t]*((?![ \t]).+|.)$/.exec(line.trim());
     return !!match && titles.has(key(match[1]));
   });
 }
@@ -394,7 +399,8 @@ function inlineCode(text: string): string {
 }
 
 /** The definition text leaves out the `%%vam-src:…%%` comment after a source wikilink, so old and new formats compare alike. */
-const FOOTNOTE_DEFINITION = /^[ \t]*(?:>[ \t]*)*\[\^([^\]\s]+)\]:[ \t]*(.*?)(?:[ \t]*%%vam-src:[^%\n]*%%)?[ \t]*$/;
+const FOOTNOTE_DEFINITION =
+  /^[ \t]*(?:>[ \t]*)*\[\^([^\]\s]+)\]:[ \t]*(?![ \t])((?:|.*?(?<![ \t]))(?=[ \t]*%%vam-src:[^%\n]*%%[ \t]*$)|.*(?<![ \t])|)(?:[ \t]*%%vam-src:[^%\n]*%%)?[ \t]*$/;
 const FOOTNOTE_REF = /\[\^([^\]\s]+)\](?!\(|:)/g;
 
 /** The footnote definitions of a text outside code: id to the definition text. */
@@ -478,7 +484,7 @@ function quoteMissingLines(
         if (logLevel) return;
         // A quote this feature wrote earlier is taken as one quote again, without its title.
         text = line.replace(/^[ \t]*(?:>[ \t]*)+/, "").trim();
-        const callout = /^\[![\w-]+\][+-]?[ \t]*(.*)$/.exec(text);
+        const callout = /^\[![\w-]+\][+-]?[ \t]*(?![ \t])(.*)$/.exec(text);
         if (callout && titles.has(key(callout[1]))) return;
         // A footnote definition is quoted as its source text.
         const definition = FOOTNOTE_DEFINITION.exec(text);
@@ -517,7 +523,7 @@ function insertIntoSection(
   const code = fencedLines(lines);
   const sections: { at: number; index: number | undefined }[] = [];
   lines.forEach((line, at) => {
-    const match = code[at] ? null : /^###[ \t]+(.+?)[ \t]*$/.exec(line);
+    const match = code[at] ? null : /^###[ \t]+((?![ \t]).+(?<![ \t])|[ \t](?![ \t]))[ \t]*$/.exec(line);
     if (match) sections.push({ at, index: lookup.get(key(match[1])) });
   });
   const roleOf = (found: number | undefined): string | undefined =>
@@ -547,14 +553,15 @@ function insertIntoSection(
  * cell, a number) would leave a broken line behind.
  */
 export function withoutSentences(text: string, sentences: readonly string[]): string {
-  const bare = (part: string): string => squeezed(part).replace(/[。．.！!？?]+$/, "");
+  const bare = (part: string): string => squeezed(part).replace(/(?<![。．.！!？?])[。．.！!？?]+$/, "");
   const gone = new Set(sentences.map(bare).filter(Boolean));
   if (!gone.size) return text;
   return text
     .split(/(?<=[。！？])|(?<=[.!?])(?=\s)|(?=\n)/)
     .map(part => {
       const plain = part.replace(/^\s*(?:[-*+]|\d+\.)\s+/, "");
-      const out = gone.has(bare(plain)) || gone.has(bare(plain.replace(/!?\[[^\]\n]*\]\([^)\n]*\)/g, "")));
+      const out =
+        gone.has(bare(plain)) || gone.has(bare(plain.replace(/(?:(?<!\[)!|(?<![![]))\[[^\]\n]*\]\([^)\n]*\)/g, "")));
       // The line break before it stays: the lines around it are not run together.
       return out ? (part.startsWith("\n") ? "\n" : "") : part;
     })

@@ -38,9 +38,9 @@ const kindOfLabel = (text: string): Kind | undefined =>
   KINDS.find(kind => NOTE_LANGUAGES.some(language => normalized(labelIn(language, kind)) === normalized(text)));
 
 const BULLET = /^[-*+]\s+/;
-const SUFFIX = /\s*[（(](?:假設|assumption)[）)]\s*$/i;
+const SUFFIX = /(?<!\s)\s*[（(](?:假設|assumption)[）)]\s*$/i;
 const FIGURE = /^(.*)→\s*\[\[([^\]]+)\]\]\s*$/;
-const LINK = /\[\[([^\]]+)\]\]/;
+const LINK = /(?<!\[)\[\[([^\]]+)\]\]/;
 
 interface Item {
   index: number;
@@ -96,9 +96,10 @@ export interface ParsedPlanBlock {
 
 const colon = /[:：]/;
 /** A name with the colon inside the emphasis: `**Rate:** 5%` or `__Rate：__ 5%`. */
-const EMPHASISED = /^(\*\*|__)((?:(?!\1)[^:：])*?[^:：*_\s])[:：]\1\s*(.*)$/;
+const EMPHASISED = /^(\*\*|__)((?:(?!\1)[^:：])*?[^:：*_\s])[:：]\1\s*(?!\s)(.*)$/;
 /** The start of a written assumption line up to where its value begins (bullet, name, colon and the spaces after). */
-const LINE_HEAD = /^(\s*>?\s*(?:[-*+]\s+)?(?:(\*\*|__)(?:(?!\2)[^:：])*?[^:：*_\s][:：]\2|[^:：]*?[:：])\s*)/;
+const LINE_HEAD =
+  /^(?=[^:：]*[:：])(\s*>?\s*(?:[-*+]\s+)?(?:(\*\*|__)(?:(?!\2)[^:：])*?[^:：*_\s][:：]\2|[^:：]*?[:：])\s*)/;
 function parseAssumption(text: string): PlanAssumption | undefined {
   const emphasised = EMPHASISED.exec(text);
   const at = text.search(colon);
@@ -280,13 +281,13 @@ export const settingKey = (name: string): string =>
   name
     .normalize("NFKC")
     .replace(/\s+/g, "")
-    .replace(/^[*_`~]+|[*_`~]+$/g, "")
+    .replace(/^[*_`~]+|(?<![*_`~])[*_`~]+$/g, "")
     .toLowerCase();
 
 /** Text for one written line: cleaned, one line, and never the bare text of a label. */
 const lineText = (text: string): string => {
   const clean = cleanPlanField(text);
-  return /^\*\*.*\*\*$/.test(clean) ? clean.replace(/^\*+|\*+$/g, "").trim() : clean;
+  return /^\*\*.*\*\*$/.test(clean) ? clean.replace(/^\*+|(?<!\*)\*+$/g, "").trim() : clean;
 };
 
 /** The value of a setting as its written line reads back: written and read through the same functions as a stored line. */
@@ -368,7 +369,7 @@ export function settingEntries(
 /** A figure name as a line holds it and as it reads back: written and read through this one function, so they always match. */
 const figureName = (text: string): string => {
   const clean = cleanPlanField(text, 80);
-  return /^\*\*.*\*\*$/.test(clean) ? cleanPlanField(clean.replace(/^\*+|\*+$/g, ""), 80) : clean;
+  return /^\*\*.*\*\*$/.test(clean) ? cleanPlanField(clean.replace(/^\*+|(?<!\*)\*+$/g, ""), 80) : clean;
 };
 
 /**

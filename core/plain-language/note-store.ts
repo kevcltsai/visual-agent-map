@@ -59,14 +59,14 @@ export function readPlain(content: string, tab: string): PlainStored | undefined
 }
 
 /** The line ending a text closes with. */
-const lastEol = (text: string): string => /(\r?\n)(?:\r?\n)*$/.exec(text)?.[1] ?? "\n";
+const lastEol = (text: string): string => /(?<!\n)(\r?\n)(?:\r?\n)*$/.exec(text)?.[1] ?? "\n";
 
 /** The note with this tab's section taken out (and the blank lines it left). */
 function withoutSection(content: string, tab: string, part: PlainPart = "plain"): string {
   const bounds = sectionBounds(content, tab, part);
   if (!bounds) return content;
   const eol = lastEol(content.slice(0, bounds.from));
-  const head = content.slice(0, bounds.from).replace(/(?:\r?\n)+$/, "");
+  const head = content.slice(0, bounds.from).replace(/(?<!\n)(?:\r?\n)+$/, "");
   const tail = content.slice(bounds.to).replace(/^(?:\r?\n)+/, "");
   return tail ? `${head}${eol}${eol}${tail}` : `${head}${eol}`;
 }
@@ -76,7 +76,7 @@ const safePreview = (preview: string): string =>
   preview
     .replace(/<!--/g, "<\u200b!--")
     .replace(/^## /gm, "### ")
-    .replace(/^(\s*>\s*)\[!/gm, "$1\\[!")
+    .replace(/^(?<!^\s+?)(\s*>\s*)\[!/gm, "$1\\[!")
     .trim();
 
 /** The note with a section added at the end of its text, before the list of references. */
@@ -84,7 +84,7 @@ function withBlock(content: string, block: string): string {
   const reference = content.indexOf(REFERENCE_START);
   const before = reference < 0 ? content : content.slice(0, reference);
   const eol = lastEol(before);
-  const head = `${before.replace(/(?:\r?\n)+$/, "")}${eol}${eol}${block}${eol}`;
+  const head = `${before.replace(/(?<!\n)(?:\r?\n)+$/, "")}${eol}${eol}${block}${eol}`;
   return reference < 0 ? head : `${head}${eol}${content.slice(reference)}`;
 }
 

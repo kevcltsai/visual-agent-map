@@ -63,4 +63,4 @@ export function reportMessage(
 
 /** Good enough to answer to; an empty field is fine, as the address is optional. */
 export const isAddress = (text: string): boolean =>
-  !text.trim() || /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(text.trim());
+  !text.trim() || /^[^\s@,;<>"]+@[^\s@,;<>"][^\s@,;<>".]*\.[^\s@,;<>"]+$/.test(text.trim());

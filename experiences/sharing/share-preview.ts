@@ -13,7 +13,7 @@ export interface PreviewCover {
 /** Twice the widest a preview is drawn at the standard size: sharp on a fine screen, small in the file. */
 export const PREVIEW_COVER_EDGE = 640;
 const ASSET = "vam-asset:";
-const PICTURE = /(<img\b[^>]*?\ssrc=")([^"]*)("[^>]*>)/g;
+const PICTURE = /(<img\b(?<!<img\b[^>]*?<img)[^>]*?\ssrc=")([^"]*)("[^>]*>)/g;
 
 const SUMMARY_END = "vam-summary-end";
 /**

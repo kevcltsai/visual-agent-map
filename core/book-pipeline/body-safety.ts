@@ -2,6 +2,7 @@
  * The safety rules for a chapter body that holds model or web text: cleaning (tags, links, pictures), the public-address rule and
  * the exit checks run before a write. Pure string functions.
  */
+import { lineCodeSpans } from "../code-spans";
 import { safeHref as safeLinkHref } from "./proof";
 import { escapeMarkdownText, unescapeMarkdownText } from "./text";
 import { residualMarkerLines } from "./image-slots";
@@ -61,10 +62,7 @@ export function holdProofLines(
  * `http:`, a doubled entity) does not match and stays plain text for the cleaning that follows.
  */
 const ANCHOR =
-  /(?:<|&lt;)a[ \t]+href=(?:"|&quot;)([^"<>\n]*?)(?:"|&quot;)[ \t]*(?:>|&gt;)([^<>\n]*?)(?:<|&lt;)\/a[ \t]*(?:>|&gt;)/gi;
-/** The inline code spans of a line (a backtick run to the same run), as start and end. */
-const codeSpans = (line: string): Array<[number, number]> =>
-  [...line.matchAll(/(`+)(?!`).+?(?<!`)\1(?!`)/g)].map(m => [m.index, m.index + m[0].length]);
+  /(?:<|&lt;)a[ \t]+href=(?:"|&quot;)(?<!(?:<|&lt;)a[ \t]+href=(?:"|&quot;)(?:(?!&lt;\/a[ \t]*&gt;)[^"<>\n])*?(?:<|&lt;)a[ \t]+href=(?:"|&quot;))([^"<>\n]*?)(?:"|&quot;)[ \t]*(?:>|&gt;)([^<>\n]*?)(?:<|&lt;)\/a[ \t]*(?:>|&gt;)/gi;
 /** A link whose text is in double brackets, `[[text]](https://…)` (a note link to Obsidian): the address has no space, `<`, `>` or quote, one level of parentheses at most. */
 const DOUBLE_BRACKET_LINK = /\[\[([^[\]\n]+)\]\]\((https:\/\/(?:[^()\s<>"]|\([^()\s<>"]*\))+)\)/gi;
 /** An https address in angle brackets (`<https://…>`), not the target of a link (`](<…>)`) or a definition (`]: <…>`) and not escaped. */
@@ -84,7 +82,7 @@ export function convertSourceAnchors(content: string): string {
       .map((line, index) => {
         if (fenced[index]) return line;
         // Inline code spans (a backtick run to the same run) are shown as written, so an anchor inside one stays.
-        const spans = codeSpans(line);
+        const spans = lineCodeSpans(line);
         const anchored = line.replace(
           ANCHOR,
           (whole: string, rawHref: string, rawText: string, offset: number, all: string) => {
@@ -102,7 +100,7 @@ export function convertSourceAnchors(content: string): string {
             return `${before === "!" || before === "\\" ? " " : ""}[${text}](${href})`;
           }
         );
-        const shown = codeSpans(anchored);
+        const shown = lineCodeSpans(anchored);
         const linked = anchored.replace(
           DOUBLE_BRACKET_LINK,
           (whole: string, rawText: string, rawHref: string, offset: number, all: string) => {
@@ -113,7 +111,7 @@ export function convertSourceAnchors(content: string): string {
             return href && text ? `[${text}](${href})` : whole;
           }
         );
-        const after = codeSpans(linked);
+        const after = lineCodeSpans(linked);
         return linked.replace(AUTOLINK, (whole: string, raw: string, offset: number, all: string) => {
           if (after.some(([from, to]) => offset >= from && offset < to)) return whole;
           const prefix = all.slice(0, offset);

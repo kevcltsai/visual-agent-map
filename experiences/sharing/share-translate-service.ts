@@ -373,7 +373,7 @@ const dropSanitizerLinkAttributes = (root: Element): void => {
   }
 };
 
-const flatten = (text: string): string => text.replace(/\s*[\r\n]+\s*/g, " ").trim();
+const flatten = (text: string): string => text.replace(/(?:(?<!\s)\s+)?[\r\n]\s*/g, " ").trim();
 
 /**
  * Translates a map's share text into other languages (D-2026-10-116). One run goes language by language; inside a

@@ -389,7 +389,7 @@ const blocksOf = (source: string): ((key: string) => string) => {
       .split(/^\[([a-z-]+)\]\n/m)
       .slice(1)
       .reduce<[string, string][]>(
-        (all, part, at, parts) => (at % 2 ? all : [...all, [part, parts[at + 1].replace(/\n+$/, "")]]),
+        (all, part, at, parts) => (at % 2 ? all : [...all, [part, parts[at + 1].replace(/(?<!\n)\n+$/, "")]]),
         []
       )
   );

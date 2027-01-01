@@ -25,8 +25,8 @@ function words(text: string): string {
   const own = text.includes("> [!") ? withoutHiddenCallouts(withoutEarlierText(text).split(/\r?\n/)).join("\n") : text;
   return own
     .replace(/\[\[[^\]|]*/g, "[[")
-    .replace(/\]\((?!https?:)[^)\s]*\.md[^)\s]*\)/g, "]()")
-    .replace(/\s*\n\s*/g, "\n")
+    .replace(/\]\((?!https?:)(?=[^)\s]*\))[^)\s]*\.md[^)\s]*\)/g, "]()")
+    .replace(/(?:(?<!\s)\s+)?\n\s*/g, "\n")
     .trim();
 }
 const textHash = (note: Text): string => `v1:${contentHash(`${words(note.summary)}\n${words(note.detail)}`)}`;

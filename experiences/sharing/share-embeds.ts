@@ -6,7 +6,7 @@
 import { classifyShareTarget, markdownCodeRanges, normalizeNewlines, stripComments } from "./share-code";
 
 const FRONTMATTER = /^---[ \t]*\n[\s\S]*?\n(?:---|\.\.\.)[ \t]*(?:\n|$)/;
-const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
+const HEADING = /^ {0,3}(#{1,6})[ \t]+(?![ \t])(.+(?<![ \t])(?=[ \t]+#+[ \t]*$)|.*(?<![ \t])|)(?:[ \t]+#+)?[ \t]*$/;
 const BLOCK_ID = /(?:^|[ \t])\^([A-Za-z0-9-]+)[ \t]*$/;
 const sameHeading = (a: string, b: string): boolean =>
   a.replace(/\s+/g, " ").trim().toLowerCase() === b.replace(/\s+/g, " ").trim().toLowerCase();
@@ -144,7 +144,7 @@ export function anchorEmbeddedFiles(content: string, resolve: (ref: string) => s
         ref = decode(
           (src ?? "")
             .trim()
-            .replace(/\s+"[^"]*"$/, "")
+            .replace(/(?<!\s)\s+"[^"]*"$/, "")
             .replace(/^<|>$/g, "")
         );
         label = (alt ?? "").trim();

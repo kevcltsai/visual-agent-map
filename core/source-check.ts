@@ -6,6 +6,7 @@
  */
 import { nothingNewSentences } from "../ai/section-locale";
 import { translateNote, type ContentLanguage } from "../i18n";
+import { lastCitation } from "./last-citation";
 import { linkSafeSentences } from "./number-coverage";
 import { passageUrl, siteOf, sourceQuoteMark, surroundings } from "./source-quotes";
 import { asksUser } from "./note-labels";
@@ -36,7 +37,7 @@ export interface CitedSentence {
 export const CITED_MAX = 150;
 
 export const TABLE = /^[\s>]*\|/;
-export const RULE = /^[\s>]*\|?[\s:|-]*-[\s:|-]*$/;
+export const RULE = /^(?=[^-]*-)[\s>]*(?:[:|-][\s:|-]*)?$/;
 export const PREFIX = /^[\s>]*(?:[-*+]\s+|\d+[.)]\s+)?(?:\[!\w+\][+-]?\s*)?/;
 const CITATIONS = String.raw`(?:\s*(?:\[[^\]\n]*\]\((?:[^()\n]|\([^()\n]*\))*\)|<a\b[^>\n]*>.*?<\/a>|\[\^[^\]\n]+\]))+`;
 const LEADING_CITATION = new RegExp(`^${CITATIONS}`);
@@ -53,13 +54,13 @@ export const isSourceLine = (line: string): boolean => {
   return SOURCE_LINE.test(line) && said.length <= SOURCE_LINE_MAX && !/\d/.test(said);
 };
 
-export const LAST_CITATION = new RegExp(`${CITATIONS}([。.！!？?；;]?)\\s*$`);
+const withoutLastCitation = (text: string): string => {
+  const cited = lastCitation(text);
+  return cited ? text.slice(0, cited.index) + cited.mark : text;
+};
 /** The sentence as a list names it: without the names of the sources at its end, a row without its outer bars. It still stands so in the note. */
 export const namedAs = (raw: string): string =>
-  raw
-    .replace(/^[\s>]*\|\s*|\s*\|\s*$/g, "")
-    .replace(LAST_CITATION, "$1")
-    .trim();
+  withoutLastCitation(raw.replace(/^[\s>]*\|\s*|(?:(?<!\s)\s+)?\|\s*$/g, "")).trim();
 
 export const bare = (text: string): string =>
   asRead(text.replace(/%%vam-[^%\n]*%%/g, "").replace(ALL_CITATIONS, ""))
@@ -278,7 +279,7 @@ export function linkPassages(text: string, backed: readonly Backed[], language: 
     const next = !said
       ? linked
       : row
-        ? linked.replace(/(\s*\|\s*)$/, `${said.replace(/\$/g, "$$$$")}$1`)
+        ? linked.replace(/((?<!\s)\s*\|\s*)$/, `${said.replace(/\$/g, "$$$$")}$1`)
         : `${linked}${said}`;
     lines[at] = lines[at].replace(sentence.raw, () => next);
   }

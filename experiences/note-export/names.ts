@@ -8,12 +8,12 @@ function wholeName(title: string): string {
   const name = title
     .normalize("NFC")
     .replace(/[\\/]/g, "／")
-    .replace(/\s*:\s*/g, "：")
+    .replace(/(?:(?<!\s)\s+)?:\s*/g, "：")
     .replace(/\?/g, "？")
     // eslint-disable-next-line no-control-regex -- a control character is what no file name may hold
     .replace(/[*"<>|#^[\]\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\ufeff]/g, " ")
     .replace(/\s+/g, " ")
-    .replace(/^[.\s]+|[.\s]+$/g, "");
+    .replace(/^[.\s]+|(?<![.\s])[.\s]+$/g, "");
   return RESERVED.test(name) ? `${name} -` : name;
 }
 /** True when a file name is too short for this title: the note then says the whole of it. */
@@ -26,7 +26,7 @@ export function fileName(title: string): string {
   let size = 0;
   for (const char of name) {
     size += encoder.encode(char).length;
-    if (size > MOST_BYTES) return kept.replace(/[.\s]+$/, "");
+    if (size > MOST_BYTES) return kept.replace(/(?<![.\s])[.\s]+$/, "");
     kept += char;
   }
   return kept;

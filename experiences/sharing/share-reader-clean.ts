@@ -10,10 +10,10 @@ import { fencedLines } from "../../core/book-pipeline/note-sections";
 import { asksUser } from "../../core/note-labels";
 import { withoutSourceQuotes } from "../../core/source-quotes";
 
-const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
+const HEADING = /^ {0,3}(#{1,6})[ \t]+(?![ \t])(.+(?<![ \t])(?=[ \t]+#+[ \t]*$)|.*(?<![ \t])|)(?:[ \t]+#+)?[ \t]*$/;
 const DIAGRAM_LEAD = /(?:示意圖｜|示意图｜|Diagram \| )/;
 const PRODUCTION_NOTE =
-  /[ \t]*(?:（依本章[內内]文整理，非史料原[圖图]）|\(drawn from this chapter's text, not a source image\))/;
+  /(?<![ \t])[ \t]*(?:（依本章[內内]文整理，非史料原[圖图]）|\(drawn from this chapter's text, not a source image\))/;
 
 export function cleanBookForReader(markdown: string): string {
   const lines = withoutSourceQuotes(markdown).split("\n");

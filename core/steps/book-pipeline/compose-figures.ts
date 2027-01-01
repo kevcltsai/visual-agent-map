@@ -1,6 +1,7 @@
 import type { AdmissionContext } from "../../admission";
 import type { AiCalls } from "../../ai-calls";
 import { chapterLength, type LengthUnit } from "../../book-pipeline/settings";
+import { withoutLineCode } from "../../code-spans";
 import { noteNumbers, numberTokens, linksOf } from "../../evidence-tokens";
 import { neutralizeAiMarkdown } from "../../../ai/markdown-neutralize";
 import { textOnlyCall } from "./run";
@@ -67,9 +68,9 @@ const SECTION_SHOWN_MAX = 6000;
 const TEXT_MAX = SECTION_SHOWN_MAX;
 const MAX_BLOCKS = 24;
 
-const MARKER = /〔圖位\s*(\d+)[^〕]*〕/g;
+const MARKER = /〔圖位\s*(\d+)(?!\d)[^〕]*〕/g;
 // A closing sequence of #s counts only after a space (`### Title ##`); `### C#` ends in the name.
-const HEADING = /^###(?!#)\s+(.+?)(?:\s+#+)?\s*$/;
+const HEADING = /^###(?!#)\s+(\S(?:.*\S)?(?=\s+#+\s*$)|\S(?:.*\S)?|.(?=[\n\r\u2028\u2029]*$))(?:\s+#+)?\s*$/;
 const FENCE = /^\s*(`{3,}|~{3,})/;
 
 /**
@@ -112,7 +113,7 @@ export function splitDraft(draft: string): DraftSection[] {
 const HEADING_LINE = /^ {0,3}#{1,3}(?!#)\s+\S/;
 /** A link reference definition (`[label]: address`, its title maybe on the next line); a footnote definition (`[^n]:`) is another thing. */
 const LINK_DEFINITION = /^ {0,3}\[(?!\^)[^\]\n]+\]:/;
-const CALLOUT_LINE = /^\s*>\s*\[!/m;
+const CALLOUT_LINE = /^(?<!^\s+?)\s*>\s*\[!/m;
 
 /**
  * The sections that may be composed: the model sees the whole section and a block replaces all of it, so a section is left out
@@ -443,7 +444,7 @@ export function footnoteDefinitions(text: string): string[] {
 }
 
 /** A source mark in running text: a footnote (`[^n]`) or a number of the source list (`[4]`), not a link's words. */
-const SOURCE_MARK = /\[\^[^\]\s]+\]|(?<!\[)\[[1-9]\d?\](?![(:\]]|\[(?!\^|\d{1,2}\]))/g;
+const SOURCE_MARK = /(?<!\[\^)\[\^[^\]\s]+\]|(?<!\[)\[[1-9]\d?\](?![(:\]]|\[(?!\^|\d{1,2}\]))/g;
 const sourceMarks = (text: string): string[] => text.match(SOURCE_MARK) ?? [];
 
 /**
@@ -461,13 +462,15 @@ function withSourceMarks(text: string, raw: string): string {
       else if (open === fence) open = "";
       return false;
     })
-    .map(line => line.replace(FOOTNOTE_DEFINITION, "").replace(/(`+)(?!`).+?(?<!`)\1(?!`)/g, ""))
+    .map(line => withoutLineCode(line.replace(FOOTNOTE_DEFINITION, "")))
     .join("\n");
   const kept = new Set(sourceMarks(text));
   const lost = [...new Set(sourceMarks(cited))].filter(mark => !kept.has(mark)).join("");
   if (!lost) return text;
   // After a table or a code block a mark on the last line would break it.
-  return /(?:\||`{3,}|~{3,})\s*$/.test(text) ? `${text}\n\n${lost}` : `${text}${text.endsWith("!") ? " " : ""}${lost}`;
+  return /(?:\||(?<!`)`{3,}|(?<!~)~{3,})\s*$/.test(text)
+    ? `${text}\n\n${lost}`
+    : `${text}${text.endsWith("!") ? " " : ""}${lost}`;
 }
 
 /** The assembled chapter: the draft's own heading (when it has one), the figure's marker and the text, section by section in the draft's order; a section with no block keeps its draft text, keeping only the markers of slots no block took; a section with a block keeps, after its text, the markers of the slots in `photos` that no block took. The footnote definitions of a section a block replaced are not lost: they follow at the end (one the chapter already has stays once). */

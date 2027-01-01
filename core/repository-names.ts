@@ -31,7 +31,7 @@ export function safeName(title: string): string {
       cut += part;
     }
   }
-  return cut.replace(/[\s.]+$/, "") || tNote("note.untitled_topic");
+  return cut.replace(/(?<![\s.])[\s.]+$/, "") || tNote("note.untitled_topic");
 }
 
 /** Case- and form-insensitive name used to detect a collision on a case-insensitive file system. */

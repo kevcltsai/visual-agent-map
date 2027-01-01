@@ -120,7 +120,8 @@ export async function runCrossProof(aiCalls: AiCalls, request: CrossProofRequest
 }
 
 // Links, pictures and footnote marks: a fix keeps every one of them.
-const KEPT = /!?\[\[[^\]\n]*\]\]|!?\[[^\]\n]*\]\([^)\n]*\)|\[\^[^\]\n]+\]|https?:\/\/[^\s<>)\]]+/g;
+const KEPT =
+  /(?:(?<!\[\[)!|(?<![![]))\[\[[^\]\n]*\]\]|(?:(?<!\[)!|(?<![![]))\[[^\]\n]*\]\([^)\n]*\)|\[\^[^\]\n]+\]|https?:\/\/[^\s<>)\]]+/g;
 /** A link a fix may add: plain words, then the address alone. Nothing in the words can be read as Markdown, HTML, code or a second address. */
 const NEW_LINK =
   /^\[([\p{L}\p{N}\p{M} ,.:;?'’"&+\-–—，、。：；？・·「」『』《》〈〉（）]{1,120})\]\((https?:\/\/[^\s()<>]+)\)$/u;
@@ -147,7 +148,7 @@ const ZH_WORDS =
 export const zhAmounts = (value: string): string[] => value.replace(ZH_WORDS, "·").match(ZH_AMOUNT) ?? [];
 
 const percentsIn = (value: string): number[] =>
-  [...value.matchAll(/(\d[\d,]*(?:\.\d+)?)\s?[%％]/g)].map(match => Number(match[1].replace(/,/g, "")));
+  [...value.matchAll(/(?<!\d,*)(\d[\d,]*(?:\.\d+)?)\s?[%％]/g)].map(match => Number(match[1].replace(/,/g, "")));
 
 /** Amounts below ten thousand written with 萬 ("0.28萬"), each with half of its last digit: {@link roundsTo} knows only the larger ones. */
 const smallScaled = (value: string): Map<number, number> =>
@@ -299,7 +300,9 @@ const amountsOf = (note: NoteText): Set<string> => noteAmounts(`${note.summary}\
  * the result of that; a condition anywhere else is part of the value.
  */
 const figureAmounts = (figure: Pick<CrossFigure, "value">): string[] => {
-  const result = amountsIn(figure.value.split(/(?<=[。.]\s*)(?:條件|条件|conditions?)\s*[:：]/i)[0]);
+  const result = amountsIn(
+    figure.value.split(/(?:條件|条件|conditions?)(?<=[。.]\s*(?:條件|条件|conditions?))\s*[:：]/i)[0]
+  );
   return result.length ? result : amountsIn(figure.value);
 };
 

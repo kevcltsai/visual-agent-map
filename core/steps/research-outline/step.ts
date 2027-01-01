@@ -120,7 +120,7 @@ function previewWithout(preview: string, said: readonly string[]): string {
   const repeated = new Set(said.flatMap(text => [text, ...sentencesOf(text)]).map(bare));
   return preview
     .replace(/\r\n?/g, "\n")
-    .replace(/^ {0,3}(`{3,}|~{3,})[\s\S]*?^ {0,3}\1[ \t]*$/gm, "")
+    .replace(/^ {0,3}(?=(?:`{3}|~{3})[\s\S]*?^ {0,3}(?:`{3,}|~{3,})[ \t]*$)(`{3,}|~{3,})[\s\S]*?^ {0,3}\1[ \t]*$/gm, "")
     .split("\n")
     .map(line => {
       if (!line.trim() || line.includes("|")) return line;

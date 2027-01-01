@@ -224,7 +224,7 @@ export function detachLinks(
     if (stays[index]) return line;
     let out = eachUrl(line, markers, (url, isMarked, match, tail) => {
       if (keep(urlKeysOf(url))) return hold(match) + tail;
-      const address = url.replace(/>+$/, "");
+      const address = url.replace(/(?<!>)>+$/, "");
       let title = "";
       if (match.startsWith("[")) title = /^\[((?:[^[\]\n]|\[[^[\]\n]*\])*)\]\(/.exec(match)?.[1] ?? "";
       else if (/^<a[\s>]/i.test(match)) title = match.replace(/^<a\b[^>]*>/i, "").replace(/<\/a\s*>$/i, "");
@@ -235,7 +235,7 @@ export function detachLinks(
       return `\uE000${titles.length - 1}\uE001${isMarked ? "\uE002" : ""}${tail}`;
     });
     for (const marker of markers) out = out.split(`\uE002 ${marker}`).join("").split(`\uE002${marker}`).join("");
-    return out.replace(/\uE002/g, "").replace(/`[^`]*`|!?\[\[[^\]]*\]\]/g, hold);
+    return out.replace(/\uE002/g, "").replace(/`[^`]*`|(?:(?<!\[\[)!|(?<![![]))\[\[[^\]]*\]\]/g, hold);
   });
   if (!links.length) return { text, links };
 
@@ -244,12 +244,12 @@ export function detachLinks(
   let inSources = false;
   const out = marked.map((line, index) => {
     // The heading counts also when the earlier note had the same one.
-    const heading = code[index] ? null : /^###[ \t]+(.+?)[ \t]*$/.exec(line);
+    const heading = code[index] ? null : /^###[ \t]+((?![ \t]).+(?<![ \t])|[ \t](?![ \t]))[ \t]*$/.exec(line);
     if (heading) inSources = sourceNames.has(heading[1].toLocaleLowerCase());
     if (stays[index]) return line;
     const own = inSources && !heading ? sourcesLine(line, titles) : line;
     if (own === undefined) return undefined;
-    const note = /^[ \t]*\[\^([^\]\s]+)\]:[ \t]*(.*)$/.exec(own);
+    const note = /^[ \t]*\[\^([^\]\s]+)\]:[ \t]*(?![ \t])(.*)$/.exec(own);
     if (note && CITES.test(note[2].replace(/[。.]$/, "").trim())) {
       notes.add(note[1]);
       return undefined;

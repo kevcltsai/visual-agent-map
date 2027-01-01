@@ -84,5 +84,7 @@ export function withLegacyRegionHeld(content: string, rewrite: (text: string) =>
   const stop = end + LEGACY_REGION_END.length;
   const region = content.slice(start, stop);
   const result = rewrite(content.slice(0, start) + HELD + content.slice(stop));
-  return result.includes(HELD) ? result.replace(HELD, () => region) : `${result.replace(/\n*$/, "\n")}\n${region}\n`;
+  return result.includes(HELD)
+    ? result.replace(HELD, () => region)
+    : `${result.replace(/(?<!\n)\n*$/, "\n")}\n${region}\n`;
 }

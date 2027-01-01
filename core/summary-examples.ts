@@ -15,7 +15,7 @@ const WIDE = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7a3]/;
 
 /** The text closed as a sentence of its own, without the comma that joined it to the next part. */
 const closed = (text: string): string => {
-  const bare = text.trim().replace(/[，、：；,:;—\s]+$/, "");
+  const bare = text.trim().replace(/(?<![，、：；,:;—\s])[，、：；,:;—\s]+$/, "");
   if (!bare || /[。！？!?….」』”"]$/.test(bare)) return bare;
   return `${bare}${WIDE.test(bare) ? "。" : "."}`;
 };

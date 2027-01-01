@@ -27,7 +27,7 @@ export function sniffRasterMime(buffer: ArrayBuffer): "image/png" | "image/jpeg"
   return null;
 }
 
-const WEB_IMG = /<img\b[^>]*?\ssrc="(https:\/\/[^"]+)"[^>]*>/g;
+const WEB_IMG = /<img\b(?<!<img\b[^>]*?<img)[^>]*?\ssrc="(https:\/\/[^"]+)"[^>]*>/g;
 
 /** The address an attribute value stands for (the serializer escapes `&` and `"`). */
 export const webImageAddress = (attribute: string): string =>

@@ -12,6 +12,7 @@
  */
 import { fencedLines } from "../ai/markdown-blocks";
 import { type ContentLanguage } from "../i18n";
+import { withCommas } from "./plain-trim";
 import { amountsIn, amountsWithStep, headerUnit } from "./evidence-tokens";
 import { DEFINITION } from "./steps/research-proof/citations";
 import { webUrlKey, webUrlsIn } from "./web-sources";
@@ -53,7 +54,7 @@ function chineseDecimal(text: string): number {
 /** A run like 6千5百, 三萬五千 or 十二 as one plain number; a run that only looks like one (十分, 萬一, 統一) is left as written. */
 function plainRun(run: string, next: string | undefined): string {
   const lead = run.match(/^[.,]*/)?.[0] ?? "";
-  const body = run.slice(lead.length).replace(/[.,]+$/, "");
+  const body = run.slice(lead.length).replace(/(?<![.,])[.,]+$/, "");
   const tail = run.slice(lead.length + body.length);
   const chinese =
     new RegExp(`^[${CN_DIGIT}十]`).test(body) &&
@@ -113,7 +114,7 @@ export function spelled(text: string): string {
       )
       .replace(new RegExp(`百分之\\s*(${CN_NUMBER})`, "g"), (_all, n: string) => `${chineseDecimal(n)}%`)
       .replace(
-        /([一二兩两三四五六七八九]|\d+(?:\.\d+)?)\s*成(?:\s*([一二三四五六七八九]))?/g,
+        /([一二兩两三四五六七八九]|(?<!\d)\d+(?:\.\d+)?)\s*成(?:\s*([一二三四五六七八九]))?/g,
         (_all, n: string, m: string | undefined) => `${(DIGITS[n] ?? Number(n)) * 10 + (m ? DIGITS[m] : 0)}%`
       )
       .replace(/一半/g, "50%")
@@ -187,10 +188,10 @@ export function holds(amounts: ReadonlySet<string>, note: Written): boolean {
 const WHEN: RegExp[] = [
   /(?<![\d.,])\d{4}\s*[-/]\s*\d{1,2}(?:\s*[-/]\s*\d{1,2})?(?![\d.,%])/g,
   /民[國国]\s*\d+(?:\s*年)?/g,
-  /\d+\s*年(?![薪租費费收均])/g,
+  /(?<!\d)\d+\s*年(?![薪租費费收均])/g,
   /\d{1,2}\s*月(?![租薪費费收均])/g,
   /(?<![\d.,])\d{1,2}\s*[日號号](?![均租圓圆元円幣币])/g,
-  /\d+\s*個\s*月|\d+\s*个\s*月/g,
+  /(?<!\d)\d+\s*(?:個|个)\s*月/g,
   /\d{1,2}\s*(?:小時|小时|時|时)(?!間|间)/g,
   /第\s*\d+\s*[季期]/g,
   /(?<![\d,.])(?:19|20)\d{2}(?![\d,]|\.\d|\s*(?:元|坪|輛|辆|人|件|%|萬|万|億|亿|筆|笔|戶|户|間|间|家|台|公尺|平方|點|点))/g
@@ -216,7 +217,7 @@ export function sentencesOf(line: string): string[] {
 }
 
 const TABLE_ROW = /^[\s>]*\|/;
-const TABLE_RULE = /^[\s>]*\|?[\s:|-]*-[\s:|-]*$/;
+const TABLE_RULE = /^(?=[^-]*-)[\s>]*(?:[:|-][\s:|-]*)?$/;
 const CELL_BAR = /(?<!\\)\|/;
 
 /**
@@ -226,7 +227,7 @@ const CELL_BAR = /(?<!\\)\|/;
 function inUnit(cell: string, unit: string, alts: Map<string, Written>): string {
   // A citation (footnote mark, link, address) is no number of the cell.
   return cell
-    .split(/(\[[^\]\n]*\]\([^)\n]*\)|\[\^[^\]\n]+\]|https?:\/\/[^\s<>)\]]+)/)
+    .split(/((?<!\[)\[[^\]\n]*\]\([^)\n]*\)|\[\^[^\]\n]+\]|https?:\/\/[^\s<>)\]]+)/)
     .map((piece, at) =>
       at % 2
         ? piece
@@ -303,7 +304,7 @@ function citingSentences(bare: string, byLabel: ReadonlyMap<string, string[]>): 
           : found;
       const cites: string[][] = [];
       const marked = sentence.replace(
-        /\[([^\]\n]*)\]\(([^)\n]*)\)|\[\^([^\]\n]+)\]|https?:\/\/[^\s<>)\]]+/g,
+        /(?<!\[)\[([^\]\n]*)\]\(([^)\n]*)\)|\[\^([^\]\n]+)\]|https?:\/\/[^\s<>)\]]+/g,
         (all, text: string | undefined, target: string | undefined, mark: string | undefined) => {
           const keys = mark !== undefined ? (byLabel.get(label(mark)) ?? []) : webUrlsIn(target ?? all).map(webUrlKey);
           cites.push(keys);
@@ -350,7 +351,7 @@ function citingSentences(bare: string, byLabel: ReadonlyMap<string, string[]>): 
 /** A number as the reader writes it: 8000 as 8,000. */
 const shown = (amount: string): string => {
   const [whole, fraction] = amount.split(".");
-  return /^\d{4,}$/.test(whole) ? `${whole.replace(/\B(?=(\d{3})+$)/g, ",")}${fraction ? `.${fraction}` : ""}` : amount;
+  return /^\d{4,}$/.test(whole) ? `${withCommas(whole)}${fraction ? `.${fraction}` : ""}` : amount;
 };
 
 /**
@@ -391,7 +392,7 @@ export function markNumberGaps(
     if (!heldByQuotes.has(key)) {
       const lines = (quotes.get(key) ?? []).filter(line => !isNumberGapLine(line));
       const text = lines
-        .map(line => line.replace(/%%vam-q:[^%]*%%/g, " ").replace(/\[[^\]\n]*\]\([^)\n]*\)/g, " "))
+        .map(line => line.replace(/%%vam-q:[^%]*%%/g, " ").replace(/(?<!\[)\[[^\]\n]*\]\([^)\n]*\)/g, " "))
         .join("\n");
       heldByQuotes.set(key, text.trim() ? pageAmountsOf(text) : undefined);
     }

@@ -250,7 +250,7 @@ export function appendProofRecord(
 ): { text: string; appended: boolean } {
   if (findProofRecord(notes, key)) return { text: notes, appended: false };
   const entry = composeProofRecord(key, result);
-  const base = notes.replace(/\s+$/, "");
+  const base = notes.trimEnd();
   return { text: base ? `${base}\n\n${entry}\n` : `${entry}\n`, appended: true };
 }
 

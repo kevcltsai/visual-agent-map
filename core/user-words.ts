@@ -66,8 +66,8 @@ export interface WordsUnit {
 }
 
 const TABLE_ROW = /^\s*\|/;
-const TABLE_RULE = /^\s*\|?[\s:|-]*-[\s:|-]*\|?\s*$/;
-const HEADING = /^\s*(#{1,6})\s+(.*?)\s*#*\s*$/;
+const TABLE_RULE = /^(?=[^-]*-)[\s:|-]*$/;
+const HEADING = /^\s*(#{1,6})\s+(?!\s)(.+(?:(?<![\s#])|(?<=#)(?=\s+#))|)\s*(?:#+\s*)?$/;
 const FOOTNOTE = /^\s*\[\^[^\]\s]+\]:/;
 const FENCE = /^\s*(`{3,}|~{3,})/;
 const IMAGE_LINE = /^\s*(?:[-*+]\s+)?!(?:\[\[[^\]\n]+\]\]|\[[^\]\n]*\]\([^\n]+\))\s*$/;
@@ -78,10 +78,10 @@ const COMMENT = /%%(?!\s*vam-|備註#)([^%\n]+)%%/g;
 const HTML_COMMENT = /<!--(?!\s*(?:vam-|book-|visual-agent-map|aim-open-items))(.*?)-->/g;
 /** The first line of a comment or a formula of several lines. */
 const SPREAD = /^\s*(%%|\$\$)(?!\s*vam-|備註#)(?!.*\1)/;
-const LINK = /!?(?:\[\[[^\]\n]*\]\]|\[[^\]\n]*\]\((?:[^()\n]|\([^()\n]*\))*\))/g;
-const TARGET = /\[\[([^\]|\n]+)[^\]\n]*\]\]|\]\(<?([^)>\s]+)/g;
+const LINK = /(?:(?<!\[\[)!|(?<![![]))\[\[[^\]\n]*\]\]|(?<!\[)!?\[[^\]\n]*\]\((?:[^()\n]|\([^()\n]*\))*\)/g;
+const TARGET = /(?<!\[)\[\[([^\]|\n]+)(?:\|[^\]\n]*)?\]\]|\]\(<?([^)>\s]+)/g;
 /** A card linked by its name alone. */
-const BARE_LINK = /\[\[([^\]|\n]*)\]\]/g;
+const BARE_LINK = /(?<!\[)\[\[([^\]|\n]*)\]\]/g;
 const URL = /https?:\/\/[^\s<>）)\]]+/g;
 
 /** The words of a text as they are compared, so that formatting, renumbered sources and renamed cards are no change of the words. */
@@ -89,10 +89,10 @@ export function comparedWords(text: string): string {
   const plain = text
     .replace(/%%[^%\n]*%%|<!--.*?-->/g, "")
     .replace(/\[\^[^\]\n]+\]/g, "")
-    .replace(/\[\[([^\]|\n]*)\|([^\]\n]*)\]\]/g, "$2")
+    .replace(/(?<!\[)\[\[([^\]|\n]*)\|([^\]\n]*)\]\]/g, "$2")
     .replace(BARE_LINK, (_, card: string) => `\u2197${cardName(card)}`)
     .replace(/!\[([^\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*\)/g, "$1\u2197")
-    .replace(/\[([^\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*\)/g, "$1")
+    .replace(/(?<!\[)\[([^\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*\)/g, "$1")
     .replace(/<\/?[a-z][^>\n]*>/gi, "")
     .replace(LEAD, "")
     .normalize("NFKC")
@@ -115,7 +115,14 @@ const targetsOf = (text: string): string[] =>
 const cardName = (target: string): string => fileName(target).replace(/\.md$/, "");
 const fileName = (target: string): string => {
   const path = target.split(/[?#]/)[0];
-  return (path.replace(/\/+$/, "").split("/").pop() || target).trim().toLowerCase();
+  return (
+    path
+      .replace(/(?<!\/)\/+$/, "")
+      .split("/")
+      .pop() || target
+  )
+    .trim()
+    .toLowerCase();
 };
 
 const pictureName = (line: string): string => {
@@ -186,7 +193,7 @@ export function wordsUnits(detail: string): WordsUnit[] {
       return;
     }
     if (!quote) box = undefined;
-    const title = quote ? /^\s*\[![\w-]+\][+-]?[ \t]*(.*?)\s*$/.exec(line) : null;
+    const title = quote ? /^\s*\[![\w-]+\][+-]?[ \t]*(?![ \t])(.*\S|)\s*$/.exec(line) : null;
     if (title) {
       box = boxOf(title[1]);
       after = undefined;
@@ -411,7 +418,7 @@ export function keepUserWords(input: {
 export function withoutEarlierText(detail: string): string {
   let inside = false;
   const lines = detail.split("\n").filter(line => {
-    const title = /^>\s*\[![\w-]+\][+-]?\s*(.*?)\s*$/.exec(line)?.[1];
+    const title = /^>\s*\[![\w-]+\][+-]?\s*(?!\s)(.*\S|)\s*$/.exec(line)?.[1];
     if (title !== undefined) inside = boxOf(title) === "unsure";
     else if (!line.startsWith(">")) inside = false;
     return !inside;
@@ -461,7 +468,7 @@ function withoutForeign(next: string, known: (unit: WordsUnit) => boolean): stri
     lines.splice(at, raw.length, ...(/^[>\s]*$/.test(left) ? [] : [left]));
   }
   // A box with nothing left in it goes too.
-  const heads = lines.map(line => !!boxOf(/^>\s*\[![\w-]+\][+-]?\s*(.*?)\s*$/.exec(line)?.[1] ?? ""));
+  const heads = lines.map(line => !!boxOf(/^>\s*\[![\w-]+\][+-]?\s*(?!\s)(.*\S|)\s*$/.exec(line)?.[1] ?? ""));
   lines = lines.filter((line, at) => {
     if (!heads[at]) return true;
     const rest = lines.slice(at + 1);
@@ -677,7 +684,7 @@ function intoBox(
     .slice(top, end)
     .filter(line => /^>\s*\[!/.test(line))
     .pop();
-  const same = !!title && boxOf(/^>\s*\[![\w-]+\][+-]?\s*(.*?)\s*$/.exec(title)?.[1] ?? "") === kind;
+  const same = !!title && boxOf(/^>\s*\[![\w-]+\][+-]?\s*(?!\s)(.*\S|)\s*$/.exec(title)?.[1] ?? "") === kind;
   const block = same
     ? quote
     : [
@@ -779,7 +786,7 @@ const PLACE = /第\s*(?:[一二兩两三四五六七八九十]|\d+)\s*[段句]|�
 /** Whether what stands around the words of an order fits the sentence: all it names is in it, and a place it names is the sentence's. */
 function fits(around: string, unit: WordsUnit, before: readonly WordsUnit[]): boolean {
   if (PLACE.test(around)) {
-    const only = /第\s*([一二兩两三四五六七八九十]|\d+)\s*段(?![^]*第[^]*句)/.exec(around);
+    const only = /第\s*([一二兩两三四五六七八九十]|\d+)\s*段(?![^第]*第[^]*句)/.exec(around);
     const lines = [...new Set(before.filter(item => item.kind === "text").map(item => item.line))];
     // A place the card has not got says nothing.
     const line = only ? lines[nth(only[1]) - 1] : undefined;

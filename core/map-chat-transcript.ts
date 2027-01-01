@@ -48,7 +48,7 @@ export function chatFirstSentence(message: string): string {
     .replace(/\p{Cc}/gu, " ")
     .replace(/\s+/g, " ")
     .replace(/^[\s.]+/, "")
-    .replace(/[\s.]+$/, "");
+    .replace(/(?<![\s.])[\s.]+$/, "");
 }
 
 /**
@@ -95,7 +95,7 @@ export function escapeMultiline(value: string): string {
   return value
     .replace(/\r\n?/g, "\n")
     .split("\n")
-    .map(line => escapeText(line.replace(/^[ \t]+/, "").replace(/[ \t]+$/, "")))
+    .map(line => escapeText(line.replace(/^[ \t]+/, "").replace(/(?<![ \t])[ \t]+$/, "")))
     .join("\\\n");
 }
 
@@ -229,7 +229,9 @@ function blockMarkdown(block: ChatBlock): string {
             .map(cell =>
               tidy(inlineMarkdown(cell))
                 .replace(/\\\n/g, " ")
-                .replace(/(\\*)\|/g, (pipe: string, slashes: string) => (slashes.length % 2 ? pipe : `\\${pipe}`))
+                .replace(/(?<!\\)(\\*)\|/g, (pipe: string, slashes: string) =>
+                  slashes.length % 2 ? pipe : `\\${pipe}`
+                )
             )
             .join(" | ")} |`
       );
@@ -391,7 +393,7 @@ export function transcriptMarkdown(input: TranscriptInput): string {
       // Defence in depth: nothing written can open an image, and no key the plugin reads can appear in the note.
       .replace(/!(?=\[)/g, `!${ZERO_WIDTH}`)
       // The three keys are split everywhere except inside a wikilink, whose target must stay a working path.
-      .split(/(\[\[[^\]\n]*\]\])/)
+      .split(/((?<!\[)\[\[[^\]\n]*\]\])/)
       .map((part, at) =>
         at % 2 ? part : part.replace(FRONT_MATTER_KEYS, match => `${match[0]}${ZERO_WIDTH}${match.slice(1)}`)
       )

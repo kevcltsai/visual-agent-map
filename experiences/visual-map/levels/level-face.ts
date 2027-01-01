@@ -1,5 +1,6 @@
 // A card as 逐層看 draws it: what it says and its marks (可信度, sheets, colour). Not the map's own card, which stays untouched behind it.
 import { t } from "./level-words";
+import { statusWords } from "../../../core/plain-trim";
 import type { CardDepth } from "../../../core/card-depth";
 import type { TrustLevel } from "../../../core/card-trust";
 import { drawSheets } from "../depth-sheets";
@@ -242,7 +243,7 @@ export function statusOf(from: HTMLElement, chip: HTMLElement): HTMLElement {
   const slow = slowBeside(from);
   chip.className = `${from.className} vam-level-status${slow ? " is-slow" : ""}`;
   const parts = [...Array.from(from.children), ...(slow ? [slow] : [])].flatMap(part => {
-    const text = part.textContent?.replace(/^[\s·・]+|\s+$/g, "");
+    const text = statusWords(part.textContent ?? "");
     return text ? [{ cls: part.className.replace("vam-status ", ""), text }] : [];
   });
   const said = parts.length > 1 ? parts.map(part => part.text).join(" · ") : (from.textContent ?? "");

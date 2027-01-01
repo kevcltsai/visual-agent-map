@@ -55,7 +55,7 @@ export function planStartsOpen(stage: unknown): boolean {
 }
 
 const LABEL_LINE = /^(\s*)(.+?)([：:]\s*)(.*)$/s;
-const LONE_LABEL = /^\s*(.+?)[：:]\s*$/;
+const LONE_LABEL = /^\s*((?!\s).+?|[^\S\n\r\u2028\u2029](?=[\n\r\u2028\u2029]*[：:]))[：:]\s*$/;
 
 /** A plan line's text with its stored label under its friendlier display name (`接入點：` reads 怎麼開場：); `undefined` when the line is not a relabelled field. Display text only. */
 export function relabelLine(data: string, translateLabel: (field: PlanDisplayField) => string): string | undefined {

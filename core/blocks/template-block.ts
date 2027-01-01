@@ -41,7 +41,7 @@ export function splitTemplateZones(text: string): TemplateZones {
   const separatorLines: number[] = [];
   lines.forEach((line, index) => {
     if (code[index]) return;
-    const heading = /^#[ \t]+(.*?)[ \t]*$/.exec(line);
+    const heading = /^#[ \t]+(?![ \t])(.*(?<![ \t])|)[ \t]*$/.exec(line);
     if (heading && names.has(heading[1])) separatorLines.push(index + 1);
   });
   if (!separatorLines.length) return { sections: lines.join("\n"), format: undefined, separatorLines };

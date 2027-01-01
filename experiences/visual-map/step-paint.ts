@@ -87,7 +87,7 @@ export const builtHtml = (html: string): string =>
     .replace(/^(<div [^>]*?style=")left: [^;"]*; top: [^;"]*;/, "$1")
     .replace(/vam-card-(label|cut)-\d+/g, "vam-card-$1")
     .replace(/<div class="vam-card-cover[^>]*>/g, "<div cover>")
-    .replace(/<img [^>]*?data-src="([^"]*)"[^>]*>/g, '<img src="$1">');
+    .replace(/<img (?<!<img [^>]*?<img )[^>]*?data-src="([^"]*)"[^>]*>/g, '<img src="$1">');
 
 /** Picking another card changes this on the cards where they stand (SelectionState.paintCards): what a card says now counts. */
 const pickedAs = (card: HTMLElement | undefined, box: HTMLInputElement | undefined): string =>

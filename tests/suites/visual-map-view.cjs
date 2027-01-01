@@ -4293,7 +4293,7 @@ function toolsHarness({ cardLeft, cardWidth = 280, toolsWidth = 345, canvasLeft 
   const card = { offsetWidth: cardWidth, getBoundingClientRect: () => ({ left: cardLeft, right: cardLeft + cardWidth, width: cardWidth }), querySelector: () => tools };
   const chat = chatRight === null ? null : { getBoundingClientRect: () => ({ left: 0, right: chatRight }) };
   const view = Object.create(VisualAgentMapView.prototype);
-  Object.assign(view, { map: { viewport: { x: 0, y: 0, zoom } }, contentEl: { querySelector: () => chat } });
+  Object.assign(view, { map: { viewport: { x: 0, y: 0, zoom } }, contentEl: { querySelector: () => chat }, selection: { state: { multiSelectMode: false } } });
   Object.assign(view.mapCanvas ??= {}, { viewportEl: { getBoundingClientRect: () => ({ left: canvasLeft, right: canvasRight }) } });
   view.cardToolbar.alignCardTools(card);
   // The rendered row: right edge of the tools = card right - 10; so its left = cardLeft + cardWidth - 10 - toolsWidth.

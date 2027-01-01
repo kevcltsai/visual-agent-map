@@ -106,7 +106,7 @@ export const sameApartFromCards = (a: string, b: string): boolean =>
 export function withoutCardBlock(content: string): string {
   const block = blockOf(content);
   if (!block) return content;
-  const before = content.slice(0, block.start).replace(/(?:%%[ \t]*\r?\n\s*)?[^\n]*\n$/, "");
+  const before = content.slice(0, block.start).replace(/(?:%%[ \t]*\r?\n\s*(?:\S[^\n]*)?|(?<![^\n])[^\n]*)\n$/, "");
   const inside = content.slice(block.start, block.end < 0 ? undefined : block.end);
   const own = inside.split(/\r?\n/).filter(line => line.trim() && !/^(?:[{%]|"|```)/.test(line));
   const after =
@@ -213,7 +213,7 @@ export function writeCardData(content: string, changes: ReadonlyMap<string, Card
 const FRONT = /^(\uFEFF?---\r?\n)([\s\S]*?)(\r?\n---(?:\r?\n|$))/;
 /** The name of a property, in any language, also with spaces in it. */
 const PROP =
-  /^(?:"((?:[^"\\]|\\.)*)"|'((?:[^']|'')*)'|((?:[^\s"'#\-?:,[\]{}&*!|>%@`]|[-?:](?=\S))(?:(?!:(?:\s|$)|\s#).)*?))[ \t]*:(?=\s|$)/;
+  /^(?:"((?:[^"\\]|\\.)*)"|'((?:[^']|'')*)'|((?:[^\s"'#\-?:,[\]{}&*!|>%@`]|[-?:](?=\S))(?:(?!:(?:\s|$)|\s#).)*?))(?<![ \t])[ \t]*:(?=\s|$)/;
 
 interface Piece {
   key?: string;

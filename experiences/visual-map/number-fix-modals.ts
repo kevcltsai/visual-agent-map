@@ -25,7 +25,8 @@ function cardButton(modal: Modal, parent: HTMLElement, id: string, actions: RowA
 }
 
 /** A sentence of a note as it reads there: a link is its name. */
-const read = (text: string): string => text.replace(/!?\[\[(?:[^\]|\n]*\|)?([^\]|\n]+)\]\]/g, "$1");
+const read = (text: string): string =>
+  text.replace(/(?:(?<!\[\[)!|(?<![![]))\[\[(?:[^\]|\n]*\|)?([^\]|\n]+)\]\]/g, "$1");
 
 type Edits = TreeProofResult["changed"][number]["edits"];
 /** A sentence that was changed twice is told once: from what it was to what it is. */

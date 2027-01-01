@@ -128,7 +128,7 @@ export async function fetchFullTexts(
         const text = typeof response.text === "string" ? response.text : "";
         if (!/^text\//i.test(type.trim()) || text.includes("\u0000"))
           return { ok: false, url, name, reason: "not_text" };
-        return { ok: true, url, name, text: text.replace(/\r\n?/g, "\n").replace(/\n+$/, "") };
+        return { ok: true, url, name, text: text.replace(/\r\n?/g, "\n").replace(/(?<!\n)\n+$/, "") };
       } catch {
         return { ok: false, url, name, reason: "network" };
       } finally {
@@ -210,7 +210,7 @@ function block(file: Extract<FullTextFile, { ok: true }>, language: ContentLangu
 /** Where the full text goes: inside the section for original text, else before the sources section, else at the end. */
 function insert(detail: string, addition: string): string {
   const lines = detail.split("\n");
-  const original = lines.findIndex(line => /^###\s+.*(原文|Source text)/i.test(line));
+  const original = lines.findIndex(line => /^###\s(?:\s*[\n\r\u2028\u2029])?.*(原文|Source text)/i.test(line));
   if (original >= 0) {
     let end = lines.findIndex((line, index) => index > original && /^###\s/.test(line));
     if (end < 0) end = lines.length;
@@ -219,7 +219,7 @@ function insert(detail: string, addition: string): string {
   }
   const sources = lines.findIndex(line => /^###\s+(出處|出处|來源|来源|Sources?)\s*$/i.test(line));
   if (sources >= 0) return [...lines.slice(0, sources), addition, "", ...lines.slice(sources)].join("\n");
-  return `${detail.replace(/\s+$/, "")}\n\n${addition}`;
+  return `${detail.trimEnd()}\n\n${addition}`;
 }
 
 /**

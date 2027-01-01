@@ -13,7 +13,8 @@ import { withoutPlanRegions } from "./research-plan-region";
 import type { NoteAuthor } from "./source-pick";
 
 /** The property an exported card says it with, in the languages it is written in. The user may change its value: that is what counts then. */
-const WRITTEN_BY = /^["']?(?:誰寫的|谁写的|Written by)["']?[ \t]*:[ \t]*["']?(.*?)["']?[ \t]*$/m;
+const WRITTEN_BY =
+  /^["']?(?:誰寫的|谁写的|Written by)["']?[ \t]*:[ \t]*(?![ \t])["']?(.*(?=["'][ \t]*$)|.*(?<![ \t"'])|)["']?[ \t]*$/m;
 const BY_AI = new Set(["AI 寫的", "AI 写的", "AI"]);
 const BY_USER = new Set(["我寫的", "我写的", "Me"]);
 

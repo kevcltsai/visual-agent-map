@@ -64,7 +64,7 @@ export function markdownImageTarget(token: string): string {
   const raw = token.match(/\]\((.+)\)$/)?.[1]?.trim() ?? "";
   const target = raw.startsWith("<")
     ? raw.slice(1, raw.indexOf(">") < 0 ? undefined : raw.indexOf(">"))
-    : raw.replace(/\s+"[^"]*"$/, "");
+    : raw.replace(/(?<!\s)\s+"[^"]*"$/, "");
   if (/^[a-z][a-z0-9+.-]*:/i.test(target)) return target;
   try {
     return decodeURI(target);
@@ -99,7 +99,7 @@ export function imageFileBase(alt: string): string {
     .replace(/\.(?:png|jpe?g|gif|webp)$/i, "")
     .replace(new RegExp(`-(?:${languageIdsPattern()})(?:[ -]\\d+)?$`), "")
     .replace(/[^\p{L}\p{N}_-]+/gu, "-")
-    .replace(/^-+|-+$/g, "")
+    .replace(/^-+|(?<!-)-+$/g, "")
     .slice(0, 40);
 }
 
@@ -423,7 +423,7 @@ export class ImageTranslateAction extends Component {
         return `${text.slice(0, end)}${gap}${embed}${text.slice(end)}`;
       }
       outcome = "ui.image_translate_appended";
-      return `${text.replace(/\s*$/, "")}\n\n${embed}\n`;
+      return `${text.trimEnd()}\n\n${embed}\n`;
     };
     const open = this.app.workspace
       .getLeavesOfType("markdown")

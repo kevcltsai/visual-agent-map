@@ -106,11 +106,14 @@ function sourceNames(text: string): string[] {
 
 const ACTIVE_SYNTAX = "#[]()<>!%=|\\*_~$^`";
 const PICTURE = /!\[\[[^\]\n]*\]\]|!\[[^\]\n]*\]\([^)\n]*\)/g;
-const LINKS = /\[\[[^\]\n]*\]\]|\[[^\]\n]*\]\([^)\n]*\)|https?:\/\/[^\s<>)\]]+/g;
+const LINKS = /(?<!\[)(?:\[\[[^\]\n]*\]\]|\[[^\]\n]*\]\([^)\n]*\))|https?:\/\/[^\s<>)\]]+/g;
 const tokens = (text: string, pattern: RegExp): string => JSON.stringify(text.match(pattern) ?? []);
 /** What makes a drawn figure in a note: every fenced block and every figure caption line (`示意圖｜`, `示意图｜`, `Diagram | `). A figure book's fix and redo may not change it. */
 export function figureTokens(text: string): string {
-  const fences = text.match(/^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?\n[ \t]*\1[ \t]*$/gm) ?? [];
+  const fences =
+    text.match(
+      /^[ \t]*(?=(?:`{3}|~{3})[^\n]*\n[\s\S]*?\n[ \t]*[`~]{3,}[ \t]*$)(`{3,}|~{3,})[^\n]*\n[\s\S]*?\n[ \t]*\1[ \t]*$/gm
+    ) ?? [];
   const captions = text.match(/^(?:示意圖｜|示意图｜|Diagram \| ).*$/gm) ?? [];
   return JSON.stringify([fences, captions]);
 }
@@ -179,9 +182,9 @@ export function withoutSentence(text: string, at: number, end: number): string |
   if (/^\s*#{1,6}\s/.test(before) || /[*_=「『（(["“]$/.test(before)) return undefined;
   if (/^\s*\|/.test(before) && /\|\s*$/.test(before) && /^\s*\|/.test(after))
     return `${text.slice(0, at)}—${after}${text.slice(to)}`;
-  if (after.trim() || !/^[\s>]*(?:[-*+]|\d+[.)])?\s*$/.test(before))
+  if (after.trim() || !/^[\s>]*(?:(?:[-*+]|\d+[.)])\s*)?$/.test(before))
     return `${text.slice(0, at)}${before.trim() ? after : after.trimStart()}${text.slice(to)}`;
-  return text.slice(0, from).replace(/\n+$/, "\n") + text.slice(to).replace(/^\n/, "");
+  return text.slice(0, from).replace(/(?<!\n)\n+$/, "\n") + text.slice(to).replace(/^\n/, "");
 }
 
 /** The refusal for putting `replacement` over `[at, at + quote.length)` of `text`, or the new text. */

@@ -67,7 +67,7 @@ const VIDEO = /^https?:\/\/(?:[\w-]+\.)*(?:youtube(?:-nocookie)?\.com|youtu\.be|
 const PICTURE_LINE = /^[ \t>]*(?:!\[|\[!\[|<img\b)/i;
 
 const TOKEN = `${OPEN}\\d+${CLOSE}`;
-const JOIN = "[ \\t]*(?:[、，,;；/·&]|和|與|与|及|\\band\\b)?[ \\t]*";
+const JOIN = "[ \\t]*(?:(?:[、，,;；/·&]|和|與|与|及|\\band\\b)[ \\t]*)?";
 const LINKS = `${TOKEN}(?:${JOIN}${TOKEN})*`;
 const LABEL =
   "(?:(?:詳見|详见|參見|参见|參考|参考|見|见|資料來源|资料来源|來源|来源|出處|出处|引自|sources?|see|via|from)[ \\t]*[:：]?[ \\t]*)";
@@ -82,10 +82,10 @@ const POINTING = /^(?:此文|本文|這篇|这篇|該文|该文|這裡|这里|�
 /** A table column that holds sources and nothing else. */
 const SOURCE_COLUMN =
   /^[*_ ]*(?:資料|资料|參考|参考|引用|主要|原始)?(?:來源|来源|出處|出处|參考|参考|文獻|文献|連結|链接|sources?|references?|citations?|links?)(?:資料|资料|文獻|文献|連結|链接)?[*_ ]*$/i;
-const TABLE_RULE = /^[ \t>]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
+const TABLE_RULE = /^[ \t>]*(?:\|[ \t]*)?:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*(?:\|[ \t]*)?$/;
 const cellsOf = (line: string): string[] => line.replace(/^[ \t>]*\|?/, "").split(/(?<!\\)\|/);
-const LIST_ITEM = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(.*)$/;
-const DEFINITION = /^ {0,3}\[\^([^\]\s]+)\]:[ \t]*(.*)$/;
+const LIST_ITEM = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?![ \t])(.*)$/;
+const DEFINITION = /^ {0,3}\[\^([^\]\s]+)\]:[ \t]*(?![ \t])(.*)$/;
 
 const saysNothing = (title: string): boolean => EMPTY_TITLE.test(title) || POINTING.test(title);
 const asLink = (title: string, url: string): string =>
@@ -116,7 +116,7 @@ function sectionAt(
   is: (name: string) => boolean
 ): { from: number; to: number } | undefined {
   const heading = (at: number): string | undefined =>
-    code[at] ? undefined : /^###[ \t]+(.+?)[ \t]*$/.exec(lines[at])?.[1];
+    code[at] ? undefined : /^###[ \t]+((?![ \t]).+(?<![ \t])|[ \t](?![ \t]))[ \t]*$/.exec(lines[at])?.[1];
   const from = lines.findIndex((_, at) => is(heading(at) ?? ""));
   if (from < 0) return undefined;
   const next = lines.findIndex((_, at) => at > from && heading(at) !== undefined);
@@ -206,7 +206,7 @@ export function numberSources(detail: string, { language, template, own = "" }: 
   });
   const withNames = (line: string, at: number): string =>
     line.replace(
-      /(\|[ \t]*)([^|\n[\]]+?)([ \t]*)(?=\||$)/g,
+      /(\|[ \t]*)((?![ \t])[^|\n[\]]+(?<![ \t])|[ \t](?![ \t]))([ \t]*)(?=\||$)/g,
       (whole, open: string, name: string, close: string, from: number) => {
         const url = inSourceColumn(at, line.slice(0, from + 1)) ? named.get(lower(name)) : undefined;
         return url ? `${open}${asLink(name, url)}${close}` : whole;
@@ -404,7 +404,7 @@ export function numberSources(detail: string, { language, template, own = "" }: 
     const end = out.slice(listed.to);
     return [...out.slice(0, listed.from + 1), "", ...block, ...(end.length ? ["", ...end] : [""])]
       .join("\n")
-      .replace(/\n+$/, detail.endsWith("\n") ? "\n" : "");
+      .replace(/(?<!\n)\n+$/, detail.endsWith("\n") ? "\n" : "");
   }
   if (!definitions.length) return out.join("\n");
   const name =

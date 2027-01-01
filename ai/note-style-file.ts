@@ -70,9 +70,9 @@ export function normalizeStyleContent(text: string): string {
       .replace(/^\uFEFF/, "")
       .replace(/\r\n?/g, "\n")
       .split("\n")
-      .map(line => line.replace(/[ \t]+$/, ""))
+      .map(line => line.replace(/(?<![ \t])[ \t]+$/, ""))
       .join("\n")
-      .replace(/\n+$/, "") + "\n"
+      .replace(/(?<!\n)\n+$/, "") + "\n"
   );
 }
 
@@ -192,7 +192,7 @@ function standardKeyOf(heading: string): number {
 }
 
 function parseCount(line: string): { mode: "exact" | "min"; n: number } | "invalid" | undefined {
-  const head = /^(?:數量|数量|count)\s*[:：]\s*(.*)$/i.exec(line.trim());
+  const head = /^(?:數量|数量|count)\s*[:：]\s*(?!\s)(.*)$/i.exec(line.trim());
   if (!head) return undefined;
   const value = /^(至少|at\s+least)?\s*(\d{1,6})$/i.exec(head[1].trim());
   return value ? { mode: value[1] ? "min" : "exact", n: Number(value[2]) } : "invalid";
@@ -202,7 +202,9 @@ function parseCallouts(lines: string[], code: boolean[]): { callouts: NoteStyleC
   const callouts: NoteStyleCallout[] = [];
   const rest: string[] = [];
   for (let index = 0; index < lines.length; index++) {
-    const head = code[index] ? null : /^>[ \t]?\[!([A-Za-z][\w-]*)\]([+-])?(?:[ \t]+(.*))?$/.exec(lines[index]);
+    const head = code[index]
+      ? null
+      : /^>[ \t]?\[!([A-Za-z][\w-]*)\]([+-])?(?:[ \t]+(?![ \t])(.*))?$/.exec(lines[index]);
     if (!head) {
       rest.push(lines[index]);
       continue;
@@ -246,7 +248,7 @@ export function parseNoteStyleFile(text: string, options: { id: string; name: st
       for (let index = 1; index < end; index++) {
         const raw = lines[index];
         if (!raw.trim() || /^\s*#/.test(raw) || /^[\s-]/.test(raw)) continue;
-        const pair = /^([^:：]+?)\s*[:：]\s*(.*)$/.exec(raw);
+        const pair = /^([^:：]*[^\s:：]|[^:：])\s*[:：]\s*(?!\s)(.*)$/.exec(raw);
         if (!pair || !TONE_KEYS.has(pair[1].trim().toLocaleLowerCase().replace(/\s+/g, " "))) continue;
         let value = pair[2].trim();
         if (/^(["']).*\1$/.test(value) && value.length >= 2) value = value.slice(1, -1).trim();
@@ -274,7 +276,7 @@ export function parseNoteStyleFile(text: string, options: { id: string; name: st
   const headings: { index: number; name: string }[] = [];
   bodyLines.forEach((line, index) => {
     if (code[index]) return;
-    const heading = /^##(?:[ \t]+(.*?))?[ \t]*$/.exec(line);
+    const heading = /^##(?:[ \t]+(?![ \t])(.*(?<![ \t])|))?[ \t]*$/.exec(line);
     if (heading) headings.push({ index, name: (heading[1] ?? "").trim() });
   });
   if (!headings.length) issues.push(issue(Math.max(1, bodyStart + 1), "no_sections", "The file has no ## section."));

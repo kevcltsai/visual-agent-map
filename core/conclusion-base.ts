@@ -66,7 +66,7 @@ const plain = (text: string): string =>
   text
     .replace(/!\[[^\]]*\]\([^)]*\)|!\[\[[^\]]*\]\]|\[S\d+\]|\[\^[^\]]+\]|<\/?[a-z!][^>]*>/gi, "")
     .replace(
-      /\[\[(?:[^\]|]*\|)?([^\]]*)\]\]|\[([^\]]*)\]\([^)]*\)/g,
+      /(?<!\[)(?:\[\[(?:[^\]|]*\|)?([^\]]*)\]\]|\[([^\]]*)\]\([^)]*\))/g,
       (_all, wiki?: string, link?: string) => wiki ?? link ?? ""
     )
     .replace(/[`[\]]|%%/g, "")
@@ -285,7 +285,8 @@ export function withoutSettled(detail: string, changes: readonly SummaryChange[]
 }
 
 /** As much of a text as a log line quotes. */
-const bare = (text = ""): string => truncateSummary(oneLine(plain(text)), QUOTE_MAX).replace(/[。.；;]+$/, "");
+const bare = (text = ""): string =>
+  truncateSummary(oneLine(plain(text)), QUOTE_MAX).replace(/(?<![。.；;])[。.；;]+$/, "");
 
 /** The end of the run's line in the update log: what became of the conclusion, and what a check the user asked for came to. */
 export function runLog(

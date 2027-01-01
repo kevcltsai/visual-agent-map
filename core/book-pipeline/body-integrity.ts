@@ -24,7 +24,7 @@ import {
 import { planCalloutKind } from "./plan-view";
 import { hashText } from "./text";
 
-const BODY_LINE = /^(?:[ \t]{0,3}>[ \t]?)*<!-- book-body:v1 (\{.*\}) -->$/;
+const BODY_LINE = /^(?:[ \t]{0,3}>(?:[ \t]{0,4}>)*[ \t]?)?<!-- book-body:v1 (\{.*\}) -->$/;
 
 /** What the hidden record holds: the fingerprint of the chapter as the program wrote it, and the one the reader chose to keep. */
 export interface BodyRecord {
@@ -165,7 +165,7 @@ export function programStamp(baseDetail: string, nextDetail: string): string {
 // ---- the same on a note's whole raw text (the Detail block is where the record lives) ----
 
 /** The AIM open-items marker the card reader (repository `detailWithOpenItems`) appends to the Detail when it is saved after the block. */
-const OPEN_ITEMS_MARKER = /\n*^<!--\s*aim-open-items\s+\[[^\n]*\]\s*-->[ \t]*$/m;
+const OPEN_ITEMS_MARKER = /(?<!\n)\n*^<!--\s*aim-open-items\s+\[[^\n]*\]\s*-->[ \t]*$/m;
 const DETAIL_START = "<!-- visual-agent-map:detail:start -->";
 const DETAIL_END = "<!-- visual-agent-map:detail:end -->";
 /** The Detail of a note's raw text as the card reader gives it (what the proof step hashed): trimmed, plus an open-items marker saved after it. */
@@ -203,7 +203,9 @@ function hiddenCalloutTitles(text: string): string[] {
   const lines = text.split("\n");
   const fenced = fencedLines(lines);
   return lines.flatMap((line, at) => {
-    const m = fenced[at] ? null : /^[ \t]{0,3}>[ \t]?\[!vam-book\][+-]?(?:[ \t]+(.*))?$/i.exec(line.replace(/\r$/, ""));
+    const m = fenced[at]
+      ? null
+      : /^[ \t]{0,3}>[ \t]?\[!vam-book\][+-]?(?:[ \t]+(?![ \t])(.*))?$/i.exec(line.replace(/\r$/, ""));
     return m ? [(m[1] ?? "").trim()] : [];
   });
 }

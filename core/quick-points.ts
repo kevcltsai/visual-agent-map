@@ -219,7 +219,7 @@ function mirrored(one: string, other: string): boolean {
 export function goodName(name: string, given: readonly string[]): string {
   const text = name
     .replace(/\*\*|__/g, "")
-    .replace(/[：:。.\s]+$/, "")
+    .replace(/(?<![：:。.\s])[：:。.\s]+$/, "")
     .trim();
   const known = new Set(given.flatMap(amountsIn));
   const usable = bare(text) && !/[\r\n]/.test(text) && !MARKUP.test(text) && widthOf(text) <= NAME_WIDTH;

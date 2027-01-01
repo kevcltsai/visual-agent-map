@@ -44,9 +44,12 @@ type Signal = DetectedLanguage | typeof UNDECIDED_HAN;
  */
 function proseOf(text: string): string {
   return text
-    .replace(/^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?\n[ \t]*\1[`~]*[ \t]*$/gm, "")
+    .replace(
+      /^[ \t]*(?=(?:`{3}|~{3})[^\n]*\n[\s\S]*?\n[ \t]*[`~]{3,}[ \t]*$)(`{3,}|~{3,})[^\n]*\n[\s\S]*?\n[ \t]*\1[`~]*[ \t]*$/gm,
+      ""
+    )
     .replace(/`[^`\n]*`/g, "")
-    .replace(/!?\[[^\]\n]*\]\([^)\n]*\)/g, "")
+    .replace(/(?:(?<!\[)!|(?<![![]))\[[^\]\n]*\]\([^)\n]*\)/g, "")
     .replace(/https?:\/\/[\x21-\x7E]+/g, "");
 }
 
@@ -168,7 +171,12 @@ export function noteLanguageFromBody(body: string | undefined): NoteLanguage | u
   const headings = new Set(
     body
       .split(/\r?\n/)
-      .map(line => /^#{1,6}\s+(.+?)\s*#*\s*$/.exec(line)?.[1])
+      .map(
+        line =>
+          /^#{1,6}\s+((?!\s).+(?:(?<![\s#])|(?<=#)(?=\s+#))|#(?=#*\s*$)|.(?=[\n\r\u2028\u2029]*$))\s*(?:#+\s*)?$/.exec(
+            line
+          )?.[1]
+      )
       .filter((heading): heading is string => heading !== undefined)
   );
   const found = NOTE_LANGUAGES.filter(language =>

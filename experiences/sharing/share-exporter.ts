@@ -729,7 +729,7 @@ export class ShareExporter {
     const child = new Component();
     this.component.addChild(child);
     // Not anchored to the line start: a fence inside a callout, quote or list item starts with `>` or a list marker.
-    const hasDiagram = /(`{3,}|~{3,})[ \t]*mermaid\b/i.test(cleaned.markdown);
+    const hasDiagram = /((?<!`)`{3,}|(?<!~)~{3,})[ \t]*mermaid\b/i.test(cleaned.markdown);
     const capture = hasDiagram ? await captureMermaidSources() : { sources: new Map<string, string>(), restore() {} };
     const drawn = hasDiagram ? watchDrawnDiagrams(host) : null;
     try {

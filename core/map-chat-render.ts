@@ -292,7 +292,7 @@ export function parseInline(src: string, depth = 0, links = true, ends?: number[
   return out;
 }
 
-const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+const FENCE_OPEN = /^ {0,3}(`{3,}(?!`)|~{3,}(?!~))(.*)$/;
 const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
 const HEADING_OPEN = /^ {0,3}(#{1,6})(?:[ \t]+|$)/;
 
@@ -308,7 +308,7 @@ function headingAt(line: string): { level: number; text: string } | null {
 }
 const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const QUOTE = /^ {0,3}>/;
-const LIST = /^( *)([-*+]|\d{1,9}[.)])[ \t]+(.*)$/;
+const LIST = /^( *)([-*+]|\d{1,9}[.)])[ \t]+(?![ \t])(.*)$/;
 
 const isFenceOpen = (line: string): RegExpExecArray | null => {
   const open = FENCE_OPEN.exec(line);

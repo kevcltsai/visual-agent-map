@@ -33,7 +33,7 @@ export function requestedLevels(text: string): ExpandLevels | undefined {
   if (!words) return undefined;
   if (FULL_WORDS.test(words)) return "full";
   // "一層一層往下" and "一層層" describe going down level after level, not one level: they name no number.
-  const named = /(\d+|[一二兩两三四五])\s*(?:層|层)|(\d+|one|two|three|four|five)\s+levels?\b/i.exec(
+  const named = /((?<!\d)\d+|[一二兩两三四五])\s*(?:層|层)|((?<!\d)\d+|one|two|three|four|five)\s+levels?\b/i.exec(
     words.replace(/[一二兩两三四五\d]\s*[層层]\s*(?:[一二兩两三四五\d]\s*)?[層层]/g, "")
   );
   if (!named) return undefined;

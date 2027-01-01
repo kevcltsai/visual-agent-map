@@ -7,10 +7,10 @@ import { instructionLanguageOf, NOTE_LANGUAGES, translateNote, type ContentLangu
 import { numbersIn } from "./argument-map/source-proof";
 import { applyAiEdits, withoutSentence, type RawAiEdit } from "./book-pipeline/ai-fix";
 import { findNotes } from "./book-pipeline/book-notes";
+import { lastCitation } from "./last-citation";
 import { isPlaceholder } from "./note-placeholder";
 import {
   backedBy,
-  LAST_CITATION,
   onPage,
   PASSAGE_AROUND,
   standsIn,
@@ -139,7 +139,7 @@ export interface AskedSentence {
 /** The words without the links at the end. */
 function coreOf(raw: string, row?: true): string {
   if (row) return raw;
-  const cited = LAST_CITATION.exec(raw);
+  const cited = lastCitation(raw);
   return cited ? raw.slice(0, cited.index).trimEnd() : raw;
 }
 const keyOf = (sentence: Pick<CitedSentence, "raw" | "row">): string => plainWords(coreOf(sentence.raw, sentence.row));
@@ -441,7 +441,11 @@ function change(stored: string, place: CheckPlace, action: CheckAction, mark: st
   }
   const plain = withoutMarks(now);
   const next =
-    action === "unmark" ? plain : place.row ? plain.replace(/(\s*\|\s*)$/, end => `${mark}${end}`) : `${plain}${mark}`;
+    action === "unmark"
+      ? plain
+      : place.row
+        ? plain.replace(/((?<!\s)\s*\|\s*)$/, end => `${mark}${end}`)
+        : `${plain}${mark}`;
   return stored.slice(0, from) + next + stored.slice(end);
 }
 

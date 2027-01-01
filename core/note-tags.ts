@@ -27,7 +27,7 @@ const SKIPPED: readonly RegExp[] = [
   /https?:\/\/[^\s<>]+/y
 ];
 const STARTS = /[`<%$[\]h]/;
-const FENCE = /^(?:[ \t]*>|[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+)*[ \t]*(`{3,}|~{3,})(.*)$/;
+const FENCE = /^(?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t])))*[ \t]*(`{3,}(?!`)|~{3,}(?!~))(.*)$/;
 
 interface Found {
   /** Where the `#` is, or the backslash before it. */
@@ -141,7 +141,7 @@ export const joinTagNames = (notes: readonly { tagNames?: TagNames }[]): TagName
 
 /** A line of nothing but tags, with a label or without: there the AI was asked for tags. */
 const TAG_LINE =
-  /^(?:[ \t]*>|[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+)*[ \t]*(?:[^#\n]{0,16}[:：][*_]*[ \t]*)?(?:#[^\s#]+[ \t,、]*)+$/u;
+  /^(?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t])))*[ \t]*(?:[^#\n]{0,16}[:：][*_]*[ \t]*)?(?:#[^\s#]+(?:[ \t][ \t,、]*)?)+$/u;
 function onTagLine(text: string, at: number): boolean {
   return TAG_LINE.test(lineOf(text, at).replace(/\r$/, ""));
 }

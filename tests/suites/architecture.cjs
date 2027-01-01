@@ -107,7 +107,6 @@ const OVERSIZED = new Map([
   // ---
   ['ai/note-style-store.ts', 1880],
   // ---
-  ['core/book-pipeline/note-sections.ts', 1509]
   // ---
   // ---
 ]);

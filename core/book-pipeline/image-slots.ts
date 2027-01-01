@@ -73,7 +73,7 @@ export function composeSlotMarker(slot: Pick<ImageSlot, "index" | "explains">): 
 
 const STANDALONE_MARKER = /^\s*〔圖位 ([1-9]\d*)：([^〔〕]+?)〕\s*$/;
 const MARKER_OPEN = "〔圖位";
-const OPEN_FENCE = /^[ \t]*(`{3,}|~{3,})(.*)$/;
+const OPEN_FENCE = /^[ \t]*(`{3,}(?!`)|~{3,}(?!~))(.*)$/;
 const QUOTE_LINE = /^ {0,3}>/;
 const INDENTED_CODE = /^(?: {4}|\t)/;
 /** A line that ends a quote's lazy continuation: a fence, heading, list item or rule. */
@@ -176,7 +176,7 @@ function markerCore(line: string): string {
     .trim()
     .replace(/^(?:[-+*]|\d+[.)])\s+/, "")
     .replace(/^[*_~]+/, "")
-    .replace(/[*_~]+$/, "")
+    .replace(/(?<![*_~])[*_~]+$/, "")
     .trim();
 }
 /** `own`: a whole line that is one well-formed marker; `bad`: a whole line that is one closed marker but reworded; else not a marker line (an unclosed marker or one followed by text is inline: only the marker text goes). */
@@ -381,7 +381,7 @@ export function diagramHash(mermaid: string): string {
   const text = mermaid
     .replace(/\r\n?/g, "\n")
     .split("\n")
-    .map(line => line.replace(/\s+$/, ""))
+    .map(line => line.trimEnd())
     .join("\n")
     .trim();
   for (const char of text) {
@@ -702,7 +702,7 @@ function withoutMarkers(text: string): string[] {
     const rest = line.replace(INLINE_MARKER, "");
     if (!isShell(rest)) out.push(rest);
   });
-  return out.map(line => line.replace(/\s+$/, "")).filter(line => line.trim());
+  return out.map(line => line.trimEnd()).filter(line => line.trim());
 }
 
 /**
@@ -723,7 +723,7 @@ export function verifyFill(
   if (residualMarkerLines(result.text).length) return "residual";
   const rest = withoutMarkers(result.text);
   for (const line of result.added) {
-    const at = rest.indexOf(line.replace(/\s+$/, ""));
+    const at = rest.indexOf(line.trimEnd());
     if (at < 0) return "deleted_text";
     rest.splice(at, 1);
   }
@@ -808,7 +808,7 @@ export function composeSlotsRecord(
   return `<!-- book-slots:v1 ${JSON.stringify({ slots, bad: result.bad })} -->`;
 }
 
-const RECORD_LINE = /^(?:[ \t]{0,3}>[ \t]?)*<!-- book-slots:v1 (\{.*\}) -->$/;
+const RECORD_LINE = /^(?:[ \t]{0,3}>(?:[ \t]{0,4}>)*[ \t]?)?<!-- book-slots:v1 (\{.*\}) -->$/;
 /** The latest valid `book-slots:v1` record of a Detail (a hand-edited or damaged one is read as far as it is valid; none: undefined). */
 export function latestSlotsRecord(detail: string): SlotsRecord | undefined {
   const lines = detail.split("\n");

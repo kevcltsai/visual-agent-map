@@ -17,7 +17,7 @@
 export function webUrlKey(raw: string): string {
   try {
     const url = new URL(raw.trim());
-    const path = url.pathname.replace(/\/+$/, "");
+    const path = url.pathname.replace(/(?<!\/)\/+$/, "");
     return `${url.host.toLowerCase()}${path}${url.search}`;
   } catch {
     return raw.trim().toLowerCase();
@@ -26,7 +26,7 @@ export function webUrlKey(raw: string): string {
 
 // A URL run: no spaces, brackets or quotes; one level of balanced parentheses is part of it (Wikipedia `Foo_(bar)`).
 const URL_BODY = String.raw`https?:\/\/(?:[^\s<>()[\]"'\`，。；：！？、（）「」『』【】《》]|\([^\s()]*\))+`;
-const TRAILING = /[.,;:!?*_~]+$/;
+const TRAILING = /(?<![.,;:!?*_~])[.,;:!?*_~]+$/;
 const BARE = new RegExp(URL_BODY, "gi");
 // Link text may hold one level of brackets (`[[PDF] Report](url)`).
 const LINK_TEXT = String.raw`\[(?:[^[\]\n]|\[[^[\]\n]*\])*\]`;
@@ -189,7 +189,7 @@ export function dropUnverifiedUrls(
     return `${DROP_OPEN}${kept}${DROP_CLOSE}${tail}`;
   });
   if (!wrapped.includes(DROP_OPEN)) return wrapped;
-  const emptied = /^\s*(?:>\s*)*(?:(?:[-*+]|\d+[.)])\s*)?[\s.,;:!?*_~]*$/;
+  const emptied = /^\s*(?:>\s*)*(?:(?:[-+.,;:!?*_~]|\d+[.)])[\s.,;:!?*_~]*)?$/;
   const segments = new RegExp(`${DROP_OPEN}([^${DROP_CLOSE}]*)${DROP_CLOSE}`, "g");
   return wrapped
     .split("\n")
@@ -204,7 +204,7 @@ export function dropUnverifiedUrls(
       // A list item that held only the link goes whole; a plain line keeps the link's text, and goes only when nothing is left.
       const item = /^\s*(?:>\s*)*(?:[-*+]|\d+[.)])(?:\s|$)/.test(line);
       if (emptied.test(line.replace(segments, "")) && (item || emptied.test(text))) return [];
-      return [text.replace(/[ \t]+$/, "")];
+      return [text.replace(/(?<![ \t])[ \t]+$/, "")];
     })
     .join("\n");
 }

@@ -291,7 +291,7 @@ function leadStructure(
           heading,
           type: callout.type,
           fold: callout.fold,
-          body: callout.body.replace(/\s*\n\s*/g, " ").trim()
+          body: callout.body.replace(/(?:(?<!\s)\s+)?\n\s*/g, " ").trim()
         })
       );
   }

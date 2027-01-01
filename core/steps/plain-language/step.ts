@@ -144,7 +144,7 @@ const safe = (text: string): string => noComment(neutralizeAiMarkdown(text));
 const FULL_WIDTH: Record<string, string> = { ",": "，", ";": "；", ":": "：", "?": "？", "!": "！" };
 /** Code and link destinations are copied from the note and stay exactly as they are. */
 const VERBATIM =
-  /(```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`|\]\([^)\n]*\)|\[\[[^\]\n]*\]\]|<[^>\n]*>|https?:\/\/\S+)/;
+  /(```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`|(?<!\]\()\]\([^)\n]*\)|(?<!\[)\[\[[^\]\n]*\]\]|(?<!<)<[^>\n]*>|https?:\/\/\S+)/;
 /** A Chinese sentence sometimes comes back with a half-width mark in it; only one between Chinese characters is changed. */
 const fullWidth = (text: string): string =>
   text

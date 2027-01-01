@@ -40,8 +40,8 @@ export function withOwnFootnotes(note: string): string {
     while (/^(?: {2,}|\t)\S/.test(lines[i + 1] ?? "")) moved.push(lines[++i]);
   }
   if (!moved.length) return note;
-  const whole = note.slice(0, at) + left.join("\n").replace(/\n{3,}$/, "\n");
-  const gap = /\n\[\^[^\]\s]+\]:[^\n]*\s*$/.test(detail) ? "\n" : "\n\n";
+  const whole = note.slice(0, at) + left.join("\n").replace(/(?<!\n)\n{3,}$/, "\n");
+  const gap = /\n\[\^[^\]\s]+\]:[^\n]*(?:\n\s*)?$/.test(detail) ? "\n" : "\n\n";
   return replaceDetailBlock(whole, `${detail.trimEnd()}${gap}${moved.join("\n").trimEnd()}\n`);
 }
 

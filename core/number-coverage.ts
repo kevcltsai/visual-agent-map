@@ -39,7 +39,7 @@ const STRUCTURE = [
   /(?:第|步驟|步骤|Step|step|STEP|方法|方案|階段|阶段|Phase|phase)\s*[0-9一二兩两三四五六七八九十]+/g,
   /(?<![\d.,])[0-9一二兩两三四五六七八九十]{1,2}\s*(?:個|个|種|种|步|項|项|類|类|者|位|條|条|點|点|層|层|大|層面|面向|方面|階段|阶段|角度|原則|原则|招|式|派|組|组|名)/g
 ];
-const CITE = /\[\^[^\]\n]+\]|\[[^\]\n]*\]\([^)\n]*\)|<a\b[^>\n]*>|https?:\/\/[^\s<>)\]"']+/g;
+const CITE = /\[\^[^\]\n]+\]|(?<!\[)\[[^\]\n]*\]\([^)\n]*\)|<a\b[^>\n]*>|https?:\/\/[^\s<>)\]"']+/g;
 const BARE_SMALL = 10;
 /** Words of a sentence about the look-up itself: what was not found, or a page that did not open. */
 const LOOKED_FOR =
@@ -56,7 +56,7 @@ export const scaled = (full: string, bare: string): boolean =>
 /** A line with a picture: its digits are no figure of the note, and it stands on no sentence. */
 const MEDIA_LINE = /!\[[^\]\n]*\]\(|<img\b/i;
 /** A link or an address, whole. */
-export const LINK = /\[[^\]\n]*\]\([^)\n]*\)|<a\b[^>\n]*>|https?:\/\/[^\s<>)\]"']+/g;
+export const LINK = /(?<!\[)\[[^\]\n]*\]\([^)\n]*\)|<a\b[^>\n]*>|https?:\/\/[^\s<>)\]"']+/g;
 
 /** The sentences of a line; a ? or a full stop inside a link or an address (…/p?id=9) ends none. */
 export function linkSafeSentences(line: string): string[] {
@@ -75,7 +75,9 @@ function unstatedLines(lines: readonly string[], code: readonly boolean[]): bool
   const logNames = updateLogKeys();
   let level = 0;
   return lines.map((line, at) => {
-    const heading = code[at] ? null : /^\s*(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
+    const heading = code[at]
+      ? null
+      : /^\s*(#{1,6})\s+(?!\s)(.+(?:(?<![\s#])|(?<=#)(?=\s+#))|)\s*(?:#+\s*)?$/.exec(line);
     if (heading) {
       const name = heading[2].replace(/[：:]\s*$/, "").trim();
       if (level && heading[1].length <= level) level = 0;
@@ -129,9 +131,14 @@ export function citedBy(sentence: string, byLabel: ReadonlyMap<string, string[]>
 /** The percents a text writes. */
 function percentsOf(page: string): Set<string> {
   const text = page.normalize("NFKC");
-  const written = [...text.matchAll(/\d[\d,]*(?:\.\d+)?(?=\s*(?:%|percent\b|per cent\b|個?百分點|个?百分点|pp\b))/gi)];
-  const range = [...text.matchAll(/\d+(?:\.\d+)?(?=\s*(?:-|–|—|~|至|到|to)\s*\d+(?:\.\d+)?\s*%)/g)];
-  const tenths = text.match(/[一二三四五六七八九兩两\d.]+\s*成[一二三四五六七八九半]?/g) ?? [];
+  const written = [
+    ...text.matchAll(/(?<!\d,*)\d[\d,]*(?:\.\d+)?(?=\s*(?:%|percent\b|per cent\b|個?百分點|个?百分点|pp\b))/gi)
+  ];
+  const range = [...text.matchAll(/(?<!\d)\d+(?:\.\d+)?(?=\s*(?:-|–|—|~|至|到|to)\s*\d+(?:\.\d+)?\s*%)/g)];
+  const tenths =
+    text.match(
+      /(?<![一二三四五六七八九兩两\d.](?<!成[一二三四五六七八九]))[一二三四五六七八九兩两\d.]+\s*成[一二三四五六七八九半]?/g
+    ) ?? [];
   return pageAmountsOf(
     [...written, ...range]
       .map(item => item[0])
@@ -177,7 +184,7 @@ function passagesOf(page: string): Passage[] {
     .split(/\r?\n/)
     .map(line => line.trim())
     .filter(Boolean);
-  const unitInHeader = /\(\s*%\s*\)|[|\t]\s*%\s*[|\t]/.test(page.normalize("NFKC"));
+  const unitInHeader = /\(\s*%\s*\)|(?:\||(?<![|\t])\t)\s*%\s*[|\t]/.test(page.normalize("NFKC"));
   const out: Passage[] = [];
   let top = 0;
   lines.forEach((line, at) => {
@@ -338,7 +345,7 @@ export function dropUncovered(
   const out: string[] = [];
   let header = "";
   lines.forEach((line, at) => {
-    if (/^[\s>]*\|?[\s:|-]*-[\s:|-]*$/.test(lines[at + 1] ?? "")) header = line;
+    if (/^(?=[^-]*-)[\s>]*(?:[:|-][\s:|-]*)?$/.test(lines[at + 1] ?? "")) header = line;
     if (code[at] || unstated[at] || DEFINITION.test(line) || /^\s*#{1,6}\s/.test(line) || MEDIA_LINE.test(line)) {
       out.push(line);
       return;
@@ -436,7 +443,7 @@ export function markUnreadSources(
         return sentence;
       if (!isDue(sentence, urls)) return sentence;
       added += 1;
-      return `${sentence.replace(/\s+$/, "")}${markOf(urls)}${/\s$/.test(sentence) ? " " : ""}`;
+      return `${sentence.trimEnd()}${markOf(urls)}${/\s$/.test(sentence) ? " " : ""}`;
     });
     // The section has said it already: the mark of an earlier run goes. Any other line is left as it is.
     if (!added) return !onlyText && citedBy(bare, byLabel).some(url => !pageOf(url)) ? bare : line;

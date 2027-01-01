@@ -58,9 +58,9 @@ export interface ResearchProofOutcome {
 /** A sentence of a note as the reader sees it: link words without the address, no footnote marks, no emphasis marks. */
 export const asRead = (text: string): string =>
   text
-    .replace(/!?\[([^\]\n]*)\]\([^)\n]*\)/g, "$1")
+    .replace(/(?:(?<!\[)!|(?<![![]))\[([^\]\n]*)\]\([^)\n]*\)/g, "$1")
     .replace(/\[\^[^\]\n]+\]/g, "")
-    .replace(/<[^>\n]+>|\*\*|__|`/g, "")
+    .replace(/(?<!<)<[^>\n]+>|\*\*|__|`/g, "")
     .replace(/\s+/g, " ")
     .trim();
 export const squeezed = (text: string): string => asRead(text).normalize("NFKC").replace(/\s+/g, "");

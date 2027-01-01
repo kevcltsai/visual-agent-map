@@ -16,7 +16,7 @@ export const MAX_AVOID_SOURCES = 5;
 export const MAX_SOURCE_CHARS = 200;
 
 const ADDRESS = /https:\/\/[^\s<>"'`()[\]\\{}|^]+/g;
-const TRAILING = /[.,;:!?，。；：！？、]+$/;
+const TRAILING = /(?<![.,;:!?，。；：！？、])[.,;:!?，。；：！？、]+$/;
 
 /** Standard https addresses found in some text: parsed, with a host, trailing punctuation cut; anything else is ignored. */
 export function httpsAddresses(text: string): string[] {

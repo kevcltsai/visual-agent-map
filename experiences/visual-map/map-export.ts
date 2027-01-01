@@ -120,7 +120,7 @@ export interface MapScene {
 }
 
 const DATA_IMAGE = /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
-const COLOR = /^(?:#[0-9a-fA-F]{3,8}|(?:rgb|hsl)a?\(\s*[\d.%\s,/-]+\)|[a-zA-Z]{3,20})$/;
+const COLOR = /^(?:#[0-9a-fA-F]{3,8}|(?:rgb|hsl)a?\([\d.%\s,/-]+\)|[a-zA-Z]{3,20})$/;
 const PATH_DATA = /^[MmLlHhVvCcSsQqTtAaZz0-9\s,.eE+-]+$/;
 const FONT = "sans-serif";
 const TEXT_LIMIT = 300;
@@ -371,7 +371,7 @@ export function buildMapSvg(scene: MapScene): string {
 export function oneLineTitle(text: string, maxWidth: number): string[] {
   const lines = wrapText(
     String(text ?? "")
-      .replace(/\s*\r?\n\s*/g, " ")
+      .replace(/(?:(?<!\s)\s+)?\r?\n\s*/g, " ")
       .trim(),
     maxWidth
   );
@@ -550,5 +550,5 @@ export function mapOutline(
   return lines
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
-    .replace(/\n+$/, "");
+    .replace(/(?<!\n)\n+$/, "");
 }

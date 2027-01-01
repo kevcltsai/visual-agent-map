@@ -88,7 +88,7 @@ function scanFences(lines: readonly Line[]): { hidden: boolean[]; openAfter: boo
   const openAfter: boolean[] = [];
   let fence: { character: string; length: number } | null = null;
   for (const line of lines) {
-    const delimiter = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line.body);
+    const delimiter = /^ {0,3}(`{3,}(?!`)|~{3,}(?!~))(.*)$/.exec(line.body);
     // A backtick fence whose info text holds a backtick is a code span on one line, not a fence.
     if (delimiter && !(delimiter[1][0] === "`" && delimiter[2].includes("`"))) {
       if (!fence) fence = { character: delimiter[1][0], length: delimiter[1].length };

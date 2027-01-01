@@ -120,13 +120,16 @@ const codeOf = (cards: readonly TreeProofCard[], id: string | null): string => {
 
 /** A link the new text adds to a card of the family becomes the card's name ("見 [[營收]]" → "見〈營收〉"): a fix adds no card link. */
 function namedCards(edit: { old: string; new: string }, titles: readonly string[], chinese: boolean): string {
-  const kept: string[] = edit.old.match(/\[\[[^\]\n]*\]\]/g) ?? [];
-  return edit.new.replace(/ ?(?<!!)(\[\[(?:[^\]|\n]*\|)?([^\]|\n]+)\]\])/g, (all, link: string, title: string) => {
-    const at = kept.indexOf(link);
-    if (at >= 0) kept.splice(at, 1);
-    if (at >= 0 || !titles.includes(title)) return all;
-    return chinese ? `〈${title}〉` : `${all.startsWith(" ") ? " " : ""}"${title}"`;
-  });
+  const kept: string[] = edit.old.match(/(?<!\[)\[\[[^\]\n]*\]\]/g) ?? [];
+  return edit.new.replace(
+    / ?(?<!!|(?<!!)\[)(\[\[(?:[^\]|\n]*\|)?([^\]|\n]+)\]\])/g,
+    (all, link: string, title: string) => {
+      const at = kept.indexOf(link);
+      if (at >= 0) kept.splice(at, 1);
+      if (at >= 0 || !titles.includes(title)) return all;
+      return chinese ? `〈${title}〉` : `${all.startsWith(" ") ? " " : ""}"${title}"`;
+    }
+  );
 }
 
 /** The proofread of one family: one text-only call, no web and no tools. The look-up, when asked for, is the caller's own call. */
@@ -270,7 +273,7 @@ const COUNTED =
 
 /** How much one has, or a share: the title's "how many" does not ask for it. */
 const RATIO =
-  /每\s*(?:一|\d+)?\s*(?:[個个位名桌組组]\s*)?(?:客人|[顧顾]客|客[戶户]|[人位桌])|一(?:[桌人位]|[個个]人)|比例|比率|[占佔]比|倍|\bper\s+(?:person|guest|customer|table|order|head)\b|\b(?:each|every)\s+(?:\d+\s+)?(?:person|people|guest|customer|table|order)s?\b|\bratio\b/i;
+  /每\s*(?:(?:一|\d+)\s*)?(?:[個个位名桌組组]\s*)?(?:客人|[顧顾]客|客[戶户]|[人位桌])|一(?:[桌人位]|[個个]人)|比例|比率|[占佔]比|倍|\bper\s+(?:person|guest|customer|table|order|head)\b|\b(?:each|every)\s+(?:\d+\s+)?(?:person|people|guest|customer|table|order)s?\b|\bratio\b/i;
 
 /** The whole numbers of the new text that count things of which so many are needed; in a table the column's header may name them. */
 function neededCounts(before: string, line: string, edit: Pick<TreeEdit, "old" | "new">, title: string): number[] {
@@ -436,14 +439,14 @@ export function treeFoundFrom(text: string, about: ReadonlyArray<{ card: string;
   const facts: LookupFact[] = [];
   const notFound: string[] = [];
   const split = (line: string): [string, string, string] | null => {
-    const match = /^- (.*?): (.*?)(?: \(([^()]*)\))?$/.exec(line);
+    const match = /^(?=.*(?: \([^()]*\))?$)- (.*?): (.*?)(?: \(([^()]*)\))?$/.exec(line);
     return match ? [match[1], match[2], match[3] ?? ""] : null;
   };
   for (const section of text.split("\n\n")) {
     const [heading, ...lines] = section.split("\n");
     if (/事實|Facts from/.test(heading)) {
       for (const line of lines) {
-        const link = /^(- .*) \[(.*)\]\(<(.+)>\)$/.exec(line);
+        const link = /^(?=.*>\)$)(- .*) \[(.*)\]\(<(.+)>\)$/.exec(line);
         const parts = link && split(link[1]);
         if (link && parts)
           facts.push({ fact: parts[0], value: parts[1], date: parts[2], url: link[3], title: link[2], opened: true });

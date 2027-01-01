@@ -163,7 +163,7 @@ export function stripWrappingFence(raw: string): string {
   return match ? match[2] : text;
 }
 
-const REPLY_HEADING = /^ {0,3}#{1,6}(?:[ \t]+.*)?$/;
+const REPLY_HEADING = /^ {0,3}#{1,6}(?:[ \t].*)?$/;
 const REPLY_SUMMARY = /^ {0,3}>[ \t]?(.*)$/;
 /**
  * Take the summary lines out of a reply: a `>` line directly under a heading line is that heading's summary. Every

@@ -102,7 +102,7 @@ export function plainFailure(
               : NETWORK.test(raw)
                 ? say("error.plain_reason_network")
                 : !isTechnicalErrorText(raw)
-                  ? raw.replace(/[.。]+$/, "")
+                  ? raw.replace(/(?<![.。])[.。]+$/, "")
                   : "";
   const first = reason ? say("error.plain_failed_reason_0_1", context, reason) : say("error.plain_failed_0", context);
   const next = tooLarge

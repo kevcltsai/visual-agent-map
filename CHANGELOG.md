@@ -14,6 +14,7 @@
 - Large mind maps (more than 60 cards) follow the hand better: zooming, letting a dragged card go, folding a branch, searching and the first change after opening a map no longer stop the screen for a moment. While the wheel turns, what changes with the zoom (the overview, the small buttons) now follows when the wheel rests. Smaller maps work as before.
 - A mind map or book saved as a web page keeps only the styles that stay inside the page. Links and the pictures of your notes work as before. Save a page again to get this.
 - What AI writes is now saved the same way everywhere, as text: cards, points, titles, books, changes from the AI chat and from notes on a text. Code you wrote in a note yourself stays as it is. In a file or a note that is not a card, a change from AI that would reach into such code is not made, and VAM says so.
+- Notes with unusual lines, such as many stars, quote marks or numbered links in a row, open, save and can be read by AI as fast as other notes. A hidden comment at the start of a card's text ends where it ends in Obsidian, so words behind it are no longer left out on the map.
 
 ## [0.41.1] - 2026-12-30
 

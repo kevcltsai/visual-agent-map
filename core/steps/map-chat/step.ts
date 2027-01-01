@@ -650,7 +650,7 @@ export function linkSources(summary: string, paths: readonly string[] | undefine
     const escaped = escapeRegExp(path);
     const pattern = new RegExp("`?" + escaped + "`?", "g");
     out = out
-      .split(/(\[\[[^\]]*\]\])/)
+      .split(/((?<!\[)\[\[[^\]]*\]\])/)
       .map(part => (part.startsWith("[[") ? part : part.replace(pattern, `[[${target}]]`)))
       .join("");
   }
@@ -1310,7 +1310,7 @@ function unsureCard(value: unknown, actions: readonly MapChatAction[]): MapChatU
   const line = [...reason.replace(/\s+/g, " ").trim()]
     .slice(0, UNSURE_REASON_MAX)
     .join("")
-    .replace(/[。.]+$/, "");
+    .replace(/(?<![。.])[。.]+$/, "");
   const made = actions.some(action => action.kind === "add_child" && action.title === name);
   return made && line ? { title: name, reason: line } : undefined;
 }

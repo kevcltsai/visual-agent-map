@@ -21,7 +21,7 @@ export function fileParts(text: string, titled: boolean): FileParts {
 
 const settled = (text: string): string =>
   text
-    .replace(/[ \t]+$/gm, "")
+    .replace(/(?<![ \t])[ \t]+$/gm, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 /** The path a link names, without the heading behind it. */

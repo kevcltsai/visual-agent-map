@@ -65,8 +65,8 @@ export const shownLetters = (markdown: string): string =>
   lettersOf(
     markdown
       .replace(/!\[\[[^\]]*\]\]|!\[[^\]]*\]\([^)]*\)|\[\^[^\]]*\]|<[^>]+>/g, "")
-      .replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1")
-      .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+      .replace(/(?<!\[)\[\[(?<!\[\[[^\]]*?\[\[)(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1")
+      .replace(/(?<!\[)\[([^\]]*)\]\([^)]*\)/g, "$1")
   );
 /** Shorter than this a "sentence" could stand anywhere. */
 const QUOTE_MIN = 6;

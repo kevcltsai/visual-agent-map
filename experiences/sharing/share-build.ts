@@ -126,7 +126,7 @@ export function assetNamesInHtml(html: string): string[] {
 
 /** Wikilinks in a plain-text field (a summary) become their alias or target text. */
 export function plainWikilinks(text: string): string {
-  return text.replace(/\[\[([^\]\n]+)\]\]/g, (_all, inner: string) => {
+  return text.replace(/(?<!\[)\[\[([^\]\n]+)\]\]/g, (_all, inner: string) => {
     const bar = inner.search(/\\?\|/);
     if (bar >= 0)
       return (
@@ -148,7 +148,7 @@ export function shareFileName(title: string): string {
     .trim()
     .replace(/^\.+/, "")
     .slice(0, 80)
-    .replace(/[\s.]+$/, "");
+    .replace(/(?<![\s.])[\s.]+$/, "");
   return `${base || "map"}.html`;
 }
 
@@ -161,7 +161,7 @@ const escapeHtml = (text: string): string =>
  */
 export function omitAssetImages(html: string, names: ReadonlySet<string> | null, label: string): string {
   if (names && !names.size) return html;
-  return html.replace(/<img\b[^>]*?\ssrc="vam-asset:([^"]*)"[^>]*>/g, (all, name: string) =>
+  return html.replace(/<img\b(?<!<img\b[^>]*?<img)[^>]*?\ssrc="vam-asset:([^"]*)"[^>]*>/g, (all, name: string) =>
     !names || names.has(name) ? `<span class="vam-image-omitted">${escapeHtml(label)}</span>` : all
   );
 }

@@ -191,6 +191,6 @@ export function mergeTitleFromResult(result: { suggestions?: { title?: string }[
   const raw = sanitizeModelTitle(result.suggestions?.[0]?.title ?? "")
     .replace(/\s+/g, " ")
     .trim();
-  const name = raw.replace(/^["'“”‘’「」『』]+|["'“”‘’「」『』]+$/g, "").trim();
+  const name = raw.replace(/^["'“”‘’「」『』]+|(?<!["'“”‘’「」『』])["'“”‘’「」『』]+$/g, "").trim();
   return name && name.length <= MERGE_TITLE_MAX ? name : sanitizeGeneratedTitle(fallback);
 }

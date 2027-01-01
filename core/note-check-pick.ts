@@ -19,7 +19,7 @@ export const lettersOf = (text: string): string =>
   asRead(
     withoutMarks(text)
       .replace(/!\[\[[^\]\n]*\]\]/g, "")
-      .replace(/\[\[(?:[^\]|\n]*\|)?([^\]|\n]*)\]\]/g, "$1")
+      .replace(/(?<!\[)\[\[(?<!\[\[[^\]|\n]*?\[\[)(?:[^\]|\n]*\|)?([^\]|\n]*)\]\]/g, "$1")
       .replace(/^[ \t]*(?:>[ \t]*)*(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/gm, "")
   )
     .normalize("NFKC")
@@ -31,7 +31,9 @@ function wholeLinks({ before, text, after }: CheckPick): CheckPick {
   const all = before + text + after;
   let from = before.length;
   let to = from + text.length;
-  for (const { 0: link, index } of all.matchAll(/!?\[[^\]\n]*\]\([^)\n]*\)|!?\[\[[^\]\n]*\]\]/g)) {
+  for (const { 0: link, index } of all.matchAll(
+    /(?:(?<!\[)!|(?<![![]))\[[^\]\n]*\]\([^)\n]*\)|(?:(?<!\[\[)!|(?<![![]))\[\[[^\]\n]*\]\]/g
+  )) {
     const end = index + link.length;
     if (index < from && from < end) from = index;
     if (index < to && to < end) to = end;

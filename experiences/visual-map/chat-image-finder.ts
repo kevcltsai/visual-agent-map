@@ -54,11 +54,14 @@ export function cleanImageQuery(text: string, max = CHAT_IMAGE_QUERY_MAX): strin
     return code < 32 || (code >= 127 && code <= 159) || code === 0x2028 || code === 0x2029 ? " " : char;
   }).join("");
   return plain
-    .replace(/\S*:\/\/\S*/g, " ")
+    .replace(/(?<!\S)\S*:\/\/\S*/g, " ")
     .replace(/\bwww\.\S*/gi, " ")
     .replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?(?:[/?#]\S*)?/g, " ")
-    .replace(/\[[0-9a-f:.]*:[0-9a-f:.]*\](?::\d+)?(?:[/?#]\S*)?/gi, " ")
-    .replace(/(?:[\p{L}\p{N}-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?/giu, " ")
+    .replace(/\[(?=[0-9a-f.]*:)[0-9a-f:.]+\](?::\d+)?(?:[/?#]\S*)?/gi, " ")
+    .replace(
+      /(?:(?<![\p{L}\p{N}-]\.?)|(?<=:\d+\.)|(?!\d)(?<=:\d+))(?:[\p{L}\p{N}-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#]\S*)?/giu,
+      " "
+    )
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, max)

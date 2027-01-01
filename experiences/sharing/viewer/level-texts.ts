@@ -1,6 +1,7 @@
 // What each card says in 「閱讀」 on the exported page. The map reads it from the Markdown of the notes (levels/level-cards.ts); the page has the
 // texts as the notes looked, and beside them what only the Markdown could tell (share-levels.ts).
 import { cardSummary, nameOfPoint, sentenceWithList } from "../../../core/deep-summary";
+import { linkWords } from "../../../core/plain-trim";
 import type { CardDepth } from "../../../core/card-depth";
 import type { CardPart } from "../../visual-map/levels/card-words";
 import { marksOf, UNMARKED, UNRATED, type LevelCard } from "../../visual-map/levels/level-face";
@@ -134,9 +135,7 @@ function textsWith(
     host.translated()
       ? (sentenceWithList(summary)?.points ?? []).map(point => {
           const named = nameOfPoint(point);
-          return (named ? named.name + AFTER_NAME + named.says : point)
-            .replace(/\*\*|==|`/g, "")
-            .replace(/[^\S\n]*\[([^\]]*)\]\([^)]*\)/g, " $1");
+          return linkWords((named ? named.name + AFTER_NAME + named.says : point).replace(/\*\*|==|`/g, ""));
         })
       : list(bullets);
 

@@ -22,6 +22,7 @@ import {
   sentencesOf,
   sentenceNamesChapters
 } from "./prose-checks";
+import { emptyExpandStats, type ExpandStats } from "./expand-stats";
 import { demoteHeadings } from "./text";
 import { findProofModels, findProofRecord, PROOF_STATUSES, type ProofItemResult, type ProofResult } from "./proof";
 
@@ -32,7 +33,7 @@ export const BOOK_PLAN_TITLE = { zh: BOOK_PLAN_HEADING, en: "Book plan" } as con
 export const isBookPlanTitle = (title: string): boolean =>
   title.trim() === BOOK_PLAN_TITLE.zh || title.trim() === BOOK_PLAN_TITLE.en;
 const DEFAULT_RESEARCH_HEADING = "研究備註";
-const HEADING = /^[ \t]{0,3}(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*$/;
+const HEADING = /^[ \t]{0,3}(#{1,6})[ \t]+(?![ \t])(.+(?:(?<![ \t#])|(?<=#)(?=[ \t]+#))|)[ \t]*(?:#+[ \t]*)?$/;
 const FENCE = /^[ \t]{0,3}(`{3,}|~{3,})/;
 const CALLOUT_HEAD = /^>[ \t]?\[![A-Za-z][\w-]*\][+-]?(?:[ \t].*)?$/;
 const RECORD_KEY = /^<!-- book-proof:v1 (\{.*\}) -->$/;
@@ -241,7 +242,7 @@ function appendHidden(text: string, quoted: string, atTop = false): string {
   const lines = text.split("\n");
   const last = hiddenRanges(lines, fencedLines(lines)).pop();
   if (!last) {
-    const base = text.replace(/\s+$/, "");
+    const base = text.trimEnd();
     return `${base ? `${base}\n\n` : ""}> [!${HIDDEN_CALLOUT}]- ${DEFAULT_RESEARCH_HEADING}\n${quoted}\n`;
   }
   const titleOnly = last.end === last.start + 1;
@@ -296,8 +297,9 @@ function hideResearchSection(text: string): string {
     const name = section.text.trim().toLowerCase();
     const mine = blocks.filter(
       block =>
-        /^>[ \t]?\[![A-Za-z][\w-]*\][+-]?[ \t]*(.*?)[ \t]*$/.exec(bare(lines[block.start]))?.[1].toLowerCase() ===
-          name || lines.slice(block.start, block.end).some(line => ANY_RECORD.test(line))
+        /^>[ \t]?\[![A-Za-z][\w-]*\][+-]?[ \t]*(?![ \t])(.*(?<![ \t])|)[ \t]*$/
+          .exec(bare(lines[block.start]))?.[1]
+          .toLowerCase() === name || lines.slice(block.start, block.end).some(line => ANY_RECORD.test(line))
     );
     if (!mine.length) {
       from = section.at + 1;
@@ -396,7 +398,9 @@ function dropRecordCopies(text: string): string {
     if (older.some(section => block.start > section.at && block.start < section.end)) return false;
     if (HIDDEN_HEAD.test(bare(lines[block.start]))) return false;
     const title =
-      /^[ \t]{0,3}>[ \t]?\[![A-Za-z][\w-]*\][+-]?[ \t]*(.*?)[ \t]*$/.exec(bare(lines[block.start]))?.[1] ?? "";
+      /^[ \t]{0,3}>[ \t]?\[![A-Za-z][\w-]*\][+-]?[ \t]*(?![ \t])(.*(?<![ \t])|)[ \t]*$/.exec(
+        bare(lines[block.start])
+      )?.[1] ?? "";
     return isResearchNotesHeading(title) && lines.slice(block.start, block.end).some(line => RECORD_COPY.test(line));
   });
   for (const block of drop.reverse()) lines = spliceBlock(lines, block.start, block.end, []);
@@ -636,8 +640,8 @@ export function latestStoredProof(detail: string): StoredProofView | undefined {
 export function withoutResearchNotes(detail: string): string {
   const lines = withoutHiddenCallouts(detail.split("\n"));
   const section = findSection(lines, fencedLines(lines), text => isResearchNotesHeading(text));
-  if (!section) return lines.join("\n").replace(/\s+$/, "");
-  return [...lines.slice(0, section.at), ...lines.slice(section.end)].join("\n").replace(/\s+$/, "");
+  if (!section) return lines.join("\n").trimEnd();
+  return [...lines.slice(0, section.at), ...lines.slice(section.end)].join("\n").trimEnd();
 }
 
 /**
@@ -661,7 +665,7 @@ export function replaceBookPlanSection(content: string, markdown: string): strin
     }
   }
   const titleOf = (line: string): string =>
-    /^[ \t]{0,3}>[ \t]?\[![^\]]+\][+-]?[ \t]*(.*?)[ \t]*$/.exec(bare(line))?.[1] ?? "";
+    /^[ \t]{0,3}>[ \t]?\[![^\]]+\][+-]?[ \t]*(?![ \t])(.*(?<![ \t])|)[ \t]*$/.exec(bare(line))?.[1] ?? "";
   const isPlan = (range: { start: number }): boolean => isBookPlanTitle(titleOf(lines[range.start]));
   const callout = hiddenRanges(lines, fenced).find(isPlan);
   const section = findSection(lines, fenced, (text, level) => level === 2 && text === BOOK_PLAN_HEADING);
@@ -681,7 +685,7 @@ export function replaceBookPlanSection(content: string, markdown: string): strin
   }
   if (callout && apart) edits.push({ at: callout.start, end: callout.end, middle: entry });
   if (!edits.length) {
-    const base = content.replace(/\s+$/, "");
+    const base = content.trimEnd();
     return `${base ? `${base}\n\n` : ""}${entry.join("\n")}\n`;
   }
   for (const edit of edits.sort((x, y) => y.at - x.at)) lines = spliceBlock(lines, edit.at, edit.end, edit.middle);
@@ -697,7 +701,9 @@ export function removeBookPlanCallout(content: string): string {
   const fenced = fencedLines(lines);
   const gone = new Set<number>();
   for (const range of hiddenRanges(lines, fenced)) {
-    const title = /^[ \t]{0,3}>[ \t]?\[![^\]]+\][+-]?[ \t]*(.*?)[ \t]*$/.exec(bare(lines[range.start]))?.[1] ?? "";
+    const title =
+      /^[ \t]{0,3}>[ \t]?\[![^\]]+\][+-]?[ \t]*(?![ \t])(.*(?<![ \t])|)[ \t]*$/.exec(bare(lines[range.start]))?.[1] ??
+      "";
     if (!isBookPlanTitle(title)) continue;
     for (let i = range.start; i < range.end; i++) gone.add(i);
     // The blank line after goes only when the line before is blank (or there is none): text right above the callout keeps its separation from what follows.
@@ -755,7 +761,7 @@ function withImageBlock(lines: string[], block: string): string {
   );
   const hidden = hiddenRanges(lines, fenced)[0];
   const at = Math.min(sources?.at ?? lines.length, other?.at ?? lines.length, hidden?.start ?? lines.length);
-  const head = lines.slice(0, at).join("\n").replace(/\s+$/, "");
+  const head = lines.slice(0, at).join("\n").trimEnd();
   const tail = lines.slice(at).join("\n");
   return `${head ? `${head}\n\n` : ""}${block}\n${tail ? `\n${tail}` : ""}`;
 }
@@ -807,7 +813,7 @@ export function carryImageSection(oldDetail: string, newDetail: string): string 
   const oldLines = oldDetail.split("\n");
   const old = findImageSection(oldLines);
   if (!old || findImageSection(newDetail.split("\n"))) return newDetail;
-  const block = oldLines.slice(old.at, old.end).join("\n").replace(/\s+$/, "");
+  const block = oldLines.slice(old.at, old.end).join("\n").trimEnd();
   return withImageBlock(newDetail.split("\n"), block);
 }
 
@@ -822,7 +828,7 @@ export function chapterBody(detail: string): string {
     if (!section) break;
     lines = [...lines.slice(0, section.at), ...lines.slice(section.end)];
   }
-  return lines.join("\n").replace(/\s+$/, "");
+  return lines.join("\n").trimEnd();
 }
 
 /** The line where the chapter text ends: the first system section, the picture section or the first hidden callout (the end when none). */
@@ -842,7 +848,7 @@ function chapterTextEnd(lines: string[]): number {
  */
 export function chapterTextIsOneBlock(detail: string): boolean {
   const lines = detail.split("\n");
-  return chapterBody(detail) === lines.slice(0, chapterTextEnd(lines)).join("\n").replace(/\s+$/, "");
+  return chapterBody(detail) === lines.slice(0, chapterTextEnd(lines)).join("\n").trimEnd();
 }
 
 /**
@@ -853,8 +859,8 @@ export function chapterTextIsOneBlock(detail: string): boolean {
 export function replaceChapterBody(detail: string, body: string): string {
   const lines = detail.split("\n");
   const at = chapterTextEnd(lines);
-  const head = body.replace(/\s+$/, "");
-  if (at >= lines.length) return `${head}${/\s+$/.exec(detail)?.[0] ?? ""}`;
+  const head = body.trimEnd();
+  if (at >= lines.length) return `${head}${/(?<!\s)\s+$/.exec(detail)?.[0] ?? ""}`;
   return `${head ? `${head}\n\n` : ""}${lines.slice(at).join("\n")}`;
 }
 
@@ -958,7 +964,8 @@ export function replaceProofSection(content: string, heading: string, body: stri
     return `${lead}${entry}${after ? `\n\n${after}` : "\n"}`;
   };
   const callout = hiddenRanges(lines, flags).find(range => {
-    const title = /^>[ \t]?\[![^\]]+\][+-]?[ \t]*(.*?)[ \t]*$/.exec(bare(lines[range.start]))?.[1] ?? "";
+    const title =
+      /^>[ \t]?\[![^\]]+\][+-]?[ \t]*(?![ \t])(.*(?<![ \t])|)[ \t]*$/.exec(bare(lines[range.start]))?.[1] ?? "";
     return names.has(title);
   });
   if (callout)
@@ -975,10 +982,10 @@ export function replaceProofSection(content: string, heading: string, body: stri
   }
   const marker = lines.findIndex((line, i) => !flags[i] && line.trim() === REFERENCE_START);
   if (marker >= 0) {
-    const before = lines.slice(0, marker).join("\n").replace(/\s+$/, "");
+    const before = lines.slice(0, marker).join("\n").trimEnd();
     return `${before ? `${before}\n\n` : ""}${entry}\n\n${lines.slice(marker).join("\n")}`;
   }
-  const base = content.replace(/\s+$/, "");
+  const base = content.trimEnd();
   return `${base ? `${base}\n\n` : ""}${entry}\n`;
 }
 
@@ -1035,12 +1042,13 @@ export function replaceDetailBlock(content: string, detail: string): string {
  */
 export type ChapterEdit =
   { kind: "insert"; after?: string; text: string } | { kind: "replace"; find: string; text: string };
-const EDIT_HEAD = /^[ \t]*@@[ \t]*(insert|replace|with)\b(?:[ \t]+after\b)?[ \t]*[:：]?[ \t]*(.*?)[ \t]*$/i;
+const EDIT_HEAD =
+  /^[ \t]*@@[ \t]*(insert|replace|with)\b(?:[ \t]+after\b)?[ \t]*(?![ \t])(?:[:：][ \t]*)?(?![ \t])(.*(?<![ \t])|)[ \t]*$/i;
 const blockText = (lines: readonly string[]): string =>
   lines
     .join("\n")
     .replace(/^(?:[ \t]*\n)+/, "")
-    .replace(/\s+$/, "");
+    .trimEnd();
 
 /** The change blocks of an expansion answer (`@@insert [after: heading]`, `@@replace` … `@@with` …); undefined when the text has no block line at all. Text before the first block is ignored. */
 export function parseChapterEdits(text: string): ChapterEdit[] | undefined {
@@ -1101,7 +1109,7 @@ function chapterRegion(lines: string[]): boolean[] {
 const headingKey = (text: string): string =>
   text
     .replace(/^[ \t]*#{1,6}[ \t]+/, "")
-    .replace(/[ \t]*#*[ \t]*$/, "")
+    .replace(/(?:(?<![ \t#])[ \t]*(?:#+[ \t]*)?|(?<=#)[ \t]+#+[ \t]*)$/, "")
     .replace(/\s+/g, " ")
     .trim()
     .toLowerCase();
@@ -1228,7 +1236,10 @@ const META_PLACE =
 export const SEARCH_TERMS_SEGMENT = /[｜|]\s*(?:英文搜[尋寻索]詞|英文搜[尋寻索]词|Search terms)\s*[：:]/i;
 /** `text` with a search-terms segment cut off from its start to the end (or to the marker's closing `〕`). */
 export function stripSearchTerms(text: string): string {
-  return text.replace(/\s*[｜|]\s*(?:英文搜[尋寻索]詞|英文搜[尋寻索]词|Search terms)\s*[：:][^〕〔\n]*/gi, "");
+  return text.replace(
+    /(?:(?<!\s)\s+|(?<=[^\S\n])\n(?<=[：:][^〕〔\n]*\n)\s*)?[｜|]\s*(?:英文搜[尋寻索]詞|英文搜[尋寻索]词|Search terms)\s*[：:][^〕〔\n]*/gi,
+    ""
+  );
 }
 /**
  * The lines of a change block that are the request echoed back or a note about the edit itself, not chapter text: a line whose letters
@@ -1257,7 +1268,10 @@ const dropEchoes = (text: string, sent: string, stats?: ExpandStats): string =>
 export function isNoOpLine(line: string): boolean {
   const text = line
     .trim()
-    .replace(/^[>\s*_（(「『"'-]+|[\s。．.!！）)」』"'*_]+$/gu, "")
+    .replace(
+      /^[>\s*_（(「『"'-]+|(?:(?<![\s。．.!！）)」』"'*_])|(?<=[>\s*_（(「『"'-])(?![>\s*_（(「『"'-])(?<=^[>\s*_（(「『"'-]+))[\s。．.!！）)」』"'*_]+$/gu,
+      ""
+    )
     .trim();
   if (!text || Array.from(text).length > 40) return false;
   return (
@@ -1284,7 +1298,7 @@ export const isGenericHeading = (heading: string): boolean =>
   GENERIC_HEADING.test(
     heading
       .replace(/^[ \t]*#{1,6}[ \t]+/, "")
-      .replace(/[ \t]*#*[ \t]*$/, "")
+      .replace(/(?:(?<![ \t#])[ \t]*(?:#+[ \t]*)?|(?<=#)[ \t]+#+[ \t]*)$/, "")
       .trim()
   );
 /** Where an expansion stands in the book: the chapter's role and the other chapters' titles (what it must not cover). */
@@ -1401,35 +1415,6 @@ export function dropProcessNotes(detail: string): { detail: string; removed: str
 }
 
 /**
- * What one in-place redo did with the author's answer, for its log line: blocks parsed and applied, and what was left out per rule
- * (echoed request lines, "nothing added" lines, generic or repeated headings, sections or paragraphs about another chapter in an
- * intro or closing, replacements whose lines were not found, sections over the cap, research-voice or vague-source sentences).
- */
-export interface ExpandStats {
-  parsed: number;
-  applied: number;
-  echo: number;
-  noop: number;
-  generic: number;
-  repeat: number;
-  scope: number;
-  mismatch: number;
-  cap: number;
-  voice: number;
-}
-export const emptyExpandStats = (): ExpandStats => ({
-  parsed: 0,
-  applied: 0,
-  echo: 0,
-  noop: 0,
-  generic: 0,
-  repeat: 0,
-  scope: 0,
-  mismatch: 0,
-  cap: 0,
-  voice: 0
-});
-/**
  * New text without its research-voice or vague-source sentences (live v5: 6 of 7 vague attributions came in with the expansion):
  * each such sentence of a non-heading line goes, a line left empty goes; `stats.voice` counts them. Fenced lines stay.
  */
@@ -1496,7 +1481,7 @@ export function expandChapterDetail(
   const section = findSection(lines, fencedLines(lines), text => isSourcesHeading(text));
   const sources = section
     ? lines.slice(section.at + 1, section.end).flatMap(line => {
-        const entry = /^[ \t]*[-*+][ \t]+(.+?)\s*$/.exec(line)?.[1];
+        const entry = /^[ \t]*[-*+][ \t]+((?![ \t])(?:.*\S|.)|[ \t](?![ \t]))\s*$/.exec(line)?.[1];
         const href = entry ? /https:\/\/[^\s)<>\]]+/.exec(entry)?.[0] : undefined;
         return entry && href ? [{ href, entry }] : [];
       })

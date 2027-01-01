@@ -64,7 +64,10 @@ function prose(text: string): string {
   return lines
     .filter((line, index) => !code[index] && !/^#{1,6}[ \t]|^\[\^[^\]]+\]:/.test(line))
     .join("\n")
-    .replace(/`[^`\n]*`|!?\[\[[^\]\n]*\]\]|!?\[[^\]\n]*\]\([^)\n]*\)|https?:\/\/\S+/g, " ");
+    .replace(
+      /`[^`\n]*`|(?:(?<!\[\[)!|(?<![![]))\[\[[^\]\n]*\]\]|(?:(?<!\[)!|(?<![![]))\[[^\]\n]*\]\([^)\n]*\)|https?:\/\/\S+/g,
+      " "
+    );
 }
 
 /** The language most of `text` is written in, when it is one of {@link LocalNameLanguage} and the text settles it. */
@@ -171,7 +174,7 @@ export const nothingNewSentences = (): Set<string> =>
 
 const HAN_OR_KANA = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
 /** Inline code, wikilinks and link targets: names, not prose. */
-const NAMES = /(`[^`]*`|\[\[[^\]]*\]\]|\]\([^)]*\))/;
+const NAMES = /(`[^`]*`|(?<!\[)\[\[[^\]]*\]\]|(?<!\]\()\]\([^)]*\))/;
 
 /**
  * The fixed phrases the English prompts ask for ("To check:", "Insufficient information"), in the language `sample` is

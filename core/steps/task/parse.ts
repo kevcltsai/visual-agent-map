@@ -75,7 +75,7 @@ const oneLine = (value: string, max: number): string => {
   if (chars.length <= max) return cut;
   const clause = Math.max(cut.lastIndexOf("；"), cut.lastIndexOf(";"), cut.lastIndexOf("。"));
   if (clause > 0) return cut.slice(0, clause);
-  return /[\d.,]/.test(chars[max]) ? cut.replace(/\d[\d.,]*$/, "") : cut;
+  return /[\d.,]/.test(chars[max]) ? cut.replace(/(?<!\d[.,]*)\d[\d.,]*$/, "") : cut;
 };
 
 /**
@@ -164,7 +164,7 @@ function summaryText(reply: string, deep?: string, held = deep ?? "", unchecked 
     const lines = points.points.map(line => truncateSummary(line));
     return composeDeepSummary(lead, pointsWithLostExamples(unchecked ? "" : held, lead, lines));
   }
-  const paragraph = reply.trim().replace(/\s*\n\s*(?:[-*]\s+)?/g, " ");
+  const paragraph = reply.trim().replace(/(?:(?<!\s)\s+)?\n\s*(?:[-*]\s+)?/g, " ");
   const width = summaryWidth(deep);
   if (summaryWidth(paragraph) <= Math.max(SUMMARY_LIMIT, width * KEPT_SHARE)) return deep;
   const limit = Math.max(width, Math.min(width * PARAGRAPH_GROWTH, PARAGRAPH_MAX));
@@ -198,8 +198,9 @@ function roomOf(conclusion: string): number {
 /** The text without the Mermaid charts that `before` does not have. */
 export const withoutNewCharts = (text: string, before: string): string =>
   text
-    .replace(/^ {0,3}(`{3,}|~{3,})[ \t]*mermaid\b[\s\S]*?^ {0,3}\1[ \t]*$/gim, chart =>
-      before.includes(chart.trim()) ? chart : ""
+    .replace(
+      /^ {0,3}(`{3,}|~{3,})[ \t]*mermaid\b(?<!^ {0,3}\1[ \t]*mermaid\b(?:(?!^ {0,3}[`~]{3,}[ \t]*$)[\s\S])*?^ {0,3}\1[ \t]*mermaid)[\s\S]*?^ {0,3}\1[ \t]*$/gim,
+      chart => (before.includes(chart.trim()) ? chart : "")
     )
     .replace(/\n{3,}/g, "\n\n")
     .trim();
@@ -231,7 +232,7 @@ export function parseAiResult(
 ): AiResult {
   const cleaned = raw
     .replace(/^```(?:json)?\s*/i, "")
-    .replace(/\s*```$/, "")
+    .replace(/(?<!\s)\s*```$/, "")
     .trim();
   const parsed: {
     summary?: unknown;

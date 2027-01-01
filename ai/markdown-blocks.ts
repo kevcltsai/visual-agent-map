@@ -27,7 +27,7 @@ export function normalizeDetailHeadings(markdown: string): string {
   const parents: { original: number; level: number }[] = [];
   return lines
     .map((line, index) => {
-      const heading = code[index] ? null : /^(#{1,6})([ \t]+.*|[ \t]*)$/.exec(line);
+      const heading = code[index] ? null : /^(#{1,6})([ \t].*|[ \t]*)$/.exec(line);
       if (!heading) return line;
       const original = heading[1].length;
       while (parents.length && parents[parents.length - 1].original >= original) parents.pop();
@@ -89,7 +89,7 @@ export function normalizeMathDelimiters(markdown: string): string {
   const tokens: MathToken[] = [];
   masked.forEach((line, index) => {
     if (code[index]) return;
-    const pattern = /(\\+)([[\]()])/g;
+    const pattern = /(?<!\\)(\\+)([[\]()])/g;
     let match: RegExpExecArray | null;
     while ((match = pattern.exec(line))) {
       // An even run of backslashes is an escaped backslash followed by a plain bracket.

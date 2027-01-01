@@ -9,7 +9,8 @@ import { isPlaceholder } from "../../../core/note-placeholder";
 import { AFTER_NAME } from "./point-name";
 import { conclusionOf, endPart, knownName, opensWithConclusion, tidyText } from "./text-outline";
 
-const HEADING = /^(#{1,6})\s+(.+?)\s*#*\s*$/;
+const HEADING =
+  /^(#{1,6})\s+((?!\s).+(?:(?<![\s#])|(?<=#)(?=\s+#))|#(?=#*\s*$)|.(?=[\n\r\u2028\u2029]*$))\s*(?:#+\s*)?$/;
 const LIST = /^(\s*)(?:[-*+•・‧]\s+|[•・]|\d+[.)]\s+|\d+、(?!\s*\d)\s*|[①-⑳]\s*)(?:\[.\]\s+)?(.+)/;
 const NAME = /^\s*\*\*(?:(?!\*\*).)*[^*。！？.!?：:]\*\*\s*$/;
 const LABEL = /^\s*\*\*(?:(?!\*\*).)+(?:\*\*\s*[：:]|[：:]\s*\*\*)\s*\S/;
@@ -33,11 +34,11 @@ function plain(text: string): string {
     .replace(/<\/?[a-z][^<>]*>/gi, "")
     .replace(/!\[[^\]]*\]\([^)]*\)|!\[\[[^\]]*\]\]/g, "")
     .replace(
-      /\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g,
+      /(?<!\[)\[\[([^\]|]*)(?:\|([^\]]*))?\]\]/g,
       (_, to: string, as?: string) => as || to.split("/").pop()!.replace(/\.md$/, "")
     )
     .replace(/\[\^[^\]]*\]/g, "")
-    .replace(/\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, `${OPEN}$1${CLOSE}`)
+    .replace(/(?<!\[)\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, `${OPEN}$1${CLOSE}`)
     .replace(/https?:\/\/[^\s)）\]」。，]+/g, `${OPEN}${CLOSE}`)
     .replace(/(\*\*|__|==)(?=\S)(.+?)\1/g, "$2")
     .replace(/~~(?=\S)(.+?)~~/g, "")
@@ -55,16 +56,19 @@ const MARKS = new RegExp(`[${OPEN}${CLOSE}]`, "g");
 const unmarked = (text: string): string => text.replace(MARKS, "").replace(/\s+/g, " ").trim();
 /** Without where it comes from: the links in brackets, and a line that only names pages. Those stand in the text, not on the card. */
 function withoutSource(text: string): string {
-  const said = text.replace(/(\s*[（(])([^（()）]*)([)）])/g, (all, open: string, inside: string, close: string) => {
-    if (!inside.includes(OPEN)) return all;
-    if (!speaks(besidesLinks(inside))) return "";
-    // "(not for children, NEJM)": the condition stays.
-    const kept = inside
-      .split(/[，；;、]|,(?!\d{3})/)
-      .filter(part => speaks(besidesLinks(part)))
-      .map(part => part.replace(LINK, "").trim());
-    return `${open}${kept.filter(Boolean).join(HAN.test(inside) ? "，" : ", ")}${close}`;
-  });
+  const said = text.replace(
+    /((?:(?<!\s)\s+)?[（(])([^（()）]*)([)）])/g,
+    (all, open: string, inside: string, close: string) => {
+      if (!inside.includes(OPEN)) return all;
+      if (!speaks(besidesLinks(inside))) return "";
+      // "(not for children, NEJM)": the condition stays.
+      const kept = inside
+        .split(/[，；;、]|,(?!\d{3})/)
+        .filter(part => speaks(besidesLinks(part)))
+        .map(part => part.replace(LINK, "").trim());
+      return `${open}${kept.filter(Boolean).join(HAN.test(inside) ? "，" : ", ")}${close}`;
+    }
+  );
   return said.includes(OPEN) && !speaks(besidesLinks(said)) ? "" : unmarked(said);
 }
 const isPoint = (text: string): boolean => speaks(text) && !saysNothingNew(text) && !isPlaceholder(text);

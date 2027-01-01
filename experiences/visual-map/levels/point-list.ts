@@ -23,7 +23,11 @@ const shownOf = (points: readonly string[], most: number): readonly string[] =>
 export const withoutPlace = (points: readonly string[], top: boolean): readonly string[] =>
   top ? points : points.slice(shownOf(points, MOST_POINTS).length);
 /** The older page draws a picture, a table and a list as they are, whole; a paragraph is read as points. */
-export const drawnWhole = (points: string): boolean => /^\s*(?:[-*+|]|\d+[.)]\s|!\[)/m.test(points);
+export const drawnWhole = (points: string): boolean =>
+  // Line by line: one pattern for all of it would read a long run of empty lines again from each of them.
+  (points.match(/[^\n\r\u2028\u2029]*[\n\r\u2028\u2029]?/g) ?? []).some(line =>
+    /^\s*(?:[-*+|]|\d+[.)]\s|!\[)/.test(line)
+  );
 /** `press`: what a point leads to; without it the card around the list answers. */
 export function drawPoints(
   into: HTMLElement,

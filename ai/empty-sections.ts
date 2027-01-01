@@ -7,10 +7,10 @@ import { isNewSourcesHeading, isOpenQuestionsHeading, isResearchNotesHeading, up
  * opened with the heading's words so that it still says what was looked for. It is not listed under the open questions: those are for the reader to act on.
  */
 
-const HEADING = /^###\s+(.+?)\s*$/;
+const HEADING = /^###\s+(\S(?:.*\S)?|.(?=[\n\r\u2028\u2029]*$))\s*$/;
 /** What a reader would miss: a table, a link, a footnote, a picture, code, a heading of its own. */
-const CONTENT = /^\s*(?:>\s*)?(?:\||#{1,6}\s|```|~~~)|\]\(|\[\^|!\[|<\w|https?:/m;
-const CALLOUT_TITLE = /^\s*>\s*\[![^\]]+\].*$/gm;
+const CONTENT = /^(?<!^\s+?)\s*(?:>\s*)?(?:\||#{1,6}\s|```|~~~)|\]\(|\[\^|!\[|<\w|https?:/m;
+const CALLOUT_TITLE = /^(?<!^\s+?)\s*>\s*\[![^\]]+\].*$/gm;
 const LINE_START = /^[ \t>]*(?:[-*+]|\d{1,3}[.)])?[ \t]*/gm;
 const SENTENCE = /[^。！？!?.\n]*(?:[。！？!?]+|\.(?=\s|$)|\.(?=\S)[^。！？!?.\n]*|$)+/gm;
 const NOT_FOUND =

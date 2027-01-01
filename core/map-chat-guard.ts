@@ -74,7 +74,7 @@ const YAML_LINE_BREAK = /\r\n|\r|\n/;
  * as the same key) and the value trimmed and unquoted; null for any other line.
  */
 function keyLine(line: string): { key: string; value: string } | null {
-  const match = line.match(/^(?:"([A-Za-z0-9_-]+)"|'([A-Za-z0-9_-]+)'|([A-Za-z0-9_-]+))\s*:\s*([\s\S]*?)\s*$/);
+  const match = line.match(/^(?:"([A-Za-z0-9_-]+)"|'([A-Za-z0-9_-]+)'|([A-Za-z0-9_-]+))\s*:\s*(?!\s)([\s\S]*\S|)\s*$/);
   if (!match) return null;
   return { key: match[1] ?? match[2] ?? match[3], value: match[4].replace(/^(["'])(.*)\1$/, "$2") };
 }

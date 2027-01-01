@@ -26,11 +26,12 @@ export interface ShareFigure {
 
 const IMAGE_LINE = /^[ \t]*(?:!\[([^\]\n]*)\]\(([^)\n]+)\)|!\[\[([^\]\n]+)\]\])[ \t]*\r?$/;
 const SOURCE_LINE = /^(?:來源|来源|Source)[:：][ \t]*(\S.*?)\r?$/;
-const SOURCES_ENTRY = /^[ \t]*[-*+][ \t]+(?:圖「(.*?)」|图“(.*?)”|Picture “(.*?)”)([^:：]{0,12})[:：][ \t]*(.*?)\r?$/;
+const SOURCES_ENTRY =
+  /^[ \t]*[-*+][ \t]+(?:圖「(.*?)」|图“(.*?)”|Picture “(.*?)”)([^:：]{0,12})[:：][ \t]*(?![ \t])(.*?)\r?$/;
 const BOOK_RECORD = "<!-- book-slots:v1";
 const CAPTION_MAX = 200;
 const AUTHOR_PART = /^(?:作者|by)[ \t]/i;
-const LINK = /\[[^\]\n]*\]\((https:\/\/[^)\s]+)\)/g;
+const LINK = /(?<!\[)\[[^\]\n]*\]\((https:\/\/[^)\s]+)\)/g;
 
 /** The source page and the licence text of a source line's detail (`site · by X · licence (link)`). */
 function parseDetail(detail: string): { href: string; license: string; host: string } {
@@ -138,7 +139,8 @@ export function pictureRefs(markdown: string, indexes: ReadonlySet<number>): str
     .filter(figure => indexes.has(figure.index))
     .flatMap(figure => {
       const match = IMAGE_LINE.exec(lines[figure.from]);
-      const ref = match?.[2]?.replace(/\s+"[^"]*"$/, "").replace(/^<(.*)>$/, "$1") ?? match?.[3]?.split(/[|#]/)[0];
+      const ref =
+        match?.[2]?.replace(/(?<!\s)\s+"[^"]*"$/, "").replace(/^<(.*)>$/, "$1") ?? match?.[3]?.split(/[|#]/)[0];
       if (!ref) return [];
       try {
         return [decodeURIComponent(ref.trim())];

@@ -146,7 +146,7 @@ export class ClaudeTranscriptFacts {
     const known = this.webCalls.get(block.id)?.url ?? "";
     this.webCalls.set(block.id, {
       page: block.name === "WebFetch",
-      url: typeof url === "string" ? url.trim().replace(/#.*$/, "") : known
+      url: typeof url === "string" ? url.trim().replace(/(?<!#)#.*$/, "") : known
     });
   }
 

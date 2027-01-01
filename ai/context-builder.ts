@@ -120,7 +120,7 @@ export function buildPreparedTaskContext(
   const context: TaskContext = {
     ...input,
     rules: dedupeRules(input.rules),
-    ancestors: input.ancestors.replace(/^\s*AI 規則：.*(?:\n|$)/gm, "").trim()
+    ancestors: input.ancestors.replace(/^(?<!^\s+?)\s*AI 規則：.*(?:\n|$)/gm, "").trim()
   };
   // A fresh write-back does not show the old Detail to the model; a fresh integration does (as one source among others).
   if (input.updateMode === "fresh" && mode !== "synthesize") context.detail = "";
@@ -133,7 +133,7 @@ export function buildPreparedTaskContext(
     "anchorContext"
   ];
   const used = (): number => contextTokens(context);
-  const essential = (input.ancestorPath ?? "").replace(/^\s*AI 規則：.*(?:\n|$)/gm, "").trim();
+  const essential = (input.ancestorPath ?? "").replace(/^(?<!^\s+?)\s*AI 規則：.*(?:\n|$)/gm, "").trim();
   for (const key of optional)
     if (used() > budget && context[key]) {
       // The ancestors drop their summaries and keep the root and path titles whole.

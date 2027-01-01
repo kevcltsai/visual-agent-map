@@ -155,7 +155,7 @@ function createWikilinkResolver(documents: ReferenceDocument[]): (text: string) 
     return index.exact.has(name) ? index.exact.get(name) : index.basename.get(name);
   };
   return text =>
-    text.replace(/\[\[([^\]]+)\]\]/g, (original, target: string) => {
+    text.replace(/(?<!\[)\[\[([^\]]+)\]\]/g, (original, target: string) => {
       const name = target.split("|")[0].trim();
       const document = find(name);
       if (document === null) return tNote("note.source_unconfirmed_0", name);
@@ -183,7 +183,7 @@ function documentFootnoteLabel(document: ReferenceDocument): string {
 export function resolveSummaryReferences(summary: string, groups: ReferenceGroup[]): string {
   const documents = dedupeReferenceGroups(groups).flatMap(group => group.documents);
   // Remove whole runs of markers ("[S1]、[S2]", "（[S1], [S2]）") and nothing else, so ordinary text is untouched.
-  const run = String.raw`\[S\d+\](?:\s*[,，、;；]?\s*\[S\d+\])*`;
+  const run = String.raw`\[S\d+\](?:\s*(?:[,，、;；]\s*)?\[S\d+\])*`;
   const stripped = summary
     .replace(new RegExp(String.raw`[ \t]*[（(]\s*${run}\s*[）)]`, "g"), "")
     .replace(new RegExp(String.raw`[ \t]*${run}`, "g"), "")
@@ -192,7 +192,7 @@ export function resolveSummaryReferences(summary: string, groups: ReferenceGroup
 }
 
 /** `[^1]: [S1]`, `[^1]: [S1][S2]`, with `,` `、` `，` between and one final `.` or `。`: an alias for sources, not a source. */
-const ALIAS_LINE = /^\[\^([^\]\s]+)\]:[ \t]*((?:\[S\d+\](?:[ \t]*[,、，])?[ \t]*)+?)[.。]?[ \t]*$/;
+const ALIAS_LINE = /^\[\^([^\]\s]+)\]:[ \t]*((?:\[S\d+\][ \t]*(?:[,、，][ \t]*)?)+?)(?:[.。][ \t]*)?$/;
 const FOOTNOTE_REFERENCE = /\[\^([^\]\s]+)\](?!\()/g;
 const FRONTMATTER = /^---\n([\s\S]*?)\n---(?:\n|$)/;
 
@@ -245,7 +245,9 @@ export function compareCitation(
   target: string,
   documents: ReferenceDocument[]
 ): { status: CitationStatus; document?: ReferenceDocument } | null {
-  const match = /^\[\[([^\]|#]+)[^\]]*\]\](?:%%vam-src:([A-Za-z0-9_-]+):([0-9a-f]{8})%%)?$/.exec(target.trim());
+  const match = /^\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\](?:%%vam-src:([A-Za-z0-9_-]+):([0-9a-f]{8})%%)?$/.exec(
+    target.trim()
+  );
   if (!match) return null;
   const path = match[1].trim();
   const [, , nodeId, rev] = match;
@@ -477,7 +479,7 @@ export function resolveDetailReferences(
   const textLines = text.split("\n");
   const textCode = fencedLines(textLines);
   const start = textLines.findIndex((line, index) => {
-    const match = textCode[index] ? null : /^###\s+(.+?)\s*$/.exec(line);
+    const match = textCode[index] ? null : /^###\s+(\S(?:.*\S)?|.(?=[\n\r\u2028\u2029]*$))\s*$/.exec(line);
     return !!match && headings.has(match[1].toLocaleLowerCase());
   });
   if (start < 0) return `${text}\n\n${ordered.join("\n")}\n`;

@@ -239,7 +239,7 @@ function nameParts(line: string): string[] {
     line
       .replace(/"[^"]*"/g, " ")
       .replace(/\|[^|]*\|/g, " ")
-      .replace(/\[[^\]]*\]|\([^)]*\)|\{[^}]*\}/g, " ")
+      .replace(/(?<!\[)\[[^\]]*\]|(?<!\()\([^)]*\)|(?<!\{)\{[^}]*\}/g, " ")
       .replace(/[-=.]+[ox>]?|\s--\s.*?--/g, " ")
       .match(/[A-Za-z_][\w]*/g) ?? []
   );
@@ -277,7 +277,7 @@ function countNodes(type: string, lines: string[]): number {
     case "xychart-beta": {
       let most = 0;
       for (const line of body) {
-        const list = /\[([^\]]*)\]/.exec(line.replace(/"[^"]*"/g, "q"));
+        const list = /(?<!\[)\[([^\]]*)\]/.exec(line.replace(/"[^"]*"/g, "q"));
         if (list) most = Math.max(most, list[1].split(",").length);
       }
       return most;

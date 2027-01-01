@@ -26,7 +26,7 @@ export const NOTE_SECTIONS_TEMPLATE_ID = "note-sections";
 
 /** The most sections a template may have (see `validateTemplate`). */
 const MAX_SECTIONS = 12;
-const HEADING = /^###\s+(.+?)\s*$/;
+const HEADING = /^###\s+(\S(?:.*\S)?|.(?=[\n\r\u2028\u2029]*$))\s*$/;
 const key = (value: string): string => value.trim().toLocaleLowerCase();
 
 /** The `###` headings outside code: line index and the heading text. */

@@ -39,7 +39,7 @@ export function splitStructure(text: string): StructureChunks {
   const at: { index: number; name: string }[] = [];
   stripped.forEach((line, index) => {
     if (code[index]) return;
-    const heading = /^##(?:[ \t]+(.*?))?[ \t]*$/.exec(line);
+    const heading = /^##(?:[ \t]+(?![ \t])(.*(?<![ \t])|))?[ \t]*$/.exec(line);
     if (heading) at.push({ index, name: (heading[1] ?? "").trim() });
   });
   const first = at.length ? at[0].index : lines.length;

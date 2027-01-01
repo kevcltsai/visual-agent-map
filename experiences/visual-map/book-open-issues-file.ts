@@ -17,7 +17,7 @@ export interface OpenIssuesVault {
   backup?(path: string, content: string): Promise<boolean>;
 }
 
-const join = (folder: string, name: string): string => (folder ? `${folder.replace(/\/+$/, "")}/${name}` : name);
+const join = (folder: string, name: string): string => (folder ? `${folder.replace(/(?<!\/)\/+$/, "")}/${name}` : name);
 
 export async function writeOpenIssuesFile(
   vault: OpenIssuesVault,

@@ -103,10 +103,10 @@ function halves(name: string): readonly [string, string] | null {
   const found = /^(.{2,16}?)\s*(?:：|:(?=\s|[^\x20-\x7e]))\s*(.+)$/.exec(name);
   return found && [found[1].trim(), found[2].trim()];
 }
-const ending = (text: string): string => plainWords(text).replace(/[：:。，、,]+$/, "");
+const ending = (text: string): string => plainWords(text).replace(/(?<![：:。，、,])[：:。，、,]+$/, "");
 /** What a point starts with: bold or marked words, or those before a colon. */
 function leadOf(line: string): string | null {
-  const point = /^\s*(?:> ?)*\s*(?:[-*+]|\d+[.)])\s+(?:\[.\]\s*)?(.+)/.exec(line)?.[1];
+  const point = /^\s*(?:(?:> ?)+\s*)?(?:[-*+]|\d+[.)])\s+(?:\[.\]\s*)?(.+)/.exec(line)?.[1];
   const said = point ?? (/^\s*(?:> ?)*(?:\*\*|==)/.test(line) ? line.replace(/^\s*(?:> ?)*/, "") : null);
   if (!said) return null;
   const strong = /^(?:\*\*|==)(.+?)(?:\*\*|==)/.exec(said)?.[1];
@@ -122,7 +122,10 @@ export function readWords(markdown: string): NoteWords {
   let table: string[] = [];
   const lines = tidyText(markdown).split("\n");
   for (const line of lines) {
-    const heading = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line);
+    const heading =
+      /^(#{1,6})\s+((?!\s).+(?:(?<![\s#])|(?<=#)(?=\s+#))|#(?=#*\s*$)|.(?=[\n\r\u2028\u2029]*$))\s*(?:#+\s*)?$/.exec(
+        line
+      );
     const text = heading && plainWords(heading[2]);
     if (heading && text) headings.push({ level: heading[1].length, text });
   }
@@ -144,7 +147,10 @@ export function readWords(markdown: string): NoteWords {
       continue;
     }
     endTable();
-    const heading = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line);
+    const heading =
+      /^(#{1,6})\s+((?!\s).+(?:(?<![\s#])|(?<=#)(?=\s+#))|#(?=#*\s*$)|.(?=[\n\r\u2028\u2029]*$))\s*(?:#+\s*)?$/.exec(
+        line
+      );
     if (heading) {
       const level = heading[1].length,
         text = plainWords(heading[2]);

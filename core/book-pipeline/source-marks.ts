@@ -21,7 +21,7 @@ const isUnread = (check: AiCheck): boolean => check.verdict === "unverifiable" &
 
 /** Whether the researched cards state every number of `quote` (at least one): then a page that lacks it is no reason to doubt it. */
 export function heldByCards(quote: string, cards: readonly string[]): boolean {
-  const wanted = numbersOf(quote.replace(/\]\([^)]*\)|\[\^?[^\]\s]+\](?!\()/g, "]"));
+  const wanted = numbersOf(quote.replace(/(?<!\]\()\]\([^)]*\)|(?<!\[)\[\^?[^\]\s]+\](?!\()/g, "]"));
   if (!wanted.length || !cards.length) return false;
   return cards.some(card => {
     const has = new Set(numbersOf(card));

@@ -64,7 +64,8 @@ export function newDestinations(original: string, text: string): string[] {
       .split("\n")
       .map(line => line.replace(/^(?:\s*(?:>|[-*+]|\d{1,9}[.)]))+\s*/, ""))
       .join("\n");
-  const trim = (item: string): string => item.replace(/[.,;:!?。，；：！？)）」』>]+$/u, "");
+  const trim = (item: string): string =>
+    item.replace(/(?<![.,;:!?。，；：！？)）」』>])[.,;:!?。，；：！？)）」』>]+$/u, "");
   // A link or definition with nothing readable after it is counted as "(empty)": it is never one the original had.
   const parts = (source: string): string[] => {
     const inline: string[] = [];
@@ -101,8 +102,8 @@ export function newDestinations(original: string, text: string): string[] {
  */
 export const linkSites = (found: string): string[] => [
   ...new Set(
-    [...found.matchAll(/[a-z][a-z0-9+.-]*:\/\/(?:[^\s/?#@"'<>\\]*@)?([^\s/?#"'<>\\:]+)/gi)].map(match =>
-      match[1].toLowerCase()
-    )
+    [
+      ...found.matchAll(/[a-z](?<![a-z][a-z0-9+.-]*?[a-z])[a-z0-9+.-]*:\/\/(?:[^\s/?#@"'<>\\]*@)?([^\s/?#"'<>\\:]+)/gi)
+    ].map(match => match[1].toLowerCase())
   )
 ];

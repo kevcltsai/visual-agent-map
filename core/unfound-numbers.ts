@@ -4,6 +4,7 @@
  * more, by program code and at no cost, for the numbers of each sentence it did not find. A number that stands on a page beside the same
  * subject is never taken out, nor one the sentence says it worked out or assumed.
  */
+import { lastCitation } from "./last-citation";
 import {
   ASSUMED,
   DERIVED,
@@ -18,7 +19,6 @@ import { ESTIMATED } from "./source-quotes";
 import {
   bare,
   isSourceLine,
-  LAST_CITATION,
   LEAD,
   PREFIX,
   RULE,
@@ -60,7 +60,7 @@ export function measuresOf(text: string): Written[] {
 export const statesNumber = (text: string): boolean =>
   measuresOf(text).length > 0 || /\d/.test(text.normalize("NFKC").replace(COUNTED, " "));
 
-const HEAD_WITH_UNIT = /^[^\d]{1,30}[(（]\s*[^\d()（）]{1,12}\s*[)）]$/;
+const HEAD_WITH_UNIT = /^[^\d]{1,30}[(（](?:\s*[^\s\d()（）](?:[^\d()（）]{0,10}[^\s\d()（）])?\s*|\s+)[)）]$/;
 const VALUE_LINE = /^[^\p{L}\d]*\d[\d.,/:\s-]*(?:%|％|元|年|月|日|萬|万|億|亿|張|张|倍)*$/u;
 const TABLE_REACH = 40;
 /**
@@ -184,7 +184,8 @@ function withoutSentence(line: string, raw: string, marks: readonly string[]): s
   const prefix = PREFIX.exec(line)?.[0] ?? "";
   const lead = series.test(raw) && after.trim() && before.length <= prefix.length ? (LEAD.exec(raw)?.[0] ?? "") : "";
   if (!series.test(raw) && series.test(before)) {
-    const cited = LAST_CITATION.exec(raw)?.[0].replace(/[。.！!？?；;]\s*$/, "") ?? "";
+    const last = lastCitation(raw);
+    const cited = last ? raw.slice(last.index).replace(/[。.！!？?；;]\s*$/, "") : "";
     before = `${before.replace(series, "")}${cited}。`;
   }
   const rest = `${before}${lead}${after.replace(/^\s+/, before.trim() ? " " : "")}`;
@@ -330,7 +331,9 @@ export function saysNothing(text: string): boolean {
   const logs = updateLogKeys();
   const quiet = new Set<number>();
   for (const { from, to } of sections(lines, code)) {
-    const name = lines[from].replace(/^\s*#{1,6}\s+|\s*#*\s*$/g, "").replace(/[：:]$/, "");
+    const name = lines[from]
+      .replace(/^\s*#{1,6}\s+|(?<![\s#])\s*(?:#+\s*)?$|(?<=#)\s+#+\s*$|(?<!#)#+\s*$(?<=^\s*#{1,6}\s+#+\s*)|$/g, "")
+      .replace(/[：:]$/, "");
     if (
       logs.has(name.toLowerCase()) ||
       isOpenQuestionsHeading(name) ||
@@ -359,8 +362,8 @@ export function markSentences(
     if (sentence.row) {
       const under = lines.findIndex((line, index) => index > at && !!line.trim() && !TABLE.test(line));
       if (!onRow && under > 0 && isSourceLine(lines[under]) && webUrlsIn(lines[under]).length) {
-        if (!has(lines[under])) lines[under] = lines[under].replace(/([。.]?)(\s*)$/, `${mark}$1$2`);
-      } else if (!has(lines[at])) lines[at] = lines[at].replace(/(\s*\|\s*)$/, `${mark}$1`);
+        if (!has(lines[under])) lines[under] = lines[under].replace(/([。.]|(?<![\s。.]))(\s*)$/, `${mark}$1$2`);
+      } else if (!has(lines[at])) lines[at] = lines[at].replace(/((?<!\s)\s*\|\s*)$/, `${mark}$1`);
       continue;
     }
     const start = lines[at].indexOf(sentence.raw);
@@ -416,7 +419,7 @@ export function withoutStaleCharts(text: string, numbers: readonly Written[]): s
 /** Lines in the update log (made when the note has none) that name what was taken out, so the reader is told what is gone. */
 export function logRemoved(text: string, removed: readonly Removed[], language: ContentLanguage, date: string): string {
   const separator = translateNote(language, "note.list_separator");
-  const plain = (item: Removed): string => bare(item.text).replace(/[。.；;]+$/, "");
+  const plain = (item: Removed): string => bare(item.text).replace(/(?<![。.；;])[。.；;]+$/, "");
   const cells = [...new Set(removed.filter(item => item.cell).map(plain))];
   const sentences = [...new Set(removed.filter(item => !item.cell).map(plain))];
   const said = [
@@ -438,7 +441,7 @@ export function logRemoved(text: string, removed: readonly Removed[], language: 
   const code = fencedLines([...lines]);
   const logs = updateLogKeys();
   const heading = lines.findIndex((line, at) => {
-    const match = code[at] ? null : /^\s*#{1,6}\s+(.*?)\s*#*\s*$/.exec(line);
+    const match = code[at] ? null : /^\s*#{1,6}\s+(?!\s)(.+(?:(?<![\s#])|(?<=#)(?=\s+#))|)\s*(?:#+\s*)?$/.exec(line);
     return !!match && logs.has(match[1].toLowerCase());
   });
   if (heading < 0) return `${lines.join("\n")}\n\n### ${translateNote(language, "detail.update_log")}\n\n${entry}`;

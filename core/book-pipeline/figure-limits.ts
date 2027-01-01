@@ -306,7 +306,10 @@ const unquote = (text: string): string =>
 
 /** The text inside a node's brackets, with the bracket marks and quotes taken off. */
 function shapeLabel(inner: string): string {
-  return unquote(inner.replace(/^[[({<>/\\]+/, "").replace(/[\])}>/\\]+$/, "")).replace(/^["']|["']$/g, "");
+  return unquote(inner.replace(/^[[({<>/\\]+/, "").replace(/(?<![\])}>/\\])[\])}>/\\]+$/, "")).replace(
+    /^["']|["']$/g,
+    ""
+  );
 }
 
 interface Flow {

@@ -110,7 +110,7 @@ export function bySubject(
   const file = fileNameOf(candidate.url)
     .replace(/\.[a-z0-9]{2,5}$/i, "")
     .replace(/_/g, " ");
-  const credit = /\b(?:by|par|von|di|por|door)\s+(.+)$/i.exec(file);
+  const credit = /\b(?:by|par|von|di|por|door)\s+(\S.*|.)$/i.exec(file);
   if (credit && !names(credit[1])) return false;
   return names(file) || (!latin && names(candidate.title));
 }
@@ -124,7 +124,7 @@ const EDIT_WORDS = /\b(?:cropped|crop|edited|edit|restored|retouched|retouch|cle
  * author is not known or the stem is too short to tell works apart (the address key still applies).
  */
 export function workKey(imageUrl: string, author: string | undefined): string | undefined {
-  const who = plainWords((author ?? "").replace(/\([^)]*\)/g, " "));
+  const who = plainWords((author ?? "").replace(/(?<!\()\([^)]*\)/g, " "));
   if (!who) return undefined;
   const stem = plainWords(
     fileNameOf(imageUrl)

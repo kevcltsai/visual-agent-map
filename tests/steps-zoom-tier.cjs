@@ -573,6 +573,11 @@ async function opened({ n, direction, spacing, gap, tall }, saved, to = saved) {
     enqueue: job => (work = work.then(job)),
     makeRoom: async (ids, room) => { view.mapLayout.tidyAfterResize(view.map, ids, { opening: room === 'covered' }); return null; }
   });
+  // The stage gets its zoom before the cards are on it, and again when they are.
+  const drawn = view.mapCanvas.cardEls;
+  view.mapCanvas.cardEls = new Map();
+  view.mapCamera.applyStageTransform();
+  view.mapCanvas.cardEls = drawn;
   view.mapCamera.transform();
   view.cardFit.holdPainted();
   const heldAtFirst = Object.values(cards).filter(card => card.dataset.detailHold).length;
@@ -580,7 +585,7 @@ async function opened({ n, direction, spacing, gap, tall }, saved, to = saved) {
   view.cardFit.settleCardHeights();
   await work;
   const at = Object.fromEntries(view.map.nodes.map(node => [node.id, node.y]));
-  return { at, heldAtFirst, moved: Object.keys(at).filter(id => at[id] !== before[id]).length, spaces: touching.map(([a, b]) => at[b] - at[a] - cards[a].natural) };
+  return { view, at, heldAtFirst, moved: Object.keys(at).filter(id => at[id] !== before[id]).length, spaces: touching.map(([a, b]) => at[b] - at[a] - cards[a].natural) };
 }
 const CROWDED = [
   { n: 90, direction: 'right', spacing: 'spacious', gap: 48, tall: i => 120 + (i % 5) * 31 + 0.34 },
@@ -600,6 +605,13 @@ for (const map of CROWDED) {
   });
 }
 
-test('a big map opened zoomed in: its cards are held like those of a small map, so the same ones move', async () => {
-  for (const map of CROWDED) assert.equal((await opened(map, 1.5)).heldAtFirst, map.n);
+test('a big map opened zoomed in: its cards are held like those of a small map, so no pair is pushed that was not before; seen once, it holds none', async () => {
+  for (const map of CROWDED) {
+    const { heldAtFirst, spaces, view } = await opened(map, 1.5);
+    assert.equal(heldAtFirst, map.n);
+    assert.ok(spaces.some(space => space < 0) && spaces.some(space => space >= map.gap - 0.5), `only what covers the next card by a whole pixel moves: ${spaces}`);
+    for (const card of view.mapCanvas.cardEls.values()) { card.style.height = ''; delete card.dataset.detailHold; }
+    view.cardFit.holdPainted();
+    assert.ok([...view.mapCanvas.cardEls.values()].every(card => !card.dataset.detailHold), 'drawn again in detail: nothing is held');
+  }
 });

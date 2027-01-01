@@ -2,6 +2,10 @@ import { fitWithin, SHARE_IMAGE_MAX_EDGE } from "./share-format";
 
 /** Embedded images are re-encoded as WebP at this quality (OQ-8). */
 export const SHARE_WEBP_QUALITY = 0.82;
+/** For a picture the file shows only as a card's cover: small print on it stays readable at the map's largest zoom. */
+// Cut: inside, the whole picture is there, only with fewer pixels; the original stays in the vault
+export const SHARE_COVER_MAX_EDGE = 1024;
+export const SHARE_COVER_WEBP_QUALITY = 0.75;
 
 const blobToDataUrl = (blob: Blob): Promise<string> =>
   new Promise((resolve, reject) => {
@@ -47,7 +51,8 @@ async function drawable(
 export async function encodeShareImage(
   bytes: ArrayBuffer,
   mime: string,
-  edge: number = SHARE_IMAGE_MAX_EDGE
+  edge: number = SHARE_IMAGE_MAX_EDGE,
+  quality: number = SHARE_WEBP_QUALITY
 ): Promise<string | null> {
   let picture: Awaited<ReturnType<typeof drawable>> | null = null;
   try {
@@ -59,7 +64,7 @@ export async function encodeShareImage(
     const context = canvas.getContext("2d");
     if (!context) return null;
     context.drawImage(picture.source, 0, 0, size.width, size.height);
-    const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/webp", SHARE_WEBP_QUALITY));
+    const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/webp", quality));
     if (blob) return await blobToDataUrl(blob);
     const png = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/png"));
     return png ? await blobToDataUrl(png) : null;

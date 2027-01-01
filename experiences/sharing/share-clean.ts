@@ -70,6 +70,10 @@ export function createAssetRegistry(): AssetRegistry {
     entries: () => [...byRef].map(([ref, name]) => ({ ref, name }))
   };
 }
+/** The same registry for one note: a picture is named by its file, so the file carries it once however each note writes it. */
+export function registryByFile(registry: AssetRegistry, fileOf: (ref: string) => string | undefined): AssetRegistry {
+  return { nameFor: ref => registry.nameFor(fileOf(ref) ?? ref), entries: () => registry.entries() };
+}
 
 const basename = (target: string): string => {
   const noAnchor = target.split("#")[0].trim();

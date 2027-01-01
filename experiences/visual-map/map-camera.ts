@@ -144,7 +144,7 @@ export class MapCamera {
       // Read before any style below is written: otherwise every card's style is worked out twice in one wheel step.
       // A big map does not stop the wheel for it: detail draws a card as normal zoom does (styles.css has no rule for it), so nothing
       // is done there, and for the overview the cards are held in showLook, before their look changes. No card changes its size.
-      this.boxesStay = isBig(this.mapCanvas.cardEls);
+      this.boxesStay = this.underHand();
       if (tier !== "normal" && was !== "overview" && was !== "detail" && !this.boxesStay)
         this.cardFit.holdDetailHeights(true);
     }
@@ -224,8 +224,12 @@ export class MapCamera {
     if (!viewport) return;
     const seen = this.lookedAt === viewport;
     this.lookedAt = viewport;
+    if (isBig(this.mapCanvas.cardEls) && this.onScreen !== viewport)
+      window.requestAnimationFrame(() => {
+        if (this.lookedAt === viewport) this.onScreen = viewport;
+      });
     window.clearTimeout(this.lookLater);
-    if (!seen || !isBig(this.mapCanvas.cardEls)) {
+    if (!seen || !this.underHand()) {
       const tiers = tierChanged || this.lookDue > 0;
       this.lookDue = 0;
       for (const [name, on] of this.looksAt(zoom))
@@ -267,6 +271,16 @@ export class MapCamera {
   private lookLater = 0;
   private lookDue = 0;
   private lookedAt: HTMLElement | null = null;
+  /** The viewport that has been on the screen. */
+  private onScreen: HTMLElement | null = null;
+  /**
+   * A big map the user may have a hand on: what a zoom limit changes on all its cards is done a little at a time. A map that is still
+   * being drawn has no hand on it, and 閱讀 takes its zoom back to 100% there: the cards are let go at once, because they are looked at
+   * right after, and a card still held has a whole number of pixels for its height and hides that it covers the next one.
+   */
+  private underHand(): boolean {
+    return isBig(this.mapCanvas.cardEls) && this.onScreen === this.mapCanvas.viewportEl;
+  }
   /** Whether a card may be on the screen, by where the map put it and the height it was seen at: nothing is measured. */
   private inSight(): (card: HTMLElement) => boolean {
     if (!isBig(this.mapCanvas.cardEls)) return () => true;

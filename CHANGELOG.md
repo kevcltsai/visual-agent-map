@@ -8,6 +8,7 @@
 - A translated share is now translated everywhere: charts of every kind, text blocks, brackets, frames, notes on pictures and relations, and the words VAM writes itself ("image not included"). Before, many charts kept their original words and the texts outside the cards were not translated at all. Text inside pictures still stays as it is.
 - When something may still show the original language, the share dialog says so and names the card. A sentence that came back mixed is asked for once more, not every time; a map you translated before may use some tokens for this once.
 - One chart label that cannot be used no longer keeps the whole file from being saved; that label stays in the original language and its card is named. Files you shared before need to be shared again.
+- A mind map saved as a web page is smaller when its cards have cover pictures: a cover is now carried at 1024 px at most, and small print on it stays readable at the largest zoom. Pictures in your notes, pictures on the map, cropped covers and books keep their size, and nothing in your vault changes. Save a page again to get the smaller one.
 
 ## [0.41.1] - 2026-12-30
 

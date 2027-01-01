@@ -1,5 +1,6 @@
 import { carryIssue } from "./book-pipeline-reasons";
 import { formatPipelineLog } from "../../core/book-pipeline/log";
+import { inertCode } from "../../core/inert-code";
 import { applyReset, autoFixesOf, requestAutoFix } from "../../core/book-pipeline/machine";
 import { type PipelineFieldsPatch, type PipelineStage, type PipelineStep } from "../../core/book-pipeline/model";
 import {
@@ -128,7 +129,7 @@ export class RunWrites {
     const path = await this.host.stillOnMap(drive, read.id);
     if (!path) throw new Error("card_removed");
     if (!(await this.ensureBackup(drive, read.id, path, read.raw))) throw new Error("backup_failed");
-    const next = programStampRaw(read.raw, replaceDetailBlock(read.raw, text));
+    const next = programStampRaw(read.raw, replaceDetailBlock(read.raw, inertCode(text, old)));
     const written = await this.host.updateNoteRawGuarded(path, () => next, {
       expectedContent: read.raw,
       authorize: () =>

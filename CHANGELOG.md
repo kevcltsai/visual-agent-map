@@ -12,6 +12,7 @@
 - A mind map saved as a web page is smaller when its cards have cover pictures: a cover is now carried at 1024 px at most, and small print on it stays readable at the largest zoom on a card of the usual width. A picture that several notes use is carried once, however each note writes its path. Pictures in your notes, pictures on the map, cropped covers and books keep their size, and nothing in your vault changes. Save a page again to get the smaller one.
 - Large mind maps (more than 60 cards) follow the hand better: zooming, letting a dragged card go, folding a branch, searching and the first change after opening a map no longer stop the screen for a moment. While the wheel turns, what changes with the zoom (the overview, the small buttons) now follows when the wheel rests. Smaller maps work as before.
 - A mind map or book saved as a web page keeps only the styles that stay inside the page. Links and the pictures of your notes work as before. Save a page again to get this.
+- What AI writes is now saved the same way everywhere, as text: cards, points, titles, books, changes from the AI chat and from notes on a text. Code you wrote in a note yourself stays as it is. In a file or a note that is not a card, a change from AI that would reach into such code is not made, and VAM says so.
 
 ## [0.41.1] - 2026-12-30
 

@@ -2,7 +2,7 @@
 // Nothing here calls an AI. What is dealt with is kept on the card in Map.md, so one undo step covers it with the cards it made.
 import { withoutBookTrees } from "../../../core/book-tree";
 import { openSuggestions, withoutSuggestions } from "../../../core/suggested-cards";
-import { sanitizeGeneratedTitle } from "../../../core/title-safety";
+import { sanitizeModelTitle } from "../../../core/title-safety";
 import type VisualAgentMapPlugin from "../../../main";
 import { DEFAULT_CARD_HEIGHT, LAYOUT_GAP } from "../../../map-layout";
 import type { MapDocument, MapNode } from "../../../map-model";
@@ -120,7 +120,7 @@ export class SuggestedCards {
     for (const { id, titles } of groups) {
       const cards: PendingCard[] = [];
       for (const said of titles) {
-        const title = sanitizeGeneratedTitle(said).trim() || said;
+        const title = sanitizeModelTitle(said).trim() || said;
         const { node, content } = plugin.repo.previewNote(title, model, map!, path, "inherited", initial, taken);
         taken.add(node.path);
         node.parentId = id;

@@ -3397,7 +3397,7 @@ export const zhTW: Record<TranslationKey, string> = {
     "，{0} 張圖表的寫法畫不出來（有拿不掉的配色、連結、網頁標籤、圖示，或語法有錯），只存成文字",
   "ui.map_chat_diagram_colors_0": "，{0} 張圖表拿掉了配色，照樣畫得出來",
   "ui.map_chat_pictures_blocked_0": "，{0} 張圖片沒有顯示，因為找不到圖檔或無法確認來源",
-  "ui.map_chat_code_blocked": "，部分程式碼區塊或網頁標籤只存成一般文字",
+  "ui.map_chat_code_blocked": "，部分程式碼或網頁標籤只存成一般文字，不會自己執行；需要的話可以自己貼回去",
   "ui.map_chat_synthesize_bare_0":
     "其中 {0} 張子卡片還沒研究，只用現有的內容。要先研究再整合，到卡片的「AI」選單按「整合進這張卡片」。",
   "ui.map_growing_0_1": "已長出 {0} 張，正在寫「{1}」這一支",
@@ -3700,6 +3700,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.note_check_locked_note": "這篇筆記鎖住了，AI 不能改。先解除鎖定，才能在這裡改字。",
   "ui.note_check_press_edited": "沒有改：筆記裡那個地方已經不一樣了。",
   "ui.note_check_press_failed": "沒有寫進去，什麼都沒改。請再按一次。",
+  "ui.note_check_press_code": "沒有改：那一句裡有你寫的程式碼，請在筆記裡自己改。",
   "ui.note_check_nothing": "沒有需要和網頁比的句子。",
   "ui.note_check_history": "核對後的修改",
   "ui.note_check_other_text": "核對的是卡片上的字，和上面這段答案不完全一樣。",

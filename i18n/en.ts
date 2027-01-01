@@ -3643,7 +3643,8 @@ export const en = {
   "ui.map_chat_diagram_colors_0": ". Colours taken out of diagrams, which are drawn without them: {0}",
   "ui.map_chat_pictures_blocked_0":
     ". Pictures not shown, because the file is missing or VAM could not confirm where they come from: {0}",
-  "ui.map_chat_code_blocked": ". Some code blocks or web tags are kept as plain text",
+  "ui.map_chat_code_blocked":
+    ". Some code or web tags are kept as plain text, so nothing runs by itself; you can paste them back yourself if you need them",
   "ui.map_chat_synthesize_bare_0":
     "{0} of the subcards have not been researched, so only what they say now is used. To research them first, use “Synthesize into this card” in the card’s AI menu.",
   "ui.map_growing_0_1": "{0} cards so far. Writing the branch “{1}”",
@@ -3970,6 +3971,7 @@ export const en = {
   "ui.note_check_locked_note": "This note is locked against AI. Unlock it first to change the text here.",
   "ui.note_check_press_edited": "Nothing was changed: the note is no longer the same there.",
   "ui.note_check_press_failed": "It could not be written. Nothing was changed. Try again.",
+  "ui.note_check_press_code": "Nothing was changed: there is code of yours in that sentence. Change it in the note.",
   "ui.note_check_nothing": "There is no sentence to compare with a page.",
   "ui.note_check_history": "Changes after a check",
   "ui.note_check_other_text": "The card was checked. Its text is not exactly the answer above.",

@@ -1,5 +1,6 @@
 // The editor's structure changes to the book (add, remove, merge, move, rename cards), checked and simulated on a plain tree before anything
 // touches the map. Pure: model text is untrusted, so every title and reason is cleaned here and every op is checked one by one.
+import { inertCode } from "../inert-code";
 import { sanitizeGeneratedTitle } from "../title-safety";
 
 /** Move and rename ops are capped; a remove or merge leaves a card out of the book and never changes the map, so it is uncapped (bounded by the card count). */
@@ -82,7 +83,7 @@ export function cleanStructureTitle(text: string): string | undefined {
     .replace(/[\\/:*?"<>|#^[\]]/g, "")
     .replace(/\s+/g, " ")
     .trim();
-  return out.length >= 1 && out.length <= MAX_TITLE ? out : undefined;
+  return out.length >= 1 && out.length <= MAX_TITLE ? inertCode(out) : undefined;
 }
 
 const cleanReason = (text: string): string =>

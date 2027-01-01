@@ -1,3 +1,4 @@
+import { inertRecord } from "./inert-code";
 import type { TFile, Vault } from "obsidian";
 import type { NoteLanguage } from "../i18n";
 import { parseMap, serializeMap, type MapDocument } from "../map-model";
@@ -49,7 +50,9 @@ export function writeMapContent(content: string, map: MapDocument, hasNote: (pat
   // The first line that starts so may be a comment in the properties.
   const { head, body } = splitFrontmatter(content);
   const title = body.replace(/^# .*$/m, () => `# ${map.title.replace(/\n/g, " ")}`);
-  const data = keeps ? mapJson(map) : JSON.stringify(map, null, 2);
+  // What the AI said of a book is kept here too, and a Templater tag runs in any file.
+  const held = map.bookPipeline ? { ...map, bookPipeline: inertRecord(map.bookPipeline) } : map;
+  const data = keeps ? mapJson(held) : JSON.stringify(held, null, 2);
   const text = head + title.replace(/```agent-map\s*\n[\s\S]*?\n```/, () => `\`\`\`agent-map\n${data}\n\`\`\``);
   return keeps ? writeMapPage(text, mapCards(content), map, hasNote) : text;
 }

@@ -1,6 +1,7 @@
 import type { AiCalls } from "../../core/ai-calls";
 import { deepSummaryOf, summaryLead } from "../../core/deep-summary";
 import { summaryOwner } from "../../core/detail-ai-hash";
+import { inertCode } from "../../core/inert-code";
 import { isPlaceholder } from "../../core/note-placeholder";
 import {
   acceptedSentences,
@@ -260,7 +261,8 @@ export class ParentConclusions {
               now.set(id, cardOf(byId.get(id)!, note));
             }
             if (!stillAs(target, now, written) || !this.writable(node, notes, byId)) continue;
-            const summary = accepted.get(target.id)!;
+            // As the note will hold it: the cards above compare with it.
+            const summary = inertCode(accepted.get(target.id)!, notes.get(target.id)?.summary);
             const outcome = await this.host.noteChange(
               node,
               { summary, aiDetail: "result" },

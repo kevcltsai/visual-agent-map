@@ -66,6 +66,12 @@ const WHY = {
   card_unread: "ui.note_check_why_card_unread",
   unproved: "ui.note_check_why_unproved"
 } as const;
+/** Why a press changed nothing. */
+const REFUSED = {
+  edited: "ui.note_check_press_edited",
+  code: "ui.note_check_press_code",
+  failed: "ui.note_check_press_failed"
+} as const;
 const PARTS = [1, 2, 3] as const;
 
 /**
@@ -442,7 +448,7 @@ export class NoteCheckModal extends Modal {
         ? ""
         : answer === "locked" && said
           ? lockedWords(said)
-          : t(answer === "edited" ? "ui.note_check_press_edited" : "ui.note_check_press_failed")
+          : t(REFUSED[answer === "edited" || answer === "code" ? answer : "failed"])
     );
   }
 

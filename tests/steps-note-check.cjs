@@ -666,6 +666,14 @@ test('a note that is no card, changed or deleted meanwhile: nothing is written o
   assert.equal(await w.pressNote(), 'failed');
   assert.equal(w.checks.of(NOTE.id).gone, true);
 });
+test('a note that is no card: a fix that would change code of the user\'s own is not made, and the reason is that code', async () => {
+  const mine = 'The tower of `= this.town` was built in 1530 by the guild.', text = `${mine} [a](${A})\n`;
+  const w = await world({ pages: { [A]: 'The tower was built in 1503.' }, judge: { 1530: wrongYear }, fixes: { 1530: mine.replace('this.town', 'this.city').replace('1530', '1503') } });
+  w.contents.set(NOTE.path, text);
+  const check = await checkPicked(w, 'by the guild', NOTE), ids = check.items.map(item => item.id);
+  assert.equal(await w.checks.press(NOTE.id, ids, 'fix', { origin: null, record() {} }), 'code');
+  assert.equal(w.contents.get(NOTE.path), text);
+});
 test('a note locked against AI is compared, and a press writes nothing', async () => {
   const text = `${TOWER} [a](${A})\n`, w = await noteWorld(text);
   await checkPicked(w, '1530', NOTE);

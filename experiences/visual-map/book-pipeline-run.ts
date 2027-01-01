@@ -2518,7 +2518,7 @@ export class BookPipelineRuns {
             // A card without a Summary before the book had no Preview made from one.
             ...(giveBack && !summaryText(entry.before ?? "").trim() ? previewWithoutAuto(card.raw) : {})
           },
-          { authorize: () => !this.dead(drive) }
+          { authorize: () => !this.dead(drive), stood: `${entry.prompt ?? ""}\n\n${entry.before ?? ""}` }
         );
         if (written === "discarded") throw new Error("discarded");
       } catch (error) {
@@ -2915,7 +2915,7 @@ export class BookPipelineRuns {
         const outcome = await this.ports.updateNoteGuarded(
           path,
           { detail: programStamp(written.detail, carried) },
-          { expectedContent: written.raw, authorize }
+          { expectedContent: written.raw, authorize, stood: card.detail }
         );
         if (outcome === "discarded") return { kind: "failed", reason: "discarded" };
         written = await this.ports.readCard(path);

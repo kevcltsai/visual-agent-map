@@ -140,6 +140,8 @@ export type GuardOptions = {
   finalize?: (content: string) => string | null;
   /** The write is refused for an AI-locked card (main.ts adds it to every book write; a moved writer says so in its own call). */
   rejectAiCard?: boolean;
+  /** A text that stood in the note before the book and comes back with this write: it stays word for word. */
+  stood?: string;
 };
 
 /** What the runner asks of the callouts in the notes: align them with the run now (never throws), or take them all off before the run is replaced. */

@@ -140,7 +140,10 @@ export class CardToolbar {
       chat ? chat.getBoundingClientRect().right : 0
     );
     // Rows that do not show are left at the size of an earlier zoom (counter-zoom.ts).
-    tools.style.setProperty("--vam-zoom", String(Math.min(zoom, 1)));
+    // Written only when it is another size: the legend takes any write on the map for a map that still moves (map-legend.ts).
+    const size = String(Math.min(zoom, 1));
+    const has = [tools, this.mapCanvas.stageEl].map(el => el?.style?.getPropertyValue?.("--vam-zoom")).find(Boolean);
+    if (has !== size) tools.style.setProperty("--vam-zoom", size);
     // Measured in its natural single row: forget what an earlier fit did first.
     tools.toggleClass("is-wrapped", false);
     tools.style.removeProperty("max-width");

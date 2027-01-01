@@ -551,10 +551,14 @@ export class ResearchLevels {
   /** What the summaries look up before they are written. A failed look-up leaves nothing found; they are written all the same. */
   private async lookUp(
     request: Omit<Parameters<VisualAgentMapPlugin["topicRuns"]["outlineLookup"]>[0], "searches">,
-    signal: AbortSignal
+    signal: AbortSignal,
+    answered?: () => void
   ): Promise<string> {
     try {
-      return await this.plugin.topicRuns.outlineLookup({ ...request, searches: RESEARCH_OUTLINE_SEARCHES }, signal);
+      const searches = RESEARCH_OUTLINE_SEARCHES;
+      const found = await this.plugin.topicRuns.outlineLookup({ ...request, searches }, signal);
+      if (!signal.aborted) answered?.();
+      return found;
     } catch (error) {
       if (!signal.aborted)
         this.plugin.logs.appendLog(
@@ -834,7 +838,7 @@ export class ResearchLevels {
         try {
           // The summaries written so far do not make it another question: a run that goes on after a stop or a failure asks the same.
           const question = [language, map.title, cards.map(({ id, title, parentId }) => [id, title, parentId])];
-          const found = await this.lookups.of(this.treeKey(tree, map), question, () =>
+          return await this.lookups.of(this.treeKey(tree, map), question, () =>
             this.lookUp(
               {
                 ...(base.usageMapPath ? { usageMapPath: base.usageMapPath } : {}),
@@ -845,12 +849,11 @@ export class ResearchLevels {
                 cards,
                 today
               },
-              signal
+              signal,
+              // Also with nothing found: the tree is looked up. A look-up that failed is no progress.
+              () => state.clock.moved()
             )
           );
-          // A look-up that failed brings nothing.
-          if (found && !signal.aborted) state.clock.moved();
-          return found;
         } finally {
           state.looking--;
           this.host.render();

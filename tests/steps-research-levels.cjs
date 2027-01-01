@@ -524,6 +524,18 @@ test('a look-up that fails leaves the deep summary without findings; a stop duri
   assert.equal(stopped.calls.length, 0);
 });
 
+test('how long the deep summary went without a result: a look-up that answers starts it again, also with nothing found; one that fails does not', async () => {
+  for (const [lookup, restarts] of [[() => '', true], [() => { throw new Error('search broke'); }, false]]) {
+    let quiet;
+    const h = await tree({
+      lookup: () => { h.view.treeProof.levels.outlineClock().movedAt -= 100_000; return lookup(); },
+      outline: request => { quiet = h.view.treeProof.levels.outlineClock(); quiet = Date.now() - quiet.movedAt; return replyTo(request); }
+    });
+    await h.view.treeProof.levels.start('outline');
+    assert.equal(quiet < 50_000, restarts, String(quiet));
+  }
+});
+
 test('the look-up of a deep summary: search only, on the web look-up model; the writing call is offline', async () => {
   const { loadWithAiCalls } = require('./support-ai-calls.cjs');
   const mod = loadWithAiCalls('core/research-outline-service.ts');

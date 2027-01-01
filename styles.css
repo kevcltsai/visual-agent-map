@@ -1382,8 +1382,8 @@ body .workspace-leaf-content.vam-topic-markdown .markdown-source-view.mod-cm6 .m
 .vam-image-working.is-hidden { display: none; }
 .vam-image-working::before { content: ""; position: absolute; inset: -4px; padding: 3px; border-radius: 9px; background: conic-gradient(from var(--vam-orbit), transparent 0deg, transparent 200deg, var(--interactive-accent) 300deg, transparent 360deg); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: vam-orbit 1.6s linear infinite; }
 .vam-image-working::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.16) 50%, transparent 70%); background-size: 50% 100%; background-repeat: no-repeat; animation: vam-scan 2.2s ease-in-out infinite; }
-.vam-image-working-chip { position: absolute; left: 10px; bottom: 10px; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; border-radius: 999px; background: var(--background-primary); box-shadow: var(--shadow-s); color: color-mix(in srgb, var(--text-accent) 72%, var(--text-normal)); font-size: var(--font-ui-smaller); font-weight: 600; }
-.vam-image-working-chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--interactive-accent); animation: vam-pulse 1.4s ease-in-out infinite; }
+.vam-image-working-chip { position: absolute; left: 10px; bottom: 10px; box-sizing: border-box; max-width: calc(100% - 20px); display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; border-radius: 14px; background: var(--background-primary); box-shadow: var(--shadow-s); color: color-mix(in srgb, var(--text-accent) 72%, var(--text-normal)); font-size: var(--font-ui-smaller); font-weight: 600; }
+.vam-image-working-chip::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--interactive-accent); animation: vam-pulse 1.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .vam-image-action-status.is-running::before, .vam-image-working::before, .vam-image-working::after, .vam-image-working-chip::before { animation: none; } .vam-image-working::before { background: var(--interactive-accent); } }
 
 /* Hide only VAM section boundaries; source mode retains their original text. Live Preview lines get `display: block` from
@@ -1709,7 +1709,7 @@ a.vam-link-scope.footnote-backref ~ a.footnote-backref { display: none; }
 .vam-share-preview { margin: 12px 0 4px; font-variant-numeric: tabular-nums; }
 .vam-share-progress { color: var(--text-muted); }
 /* The words get longer while it runs; whatever their lines, they stay above the buttons. */
-.vam-share-translate.is-translating { position: sticky; bottom: 0; background: var(--modal-background); }
+.vam-share-translate.is-translating { position: sticky; bottom: 0; padding-block: 8px; border-top: 1px solid var(--background-modifier-border); background: var(--modal-background); }
 .vam-share-error { color: color-mix(in srgb, var(--color-red) 75%, var(--text-normal)); }
 .vam-share-note { margin-top: 6px; color: var(--text-muted); font-size: var(--font-ui-smaller); line-height: 1.5; }
 /* Obsidian's warning orange is 2.95:1 on the default light dialog; mixed toward --text-normal it stays orange and readable (5.7 light, 8.9 dark) */

@@ -152,7 +152,9 @@ export class ImageTranslateAction extends Component {
     this.stopHalo();
     const halo = this.app.workspace.containerEl.createDiv({ cls: "vam-image-working" });
     halo.setAttribute("aria-hidden", "true");
-    halo.createDiv({ cls: "vam-image-working-chip", text: t("ui.image_translate_working") });
+    // The small window goes with the first click in the note; this is what stays to say how long it takes.
+    const chip = halo.createDiv({ cls: "vam-image-working-chip" });
+    showRunTime(chip.createSpan({ text: t("ui.image_translate_working") }), this.clock);
     this.halo = halo;
     const source = image.getAttribute("src");
     let current = image;

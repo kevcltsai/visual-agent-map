@@ -189,7 +189,9 @@ export class MarkdownAnnotations extends Component {
     this.registerEvent(this.app.workspace.on("active-leaf-change", refresh));
     this.registerEvent(
       this.app.workspace.on("resize", () => {
-        if (this.runs.size) this.syncHeaders();
+        // Only where it stands: painted again, its Stop would lose the focus and a screen reader would say it again.
+        for (const [view, { wrap }] of this.headers)
+          if (this.runs.get(view.file?.path ?? "")?.count) placeHeader(view, wrap, true);
       })
     );
     this.app.workspace.onLayoutReady(refresh);

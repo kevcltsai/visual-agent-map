@@ -560,7 +560,7 @@ test('V1 (live v5): every expand or fix request carries the author voice rules (
 });
 
 test('V1 merge (live v5): a newly inserted or replaced sentence with a vague source or research voice is dropped (the rest of its line stays) and counted; the stats name what each rule dropped', () => {
-  const { expandChapterDetail, emptyExpandStats } = sections;
+  const { expandChapterDetail } = sections, { emptyExpandStats } = load('core/book-pipeline/expand-stats.ts');
   const old = ['## 開場', '', '開場段落。', '', '### 土壤', '', '土壤段落。', '', '### 小結', '', '結尾一句。'].join('\n');
   const answer = [
     '@@insert after: ### 土壤',

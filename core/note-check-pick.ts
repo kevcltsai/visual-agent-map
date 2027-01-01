@@ -19,7 +19,7 @@ export const lettersOf = (text: string): string =>
   asRead(
     withoutMarks(text)
       .replace(/!\[\[[^\]\n]*\]\]/g, "")
-      .replace(/(?<!\[)\[\[(?:[^\]|\n]*\|)?([^\]|\n]*)\]\]/g, "$1")
+      .replace(/(?<!\[)\[\[(?<!\[\[[^\]|\n]*?\[\[)(?:[^\]|\n]*\|)?([^\]|\n]*)\]\]/g, "$1")
       .replace(/^[ \t]*(?:>[ \t]*)*(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/gm, "")
   )
     .normalize("NFKC")

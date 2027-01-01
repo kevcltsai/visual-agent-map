@@ -217,7 +217,8 @@ export function noteText(title: string, inText: boolean, props: readonly [string
 }
 
 /** The link targets of a text apart from the rest of it: the user's Obsidian changes them when a file gets another name. */
-const LINK = /(\[\[)([^\]|\n]+?)((?:\\?\|[^\]\n]*)?\]\])|(\]\()(?![a-z][a-z0-9+.-]*:|#|\/\/)(<[^>\n]*>|[^)\s]+)/gi;
+const LINK =
+  /(\[\[)(?<!\[\[[^\]|\n\s)>]*?\[\[)([^\]|\n]+?)((?:\\?\|[^\]\n]*)?\]\])|(\]\()(?![a-z][a-z0-9+.-]*:|#|\/\/)(<[^>\n]*>|[^)\s]+)/gi;
 export function splitLinks(text: string): { text: string; targets: string[] } {
   const targets: string[] = [];
   const blank = text.replace(

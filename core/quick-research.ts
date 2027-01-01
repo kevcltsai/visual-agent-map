@@ -3,7 +3,7 @@ import type { MapChatAction } from "./steps/map-chat/step";
 /** 淺研究 is its name; 快速研究 was until 2026-12-28 and is still what many people write. */
 const QUICK = /(?:快速|淺|浅)研究|\bquick(?:ly)? research\b/i;
 /** Titles and quoted words name a subject, not a wish: 「請研究「快速研究法」」. */
-const QUOTED = /「[^」]*」|『[^』]*』|“[^”]*”|"[^"\n]*"/g;
+const QUOTED = /「(?<!「[^」』”"]*?「)[^」]*」|『(?<!『[^」』”"]*?『)[^』]*』|“(?<!“[^」』”"]*?“)[^”]*”|"[^"\n]*"/g;
 /** What the research button adds for afterwards (`ui.map_chat_research_ask_then_0`): it says nothing about the research itself. */
 const AFTERWARDS = /\n(?:研究完成後|研究完成后|After the research)[:：][\s\S]*$/;
 /** Everyday words with a "no" in them that turn nothing down, and a "no" to something else: to depth, pictures or videos. */

@@ -34,7 +34,8 @@ type DepthNote = Pick<
 
 export function cardDepth(note: DepthNote | undefined): CardDepth {
   // Headings alone (a template nobody filled in) are nothing to read.
-  if (!note?.detail?.replace(/^\s*#{1,6}\s.*$/gm, "").trim()) return 0;
+  if (!note?.detail?.replace(/^(?<!(?<!#)[\n\r\u2028\u2029]\s*[\n\r\u2028\u2029])\s*#{1,6}\s.*$/gm, "").trim())
+    return 0;
   if (note.researchDepthMark) return note.researchDepthMark === "full" ? 2 : 1;
   if (note.researchOverview) return 1;
   // Only the proofread of a full research leaves these.

@@ -213,7 +213,7 @@ export function writeCardData(content: string, changes: ReadonlyMap<string, Card
 const FRONT = /^(\uFEFF?---\r?\n)([\s\S]*?)(\r?\n---(?:\r?\n|$))/;
 /** The name of a property, in any language, also with spaces in it. */
 const PROP =
-  /^(?:"((?:[^"\\]|\\.)*)"|'((?:[^']|'')*)'|((?:[^\s"'#\-?:,[\]{}&*!|>%@`]|[-?:](?=\S))(?:(?!:(?:\s|$)|\s#).)*?))[ \t]*:(?=\s|$)/;
+  /^(?:"((?:[^"\\]|\\.)*)"|'((?:[^']|'')*)'|((?:[^\s"'#\-?:,[\]{}&*!|>%@`]|[-?:](?=\S))(?:(?!:(?:\s|$)|\s#).)*?))(?<![ \t])[ \t]*:(?=\s|$)/;
 
 interface Piece {
   key?: string;

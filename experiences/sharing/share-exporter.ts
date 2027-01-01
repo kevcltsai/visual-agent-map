@@ -16,12 +16,13 @@ import { createAssetRegistry, cleanShareMarkdown } from "./share-clean";
 import { mapTextsOf, translatePayload } from "./share-map-texts";
 import { anchorEmbeddedFiles, extractEmbedContent, isManagedShareEmbed, shareNoteMarkdown } from "./share-embeds";
 import { classifyShareTarget, markdownProtectedRanges, normalizeNewlines } from "./share-code";
-import { encodeShareImage, SHARE_COVER_MAX_EDGE, SHARE_COVER_WEBP_QUALITY } from "./share-picture";
+import { encodeShareImage } from "./share-picture";
+import { picturesInTexts, picturesOnMap, ShareImageSizes } from "./share-image-sizes";
 import { figureBeside } from "../../core/live-figure-files";
 import { DARK_ASSET } from "./viewer/image-data";
 import type { MapTones } from "../visual-map/plain-texts";
 import { carriedTones, renderTones, shareTones } from "./share-tones";
-import { onlyPicturesOf, previewCovers, PREVIEW_COVER_EDGE, previewMarkdown, type PreviewCover } from "./share-preview";
+import { onlyPicturesOf, previewCovers, previewMarkdown, type PreviewCover } from "./share-preview";
 import { MERMAID_UNIT, watchDrawnDiagrams } from "./share-drawn-diagrams";
 import { applyNodeLinks } from "./share-node-links";
 import { replaceMediaWithLinks } from "./share-media";
@@ -235,8 +236,6 @@ interface RenderedNote {
   /** Links in the renderer's output (before sanitizing) that lead outside the page; above 0 blocks a file with notes. */
   localRefs: number;
   attachments: string[];
-  /** The pictures the card's texts show by themselves (note, preview, tone tabs): without the cover the exporter puts on top. */
-  ownPictures: string[];
   /** Names of the file cards (not pictures) the final html carries. */
   files: string[];
   mermaidUndrawn: number;
@@ -259,14 +258,6 @@ interface ExporterConfig {
   /** The book is only shown to its owner inside VAM (book-reader-html.ts); such an exporter never writes a file. */
   ownReading?: boolean;
 }
-
-type ImageSize = "full" | "cover" | "preview";
-/** Longest edge and quality (encodeShareImage) for each; `full` takes that function's own. */
-const IMAGE_SIZES: Record<ImageSize, [edge?: number, quality?: number]> = {
-  full: [],
-  cover: [SHARE_COVER_MAX_EDGE, SHARE_COVER_WEBP_QUALITY],
-  preview: [PREVIEW_COVER_EDGE]
-};
 
 /** downloadWebImage: the picture stays a link this time, and the next build asks again. */
 const RETRY_WEB_IMAGE = Symbol("retry");
@@ -454,12 +445,7 @@ export class ShareExporter {
   private readonly coverNames = new Map<string, string>();
   private readonly imageNames = new Map<string, string>();
   private readonly previewNames = new Map<string, string>();
-  /** The pictures only a preview shows: kept small. */
-  private readonly smallImages = new Set<string>();
-  /** Pictures the file shows as a cover and nowhere else. */
-  private readonly coverImages = new Set<string>();
-  /** How each picture in `images` was converted: leaving a picture out, or taking it back, can change that. */
-  private readonly imageSizes = new Map<string, ImageSize>();
+  private readonly sizes = new ShareImageSizes();
   /** topic id -> how many pictures its embedded notes name that the vault does not have (they become plain text). */
   private readonly lostEmbedded = new Map<string, number>();
   private readonly component = new Component();
@@ -588,7 +574,6 @@ export class ShareExporter {
     const { cover, detail } = this.sourceParts(id);
     return cover ? `![[${cover}]]\n\n${detail}` : detail;
   }
-  /** `cover`: the picture to put on top, when the detail does not name it itself. */
   private sourceParts(id: string): { cover?: string; detail: string } {
     const raw = shareNoteMarkdown(this.source.notes.get(id));
     const book = isIllustratedBook(this.source);
@@ -635,23 +620,12 @@ export class ShareExporter {
       const preview = previewOf(node.id);
       if (preview) result.preview = preview.split(await draw(preview.text));
       result.tones = await renderTones(texts?.get(node.id), draw);
-      result.ownPictures = this.ownPicturesOf(node, result);
       if (this.disposed) return;
       this.rendered.set(node.id, result);
       for (const name of result.attachments) if (!this.ownerPath.has(name)) this.ownerPath.set(name, node.path);
       done++;
     }
     onProgress({ phase: "render", done: total, total });
-  }
-
-  /** See RenderedNote.ownPictures. */
-  private ownPicturesOf(node: MapNode, note: RenderedNote): string[] {
-    const inDetail = assetNamesInHtml(note.html);
-    const { cover } = this.sourceParts(node.id);
-    if (cover && this.registry.entries().some(item => item.name === inDetail[0] && item.ref === cover))
-      inDetail.shift();
-    const beside = Object.values(note.tones ?? {}).flatMap(tone => [tone.previewHtml, tone.detailHtml]);
-    return [...inDetail, ...[note.preview, ...beside].flatMap(html => assetNamesInHtml(html ?? ""))];
   }
 
   /**
@@ -775,7 +749,6 @@ export class ShareExporter {
         files: fileNamesInHtml(finished.html),
         // Only images the final HTML shows: a picture used inside a hidden comment must not travel in the file.
         attachments: cleaned.attachments.map(item => item.name).filter(name => used.has(name)),
-        ownPictures: [],
         mermaidUndrawn: finished.undrawn,
         mermaidBlocked: finished.blocked
       };
@@ -1069,30 +1042,26 @@ export class ShareExporter {
     this.coverNames.clear();
     this.imageNames.clear();
     this.previewNames.clear();
-    this.smallImages.clear();
-    this.coverImages.clear();
+    this.sizes.clear();
     const nameOfFile = new Map<string, string>();
-    const fileOfName = new Map<string, string>();
+    const files = new Map<string, string>();
     for (const { name, ref } of this.registry.entries()) {
       const file = this.resolveImageFile(name, ref)?.path;
       if (file && !nameOfFile.has(file)) nameOfFile.set(file, name);
-      if (file) fileOfName.set(name, file);
+      if (file) files.set(name, file);
     }
     for (const node of this.source.map.nodes) {
       const cover = this.coverOf(node);
       if (cover) this.coverNames.set(node.id, this.assetNameFor(cover, node.path, nameOfFile));
     }
-    for (const item of this.source.map.canvasItems ?? []) {
-      const raw = item as unknown as Record<string, unknown>;
-      if (
-        (raw.kind === "annotated-image" || raw.kind === "image") &&
-        typeof raw.id === "string" &&
-        typeof raw.path === "string" &&
-        raw.path
-      )
-        this.imageNames.set(raw.id, this.assetNameFor(raw.path, this.source.mapPath, nameOfFile));
-    }
-    this.nameCoverImages(nameOfFile, fileOfName);
+    for (const { id, path } of picturesOnMap(this.source.map.canvasItems))
+      this.imageNames.set(id, this.assetNameFor(path, this.source.mapPath, nameOfFile));
+    for (const [file, name] of nameOfFile) files.set(name, file);
+    const inTexts = [...this.rendered].flatMap(([id, note]) =>
+      picturesInTexts(note, this.sourceParts(id).cover, files)
+    );
+    if (!sharedAsBook(this.source))
+      this.sizes.findCovers(files, this.coverNames, this.source.coverLooks, [...inTexts, ...this.imageNames.values()]);
     const large = new Set(nameOfFile.values());
     const nodes = this.source.map.nodes;
     // A picture left out of a note is not brought back by a preview, whatever card it stands on.
@@ -1102,26 +1071,8 @@ export class ShareExporter {
       if (!cover || out.has(cover.path)) continue;
       const name = this.assetNameFor(cover.path, node.path, nameOfFile);
       this.previewNames.set(node.id, name);
-      if (!large.has(name)) this.smallImages.add(name);
+      if (!large.has(name)) this.sizes.addPreview(name);
     }
-  }
-
-  /**
-   * The pictures that are a cover and nothing else. Anything a reader may look at closely keeps its size: a picture in a card's
-   * text, on the map, in a book, or cropped (a crop shows a part of it at the card's full width).
-   */
-  private nameCoverImages(nameOfFile: ReadonlyMap<string, string>, fileOfName: Map<string, string>): void {
-    if (sharedAsBook(this.source)) return;
-    for (const [file, name] of nameOfFile) fileOfName.set(name, file);
-    const fileOf = (name: string): string => fileOfName.get(name) ?? name;
-    const keep = new Set([...this.imageNames.values()].map(fileOf));
-    for (const note of this.rendered.values()) for (const name of note.ownPictures) keep.add(fileOf(name));
-    for (const [id, name] of this.coverNames) if (this.source.coverLooks?.get(id)?.frame) keep.add(fileOf(name));
-    const covers = new Set([...this.coverNames.values()].map(fileOf).filter(file => !keep.has(file)));
-    for (const [name, file] of fileOfName) if (covers.has(file)) this.coverImages.add(name);
-  }
-  private sizeOf(name: string): ImageSize {
-    return this.coverImages.has(name) ? "cover" : this.smallImages.has(name) ? "preview" : "full";
   }
 
   /** Asset name -> vault path of the pictures a dark page shows in place of the figures' own (core/live-figure-files.ts), as the note does. */
@@ -1151,7 +1102,7 @@ export class ShareExporter {
       ])
     ];
     this.shownImages = new Set(names);
-    const todo = names.filter(name => !this.images.has(name) || this.imageSizes.get(name) !== this.sizeOf(name));
+    const todo = names.filter(name => !this.images.has(name) || !this.sizes.isCurrent(name));
     const web = this.config.fetchWebImage
       ? [...new Set([...this.rendered.values()].flatMap(note => webImageSources(note.html)))]
       : [];
@@ -1170,8 +1121,7 @@ export class ShareExporter {
         let data: string | null = null;
         try {
           const found = this.resolveImage(todo[index], refs.get(todo[index]));
-          if (found)
-            data = await encodeShareImage(await found.bytes, found.mime, ...IMAGE_SIZES[this.sizeOf(todo[index])]);
+          if (found) data = await encodeShareImage(await found.bytes, found.mime, ...this.sizes.settings(todo[index]));
         } catch {
           data = null;
         }
@@ -1181,7 +1131,7 @@ export class ShareExporter {
         // Stored in the order of `names`, whichever picture is ready first: it is the order the file carries them in.
         for (; converted[stored] !== undefined; stored++) {
           this.images.set(todo[stored], converted[stored]);
-          this.imageSizes.set(todo[stored], this.sizeOf(todo[stored]));
+          this.sizes.done(todo[stored]);
         }
         done++;
       }

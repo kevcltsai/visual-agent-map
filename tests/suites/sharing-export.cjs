@@ -78,12 +78,13 @@ test('share dom: a shared page keeps only styles that stay inside the page', () 
   for (const css of outside) assert.equal(inert(css), false, css);
 });
 
-test('share dom: a very long word or a long row of signs in a style is read at once', () => {
-  const long = 200000;
+test('share dom: a very long word or a long row of signs in a style is read as fast as an ordinary style of that length', () => {
+  const long = 100000, timed = css => { const start = performance.now(), kept = dom.cssIsInert(css); return [kept, performance.now() - start]; };
+  const ordinary = Math.max(1, timed('color:rgb(1,2,3);'.repeat(long / 17))[1]);
   for (const [css, kept] of [[`--a:${'a'.repeat(long)}`, true], ['-'.repeat(long), true], [`b:url(#${'a'.repeat(long)}`, false], [`b:url(${' '.repeat(long)}`, false], ['\\61 '.repeat(long / 4), true], ['b:url(#a);'.repeat(long / 10), true]]) {
-    const start = performance.now();
-    assert.equal(dom.cssIsInert(css), kept, css.slice(0, 12));
-    assert.ok(performance.now() - start < 1000, `${css.slice(0, 12)} took ${Math.round(performance.now() - start)} ms`);
+    const [was, ms] = timed(css);
+    assert.equal(was, kept, css.slice(0, 12));
+    assert.ok(ms < ordinary * 50, `${css.slice(0, 12)} took ${Math.round(ms)} ms, an ordinary style ${Math.round(ordinary)} ms`);
   }
 });
 

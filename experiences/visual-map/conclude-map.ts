@@ -28,6 +28,7 @@ import {
   type ParentConclusionsHost
 } from "./parent-conclusions";
 import { QuickPoints, type PointsPlan, type PointsScope } from "./quick-points";
+import type { ResearchStageClock } from "./research-stage-clock";
 import type { RunAvailability } from "./run-availability";
 import type { TopicSelection } from "./topic-selection";
 
@@ -59,6 +60,7 @@ export interface ConcludeMapHost {
   onTab(node: MapNode): boolean;
   repaints(): HeldRepaints;
   selection(): Pick<TopicSelection, "state">;
+  clock(): Pick<ResearchStageClock, "trackText" | "tickTexts">;
   updateHistoryButtons(): void;
 }
 
@@ -108,7 +110,8 @@ export class ConcludeMap {
       usageMapField: () => host.cardContext().usageMapField(),
       updateHistoryButtons: () => host.updateHistoryButtons(),
       drawnOnce: work => drawnOnce(host.repaints(), work),
-      runningChanged: () => host.repaints().render()
+      runningChanged: () => host.repaints().render(),
+      progressed: () => host.clock().tickTexts()
     };
     this.sentences = new ParentConclusions(writes);
     this.points = new QuickPoints(writes);
@@ -194,12 +197,20 @@ export class ConcludeMap {
         title,
         value: "",
         running: true,
+        detail: el => this.renderProgress(el, writer),
         onStop: () => writer.stop(),
         stopLabel: t("ui.map_chat_stop")
       });
     };
     bar(this.sentences, t("ui.parent_conclusions_bar"));
     bar(this.points, t("ui.quick_points_bar"));
+  }
+  private renderProgress(bar: HTMLElement, writer: ParentConclusions | QuickPoints): void {
+    const words = (): string => writer.progress?.words() ?? "";
+    bar.addClass("has-run-progress");
+    // Hidden from screen readers: the bar is a live region, and these words change every second.
+    const line = bar.createSpan({ cls: "vam-run-progress", text: words(), attr: { "aria-hidden": "true" } });
+    this.host.clock().trackText(line, words);
   }
   private failed(error: unknown): void {
     this.host.plugin().logs.appendLog("error", `Cards of a new map: ${errorMessage(error)}`);

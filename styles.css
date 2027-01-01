@@ -320,12 +320,18 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-aim-status-title { font-size: var(--font-ui-small); font-weight: 800; letter-spacing: .02em; }
 .vam-aim-status-value { font-size: var(--font-ui-small); font-weight: 650; }
 .vam-aim-statusbar.is-active { background: var(--background-modifier-hover); }
+.vam-run-progress { font-size: var(--font-ui-small); font-variant-numeric: tabular-nums; }
 /* The integration bar (choose a direction, running, stopped) has the same bar look as the other status bars: it was a bare line of unstyled text. */
 .vam-integration-progress { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; min-height: 42px; padding: 8px 14px; border-bottom: 1px solid var(--background-modifier-border); border-left: 4px solid var(--interactive-accent); background: var(--background-secondary); font-size: var(--font-ui-small); }
 /* A narrow pane: the header keeps title, data sources, undo and ⋯ (the rest is at the top of ⋯); a running bar keeps one line and its Stop. */
 .vam-view.is-header-narrow .vam-header-wide { display: none; }
 .vam-view.is-header-narrow .vam-aim-statusbar, .vam-view.is-header-narrow .vam-integration-progress { flex-wrap: nowrap; gap: var(--vam-space-2); min-width: 0; padding: var(--vam-space-2) var(--vam-space-3); }
 .vam-view.is-header-narrow .vam-aim-statusbar > span, .vam-view.is-header-narrow .vam-integration-progress > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* How far a run is must be read whole: it goes on a line of its own under the title and Stop. */
+.vam-view.is-header-narrow .vam-aim-statusbar.has-run-progress { flex-wrap: wrap; }
+.vam-view.is-header-narrow .vam-aim-statusbar.has-run-progress > .vam-aim-status-title { flex: 1 1 0; }
+.vam-view.is-header-narrow .vam-aim-statusbar.has-run-progress > .vam-aim-status-value:empty { display: none; }
+.vam-view.is-header-narrow .vam-aim-statusbar > .vam-run-progress { order: 1; flex: 1 0 100%; white-space: normal; }
 .vam-view.is-header-narrow .vam-aim-statusbar > button, .vam-view.is-header-narrow .vam-integration-progress > button { flex: none; }
 .vam-aim-start { display: flex; width: 100%; justify-content: center; margin-top: 12px; min-height: 36px; }
 .vam-node[data-aim-kind="conclusion"] { isolation: isolate; border: 0; background: transparent; box-shadow: none; }

@@ -1,13 +1,13 @@
 import { t } from "../../i18n";
 import { PlainTabButtons, type PlainTabButtonsHost } from "./plain-tab-buttons";
-import { openForKeyboard, placeColumns } from "./plain-tab-column";
+import { openForKeyboard, placeColumns, type ColumnCanvas } from "./plain-tab-column";
 import type { PlainView } from "./plain-view";
 import type { Zone } from "./tree-zones";
 
 export interface PlainTabBarHost extends Omit<PlainTabButtonsHost, "source"> {
   plainView(): PlainView;
   /** The canvas and where it looks; null when there is none. */
-  view(): { el: HTMLElement; x: number; y: number; zoom: number } | null;
+  view(): { el: HTMLElement; x: number; y: number; zoom: number; place?: ColumnCanvas } | null;
 }
 
 /**

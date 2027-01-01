@@ -42,8 +42,23 @@ export interface CardFitHost {
 /** A cover's frame before the picture's shape is known (styles.css `.vam-card-cover`). */
 const COVER_PLACEHOLDER = 96;
 
+const TITLE = ":scope > .vam-card-title";
+const HEIGHT_HANDLE = ".vam-card-resize-y";
+/** A map with so many cards that what touches all of them at once stops the hand on the wheel. */
+export const BIG_MAP_CARDS = 60;
+export const isBig = (cards: ReadonlyMap<string, HTMLElement> | undefined): boolean =>
+  (cards?.size ?? 0) > BIG_MAP_CARDS;
+/** How many cards are let go at once after the overview, how long the wheel rests first, and the pause between two lots. */
+const LET_GO_AT_ONCE = 30;
+const HOLD_AT_ONCE = 100;
+const LET_GO_REST_MS = 200;
+const LET_GO_NEXT_MS = 30;
+
 /** The height of a drawn card: fitting its shape, marking what it cuts, and tidying the map when a card grew late. */
 export class CardFit {
+  private lettingGo = 0;
+  /** The last hold made a card taller than it was (a tab's card, held at the original's height). */
+  heldTaller = false;
   /** The card heights of this view between two looks. */
   readonly heights = new HeightLedger({
     map: () => this.map,
@@ -129,7 +144,7 @@ export class CardFit {
     free.forEach((card, i) => {
       if (heights[i])
         card
-          .querySelector<HTMLElement>(".vam-card-resize-y")
+          .querySelector<HTMLElement>(HEIGHT_HANDLE)
           ?.setAttribute("aria-valuenow", String(clampCardHeight(heights[i])));
     });
   }
@@ -183,6 +198,8 @@ export class CardFit {
     const { zoomTier, zoomTierEl, viewportEl } = this.mapCanvas;
     if (zoomTier === "normal" || !viewportEl || zoomTierEl !== viewportEl) return measure();
     const tierClass = zoomTier === "overview" ? "is-zoom-overview" : "is-zoom-detail";
+    // On a big map the class comes a moment after the tier (map-camera.ts): until then the cards look as at normal zoom.
+    if (viewportEl.hasClass?.(tierClass) === false) return measure();
     viewportEl.toggleClass(tierClass, false);
     try {
       measure();
@@ -261,7 +278,10 @@ export class CardFit {
    * its card and a frame must hold it. `drawn`: the lines are there already.
    */
   holdPainted(drawn = true): void {
-    if (this.noteLoading.noteLoad || this.mapCanvas.hiddenTab() || this.mapCanvas.zoomTier === "normal") return;
+    const { zoomTier, cardEls } = this.mapCanvas;
+    if (this.noteLoading.noteLoad || this.mapCanvas.hiddenTab() || zoomTier === "normal") return;
+    // Detail draws a card as normal zoom does: on a big map nothing is held there (map-camera.ts), so nothing is held again.
+    if (zoomTier === "detail" && isBig(cardEls)) return;
     if (this.holdDetailHeights(false) && drawn) this.host.edgeLayer().drawEdges();
   }
   private cardsOf(ids: readonly string[]): HTMLElement[] {
@@ -334,12 +354,16 @@ export class CardFit {
    * `live`: read the heights from the DOM (entering the tier); otherwise from the last normal-zoom heights (cards painted inside the tier).
    * True when a card was held that was not.
    */
-  holdDetailHeights(live: boolean): boolean {
+  holdDetailHeights(live: boolean, most = Infinity): boolean {
     if (!this.mapCanvas.cardEls) return false;
     // Reads first, writes after: no layout is forced between two cards.
     const held: Array<[HTMLElement, number]> = [];
     const unknown: Array<[HTMLElement, number]> = [];
+    let taller = false;
+    // In the overview nothing of a card shows that could be cut (styles.css): on a big map nobody looks for a cut there.
+    const unseen = this.mapCanvas.zoomTier === "overview" && isBig(this.mapCanvas.cardEls);
     for (const [id, card] of this.mapCanvas.cardEls) {
+      if (held.length >= most) break;
       if (card.dataset.detailHold || card.style.height !== "") continue;
       // A tab's texts are longer than the original's and are shown whole: only the overview holds them (its title needs the frame).
       if (this.mapCanvas.zoomTier === "detail" && card.classList?.contains("vam-plain-held")) continue;
@@ -353,6 +377,7 @@ export class CardFit {
         : onTab || card.querySelector(".vam-card-cover")
           ? undefined
           : this.heights.seenHeight(id);
+      if (height && least > height) taller = true;
       if (height) held.push([card, Math.max(height, least)]);
       else if (!live) unknown.push([card, least]);
     }
@@ -366,18 +391,22 @@ export class CardFit {
         for (const [card, least] of unknown)
           if (card.offsetHeight) held.push([card, Math.max(card.offsetHeight, least)]);
       });
+    this.heldTaller = live && taller;
     for (const [card, height] of held) {
       card.style.height = `${height}px`;
       // The overview title shows as many whole lines as this height has room for (styles.css), never a line cut in half.
-      card.style.setProperty("--vam-held-height", `${height}px`);
+      // On the title alone: on the card, everything in every card would be worked out again at this one turn of the wheel.
+      this.titleOf(card).style.setProperty("--vam-held-height", `${height}px`);
       card.dataset.detailHold = "1";
-      this.ensureClipParts(card);
+      // Painted in the overview, the handle was told the height of a card whose title is laid over it.
+      if (!live) card.querySelector?.(HEIGHT_HANDLE)?.setAttribute("aria-valuenow", String(clampCardHeight(height)));
+      if (!unseen) this.ensureClipParts(card);
     }
     if (live) return held.length > 0;
     // The areas were drawn from the zoomed-out card heights; the cards now hold their normal ones.
     // Behind 逐層看 nobody sees whether a held card is cut, and leaving that view draws the map again.
     this.measureClippedBatch(
-      held.map(([card]) => card).filter(card => !card.classList?.contains("is-in-levels")),
+      unseen ? [] : held.map(([card]) => card).filter(card => !card.classList?.contains("is-in-levels")),
       () => held.length && this.host.edgeLayer().drawTreeZones()
     );
     return held.length > 0;
@@ -391,9 +420,47 @@ export class CardFit {
   }
   private releaseHold(card: HTMLElement): void {
     card.style.removeProperty("height");
-    card.style.removeProperty("--vam-held-height");
+    this.titleOf(card).style.removeProperty("--vam-held-height");
     delete card.dataset.detailHold;
     card.toggleClass("is-clipped", false);
+  }
+  /** A big map goes into the overview: holds the next cards at the height they have. False when none is left to hold. */
+  holdSome(): boolean {
+    window.clearTimeout(this.lettingGo);
+    return this.holdDetailHeights(true, HOLD_AT_ONCE);
+  }
+  private titleOf(card: HTMLElement): HTMLElement {
+    return card.querySelector<HTMLElement>(TITLE) ?? card;
+  }
+  private heldCards(): HTMLElement[] {
+    return [...(this.mapCanvas.cardEls?.values() ?? [])].filter(card => card.dataset.detailHold);
+  }
+  /**
+   * A big map leaves a zoom tier: to let all its cards go at once is a wait the hand on the wheel feels. A held card already has its
+   * normal size, so that is done a few at a time once the wheel rests, and then the cards are looked at.
+   */
+  letGoLater(): void {
+    window.clearTimeout(this.lettingGo);
+    const held = new Map<HTMLElement, number>();
+    const step = (): void => {
+      if (this.closed || this.mapCanvas.zoomTier === "overview") return;
+      // Cut: inside, the rest of the cards follow in the next lots.
+      const next = this.heldCards().slice(0, LET_GO_AT_ONCE);
+      for (const card of next) {
+        held.set(card, parseFloat(card.style.height));
+        this.releaseHold(card);
+      }
+      if (next.length) {
+        this.lettingGo = window.setTimeout(step, LET_GO_NEXT_MS);
+        return;
+      }
+      this.releaseDetailHeights();
+      if ([...held].some(([card, height]) => card.isConnected && Math.abs(card.offsetHeight - height) > 1))
+        this.host.edgeLayer().drawEdges();
+      // In detail the cards are not looked at; the return to normal zoom does it.
+      if (this.mapCanvas.zoomTier === "normal") this.settleFirstLookAfterTier();
+    };
+    this.lettingGo = window.setTimeout(step, LET_GO_REST_MS);
   }
   releaseDetailHeights(): void {
     const remeasure: HTMLElement[] = [];

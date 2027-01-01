@@ -1733,7 +1733,7 @@ integrationTest('topic chat switch (real pointer path): window closed, drag, Cmd
   h.view.topicChatWindows.openTopicChat(h.node('a'));
   const seen = edits.length; press('b', { dx: 60 }); assert.equal(h.view.topicChatRequest.topicChatOpen.entry.nodeId, h.ids.a, 'drag'); assert.equal(edits.length, seen, 'a drag is not a click');
   press('b', { metaKey: true }); press('b', { ctrlKey: true }); assert.equal(h.view.topicChatRequest.topicChatOpen.entry.nodeId, h.ids.a, 'Cmd/Ctrl');
-  for (const [tag, cls] of [['input', 'vam-card-title-input'], ['textarea', 'vam-card-summary-input'], ['button', '']]) {
+  for (const [tag, cls] of [['input', 'vam-card-title-input'], ['textarea', 'vam-card-summary-input'], ['button', 'vam-node-tools']]) {
     const field = element(tag, { cls }); h.view.mapCanvas.cardEls.get(h.ids.b).appendChild?.(field); field.parent = h.view.mapCanvas.cardEls.get(h.ids.b); withClosest(field);
     h.view.canvasHold.suppressClickUntil = 0;
     press('b', { target: field, clickOnly: true }); assert.equal(h.view.topicChatRequest.topicChatOpen.entry.nodeId, h.ids.a, cls || tag); if (tag !== 'button') assert.equal(edits.at(-1)?.[0].target, field, 'the real editor gets the field as target and ignores it');

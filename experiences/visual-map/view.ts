@@ -1035,7 +1035,7 @@ export class VisualAgentMapView extends ItemView {
       parts: () => ({
         canvasHold: this.canvasHold,
         noteLoading: this.noteLoading,
-        selection: this.selection,
+        picks: this.selectionState,
         presentation: this.presentationSession,
         mapFind: this.mapFind,
         cardTextEdit: this.cardTextEdit,
@@ -2615,7 +2615,7 @@ export class VisualAgentMapView extends ItemView {
     // The dragged card is about to be replaced, so its pointer events would never arrive and the drag would stay "on".
     this.canvasHold.dragCleanup?.();
     this.canvasImageLayer.suspendEdits();
-    this.stepPaint.begins(!this.closed && this.mapCanvas.pace.slow);
+    this.stepPaint.begins(!this.closed);
     if (this.closed) return;
     this.treeProof.plain.settle();
     this.levels.settle();
@@ -4071,7 +4071,7 @@ export class VisualAgentMapView extends ItemView {
       const groupFollow = group ? this.canvasImageLayer.ringDragPreview({ topics: [...group.keys()] }) : null;
       const groupEdges = group && !groupFollow ? this.cardDragLines.groupDragEdges(group) : null;
       const placeGroup = (dx: number, dy: number): void => {
-        this.mapCanvas.byHand = true;
+        if (groupFollow || !this.stepPaint.dragged(group?.keys() ?? [])) this.mapCanvas.byHand = true;
         for (const [id, el] of group ?? []) {
           const from = groupOrigins.get(id);
           if (!from) continue;
@@ -4088,7 +4088,7 @@ export class VisualAgentMapView extends ItemView {
           placeGroup(delta.x, delta.y);
           return;
         }
-        this.mapCanvas.byHand = true;
+        if (rooted || !this.stepPaint.dragged([node.id])) this.mapCanvas.byHand = true;
         card.style.left = `${position.x}px`;
         card.style.top = `${position.y}px`;
         edges?.update(position.x, position.y);

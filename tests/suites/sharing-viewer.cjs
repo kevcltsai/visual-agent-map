@@ -187,6 +187,10 @@ test('sharing viewer: every CSS variable the stylesheet uses is defined', () => 
   // And these are set by the reading view, whose code the page shares with the map.
   const byLevels = fs.readdirSync(path.join(root, 'experiences/visual-map/levels')).map(name => read(`experiences/visual-map/levels/${name}`)).join('\n') + read('experiences/sharing/viewer/legend.ts');
   for (const [, name] of byLevels.matchAll(/["'](--vam-[a-z-]+)["']/g)) defined.add(name);
+  // Only the map sets this one, on a card alone (counter-zoom.ts); the page sets the zoom on its stage, which every rule falls back to.
+  assert.ok(css.includes('var(--vam-own-zoom, var(--vam-zoom'));
+  assert.doesNotMatch(css.replaceAll('var(--vam-own-zoom, var(--vam-zoom', ''), /var\(--vam-own-zoom/, 'never without the fallback');
+  defined.add('--vam-own-zoom');
   const missing = [...used].filter(name => !defined.has(name) && name !== '--vam-held-height');
   assert.deepEqual(missing, []);
   assert.match(css, /@media \(prefers-color-scheme: dark\)/);

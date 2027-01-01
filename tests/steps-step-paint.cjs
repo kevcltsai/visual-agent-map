@@ -54,6 +54,8 @@ const SCENES = {
   'a card fails': { replaced: ['empty'], change: `({ plugin, node }) => plugin.mutate(() => plugin.repo.updateNote(node('empty').path, { status: 'error', lastError: '〔新的失敗〕' }))` },
   'a card above others gets a text': { replaced: ['root', 'open'], change: `({ plugin, node }) => plugin.mutate(() => plugin.repo.updateNote(node('open').path, { summary: '〔議題的新結論〕' }))` },
   'nothing changed': { replaced: [], change: '() => {}' },
+  'another card is picked, and then none': { replaced: [], change: `({ view }) => { for (const id of ['leaf', 'open', null]) { const was = view.selection.state.selected; view.selection.state.selected = id; view.selectionState.commitSelection(was, id); } }` },
+  'another card is picked': { replaced: [], change: `({ view }) => { const was = view.selection.state.selected; view.selection.state.selected = 'open'; view.selectionState.commitSelection(was, 'open'); }` },
   'a card grew and pushed others': { replaced: [], change: `({ node }) => { for (const id of ['failed', 'empty', 'guess']) node(id).y += 90; }` },
 };
 /** Every card at once, the topic too: with these words a card can need more room, and the reading view lays its cards out anew. */
@@ -156,6 +158,34 @@ test('a map behind another tab waits; what the user moved or sized by hand goes 
       })`);
       assert.ok(await evaluate('window.away'), 'the card was dragged');
       assert.deepEqual(drag.differs, [], 'a card dropped where the layout puts it back');
+      assert.equal(drag.whole, 0, 'the map is not drawn as a whole for one dragged card');
+      const moved = await evaluate(`scene(async ({ view, node, wait }) => {
+        const card = view.mapCanvas.cardEls.get('leaf'), at = card.getBoundingClientRect(), was = { x: node('leaf').x, y: node('leaf').y };
+        card.setPointerCapture = () => {};
+        const fire = (type, far) => card.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX: at.x + 20 + far, clientY: at.y + 8 + far }));
+        fire('pointerdown', 0); fire('pointermove', 400); await wait(60); fire('pointerup', 400); await wait(600);
+        const now = view.map.nodes.find(({ id }) => id === 'leaf'); window.movedBy = [now.x - was.x, now.y - was.y];
+      })`);
+      assert.notDeepEqual(await evaluate('window.movedBy'), [0, 0], 'the card has a new place in the map');
+      assert.deepEqual([moved.whole, moved.differs], [0, []], 'dropped somewhere else: followed, and the same as drawn as a whole');
+      // Several chosen cards: selection mode, where every card has a box and the map a bar with their number.
+      await evaluate(`(() => { const { view } = app.workspace.activeLeaf, pick = view.selectionState; pick.applySelectionChange(view.selection.toggleMultiSelect()); for (const id of ['leaf', 'guess', 'failed']) pick.applySelectionChange(view.selection.setChecked(id, true)); })()`);
+      const several = await evaluate(`scene(async ({ view, node, wait }) => {
+        const ids = ['leaf', 'guess', 'failed'], was = ids.map(id => node(id).x), card = view.mapCanvas.cardEls.get('leaf'), at = card.getBoundingClientRect();
+        card.setPointerCapture = () => {};
+        const fire = (type, far) => card.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX: at.x + 40 + far, clientY: at.y + 8 + far }));
+        fire('pointerdown', 0); fire('pointermove', 300); await wait(60); fire('pointerup', 300); await wait(600);
+        window.movedBy = ids.map((id, i) => view.map.nodes.find(node => node.id === id).x - was[i]);
+      })`);
+      assert.ok((await evaluate('window.movedBy')).every(far => far > 0), 'all three have a new place');
+      assert.deepEqual([several.whole, several.replaced, several.differs], [0, [], []], 'several cards dropped: none is drawn again, and it is the same as drawn as a whole');
+      const unpicked = await evaluate(`scene(async ({ view, plugin, node, wait }) => {
+        await plugin.mutate(() => plugin.repo.updateNote(node('guess').path, { summary: '〔選取時寫好的結論〕' })); view.mapCanvas.renderForRun(); await wait(500);
+        view.selectionState.applySelectionChange(view.selection.setChecked('guess', false)); view.selectionState.applySelectionChange(view.selection.setChecked('failed', false));
+        window.ticked = [...view.contentEl.querySelectorAll('.vam-node-header > input')].filter(box => box.checked).map(box => box.closest('.vam-node').dataset.nodeId);
+      })`);
+      assert.deepEqual([await evaluate('window.ticked'), unpicked.whole, unpicked.differs], [['leaf'], 0, []], 'the boxes on the map are the ones that follow the choice');
+      await evaluate(`(() => { const { view } = app.workspace.activeLeaf; view.selectionState.applySelectionChange(view.selection.toggleMultiSelect()); })()`);
       const sized = await evaluate(`scene(async ({ view, plugin, wait }) => {
         const { saveMap } = plugin.repo;
         view.cardResize.drawCardSize(['leaf'], { width: 520 });
@@ -236,12 +266,22 @@ test('a step of a run leaves the keyboard where it is and waits while the user p
         await write('〔第三次〕'); canvas.renderForRun(); await wait(700);
         const typed = [label()?.value, document.activeElement === label(), view.map.canvasItems.find(item => item.id === 'frame').label];
         label().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); view.render(); await wait(250);
+        // In selection mode: a color picked with the keyboard, and a step of a run while the keyboard is on a button of the bar.
+        view.selection.toggleMultiSelect(); for (const id of ['leaf', 'open']) view.selection.setChecked(id, true); view.render(); await wait(250);
+        const bar = () => view.contentEl.querySelector('.vam-selection-bar'), on = () => document.activeElement?.closest('.vam-selection-bar') === bar() && (document.activeElement.dataset.cardAction ?? document.activeElement.className);
+        const bars = [bar()], picked = [];
+        bar().querySelector('[data-card-action="batch-color"]').click(); [...bar().querySelectorAll('.vam-style-popover button')].find(one => one !== document.activeElement).click(); await wait(900); bars.push(bar()); picked.push(on());
+        bar().querySelector('.vam-selection-more').focus(); await write('〔選取時〕'); canvas.renderForRun(); await wait(900); bars.push(bar()); picked.push(on());
+        view.toggleMapChat(); await wait(250); const chip = () => view.contentEl.querySelector('.vam-map-chat-selected-remove'), oldChip = chip(); oldChip.focus(); await write('〔對話開著時〕'); canvas.renderForRun(); await wait(900);
+        const chat = { replaced: chip() !== oldChip, kept: document.activeElement === chip() }; view.toggleMapChat(); await wait(250);
+        const chosen = { drawnAnew: new Set(bars).size, picked, chat };
+        view.selection.toggleMultiSelect(); view.render(); await wait(250);
         // A step that fails half way must not leave the map waiting for it for ever.
         const place = view.levels.hideCards; view.levels.hideCards = () => { view.levels.hideCards = place; throw new Error('〔壞掉〕'); };
         await write('〔第四次〕'); canvas.renderForRun(); await wait(700);
-        return { focus, held, after, typed, failed: !view.stepPaint.sweep && card().textContent.includes('〔第四次〕'), told: window.wrong.length };
+        return { focus, held, after, typed, chosen, failed: !view.stepPaint.sweep && card().textContent.includes('〔第四次〕'), told: window.wrong.length };
       })()`);
-      assert.deepEqual(seen, { focus: { replaced: true, kept: true }, held: true, after: true, typed: ['〔打到一半〕', true, '〔外框的名字〕'], failed: true, told: 1 });
+      assert.deepEqual(seen, { focus: { replaced: true, kept: true }, held: true, after: true, typed: ['〔打到一半〕', true, '〔外框的名字〕'], chosen: { drawnAnew: 3, picked: ['batch-color', 'vam-selection-more'], chat: { replaced: true, kept: true } }, failed: true, told: 1 });
     });
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });

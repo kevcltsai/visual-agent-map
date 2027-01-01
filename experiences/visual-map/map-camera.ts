@@ -1,9 +1,10 @@
 import { panToShow } from "./viewport-pan";
 import { KeepInSight, type SightBox } from "./keep-in-sight";
+import { CounterZoom } from "./counter-zoom";
 import { type MapSession } from "./session/map-session";
 import { type KeyboardNav } from "./keyboard-nav";
 import { type CanvasHold } from "./canvas-hold";
-import { type CardFit } from "./card-fit";
+import { isBig, type CardFit } from "./card-fit";
 import { type EdgeLayer } from "./edge-layer";
 import { type TopicChatRequest } from "./topic-chat-request";
 import { type TopicSelection } from "./topic-selection";
@@ -53,6 +54,9 @@ import type VisualAgentMapPlugin from "../../main";
 
 /** Below this zoom the gap between columns has no room for the words on the edge button. */
 const EDGE_WORDS_MIN_ZOOM = 0.8;
+/** On a big map the look that changes at a zoom limit waits for a pause of the wheel this long, and never longer than the second. */
+const LOOK_PAUSE_MS = 120;
+const LOOK_AT_LATEST_MS = 1000;
 /** Below this zoom the relation names are hidden; at it they show. */
 const RELATION_LABEL_MIN_ZOOM = 0.6;
 
@@ -126,6 +130,8 @@ export class MapCamera {
   applyStageTransform(): void {
     if (!this.map || !this.mapCanvas.stageEl) return;
     const { x, y, zoom } = this.map.viewport;
+    // Read before anything is written: see below.
+    const inSight = this.inSight();
     // The zoom tier (overview / normal / detail) is a class on the viewport: toggled only when the tier changes or the viewport element is new.
     const was = this.mapCanvas.zoomTier;
     const tier = nextZoomTier(was, zoom);
@@ -136,25 +142,24 @@ export class MapCamera {
       // Entering detail: the cards are still at their normal height, so it is read before the class makes them taller.
       // Overview holds them too: its title is laid over the card and no longer gives the card its height.
       // Read before any style below is written: otherwise every card's style is worked out twice in one wheel step.
-      if (tier !== "normal" && was !== "overview" && was !== "detail") this.cardFit.holdDetailHeights(true);
+      // A big map does not stop the wheel for it: detail draws a card as normal zoom does (styles.css has no rule for it), so nothing
+      // is done there, and for the overview the cards are held in showLook, before their look changes. No card changes its size.
+      this.boxesStay = isBig(this.mapCanvas.cardEls);
+      if (tier !== "normal" && was !== "overview" && was !== "detail" && !this.boxesStay)
+        this.cardFit.holdDetailHeights(true);
     }
     this.mapCanvas.stageEl.style.transform = `translate(${x}px, ${y}px) scale(${zoom})`;
     // The stylesheet counter-scales each card's tool row by this, so its buttons stay a tappable size when zoomed out.
-    // Every rule that reads it is at its limit from 100% up, and a new value restyles every card: above 100% it stays 1.
-    const counterZoom = String(Math.min(zoom, 1));
-    if (this.counterZoomEl !== this.mapCanvas.stageEl || this.counterZoom !== counterZoom) {
-      this.counterZoomEl = this.mapCanvas.stageEl;
-      this.counterZoom = counterZoom;
-      this.mapCanvas.stageEl.style.setProperty("--vam-zoom", counterZoom);
-    }
-    // Below this zoom the tool rows are hidden (they would cover neighbouring cards), see styles.css.
-    this.mapCanvas.viewportEl?.toggleClass("is-zoomed-out", zoom < TOOLS_MIN_ZOOM);
-    this.mapCanvas.viewportEl?.toggleClass("is-zoomed-far", zoom < SWITCH_MIN_ZOOM);
-    // Below this zoom the edge button's words are wider than the gap to the next column: only its plus stays, see styles.css.
-    this.mapCanvas.viewportEl?.toggleClass("is-edge-tight", zoom < EDGE_WORDS_MIN_ZOOM);
+    // Every rule that reads it is at its limit from 100% up: above 100% it stays 1.
+    this.counterZoom.show(this.mapCanvas.stageEl, String(Math.min(zoom, 1)), inSight, counterZoom =>
+      this.mapCanvas.stageEl!.style.setProperty("--vam-zoom", counterZoom)
+    );
+    this.showLook(zoom, tierChanged);
     if (!tierChanged) return;
-    this.mapCanvas.viewportEl?.toggleClass("is-zoom-overview", tier === "overview");
-    this.mapCanvas.viewportEl?.toggleClass("is-zoom-detail", tier === "detail");
+    if (this.boxesStay) {
+      if (tier !== "overview") this.cardFit.letGoLater();
+      return;
+    }
     if (tier === "detail" && was !== "detail") this.cardFit.remeasureDetailClips();
     if (tier === "normal" && (was === "overview" || was === "detail")) {
       this.cardFit.releaseDetailHeights();
@@ -199,9 +204,87 @@ export class MapCamera {
     const w = el.offsetWidth || text.width || TEXT_NODE_WIDTH;
     return [{ x: text.x, y: text.y, w, h: el.offsetHeight || TEXT_NODE_HEIGHT }];
   }
-  /** The stage that has `--vam-zoom`, and the value it has. */
-  private counterZoomEl: HTMLElement | null = null;
-  private counterZoom = "";
+  private readonly counterZoom = new CounterZoom();
+  /** The last change of tier was on a big map: every card keeps the size it had, so its lines are right as they are. */
+  private boxesStay = false;
+  /** What the zoom changes at a limit: each is a class the stylesheet reads on every card, so on a big map it has a picture of its own. */
+  private looksAt(zoom: number): [string, boolean][] {
+    return [
+      // Below this zoom the tool rows are hidden (they would cover neighbouring cards), see styles.css.
+      ["is-zoomed-out", zoom < TOOLS_MIN_ZOOM],
+      ["is-zoomed-far", zoom < SWITCH_MIN_ZOOM],
+      // Below this zoom the edge button's words are wider than the gap to the next column: only its plus stays, see styles.css.
+      ["is-edge-tight", zoom < EDGE_WORDS_MIN_ZOOM],
+      ["is-zoom-overview", this.mapCanvas.zoomTier === "overview"],
+      ["is-zoom-detail", this.mapCanvas.zoomTier === "detail"]
+    ];
+  }
+  private showLook(zoom: number, tierChanged: boolean): void {
+    const viewport = this.mapCanvas.viewportEl;
+    if (!viewport) return;
+    const seen = this.lookedAt === viewport;
+    this.lookedAt = viewport;
+    window.clearTimeout(this.lookLater);
+    if (!seen || !isBig(this.mapCanvas.cardEls)) {
+      const tiers = tierChanged || this.lookDue > 0;
+      this.lookDue = 0;
+      for (const [name, on] of this.looksAt(zoom))
+        if (tiers || !name.startsWith("is-zoom-")) viewport.toggleClass(name, on);
+      return;
+    }
+    if (this.looksAt(zoom).every(([name, on]) => viewport.hasClass(name) === on)) {
+      this.lookDue = 0;
+      return;
+    }
+    // While the wheel turns the next turn must not wait for this; it follows at the first pause, or soon at the latest.
+    this.lookDue ||= performance.now() + LOOK_AT_LATEST_MS;
+    const next = (then: () => void, wait = 0): void => {
+      this.lookLater = window.setTimeout(() => {
+        if (this.mapCanvas.viewportEl === viewport) then();
+      }, wait);
+    };
+    // One at a time, each in a picture of its own.
+    const step = (): void => {
+      const due = this.looksAt(this.map?.viewport.zoom ?? zoom).find(([name, on]) => viewport.hasClass(name) !== on);
+      if (!due) {
+        this.lookDue = 0;
+        return;
+      }
+      const [name, on] = due;
+      // The cards are held before the overview's title is laid over them, some in each picture.
+      if (name === "is-zoom-overview" && on && this.cardFit.holdSome()) this.linesDue ||= this.cardFit.heldTaller;
+      else {
+        viewport.toggleClass(name, on);
+        if (this.linesDue) this.edgeLayer.drawEdges();
+        this.linesDue = false;
+      }
+      window.requestAnimationFrame(() => next(step));
+    };
+    next(step, Math.max(0, Math.min(LOOK_PAUSE_MS, this.lookDue - performance.now())));
+  }
+  /** A card did not keep its size when it was held: the lines are drawn again. */
+  private linesDue = false;
+  private lookLater = 0;
+  private lookDue = 0;
+  private lookedAt: HTMLElement | null = null;
+  /** Whether a card may be on the screen, by where the map put it and the height it was seen at: nothing is measured. */
+  private inSight(): (card: HTMLElement) => boolean {
+    if (!isBig(this.mapCanvas.cardEls)) return () => true;
+    const { x, y, zoom } = this.map!.viewport;
+    const { width, height } = this.mapCanvas.canvasPlace() ?? { width: 0, height: 0 };
+    if (!width || !height) return () => true;
+    const ids = new Map([...this.mapCanvas.cardEls].map(([id, el]) => [el, id]));
+    const left = -x / zoom - 700;
+    const top = -y / zoom - 100;
+    const right = (width - x) / zoom + 300;
+    const bottom = (height - y) / zoom + 300;
+    const tall = (card: HTMLElement): number => this.cardFit.heights.seenHeight(ids.get(card) ?? "") || 1600;
+    return card => {
+      const cx = parseFloat(card.style.left);
+      const cy = parseFloat(card.style.top);
+      return !(cx < left || cx > right || cy + tall(card) < top || cy > bottom);
+    };
+  }
   /** The zoom the selected card's tool row was last fitted at. */
   private toolsZoom: number | null = null;
   transform(): void {
@@ -210,7 +293,7 @@ export class MapCamera {
     const tierBefore = this.mapCanvas.zoomTier;
     this.applyStageTransform();
     // The detail tier gives summaries more lines, so card heights change: the lines between cards follow (no repaint, no tidy-up).
-    if (this.mapCanvas.zoomTier !== tierBefore) this.edgeLayer.drawEdges();
+    if (!this.boxesStay && this.mapCanvas.zoomTier !== tierBefore) this.edgeLayer.drawEdges();
     this.topicChatRequest.topicChatOpen?.win.reposition();
     this.edgeLayer.placePlainTabs();
     const { zoom } = this.map.viewport;

@@ -303,9 +303,12 @@ export class TreeProofControl {
       rewrite: (rootId, all) => void this.rewritePlain([rootId], all),
       pending: (rootId, tab) => this.levels.plainPending(rootId, tab),
       view: () => {
-        const el = host.plainPorts().mapCamera.mapCanvas.viewportEl,
+        const canvas = host.plainPorts().mapCamera.mapCanvas,
+          el = canvas.viewportEl,
           view = host.session().map?.viewport;
-        return el && view ? { el, x: view.x, y: view.y, zoom: view.zoom } : null;
+        return el && view
+          ? { el, x: view.x, y: view.y, zoom: view.zoom, place: canvas.canvasPlace() ?? undefined }
+          : null;
       }
     });
   }

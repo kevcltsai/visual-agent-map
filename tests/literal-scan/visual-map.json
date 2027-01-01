@@ -122,6 +122,11 @@
       "file": "experiences/visual-map/note-check-selection.ts",
       "text": ".vam-sr-only, sup.footnote-ref, [class~='internal-embed'], button, svg",
       "reason": "CSS selector for what is no part of a selected sentence, not natural language"
+    },
+    {
+      "file": "experiences/visual-map/counter-zoom.ts",
+      "text": ".vam-node.is-selected > .vam-node-tools, .vam-node:focus-wit",
+      "reason": "CSS selector for the tool rows that show, not natural language"
     }
   ]
 }

@@ -2544,10 +2544,10 @@ integrationTest('hypothesis-evidence: styles.css clamps an atomic title to two l
   for (const [kind, hue] of [['atomic', 'cyan'], ['hypothesis', 'purple'], ['evidence', 'green'], ['conclusion', 'blue'], ['action', 'orange']]) assert.match(css, new RegExp(`^\\[data-topic-kind="${kind}"\\]\\.vam-node \\{ --vam-kind-hue: var\\(--color-${hue}\\); \\}`, 'm'), `${kind} uses ${hue}`);
   assert.doesNotMatch(css, /--vam-kind-hue: var\(--color-(?:red|yellow|pink)\)/, 'red and yellow stay for errors and warnings');
   assert.match(css, /--vam-kind-fill: color-mix\(in srgb, var\(--vam-kind-hue\) \d+%, var\(--vam-card-bg\)\)/);
-  assert.match(css, /^\[data-topic-kind="action"\]\.vam-node:not\(\[data-aim-kind\]\) \{ border-radius: 3px;/m);
+  assert.match(css, /^\[data-topic-kind="action"\]\.vam-node:not\(\[data-aim-kind\]\) \{ --vam-card-corner: 3px;/m);
   assert.match(css, /^\.vam-kind-shape \{[^}]*pointer-events: none;/m);
   // An ordinary topic is not styled by any of this: its own rules are unchanged.
-  assert.match(css, /^\.vam-node \{ --vam-card-bg: var\(--vam-surface\); position: absolute; box-sizing: border-box; width: 280px; padding: var\(--vam-card-padding\); border: 1px solid var\(--vam-border\); border-radius: var\(--vam-radius-card\);/m);
+  assert.match(css, /^\.vam-node \{ --vam-card-bg: var\(--vam-surface\); --vam-card-corner: var\(--vam-radius-card\); position: absolute; box-sizing: border-box; width: 280px; padding: var\(--vam-card-padding\); border: 1px solid var\(--vam-border\); border-radius: var\(--vam-card-corner\);/m);
 });
 integrationTest('hypothesis-evidence: every type rule starts with the data-topic-kind attribute or vam-kind-shape, and the exported page draws a type with the same rules', async () => {
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
@@ -2962,7 +2962,7 @@ integrationTest('hypothesis-evidence: a long note is cut to 60 characters with a
 });
 integrationTest('hypothesis-evidence: relation labels are hidden below 60% zoom (0.59 hidden, 0.6 shown) through an attribute on the stage', () => {
   const { view } = heFixture();
-  const attrs = {}; view.mapCanvas.stageEl = { style: { setProperty() {} }, setAttribute(n, v) { attrs[n] = v; }, removeAttribute(n) { delete attrs[n]; } };
+  const attrs = {}; view.mapCanvas.stageEl = { style: { setProperty() {} }, querySelectorAll: () => [], setAttribute(n, v) { attrs[n] = v; }, removeAttribute(n) { delete attrs[n]; } };
   for (const [zoom, hidden] of [[0.25, true], [0.59, true], [0.6, false], [1, false], [2, false]]) {
     view.map.viewport.zoom = zoom; view.mapCamera.transform();
     assert.equal(attrs['data-relation-labels'], hidden ? 'hidden' : undefined, `zoom ${zoom}`);
@@ -3058,7 +3058,7 @@ integrationTest('hypothesis-evidence: the polish rules are in the stylesheet of 
   const viewer = extractViewerRules(css).map(item => item.text).join('\n');
   for (const part of ['data-parent-line', ':where([data-node-id])', '.vam-hypothesis-tag', '.vam-relation-supports']) assert.ok(viewer.includes(part), `${part} is in the page`);
   assert.match(viewer, /^\.vam-edge \{ fill: none; stroke: var\(--interactive-accent\); stroke-width: 2; opacity: 1; \}$/m, 'the viewer still draws the accent edge');
-  assert.match(viewer, /^\.vam-node \{[^}]*border: 1px solid var\(--vam-border\); border-radius: var\(--vam-radius-card\);/m, 'and the unchanged card frame (V3.3 spec sets the radius to the token)');
+  assert.match(viewer, /^\.vam-node \{[^}]*--vam-card-corner: var\(--vam-radius-card\);[^}]*border: 1px solid var\(--vam-border\); border-radius: var\(--vam-card-corner\);/m, 'and the unchanged card frame (V3.3 spec sets the radius to the token)');
 });
 integrationTest('hypothesis-evidence: relation labels are muted and medium weight with a canvas halo; semantic lines mix the text colour with the canvas; an ordinary card frame uses the hover border token, below status and selection rules (A2, A3, B3)', () => {
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
@@ -4288,12 +4288,12 @@ function toolsHarness({ cardLeft, cardWidth = 280, toolsWidth = 345, canvasLeft 
     window: { setTimeout, clearTimeout }, CSS: { escape: s => s }, createDiv: o => dom.element('div', o), createEl: (tag, o) => dom.element(tag, o)
   });
   const classes = new Set();
-  const style = { removeProperty: key => { delete style[key.replace(/-(\w)/g, (m, c) => c.toUpperCase())]; } };
+  const style = { setProperty(key, value) { this[key] = value; }, removeProperty: key => { delete style[key.replace(/-(\w)/g, (m, c) => c.toUpperCase())]; } };
   const tools = { style, getBoundingClientRect() { const max = parseFloat(style.maxWidth) * zoom * Math.max(1, 1 / zoom); return { width: Number.isFinite(max) ? Math.min(toolsWidth, max) : toolsWidth }; }, toggleClass: (name, on) => (on ? classes.add(name) : classes.delete(name)) };
   const card = { offsetWidth: cardWidth, getBoundingClientRect: () => ({ left: cardLeft, right: cardLeft + cardWidth, width: cardWidth }), querySelector: () => tools };
   const chat = chatRight === null ? null : { getBoundingClientRect: () => ({ left: 0, right: chatRight }) };
   const view = Object.create(VisualAgentMapView.prototype);
-  Object.assign(view, { map: { viewport: { x: 0, y: 0, zoom } }, contentEl: { querySelector: () => chat } });
+  Object.assign(view, { map: { viewport: { x: 0, y: 0, zoom } }, contentEl: { querySelector: () => chat }, selection: { state: { multiSelectMode: false } } });
   Object.assign(view.mapCanvas ??= {}, { viewportEl: { getBoundingClientRect: () => ({ left: canvasLeft, right: canvasRight }) } });
   view.cardToolbar.alignCardTools(card);
   // The rendered row: right edge of the tools = card right - 10; so its left = cardLeft + cardWidth - 10 - toolsWidth.
@@ -4446,7 +4446,7 @@ test('UX-A canvas: zoomed out, the tool row wraps in screen pixels (its own scal
   assert.match(css, /\.vam-node > \.vam-node-tools\.is-align-left \{[^}]*transform-origin: left bottom/);
   assert.match(css, /\.vam-node > \.vam-node-tools \{[^}]*transform: translateY\(4px\)/, 'the reveal animation keeps its own transform');
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/map-camera.ts'), 'utf8');
-  assert.match(source, /this\.mapCanvas\.stageEl\.style\.setProperty\("--vam-zoom", counterZoom\)/);
+  assert.match(source, /this\.mapCanvas\.stageEl!?\.style\.setProperty\("--vam-zoom", counterZoom\)/);
 });
 integrationTest('hypothesis-leaning: styles.css dims a disabled choice with not-allowed, and lays the four strengths in one row without touching other choice groups', () => {
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');

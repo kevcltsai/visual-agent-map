@@ -1228,7 +1228,7 @@ test('card tool rows: stay clickable below 60% zoom, and with several cards sele
   const view = bareView({});
   const toggles = [];
   view.mapCanvas.viewportEl = { toggleClass: (name, on) => { if (name !== 'is-zoom-overview' && name !== 'is-zoom-detail') toggles.push([name, on]); } }; // the B12 tier classes have their own test
-  view.mapCanvas.stageEl = { style: { setProperty() {} } };
+  view.mapCanvas.stageEl = { style: { setProperty() {} }, querySelectorAll: () => [] };
   view.map = { viewport: { x: 0, y: 0, zoom: 0.59 } };
   view.mapCamera.applyStageTransform();
   view.map.viewport.zoom = 0.6;

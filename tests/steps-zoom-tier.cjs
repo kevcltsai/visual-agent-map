@@ -49,7 +49,7 @@ const framesDue = [];
 const nextFrame = () => { for (const run of framesDue.splice(0)) run(); };
 function makeView(zoom = 1) {
   framesDue.length = 0;
-  const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian: { ...obsidian, Component: class {}, MarkdownRenderChild: class {} } }, { window: { setTimeout, clearTimeout, requestAnimationFrame: run => framesDue.push(run) }, CSS: { escape: s => s } });
+  const { VisualAgentMapView } = load('experiences/visual-map/view.ts', { obsidian: { ...obsidian, Component: class {}, MarkdownRenderChild: class {} } }, { window: { setTimeout, clearTimeout, requestAnimationFrame: run => framesDue.push(run) }, CSS: { escape: s => s }, performance });
   const view = Object.create(VisualAgentMapView.prototype);
   const toggles = [];
   const classes = new Set();
@@ -60,7 +60,7 @@ function makeView(zoom = 1) {
   Object.assign(view.mapCanvas ??= {}, { viewportEl: {
       clientWidth: 1000, clientHeight: 600,
       toggleClass(name, on) { toggles.push([name, on]); on ? classes.add(name) : classes.delete(name); }
-    }, stageEl: { style: { setProperty() {} }, setAttribute() {}, removeAttribute() {} }, zoomTier: 'normal', zoomTierEl: null, cardEls: new Map() });
+    }, stageEl: { style: { setProperty() {} }, querySelectorAll: () => [], setAttribute() {}, removeAttribute() {} }, zoomTier: 'normal', zoomTierEl: null, cardEls: new Map() });
   view.mapLayout.arrangeAll = () => { calls.arrange++; };
   view.treeProof.workOn = () => ({ writing: false, running: false });
   return { view, toggles, classes, calls };
@@ -177,7 +177,7 @@ test('stylesheet: tiers show only what the ticket says, the old 60% rules stay',
   assert.ok(css.includes('.vam-viewport.is-zoomed-out .vam-node-header > .vam-node-rerun'), 'is-zoomed-out rule kept');
   assert.match(read('experiences/visual-map/zoom-tier.ts'), /const TOOLS_MIN_ZOOM = 0\.6;/);
   assert.match(read('experiences/visual-map/map-camera.ts'), /const RELATION_LABEL_MIN_ZOOM = 0\.6;/);
-  assert.match(read('experiences/visual-map/map-camera.ts'), /toggleClass\("is-zoomed-out", zoom < TOOLS_MIN_ZOOM\)/);
+  assert.match(read('experiences/visual-map/map-camera.ts'), /\["is-zoomed-out", zoom < TOOLS_MIN_ZOOM\]/);
   assert.ok(!read('experiences/visual-map/card-body.ts').includes('vam-card-detail-line'), 'a card is not built with a detail line');
   assert.ok(read('experiences/visual-map/card-run-face.ts').includes('"vam-node-stop"'), 'the stop buttons carry vam-node-stop');
 });
@@ -246,12 +246,13 @@ test('B12 share: ringHeights in detail equal the normal ones, and none are writt
 // ---- B12-x: the detail tier keeps each card's own frame ----
 function fakeCard(height) {
   const card = {
+    title: { style: { setProperty(k, v) { this[k] = v; }, removeProperty(k) { this[k] = ''; } } },
     natural: height, tall: false, style: { height: '', setProperty(k, v) { this[k] = v; }, removeProperty(k) { this[k] = ''; } }, dataset: {}, classes: new Set(),
     get offsetHeight() { return this.style.height !== '' ? parseFloat(this.style.height) : (this.tall ? this.natural * 2 : this.natural); },
     get scrollHeight() { return this.tall ? this.natural * 2 : this.natural; },
     get clientHeight() { return this.offsetHeight; },
     toggleClass(name, on) { on ? this.classes.add(name) : this.classes.delete(name); },
-    querySelector(selector) { return selector === '.vam-card-cover' && !this.pictured ? null : {}; }
+    querySelector(selector) { if (selector === ':scope > .vam-card-title') return this.title; return selector === '.vam-card-cover' && !this.pictured ? null : { setAttribute() {} }; }
   };
   return card;
 }
@@ -325,11 +326,11 @@ test('overview: the title laid over the card no longer gives it height, so each 
   view.map.viewport.zoom = 0.4; view.mapCamera.transform();
   assert.equal(view.mapCanvas.zoomTier, 'overview');
   assert.deepEqual([cards.a.offsetHeight, cards.b.offsetHeight], [99, 250], 'frames are the normal heights');
-  assert.deepEqual([cards.a.style['--vam-held-height'], cards.b.style['--vam-held-height']], ['99px', '250px'], 'B11: the title is told the held height');
+  assert.deepEqual([cards.a.title.style['--vam-held-height'], cards.b.title.style['--vam-held-height']], ['99px', '250px'], 'B11: the title is told the held height');
   view.map.viewport.zoom = 1; view.mapCamera.transform();
   assert.equal(view.mapCanvas.zoomTier, 'normal');
   assert.deepEqual([cards.a.style.height, cards.b.style.height], ['', ''], 'normal zoom: the hold is gone');
-  assert.deepEqual([cards.a.style['--vam-held-height'], cards.b.style['--vam-held-height']], ['', ''], 'and so is the held height');
+  assert.deepEqual([cards.a.title.style['--vam-held-height'], cards.b.title.style['--vam-held-height']], ['', ''], 'and so is the held height');
   assert.deepEqual([cards.a.offsetHeight, cards.b.offsetHeight], [99, 250]);
 });
 
@@ -386,8 +387,9 @@ test('B28-x: the overview rule lets the new-card name field show (same rule as t
   const css = read('styles.css');
   const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({ sel: m[1].trim(), body: m[2] }));
   const overview = rules.filter(r => r.sel.includes('is-zoom-overview'));
-  const hide = overview.find(r => /\.vam-node > :not\(svg\)\s*$/.test(r.sel) && /visibility:\s*hidden/.test(r.body));
+  const hide = overview.find(r => /\.vam-node > :is\(\.vam-node-header, [^()]*\)\s*$/.test(r.sel) && /visibility:\s*hidden/.test(r.body));
   assert.ok(hide, 'the overview hide rule exists (this test is about what it spares)');
+  assert.ok(!hide.sel.includes('.vam-card-title-input'), 'the hide rule does not name it');
   const spare = overview.find(r => /visibility:\s*visible/.test(r.body) && r.sel.split(',').some(s => /\.vam-node > \.vam-card-title-input$/.test(s.trim())));
   assert.ok(spare, 'a visible rule names .vam-node > .vam-card-title-input under is-zoom-overview');
   assert.ok(css.indexOf(spare.sel) > css.indexOf(hide.sel), 'the spare rule comes after the hide rule (same specificity, later wins)');
@@ -415,6 +417,9 @@ test('a wheel step restyles the cards only where the counter-scale changes, and 
   const { view } = makeView(1);
   const log = [];
   view.mapCanvas.stageEl.style.setProperty = (name, value) => log.push(`${name}=${value}`);
+  // After the first time the value goes to the elements that read it (counter-zoom.ts): here one tool row stands for them.
+  const row = { closest: () => null, style: { setProperty: (name, value) => log.push(`row ${name}=${value}`) } };
+  view.mapCanvas.stageEl.querySelectorAll = selector => (selector.includes('.vam-node-tools') ? [row] : []);
   view.cardFit.holdDetailHeights = () => log.push('heights read');
   view.cardFit.remeasureDetailClips = () => {};
   const setZoom = zoom => { view.map.viewport.zoom = zoom; view.mapCamera.transform(); };
@@ -426,7 +431,7 @@ test('a wheel step restyles the cards only where the counter-scale changes, and 
   setZoom(1);
   log.length = 0;
   setZoom(0.5);
-  assert.deepEqual(log, ['heights read', '--vam-zoom=0.5'], 'read first: not worked out twice');
+  assert.deepEqual(log, ['heights read', 'row --vam-zoom=0.5'], 'read first: not worked out twice');
   // A redraw makes a new stage, which needs the value again.
   view.mapCanvas.stageEl = { ...view.mapCanvas.stageEl, style: { setProperty: (name, value) => log.push(`new ${name}=${value}`) } };
   setZoom(0.5);
@@ -449,4 +454,87 @@ test('B11 stylesheet: on a held card the overview title shows whole lines only (
   assert.equal(clamp[1], `clamp(1, round(down, tan(atan2(calc(${room} + 0.2lh), 1lh)), 1), 2)`, 'the same room and the same fifth-of-a-line rule as the max-height');
   const parent = css.split('\n').find(line => line.startsWith('.vam-viewport.is-zoom-overview .vam-node > .vam-card-title {'));
   assert.match(parent, /display: -webkit-box;/, 'the clamp needs the box display of the overview title');
+});
+
+// ---- A big map (more than 60 cards): the wheel never waits for what touches every card at once ----
+function bigView() {
+  const { view, cards } = detailView(Object.fromEntries(Array.from({ length: 150 }, (_, i) => [`c${i}`, 100 + i])));
+  const classes = new Set(), log = [];
+  Object.assign(view.mapCanvas.viewportEl, {
+    hasClass: name => classes.has(name),
+    getBoundingClientRect: () => ({ width: 1000, height: 600 }),
+    toggleClass(name, on) {
+      if (classes.has(name) !== on) log.push(`${on ? '+' : '-'}${name} with ${Object.values(cards).filter(card => card.dataset.detailHold).length} held`);
+      on ? classes.add(name) : classes.delete(name);
+    }
+  });
+  let edges = 0;
+  view.edgeLayer.drawEdges = () => { edges++; };
+  const setZoom = zoom => { view.map.viewport.zoom = zoom; view.mapCamera.transform(); };
+  // The pictures come by themselves while the time passes.
+  const rest = async ms => { for (const end = Date.now() + ms; Date.now() < end;) { nextFrame(); await new Promise(done => setTimeout(done, 5)); } };
+  setZoom(1);
+  log.length = 0;
+  return { view, cards, classes, log, setZoom, rest, held: () => Object.values(cards).filter(card => card.style.height !== '').length, edges: () => edges };
+}
+
+test('a big map: turning through the limits changes no card; at the first pause all cards are held before the overview shows', async () => {
+  const big = bigView();
+  for (const zoom of [0.9, 0.79, 0.7, 0.62, 0.55, 0.49]) big.setZoom(zoom);
+  assert.deepEqual([big.log, big.held()], [[], 0], 'the wheel still turns');
+  assert.equal(big.view.mapCanvas.zoomTier, 'overview', 'what asks for the tier knows at once');
+  await big.rest(400);
+  assert.ok(big.log.includes('+is-zoom-overview with 150 held'), big.log.join(', '));
+  assert.ok(big.log.includes('+is-zoomed-out with 0 held'));
+  assert.deepEqual([big.cards.c0.offsetHeight, big.cards.c149.offsetHeight], [100, 249], 'at their normal heights');
+  assert.equal(big.edges(), 0, 'every card keeps its size, so its lines are right as they are');
+});
+
+test('a big map: back from the overview the cards are let go after a pause, and a quick turn there and back leaves nothing behind', async () => {
+  const big = bigView();
+  big.setZoom(0.5);
+  await big.rest(400);
+  assert.equal(big.held(), 150);
+  big.setZoom(1);
+  assert.equal(big.held(), 150, 'not at this turn of the wheel');
+  await big.rest(600);
+  assert.deepEqual([big.held(), [...big.classes]], [0, []]);
+  assert.equal(big.edges(), 0);
+  big.log.length = 0;
+  for (const zoom of [0.7, 0.5, 0.7, 1]) big.setZoom(zoom);
+  await big.rest(600);
+  assert.deepEqual([big.log, big.held()], [[], 0]);
+});
+
+test('a big map: from the overview past normal zoom into detail no card is held again and none is looked at there', async () => {
+  const big = bigView();
+  big.setZoom(0.5);
+  await big.rest(400);
+  assert.equal(big.held(), 150);
+  let looks = 0;
+  const { heights } = big.view.cardFit, look = heights.look.bind(heights);
+  heights.look = seen => { looks++; return look(seen); };
+  for (const zoom of [0.8, 1, 1.4]) big.setZoom(zoom);
+  await big.rest(600);
+  assert.deepEqual([big.view.mapCanvas.zoomTier, big.held(), big.edges(), looks], ['detail', 0, 0, 0]);
+  big.setZoom(1);
+  await big.rest(600);
+  assert.deepEqual([big.held(), looks], [0, 1], 'back at normal zoom they are looked at once');
+});
+
+test('a big map drawn in the overview: its cards are held, none is asked whether it is cut, and the height handle tells the held height', async () => {
+  const big = bigView();
+  big.setZoom(0.5);
+  await big.rest(400);
+  const said = {}, asked = [];
+  for (const [id, card] of Object.entries(big.cards)) {
+    card.style.height = '';
+    delete card.dataset.detailHold;
+    const { querySelector } = card, toggle = card.toggleClass;
+    card.querySelector = selector => selector === '.vam-card-resize-y' ? { setAttribute: (name, value) => { said[id] = `${name}=${value}`; } } : querySelector?.call(card, selector) ?? null;
+    card.toggleClass = function (name, on) { if (name === 'is-measuring') asked.push(id); return toggle?.call(this, name, on); };
+  }
+  big.view.cardFit.holdPainted(false);
+  assert.deepEqual([big.held(), asked], [150, []]);
+  assert.deepEqual([said.c0, said.c149], ['aria-valuenow=100', 'aria-valuenow=249']);
 });

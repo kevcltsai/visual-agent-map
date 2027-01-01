@@ -43,6 +43,17 @@ const TYPING_PAUSE_MS = 500;
 /** The field last typed in, in any pane, and when. One for all the maps that are open: each would stop the same window. */
 let typed: { field: EventTarget | null; at: number } | null = null;
 
+/** The canvas on the screen (`left` to `height`) and the room inside it (`clientWidth`, `clientHeight`). */
+export interface CanvasPlace {
+  el: HTMLElement;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  clientWidth: number;
+  clientHeight: number;
+}
+
 /** The drawn map: its elements by id, where the keyboard is on it, and handing focus back after a repaint. */
 export class MapCanvas {
   /** The user dragged or resized something where it stands: only a redraw of the whole map puts back what is not kept. */
@@ -81,6 +92,20 @@ export class MapCanvas {
   /** The zoom tier the viewport classes show now, and the viewport element they were put on. */
   zoomTier: ZoomTier = "normal";
   zoomTierEl: HTMLElement | null = null;
+  private place: CanvasPlace | null = null;
+  /**
+   * Where the canvas is on the screen and how large, read by the wheel, the camera and the bookmarks in one turn. Each look after
+   * something was written makes the browser lay the map out again, so the first one is kept until this turn is over.
+   */
+  canvasPlace(): CanvasPlace | null {
+    const el = this.viewportEl;
+    if (!el || typeof el.getBoundingClientRect !== "function") return null;
+    if (this.place?.el === el) return this.place;
+    const { left, top, width, height } = el.getBoundingClientRect();
+    this.place = { el, left, top, width, height, clientWidth: el.clientWidth, clientHeight: el.clientHeight };
+    void Promise.resolve().then(() => (this.place = null));
+    return this.place;
+  }
   constructor(private readonly host: MapCanvasHost) {}
   private get session(): MapSession {
     return this.host.session();

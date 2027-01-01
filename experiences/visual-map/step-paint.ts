@@ -1,5 +1,6 @@
 import { type MapDocument, type MapNode } from "../../map-model";
 import { type Note } from "../../repository";
+import { BIG_MAP_CARDS } from "./card-fit";
 import { type CardCoverLayer } from "./card-cover-layer";
 import { type CardPaintPass } from "./card-paint-pass";
 import { type MapCanvas } from "./map-canvas";
@@ -36,6 +37,8 @@ export interface StepPaintHost {
   focusName(): void;
   /** Some new cards stand on the map; more may follow. */
   placed(): void;
+  /** The box of each card in selection mode. */
+  checks(): Map<string, HTMLInputElement>;
   /** The map stands behind another tab: it is drawn when it is shown. */
   behind(): void;
   /** Every card is in place: the lines and what lists the cards follow. */
@@ -69,19 +72,33 @@ const BREAK_MS = 16;
 const PLACED_AT_ONCE = 40;
 /** A change that brings more new cards than this (a branch opened, a book) is drawn as a whole. */
 const NEW_AT_ONCE = 40;
+/** Where a card stands that the user dragged: no place of the map. */
+const DRAGGED = "dragged";
 /** While the user presses or types, the step looks again after this. */
 const LOOK_AGAIN_MS = 50;
 
 /**
  * A card's HTML without what differs each time it is built (its label's running number, how far its cover picture has loaded) and
- * without its place, which is compared on its own.
+ * without its place and whether it is picked, which are compared on their own.
  */
 export const builtHtml = (html: string): string =>
   html
+    .replace(/^<div [^>]*>/, tag => tag.replace(" is-selected", "").replace(/ (?:aria-selected|tabindex)="[^"]*"/g, ""))
     .replace(/^(<div [^>]*?style=")left: [^;"]*; top: [^;"]*;/, "$1")
     .replace(/vam-card-(label|cut)-\d+/g, "vam-card-$1")
     .replace(/<div class="vam-card-cover[^>]*>/g, "<div cover>")
     .replace(/<img [^>]*?data-src="([^"]*)"[^>]*>/g, '<img src="$1">');
+
+/** Picking another card changes this on the cards where they stand (SelectionState.paintCards): what a card says now counts. */
+const pickedAs = (card: HTMLElement | undefined, box: HTMLInputElement | undefined): string =>
+  card
+    ? [
+        card.hasClass("is-selected"),
+        card.getAttribute("aria-selected"),
+        card.getAttribute("tabindex"),
+        box?.checked
+      ].join()
+    : "";
 
 const sameNote = (a: Note | undefined, b: Note | undefined): boolean =>
   a === b || (!!a && !!b && JSON.stringify(a) === JSON.stringify(b));
@@ -116,11 +133,16 @@ export class StepPaint {
 
   constructor(private readonly host: StepPaintHost) {}
 
-  /** The whole map is drawn now. `keep`: it is slow to draw, so how each card is built is kept for the steps to come. */
-  begins(keep: boolean): void {
+  /**
+   * The whole map is drawn now. When that is slow, how each card is built is kept for the steps to come. A map of many cards is
+   * slow whatever the last paint took: its first change after opening is followed like the next ones. `open`: the view is not closed.
+   */
+  begins(open: boolean): void {
     this.stop();
-    this.host.mapCanvas().byHand = false;
-    this.built = keep ? new Map() : null;
+    const canvas = this.host.mapCanvas();
+    canvas.byHand = false;
+    const slow = canvas.pace.slow || (this.host.session().map?.nodes.length ?? 0) > BIG_MAP_CARDS;
+    this.built = open && slow ? new Map() : null;
     this.topEl = this.itemsEl = this.lateEl = null;
   }
   /**
@@ -194,6 +216,16 @@ export class StepPaint {
     const built = this.built?.get(id);
     if (built) built.html = "";
   }
+  /**
+   * The user drags these cards where they stand: wherever they are let go, the next step puts them where the map has them. False
+   * when that is not known for each of them: then only a redraw of the whole map does. So it is for pictures that go along, and
+   * what hangs on them.
+   */
+  dragged(ids: Iterable<string>): boolean {
+    const held = [...ids].map(id => this.built?.get(id));
+    for (const built of held) if (built) built.left = DRAGGED;
+    return held.every(Boolean);
+  }
   /** Follows a step of a run. False when only a redraw of the whole map can show it. */
   follow(): boolean {
     if (this.behind()) return true;
@@ -254,6 +286,7 @@ export class StepPaint {
         card.remove();
         host.cardCoverLayer().releaseCardCover(card);
         cardEls.delete(id);
+        host.checks().delete(id);
         built.delete(id);
       }
       this.placing(() =>
@@ -339,7 +372,8 @@ export class StepPaint {
     this.stop();
     if (replaced && this.itemsDrawn !== "[]") this.redrawItems();
     this.header();
-    this.keepingFocus([canvas.viewportEl ?? undefined], () => host.finish());
+    // Also what stands outside the map and lists its cards (the selection bar, the chips of the chat).
+    this.keepingFocus([canvas.viewportEl?.ownerDocument.body], () => host.finish());
     canvas.pace.followed(worked + performance.now() - from);
     this.release();
     if (again) canvas.renderForRun();
@@ -366,18 +400,24 @@ export class StepPaint {
           const { length } = fits;
           this.last = null;
           let fresh: HTMLElement | undefined;
+          const checks = host.checks();
+          const box = checks.get(node.id);
+          let freshBox: HTMLInputElement | undefined;
           try {
             host.renderNode(node, cut);
           } finally {
             fresh = canvas.cardEls.get(node.id);
             canvas.cardEls.set(node.id, old);
+            freshBox = checks.get(node.id);
+            if (box) checks.set(node.id, box);
             fits.length = length;
           }
           if (fresh && fresh !== old) {
             host.cardCoverLayer().releaseCardCover(fresh);
             fresh.remove();
           }
-          if (!this.same(node.id, this.last)) sweep.changed.push(node.id);
+          if (!this.same(node.id, this.last) || pickedAs(fresh, freshBox) !== pickedAs(old, box))
+            sweep.changed.push(node.id);
         } while (sweep.left.length && performance.now() < until);
       })
     );

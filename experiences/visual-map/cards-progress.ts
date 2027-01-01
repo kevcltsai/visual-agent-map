@@ -2,7 +2,7 @@ import { t } from "../../i18n";
 
 /** How often a run looks whether the chat is done and whether its map is still open. */
 export const IDLE_CHECK_MS = 500;
-/** After this long without a result the screen says so: longer than any one step takes that goes well (an AI call is given up at 2 minutes). */
+/** After this long without a result the screen says so: longer than a step takes that goes well. */
 export const QUIET_MS = 120_000;
 
 /** What is said after a long silence, or null before. `steps`: results come in between, so their absence means something. */

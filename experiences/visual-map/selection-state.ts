@@ -44,7 +44,7 @@ export class SelectionState {
   private get plugin(): VisualAgentMapPlugin {
     return this.host.plugin();
   }
-  private get selection(): TopicSelection {
+  get selection(): TopicSelection {
     return this.host.selection();
   }
   private get keyboardNav(): KeyboardNav {
@@ -115,15 +115,16 @@ export class SelectionState {
     stops.push(...this.selection.resetTabStop(shown).touched);
     this.paintCards([prevId, nextId, ...stops, ...touched]);
     this.host.selected();
-    if (this.selection.state.multiSelectMode && this.selectionBarEl?.isConnected) {
-      const workspace = this.selectionBarEl.parentElement;
-      if (workspace) {
-        const bar = this.selectionBar.renderSelectionBar(workspace);
-        this.selectionBarEl.replaceWith(bar);
-        this.selectionBarEl = bar;
-      }
-    }
+    this.refreshBar();
     this.syncOutlineActive(nextId);
+  }
+  /** What the bar of selection mode says and offers follows the chosen cards. */
+  refreshBar(): void {
+    const workspace = this.selectionBarEl?.parentElement;
+    if (!this.selection.state.multiSelectMode || !this.selectionBarEl?.isConnected || !workspace) return;
+    const bar = this.selectionBar.renderSelectionBar(workspace);
+    this.selectionBarEl.replaceWith(bar);
+    this.selectionBarEl = bar;
   }
   /** The outline highlights the selected topic; with no selection it falls back to the opened note. */
   private syncOutlineActive(nextId: string | null): void {

@@ -168,6 +168,24 @@ test('a map behind another tab waits; what the user moved or sized by hand goes 
       })`);
       assert.notDeepEqual(await evaluate('window.movedBy'), [0, 0], 'the card has a new place in the map');
       assert.deepEqual([moved.whole, moved.differs], [0, []], 'dropped somewhere else: followed, and the same as drawn as a whole');
+      // Several chosen cards: selection mode, where every card has a box and the map a bar with their number.
+      await evaluate(`(() => { const { view } = app.workspace.activeLeaf, pick = view.selectionState; pick.applySelectionChange(view.selection.toggleMultiSelect()); for (const id of ['leaf', 'guess', 'failed']) pick.applySelectionChange(view.selection.setChecked(id, true)); })()`);
+      const several = await evaluate(`scene(async ({ view, node, wait }) => {
+        const ids = ['leaf', 'guess', 'failed'], was = ids.map(id => node(id).x), card = view.mapCanvas.cardEls.get('leaf'), at = card.getBoundingClientRect();
+        card.setPointerCapture = () => {};
+        const fire = (type, far) => card.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX: at.x + 40 + far, clientY: at.y + 8 + far }));
+        fire('pointerdown', 0); fire('pointermove', 300); await wait(60); fire('pointerup', 300); await wait(600);
+        window.movedBy = ids.map((id, i) => view.map.nodes.find(node => node.id === id).x - was[i]);
+      })`);
+      assert.ok((await evaluate('window.movedBy')).every(far => far > 0), 'all three have a new place');
+      assert.deepEqual([several.whole, several.replaced, several.differs], [0, [], []], 'several cards dropped: none is drawn again, and it is the same as drawn as a whole');
+      const unpicked = await evaluate(`scene(async ({ view, plugin, node, wait }) => {
+        await plugin.mutate(() => plugin.repo.updateNote(node('guess').path, { summary: '〔選取時寫好的結論〕' })); view.mapCanvas.renderForRun(); await wait(500);
+        view.selectionState.applySelectionChange(view.selection.setChecked('guess', false)); view.selectionState.applySelectionChange(view.selection.setChecked('failed', false));
+        window.ticked = [...view.contentEl.querySelectorAll('.vam-node-header > input')].filter(box => box.checked).map(box => box.closest('.vam-node').dataset.nodeId);
+      })`);
+      assert.deepEqual([await evaluate('window.ticked'), unpicked.whole, unpicked.differs], [['leaf'], 0, []], 'the boxes on the map are the ones that follow the choice');
+      await evaluate(`(() => { const { view } = app.workspace.activeLeaf; view.selectionState.applySelectionChange(view.selection.toggleMultiSelect()); })()`);
       const sized = await evaluate(`scene(async ({ view, plugin, wait }) => {
         const { saveMap } = plugin.repo;
         view.cardResize.drawCardSize(['leaf'], { width: 520 });

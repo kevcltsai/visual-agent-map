@@ -131,7 +131,8 @@ export class CardToolbar {
     // focus back before that class is on, and the camera would go to the card's place on the map, far from what shows.
     if (!this.mapCanvas.viewportEl || this.host.mapCamera().inLevels(card.dataset?.nodeId ?? "")) return;
     const tools = card.querySelector<HTMLElement>(":scope > .vam-node-tools");
-    if (!tools) return;
+    // Selection mode leaves the row empty.
+    if (!tools || this.host.selection().state.multiSelectMode) return;
     const cardRect = card.getBoundingClientRect(),
       zoom = this.map?.viewport.zoom || 1;
     const chat = this.host.contentEl().querySelector<HTMLElement>(".vam-map-chat.is-overlay");

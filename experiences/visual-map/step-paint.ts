@@ -37,6 +37,8 @@ export interface StepPaintHost {
   focusName(): void;
   /** Some new cards stand on the map; more may follow. */
   placed(): void;
+  /** The box of each card in selection mode. */
+  checks(): Map<string, HTMLInputElement>;
   /** The map stands behind another tab: it is drawn when it is shown. */
   behind(): void;
   /** Every card is in place: the lines and what lists the cards follow. */
@@ -88,8 +90,15 @@ export const builtHtml = (html: string): string =>
     .replace(/<img [^>]*?data-src="([^"]*)"[^>]*>/g, '<img src="$1">');
 
 /** Picking another card changes this on the cards where they stand (SelectionState.paintCards): what a card says now counts. */
-const pickedAs = (card: HTMLElement | undefined): string =>
-  card ? [card.hasClass("is-selected"), card.getAttribute("aria-selected"), card.getAttribute("tabindex")].join() : "";
+const pickedAs = (card: HTMLElement | undefined, box: HTMLInputElement | undefined): string =>
+  card
+    ? [
+        card.hasClass("is-selected"),
+        card.getAttribute("aria-selected"),
+        card.getAttribute("tabindex"),
+        box?.checked
+      ].join()
+    : "";
 
 const sameNote = (a: Note | undefined, b: Note | undefined): boolean =>
   a === b || (!!a && !!b && JSON.stringify(a) === JSON.stringify(b));
@@ -277,6 +286,7 @@ export class StepPaint {
         card.remove();
         host.cardCoverLayer().releaseCardCover(card);
         cardEls.delete(id);
+        host.checks().delete(id);
         built.delete(id);
       }
       this.placing(() =>
@@ -389,18 +399,24 @@ export class StepPaint {
           const { length } = fits;
           this.last = null;
           let fresh: HTMLElement | undefined;
+          const checks = host.checks();
+          const box = checks.get(node.id);
+          let freshBox: HTMLInputElement | undefined;
           try {
             host.renderNode(node, cut);
           } finally {
             fresh = canvas.cardEls.get(node.id);
             canvas.cardEls.set(node.id, old);
+            freshBox = checks.get(node.id);
+            if (box) checks.set(node.id, box);
             fits.length = length;
           }
           if (fresh && fresh !== old) {
             host.cardCoverLayer().releaseCardCover(fresh);
             fresh.remove();
           }
-          if (!this.same(node.id, this.last) || pickedAs(fresh) !== pickedAs(old)) sweep.changed.push(node.id);
+          if (!this.same(node.id, this.last) || pickedAs(fresh, freshBox) !== pickedAs(old, box))
+            sweep.changed.push(node.id);
         } while (sweep.left.length && performance.now() < until);
       })
     );

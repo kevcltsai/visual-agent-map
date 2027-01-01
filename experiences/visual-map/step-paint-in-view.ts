@@ -1,7 +1,7 @@
 import type VisualAgentMapPlugin from "../../main";
 import { type CanvasHold } from "./canvas-hold";
 import { type NoteLoading } from "./note-loading";
-import { type TopicSelection } from "./topic-selection";
+import { type SelectionState } from "./selection-state";
 import { type PresentationSession } from "./presentation-session";
 import { type MapSearchControl } from "./map-search-control";
 import { type CardTextEdit } from "./card-text-edit";
@@ -42,7 +42,7 @@ const FOLLOWED_PARTS: ReadonlySet<string> = new Set([
 export interface StepPaintParts {
   canvasHold: CanvasHold;
   noteLoading: NoteLoading;
-  selection: TopicSelection;
+  picks: SelectionState;
   presentation: PresentationSession;
   mapFind: MapSearchControl;
   cardTextEdit: CardTextEdit;
@@ -127,7 +127,6 @@ export function stepPaintIn(host: StepPaintInViewHost): StepPaint {
         !host.mapCanvas().hiddenTab() &&
         !is.canvasHold.dragging &&
         !is.noteLoading.noteLoad &&
-        !is.selection.state.multiSelectMode &&
         !is.presentation.presentation &&
         !is.mapFind.mapSearch &&
         is.cardTextEdit.inlineName?.target !== "map" &&
@@ -154,6 +153,7 @@ export function stepPaintIn(host: StepPaintInViewHost): StepPaint {
           .sort(([a], [b]) => (a < b ? -1 : 1)),
         host.title(),
         is.levels.showing,
+        is.picks.selection.state.multiSelectMode,
         is.branchFocus.focusMode,
         is.mapFind.searchOpen?.signature,
         host.plugin().settings.canvasHintSeen
@@ -164,12 +164,13 @@ export function stepPaintIn(host: StepPaintInViewHost): StepPaint {
       host.mapCanvas().summaryEls.clear();
       host.parts().images.renderCanvasItems();
     },
+    checks: () => host.parts().picks.cardChecks,
     moved: () => drawAround(),
     members: nodes => {
       host.parts().topicLinks.closeTopicLinkMenu();
       host.parts().levels.settle();
-      host.parts().selection.prune(new Set([...nodes.map(node => node.id), ...host.parts().levels.ids()]));
-      host.parts().selection.resetTabStop(nodes.map(node => ({ id: node.id, parentId: node.parentId ?? null })));
+      host.parts().picks.selection.prune(new Set([...nodes.map(node => node.id), ...host.parts().levels.ids()]));
+      host.parts().picks.selection.resetTabStop(nodes.map(node => ({ id: node.id, parentId: node.parentId ?? null })));
     },
     membersDrawn: () => host.parts().levels.paint(),
     focusAsked: () => focusAsked(host.mapCanvas(), host.parts().canvasHold),
@@ -205,6 +206,7 @@ export function stepPaintIn(host: StepPaintInViewHost): StepPaint {
       drawAround();
       camera.painted();
       guide.refresh();
+      host.parts().picks.refreshBar();
       // The names of the cards the next message is about.
       chat?.refreshSelection();
       host.afterPaint();

@@ -1035,7 +1035,7 @@ export class VisualAgentMapView extends ItemView {
       parts: () => ({
         canvasHold: this.canvasHold,
         noteLoading: this.noteLoading,
-        selection: this.selection,
+        picks: this.selectionState,
         presentation: this.presentationSession,
         mapFind: this.mapFind,
         cardTextEdit: this.cardTextEdit,

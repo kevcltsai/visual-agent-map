@@ -3,6 +3,9 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
+const { findChrome } = require('./support-sharing-viewer.cjs');
+const { onAppPage } = require('./support-app-page.cjs'), { inventoryVault } = require('./support-inventory-map.cjs');
 const root = path.join(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const css = read('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -49,6 +52,10 @@ test('whatever a card is built with is either hidden in the overview or meant to
       const first = made.match(/["`](vam-[a-z-]+)/);
       if (first) found.set(`.${first[1]}`, file);
     }
+  // A button that a helper puts on a card gets its name after it.
+  for (const file of files)
+    for (const [, name] of read(`experiences/visual-map/${file}`).matchAll(/\bbutton\(card,[\s\S]{0,200}?\.addClass\("(vam-[a-z-]+)"/g)) found.set(`.${name}`, file);
+  assert.ok(found.has('.vam-card-error-report'));
   for (const name of ['.vam-card-fade', '.vam-card-more', '.vam-card-cover']) found.set(name, 'card-face.ts / cover-layout.ts');
   assert.ok(found.size >= 20, `the parts are found: ${found.size}`);
   const unknown = [...found].filter(([name]) => !hidden.has(name) && !stays.has(name) && !elsewhere.has(name));
@@ -93,3 +100,32 @@ test('a card out of sight follows when it comes into sight, and by itself once t
   assert.deepEqual(later.got, { '--vam-zoom': '0.8' });
   zoom.close();
 });
+
+/** In the page: what shows of each card from afar, besides its title. */
+const SHOWN = `(() => [...new Set([...document.querySelectorAll('.vam-stage .vam-node > *, .vam-stage .vam-level-said > *')]
+  .filter(el => !(el instanceof SVGElement) && getComputedStyle(el).visibility === 'visible' && getComputedStyle(el).display !== 'none')
+  .map(el => '.' + el.classList[0]))].sort())()`;
+for (const mapView of ['all', 'levels'])
+  test(`from afar a card shows its title and no status, no box and no line: ${mapView}`, { timeout: 120000 }, async t => {
+    const chrome = findChrome();
+    assert.ok(chrome || !process.env.CI, 'CI has no Chrome to look at the map with');
+    if (!chrome) return t.skip('no Chrome on this machine; CI has one');
+    const given = await inventoryVault(), directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vam-afar-'));
+    try {
+      await onAppPage(chrome, directory, { ...given, settings: { ...given.settings, mapView } }, async ({ evaluate, quiet }) => {
+        // One card is researched, one failed, all are to be chosen from.
+        await evaluate(`(async () => { const { view } = app.workspace.activeLeaf, { plugin, map } = view, path = id => map.nodes.find(node => node.id === id).path;
+          plugin.researchProgress.begin(path('leaf'), 'one', Date.now(), 'claude-sonnet');
+          await plugin.mutate(() => plugin.repo.updateNote(path('empty'), { status: 'error', lastError: '〔失敗〕' }));
+          view.selectionState.applySelectionChange(view.selection.toggleMultiSelect()); view.selectionState.applySelectionChange(view.selection.setChecked('guess', true)); })()`);
+        await quiet();
+        const near = await evaluate(SHOWN);
+        assert.ok(near.includes(mapView === 'all' ? '.vam-card-error-report' : '.vam-status'), near.join());
+        if (mapView === 'levels') assert.ok(near.includes('.vam-level-check'), near.join());
+        await evaluate(`(() => { const { view } = app.workspace.activeLeaf; view.mapCamera.zoomBy(0.4 / view.map.viewport.zoom); })()`);
+        await quiet();
+        const stay = ['.vam-card-title', '.vam-level-title', '.vam-depth-sheets', '.vam-done-glow', '.vam-change-tag', '.vam-proof-tag'];
+        assert.deepEqual((await evaluate(SHOWN)).filter(name => !stay.includes(name)), []);
+      });
+    } finally { fs.rmSync(directory, { recursive: true, force: true }); }
+  });

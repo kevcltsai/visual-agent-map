@@ -2367,7 +2367,7 @@ a.vam-link-scope.footnote-backref ~ a.footnote-backref { display: none; }
 .vam-viewport.is-zoomed-out .vam-node-header > .vam-node-rerun { position: absolute; right: 4px; bottom: 4px; font-size: 0; gap: 0; padding: 2px 6px; transform: scale(calc(0.6 / var(--vam-zoom, 1))); transform-origin: right bottom; z-index: 2; }
 /* Zoom tiers (view-only, see zoom-tier.ts). Overview (below 60%): only the title, anomaly labels and the stop button show; the rest is hidden with visibility, so no card changes size. */
 /* By name: "all but the title" makes the browser work out every element on the map at this one turn of the wheel, twice the wait. tests/steps-zoom-tier.cjs fails when a card gets something that is not named here. */
-.vam-viewport.is-zoom-overview .vam-node > :is(.vam-node-header, .vam-node-tools, .vam-card-edge, .vam-card-summary, .vam-card-summary-add, .vam-card-summary-input, .vam-card-sources, .vam-card-side, .vam-card-cover, .vam-card-label, .vam-card-loading-bars, .vam-card-book-issue, .vam-card-error, .vam-card-error-details, .vam-card-fade, .vam-card-more, .vam-card-resize, .vam-card-resize-y, .vam-card-resize-corner, .vam-card-title-suggestion, .vam-suggest-panel, .vam-search-temp-label, .vam-sr-only, .vam-image-relations-mark, .vam-annotated-count, .vam-annotated-showall, .vam-tree-kind-label) { visibility: hidden; }
+.vam-viewport.is-zoom-overview .vam-node > :is(.vam-node-header, .vam-node-tools, .vam-card-edge, .vam-card-summary, .vam-card-summary-add, .vam-card-summary-input, .vam-card-sources, .vam-card-side, .vam-card-cover, .vam-card-label, .vam-card-loading-bars, .vam-card-book-issue, .vam-card-error, .vam-card-error-details, .vam-card-error-report, .vam-card-fade, .vam-card-more, .vam-card-resize, .vam-card-resize-y, .vam-card-resize-corner, .vam-card-title-suggestion, .vam-suggest-panel, .vam-search-temp-label, .vam-sr-only, .vam-image-relations-mark, .vam-annotated-count, .vam-annotated-showall, .vam-tree-kind-label, .vam-level-said, .vam-level-status, .vam-level-check, .vam-level-picture, .vam-level-more) { visibility: hidden; }
 .vam-viewport.is-zoom-overview .vam-node > .vam-card-title, .vam-viewport.is-zoom-overview .vam-node > .vam-card-title-input { visibility: visible; }
 /* Overview: the title grows as the map zooms out (zoom keeps a topic's own text size and wraps inside the card), up to 2.2 times and two lines, so the topic stays readable. It is placed over the card (absolute, inside the padding) so the card keeps its size. */
 /* The words on frames, brackets and text blocks grow like the card titles, or on the whole map they alone could not be read; as far as they have room (--vam-grow, text-blocks.ts), so none is cut. */
@@ -3388,7 +3388,7 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-level-switch { position: absolute; z-index: 1; left: calc(var(--vam-name-x, 0px) + var(--vam-name-width, 0px) * min(2, max(1, calc(0.9 / var(--vam-zoom, 1))))); top: var(--vam-name-y, 0px); margin: -6px 0 0 12px; white-space: nowrap; transform: scale(min(2, max(1, calc(0.9 / var(--vam-zoom, 1))))); transform-origin: 0 50%; }
 /* One card of it, on the whole map and in the menu. */
 .vam-view .vam-level-card { display: flex; align-items: center; padding: 0 14px; cursor: pointer; transition: none; }
-.vam-view .vam-level-card.is-name { padding: 0 10px; border-radius: 6px; }
+.vam-view .vam-level-card.is-name { padding: 0 10px; --vam-card-corner: 6px; }
 .vam-level-said { flex: 1 1 auto; min-width: 0; }
 .vam-level-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; line-height: 1.35; }
 .is-name > .vam-level-said > .vam-level-title { font-weight: 600; }
@@ -3664,7 +3664,7 @@ h3 > .vam-level-status { max-width: calc(100% - 8px); }
 .vam-view .is-whole .vam-level-title > .vam-level-tag { position: static; display: inline-block; margin-inline-start: 8px; vertical-align: 1px; }
 .vam-level-inside { position: absolute; color: var(--text-muted); font-size: 13.5px; line-height: 1.6; }
 .vam-level-small { display: grid; grid-template-columns: repeat(var(--vam-across, 1), minmax(0, 1fr)); grid-auto-rows: auto; gap: 4px 9px; }
-.vam-view .vam-level-small > .vam-level-card { position: relative; inset: auto; width: auto; height: 24px; min-height: 0; padding: 0 9px; border-radius: 5px; }
+.vam-view .vam-level-small > .vam-level-card { position: relative; inset: auto; width: auto; height: 24px; min-height: 0; padding: 0 9px; --vam-card-corner: 5px; }
 .vam-level-small > .is-name > .vam-level-said > .vam-level-title { color: var(--text-normal); font-weight: 600; }
 .vam-view .vam-level-small > .is-long { height: 41px; }
 .vam-level-small > .is-long > .vam-level-said > .vam-level-title { display: -webkit-box; line-height: 17px; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }

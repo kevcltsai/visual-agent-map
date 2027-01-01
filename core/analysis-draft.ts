@@ -70,7 +70,7 @@ const NODE_FIELDS = new Set(["draftId", "parentDraftId", "title", "warnings"]);
 
 /** Wikilinks, embeds, relative markdown links and the frontmatter keys that make a note reference another: none may come from a model. */
 const REFERENCE_SYNTAX =
-  /\[\[|\]\]|!?\[[^\]\n]*\]\((?!\s*https?:)[^)]*\)|\b(?:living-node-refs|agent-map-id|agent-map-node|agent-map-parent|ai-card)\s*:/i;
+  /\[\[|\]\]|(?:(?<!\[)!|(?<![![]))\[[^\]\n]*\]\((?!\s*https?:)[^)]*\)|\b(?:living-node-refs|agent-map-id|agent-map-node|agent-map-parent|ai-card)\s*:/i;
 
 /** Drafts are plain JSON, so a JSON round trip is a deep copy. */
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;

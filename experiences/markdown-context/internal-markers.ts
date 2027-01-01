@@ -18,7 +18,7 @@ function decorations(view: EditorView): DecorationSet {
   let fence: { character: string; length: number } | null = null;
   for (let number = 1; number <= view.state.doc.lines; number++) {
     const line = view.state.doc.line(number);
-    const delimiter = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line.text);
+    const delimiter = /^ {0,3}(`{3,}(?!`)|~{3,}(?!~))(.*)$/.exec(line.text);
     if (delimiter) {
       if (!fence) fence = { character: delimiter[1][0], length: delimiter[1].length };
       else if (delimiter[1][0] === fence.character && delimiter[1].length >= fence.length && !delimiter[2].trim())

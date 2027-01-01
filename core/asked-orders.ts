@@ -61,8 +61,8 @@ const POLITE = /請|请|麻煩|麻烦|拜託|拜托|幫|帮|能不能|能否|可
 const THANKS =
   /^(?:謝謝|谢谢|謝|谢|感謝|感谢|感恩|拜託|拜托|麻煩|麻烦|好|好嗎|好吗|可以嗎|可以吗|ok|嗨|哈囉|哈喽|thanks?|thank you|thx|please|hi|hey|hello)(?:你|您|了|啦|喔)*(?: (?:you|so much|a lot))*$/i;
 const TAIL =
-  /(?:\s*(?:吧|喔|哦|啦|就好了?|就可以了?|就行了?|即可|謝謝|谢谢|please|thanks|thank you|instead|in (?:this|that|the|my) (?:card|note|sentence|line|text)|for me)\s*)+$/i;
-const POLITE_TAIL = /\s*(?:好嗎|好吗|可以嗎|可以吗|嗎|吗)$/;
+  /(?<!\s|(?:吧|喔|哦|啦|就好了?|就可以了?|就行了?|即可|謝謝|谢谢|please|thanks|thank you|instead|in (?:this|that|the|my) (?:card|note|sentence|line|text)|for me))(?:\s*(?:吧|喔|哦|啦|就好了?|就可以了?|就行了?|即可|謝謝|谢谢|please|thanks|thank you|instead|in (?:this|that|the|my) (?:card|note|sentence|line|text)|for me))+\s*$/i;
+const POLITE_TAIL = /(?<!\s)\s*(?:好嗎|好吗|可以嗎|可以吗|嗎|吗)$/;
 
 // What another clause may be and leave the order standing: whole clauses, from a short list. Any other may take it back, so nothing is replaced.
 const HERE = "(?:這|这|那|此)一?(?:[句段行][話话]?|裡|里|邊|边|張(?:卡片?)?|张(?:卡片?)?)";
@@ -165,7 +165,8 @@ function ordersOf(text: string, alone: boolean): Order[] {
   if (beside) orders.push({ kind: "add", to: beside[3], at: { beside: beside[1], before: beside[2].includes("前") } });
   const more = new RegExp(`^${PUT}(?:一句|幾個字|几个字)?\\s*[：:]?\\s*([^]+)$`).exec(text);
   if (more) orders.push({ kind: "add", to: more[1] });
-  const put = /^(?:add|append|put|insert)\s+([^]+?)\s+(before|after|behind|in front of)\s+([^]+)$/i.exec(text);
+  const put =
+    /^(?:add|append|put|insert)\s+((?!\s)[^]*?\S|\s(?=\s\S))\s+(before|after|behind|in front of)\s+([^]+)$/i.exec(text);
   if (put)
     orders.push({ kind: "add", to: put[1], at: { beside: put[3], before: /^(?:before|in front)/i.test(put[2]) } });
   return orders;

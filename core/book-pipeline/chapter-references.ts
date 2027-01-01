@@ -108,7 +108,7 @@ function referencesIn(paragraph: string, self: number): Reference[] {
 }
 
 const normal = (value: string): string => value.toLowerCase().replace(/[\s\p{P}\p{S}]/gu, "");
-const QUOTED_TITLE = /^\s*[,，:：]?\s*[「『“"〈《]([^」』”"〉》\n]{1,80})[」』”"〉》]/u;
+const QUOTED_TITLE = /^\s*(?:[,，:：]\s*)?[「『“"〈《]([^」』”"〉》\n]{1,80})[」』”"〉》]/u;
 
 /** The sentence around `at` in a paragraph, one line. */
 function sentenceAt(paragraph: string, at: number, end: number): string {

@@ -9,13 +9,16 @@ import { proofBody, type NoteText } from "../research-proof/step";
 
 const FENCE = /^[ \t]*(`{3,}|~{3,})[ \t]*mermaid\b/;
 /** A data line of an xychart (`bar [1, 2]`, `line [1, 2]`) or a pie slice (`"Rent" : 12`). */
-const DATA = /^(\s*(?:bar|line)\b[^[\n]*\[)([^\]\n]*)(\].*)$|^(\s*"[^"\n]*"\s*:\s*)([^\n]*)()$/;
+const DATA = /^(\s*(?:bar|line)\b[^[\n]*\[)([^\]\n]*)(\].*)$|^(\s*"[^"\n]*"\s*:\s*)(?!\s)([^\n]*)()$/;
 const NUMBER = /-?\d+(?:\.\d+)?/g;
-const AXIS = /^\s*y-axis\b.*?(-?\d+(?:\.\d+)?)\s*-->\s*(-?\d+(?:\.\d+)?)/;
+const AXIS = /^\s*y-axis\b.*?(-?(?<!\d)\d+(?:\.\d+)?)\s*-->\s*(-?\d+(?:\.\d+)?)/;
 
 /** Three significant digits or more, zeros at either end left out: a short or round number (2 people, 100, 120,000) may stand for anything in a chart. */
 const distinct = (value: number): boolean =>
-  String(Math.abs(value)).replace(".", "").replace(/^0+/, "").replace(/0+$/, "").length >= 3;
+  String(Math.abs(value))
+    .replace(".", "")
+    .replace(/^0+/, "")
+    .replace(/(?<!0)0+$/, "").length >= 3;
 
 export interface ChartSync {
   note: NoteText;

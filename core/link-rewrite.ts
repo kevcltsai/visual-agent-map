@@ -4,6 +4,8 @@
  * rewritten and supplies how a link text resolves to a vault path.
  */
 
+import { codeSpans } from "./code-spans";
+
 interface WikilinkMatch {
   /** The link exactly as written, including `!` for an embed. */
   original: string;
@@ -61,8 +63,7 @@ export function codeRanges(text: string): Array<[number, number]> {
         fence = null;
       }
     } else if (!fence) {
-      for (const span of line.matchAll(/(`+)(?!`)[\s\S]*?[^`]\1(?!`)/g))
-        ranges.push([offset + span.index, offset + span.index + span[0].length]);
+      for (const [start, end] of codeSpans(line)) ranges.push([offset + start, offset + end]);
     }
     offset += line.length;
   }
@@ -116,7 +117,7 @@ export function retargetWikilink(original: string, oldPath: string, newPath: str
 
 /** The destination of `[x](path.md)`: in angle brackets it may hold spaces and parentheses, without them one level of parentheses. */
 const MARKDOWN_TARGET =
-  /\]\(\s*(?:<([^<>\n]+)>|((?:[^()\s<>]|\([^()\s<>]*\))+|[^)\s<>]+))(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)/g;
+  /\]\((?!(?<=\]\([^)\s<>]*?\]\()[^)\s<>])\s*(?:<([^<>\n]+)>|((?:[^()\s<>]|\([^()\s<>]*\))+|[^)\s<>]+))(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)/g;
 
 export interface LinkRewrite {
   /** The text with every rewritable link retargeted. */

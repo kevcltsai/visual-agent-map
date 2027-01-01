@@ -18,7 +18,7 @@ export interface PromptNoteRef {
   researchOutline?: boolean;
 }
 
-const SOURCE_LINE = /^[\s>]*(?:資料來源|资料来源|数据来源|sources?)\s*[:：]\s*(.*)$/i;
+const SOURCE_LINE = /^[\s>]*(?:資料來源|资料来源|数据来源|sources?)\s*[:：]\s*(?!\s)(.*)$/i;
 /**
  * The note links on the "資料來源：" line(s) of a Prompt (`[[A]]`, `[[A|alias]]`, `[[A#heading]]` give `A`). Only the line's
  * links count: a URL, a plain name or a link elsewhere in the Prompt is not a source here. Order kept, duplicates dropped.
@@ -28,7 +28,7 @@ export function promptSourceLinks(prompt: string): string[] {
   for (const line of prompt.split(/\r?\n/)) {
     const rest = SOURCE_LINE.exec(line)?.[1];
     if (rest === undefined) continue;
-    for (const match of rest.matchAll(/\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]/g)) {
+    for (const match of rest.matchAll(/(?<!\[)\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]/g)) {
       const target = match[1].trim();
       if (target && !out.includes(target)) out.push(target);
     }

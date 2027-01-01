@@ -27,7 +27,7 @@ const INLINE_LINK = /\[(?:[^[\]\n]|\[[^[\]\n]*\])*\]\(\s*(<[^>\n[]{0,2000}>|[^)\
 const REFERENCE_LINK = /\[((?:[^[\]\n]|\[[^[\]\n]*\])+)\]\[([^\]\n]*)\]/g;
 const SHORTCUT_LINK = /\[([^[\]\n^]+)\](?![[(])/g;
 /** A definition line: `[^label]: …` or `[label]: …`, the colon also full-width. */
-export const DEFINITION = /^ {0,3}\[(\^?)([^\]\n]+)\][:：][ \t]*(.*)$/;
+export const DEFINITION = /^ {0,3}\[(\^?)([^\]\n]+)\][:：][ \t]*(?![ \t])(.*)$/;
 /** The label of a definition at the start of a line. Only there `[x]:` is a definition; inside a sentence it is a citation followed by a colon. */
 const DEFINITION_LEAD = /^ {0,3}\[\^?[^\]\n]+\][:：]/;
 const label = (text: string): string => text.trim().replace(/\s+/g, " ").toLocaleLowerCase();

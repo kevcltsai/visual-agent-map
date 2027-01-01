@@ -109,7 +109,9 @@ export function rewriteCopiedLinks(
   const code = codeRanges(body),
     skipped = (at: number): boolean =>
       code.some(([from, to]) => at >= from && at < to) || wikilinks.some(link => at >= link.start && at < link.end);
-  for (const match of body.matchAll(/(!?\[[^\]\n]*\]\(\s*)(?:<([^>\n]+)>|([^)\s<>]+))((?:\s+"[^"\n]*")?\s*\))/g)) {
+  for (const match of body.matchAll(
+    /((?<!\[)!?\[[^\]\n]*\]\(\s*)(?:<([^>\n]+)>|([^)\s<>]+))((?:\s+"[^"\n]*")?\s*\))/g
+  )) {
     if (skipped(match.index)) continue;
     const angled = match[2] !== undefined,
       raw = angled ? match[2] : match[3];

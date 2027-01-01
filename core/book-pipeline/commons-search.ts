@@ -117,7 +117,7 @@ export function commonsQueries(slot: CommonsSlot): string[] {
 function plainCredit(value: unknown, max = CREDIT_MAX): string {
   if (typeof value !== "string") return "";
   return value
-    .replace(/<[^>]*>/g, " ")
+    .replace(/(?<!<)<[^>]*>/g, " ")
     .replace(/&nbsp;/g, " ")
     .replace(/&quot;/g, '"')
     .replace(/&#0?39;/g, "'")

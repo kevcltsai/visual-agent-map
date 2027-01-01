@@ -5,7 +5,7 @@ import type { ExampleCard } from "./onboarding-example";
 
 /** `![[embed]]`, `[[link|words]]`, `![alt](picture)` or `![alt][reference]`. */
 const LOCAL =
-  /!\[\[[^\]\n]+\]\]|\[\[([^\]\n]+)\]\]|!\[[^\]\n]*\]\((?:[^()\n]|\([^()\n]*\))*\)|!\[[^\]\n]*\]\[[^\]\n]*\]/g;
+  /(?<!\[\[)!\[\[[^\]\n]+\]\]|(?<![![])\[\[([^\]\n]+)\]\]|(?<!!\[)!\[[^\]\n]*\]\((?:[^()\n]|\([^()\n]*\))*\)|(?<!!\[)!\[[^\]\n]*\]\[[^\]\n]*\]/g;
 
 /**
  * The note as it can be shown with no vault behind it. An example has no files, and a name in it could match one of the user's own
@@ -13,14 +13,21 @@ const LOCAL =
  */
 export function exampleNoteText(markdown: string, title: string): string {
   const body = splitFrontmatter(markdown).body.trimStart();
-  const first = /^# +(.+?)[ \t]*(?:\n|$)/.exec(body);
+  const first = /^# +((?! )(?:.*[^ \t\n\r\u2028\u2029]|.)| (?! ))[ \t]*(?:\n|$)/.exec(body);
   const text = (first?.[1] === title ? body.slice(first[0].length) : body).trim();
   const code = codeRanges(text);
   return text.replace(LOCAL, (all: string, link: string | undefined, at: number) => {
     if (code.some(([from, to]) => at >= from && at < to)) return all;
     if (link === undefined) return "";
     const [target, words] = link.split(/\\?\|/);
-    return words ?? target.replace(/#.*$/, "").split("/").pop() ?? target;
+    return (
+      words ??
+      target
+        .replace(/(?<!#)#.*$/, "")
+        .split("/")
+        .pop() ??
+      target
+    );
   });
 }
 

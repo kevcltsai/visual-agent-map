@@ -45,8 +45,8 @@ export function composeCoverLine(plan: CoverPlan, language: "zh" | "en" = "zh"):
   return `${l.cover}${l.colon}${cleanSlotText(plan.explains, EXPLAINS_MAX)}${search}`;
 }
 
-const LINE = /^(?:封面要找|Cover to find)[：:][ \t]*(.*)$/;
-const SEARCH_PART = /^(?:英文搜尋詞|Search terms)[：:][ \t]*(.*)$/;
+const LINE = /^(?:封面要找|Cover to find)[：:][ \t]*(?![ \t])(.*)$/;
+const SEARCH_PART = /^(?:英文搜尋詞|Search terms)[：:][ \t]*(?![ \t])(.*)$/;
 /** Reads one cover line (either language); undefined when it is not one or names nothing to find. */
 export function parseCoverLine(line: string): CoverPlan | undefined {
   const m = LINE.exec(line.trim());
@@ -142,7 +142,7 @@ export function coverFileName(title: string, sourceUrl: string, ext: string): st
   const name = Array.from(cleaned.replace(/^[.\s]+/, ""))
     .slice(0, TITLE_MAX)
     .join("")
-    .replace(/[.\s]+$/, "");
+    .replace(/(?<![.\s])[.\s]+$/, "");
   return `${name || "cover"}-${shortHash(sourceUrl)}.${ext}`;
 }
 

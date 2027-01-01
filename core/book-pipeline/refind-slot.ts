@@ -12,7 +12,7 @@ import { addPictureSources, detailBlockOf, fencedLines } from "./note-sections";
 
 const IMAGE_LINE = /^!\[([^\]\n]*)\]\((https:\/\/[^)\s]+)\)$/;
 const SOURCE_LINE = /^(?:來源|来源|Source)[:：][ \t]*(?=\S)/;
-const RECORD_LINE = /^((?:[ \t]{0,3}>[ \t]?)*)<!-- book-slots:v1 (\{.*\}) -->$/;
+const RECORD_LINE = /^((?:[ \t]{0,3}>(?:[ \t]{0,4}>)*[ \t]?)?)<!-- book-slots:v1 (\{.*\}) -->$/;
 const DETAIL_START = "<!-- visual-agent-map:detail:start -->";
 const DETAIL_END = "<!-- visual-agent-map:detail:end -->";
 
@@ -240,7 +240,7 @@ export function dedupeFigures(detail: string): { detail: string; removed: number
   const inImages: boolean[] = [];
   let images = false;
   for (let i = 0; i < lines.length; i++) {
-    const heading = guarded[i] ? null : /^ {0,3}(#{1,6})\s+(.*?)\s*$/.exec(bare(lines[i]));
+    const heading = guarded[i] ? null : /^ {0,3}(#{1,6})\s+(?!\s)(.*\S|)\s*$/.exec(bare(lines[i]));
     if (heading) images = heading[1].length === 3 && /^(圖像|图像|images)$/i.test(heading[2]);
     inImages.push(images && !heading);
   }

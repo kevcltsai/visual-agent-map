@@ -37,7 +37,7 @@ export function cardTaskSentence(kind: TopicChatButtonKind, card: { title: strin
   if (kind !== "research" || card.summary === null) return topicChatSuggestion(kind);
   const point = truncateSummary(summaryLead(card.summary).replace(/\s+/g, " ").trim() || card.title.trim(), POINT_MAX);
   // In quotation marks: they are the card's words, not a request of the user (`withoutCardWords`).
-  const inner = point.replace(/[。.；;，,]+$/, "").replace(/[「」“”"]/g, mark => INNER_QUOTES[mark]);
+  const inner = point.replace(/(?<![。.；;，,])[。.；;，,]+$/, "").replace(/[「」“”"]/g, mark => INNER_QUOTES[mark]);
   return inner ? t("ui.card_task_research_0", inner) : topicChatSuggestion(kind);
 }
 

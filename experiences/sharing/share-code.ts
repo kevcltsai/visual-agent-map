@@ -64,7 +64,7 @@ function htmlBlockLines(lines: string[]): [number, number][] {
   return blocks;
 }
 
-const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+const FENCE_OPEN = /^ {0,3}(`{3,}(?!`)|~{3,}(?!~))(.*)$/;
 
 function fenceRanges(lines: string[], offsets: number[], html: [number, number][]): CodeRange[] {
   const ranges: CodeRange[] = [];

@@ -152,7 +152,7 @@ export function relationReferences(
 
 export function localizeReference(value: string, language: NoteLanguage): string {
   const match =
-    /^(所屬主題|所屬心智圖|母議題|子議題|來源議題|狀態|Topic|Mind map|Parent topic|Child topics|Source topic|Status)[：:]\s*(.*)$/.exec(
+    /^(所屬主題|所屬心智圖|母議題|子議題|來源議題|狀態|Topic|Mind map|Parent topic|Child topics|Source topic|Status)[：:]\s*(?!\s)(.*)$/.exec(
       value
     );
   if (!match) return value;

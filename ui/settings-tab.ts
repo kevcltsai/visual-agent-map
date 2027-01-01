@@ -502,7 +502,7 @@ export function bindMapFolderInput(
       .getValue()
       .trim()
       .replace(/[\\/]+/g, "/")
-      .replace(/^\/+|\/+$/g, "");
+      .replace(/^\/+|(?<!\/)\/+$/g, "");
     const target = `${workspace}/${name}`;
     if (target === plugin.settings[key]) return;
     running = true;

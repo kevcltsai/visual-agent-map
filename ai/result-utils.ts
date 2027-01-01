@@ -72,7 +72,7 @@ export function truncateSummary(value: string, limit = SUMMARY_LIMIT): string {
 
 /** A source wikilink without the `%%vam-src:<node-id|->:<rev8>%%` comment VAM writes after it: two targets name the same source when these match. */
 export function withoutSourceIdentity(target: string): string {
-  return target.replace(/[ \t]*%%vam-src:[^%\n]*%%/g, "").trim();
+  return target.replace(/(?<![ \t])[ \t]*%%vam-src:[^%\n]*%%/g, "").trim();
 }
 
 /**
@@ -81,7 +81,7 @@ export function withoutSourceIdentity(target: string): string {
  * left alone.
  */
 export function sourceFootnoteDefinition(line: string): { label: string; target: string } | null {
-  const match = /^\[\^([^\]\s]+)\]:[ \t]*(.*)$/.exec(line);
+  const match = /^\[\^([^\]\s]+)\]:[ \t]*(?![ \t])(.*)$/.exec(line);
   if (!match) return null;
   const target = match[2].trim();
   const external = NOTE_LANGUAGES.some(locale =>
@@ -153,7 +153,7 @@ export function normalizeOutputScriptHeadings(
   const code = fencedLines(lines);
   return lines
     .map((line, index) => {
-      const heading = code[index] ? null : /^###([ \t]+)(.+?)([ \t]*)$/.exec(line);
+      const heading = code[index] ? null : /^###([ \t]+)((?![ \t]).+(?<![ \t])|[ \t](?![ \t]))([ \t]*)$/.exec(line);
       const canonical = heading ? forms.get(heading[2]) : undefined;
       return heading && canonical ? `###${heading[1]}${canonical}${heading[3]}` : line;
     })
@@ -183,7 +183,7 @@ export function canonicalDetail(
       footnotes.push(line);
       continue;
     }
-    const heading = /^###\s+(.+?)\s*$/.exec(line);
+    const heading = /^###\s+(\S(?:.*\S)?|.(?=[\n\r\u2028\u2029]*$))\s*$/.exec(line);
     const match = heading ? aliases.get(heading[1].toLocaleLowerCase()) : undefined;
     if (match !== undefined) {
       current = match;

@@ -271,7 +271,8 @@ function richText(element: XmlElement, spaces = keepsSpaces(element)): string {
   let out = "";
   // HTML runs spaces together. VAM's own export writes them so that they stay (a nested list, code); from another program they are only layout.
   const blank = spaces ? /[^\S\u00a0]+/g : /\s+/g;
-  const trim = (text: string): string => (spaces ? text.replace(/^[^\S\u00a0]+|\s+$/g, "") : text.trim());
+  const trim = (text: string): string =>
+    spaces ? text.replace(/^[^\S\u00a0]+|(?:(?<!\s)|(?=\u00a0)(?<=^[^\S\u00a0]+))\s+$/g, "") : text.trim();
   const newline = (): void => {
     if (out && !out.endsWith("\n")) out += "\n";
   };
@@ -301,7 +302,7 @@ function richText(element: XmlElement, spaces = keepsSpaces(element)): string {
     .map(part => trim(part).replace(/\u00a0/g, " "))
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
-    .replace(/^\n+|\s+$/g, "");
+    .replace(/^\n+|(?:(?<!\s)|(?!\n)(?<=^\n+))\s+$/g, "");
 }
 
 const keepsSpaces = (element: XmlElement): boolean =>

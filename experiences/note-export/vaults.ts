@@ -200,7 +200,7 @@ export class VaultFiles {
   attachmentFolder(folder: string): string {
     const set = (this.settings.attachmentFolderPath ?? "/").replace(/\\/g, "/");
     if (set.startsWith("./")) return [folder, set.slice(2)].filter(Boolean).join("/");
-    return set.replace(/^\/+|\/+$/g, "").replace(/^\.$/, "");
+    return set.replace(/^\/+|(?<!\/)\/+$/g, "").replace(/^\.$/, "");
   }
 
   async read(path: string): Promise<string | undefined> {

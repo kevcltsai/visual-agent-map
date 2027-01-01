@@ -533,7 +533,7 @@ export function startEbook(doc: Document): void {
       titleOf: node =>
         node === tree.root
           ? bookTitle()
-          : chapterTitle(node).replace(/^第\s*[0-9〇一二三四五六七八九十]+\s*章\s*[:：]?\s*(?=\S)/, ""),
+          : chapterTitle(node).replace(/^第\s*[0-9〇一二三四五六七八九十]+\s*章\s*(?:[:：]\s*)?(?=\S)/, ""),
       summaryOf: node => textOf(node).summary ?? "",
       imageOf,
       prose: node =>

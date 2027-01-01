@@ -1,7 +1,7 @@
 import { fencedLines } from "../ai/markdown-blocks";
 
 /** `[~]`, with the space before it: the writer's mark for a sentence that states nothing to check. Not a number: `x[0]` is a real thing in a formula. */
-const NOTHING_TO_CHECK = /[ \t]*(?<![!\\])\[~\](?![(:])/g;
+const NOTHING_TO_CHECK = /(?:(?<![ \t])[ \t]+|(?<![!\\]))\[~\](?![(:])/g;
 const INLINE_CODE = /`+[^`\n]*`+/g;
 
 /**

@@ -19,7 +19,8 @@ const HEADING_KEY = "note.earlier_research_sources" as const;
 const ENGLISH_HEADING = "Sources from earlier research";
 const HEADINGS = ["先前研究的來源", ENGLISH_HEADING, ...localSectionNames(ENGLISH_HEADING)];
 const ANY_HEADING = new RegExp(`^#{3,4}[ \\t]+(?:${HEADINGS.join("|")})[ \\t]*$`, "i");
-const TOKEN = /!?\[\[[^\]]+\]\]|!?\[[^\]]*\]\(\s*<?[^)\s>]+[^)]*\)|<?https?:\/\/[^\s<>"'`)\]]+>?/g;
+const TOKEN =
+  /(?:(?<!\[\[)!|(?<![![]))\[\[[^\]]+\]\]|(?:(?<!\[)!|(?<![![]))\[[^\]]*\]\(\s*[^)\s>][^)]*\)|<?https?:\/\/[^\s<>"'`)\]]+>?/g;
 
 function outsideCode(text: string): string[] {
   const lines = text.replace(/\r\n/g, "\n").split("\n");
@@ -37,7 +38,7 @@ function plainLine(line: string): string {
     .replace(/^[ \t]*(?:>[ \t]*)*/, "")
     .replace(/^(?:[-*+]|\d+[.)])[ \t]+/, "")
     .replace(/\[\^[^\]\s]+\](?!\()/g, "")
-    .replace(/!(\[[^\]]*\]\()/g, "$1")
+    .replace(/(?<!!\[)!(\[[^\]]*\]\()/g, "$1")
     .replace(/[ \t]{2,}/g, " ")
     .trim();
   return `- ${stripped}`;
@@ -56,7 +57,8 @@ function linkTokens(line: string, wanted: (keys: string[]) => boolean): string[]
 }
 
 /** Links whose own brackets say where they end: they are carried whole, whatever is in them. */
-const DELIMITED = /!?\[\[[^\]]+\]\]|!?\[[^\]]*\]\((?:[^()]|\([^()]*\))+\)|<https?:\/\/[^\s<>]+>/g;
+const DELIMITED =
+  /(?:(?<!\[\[)!|(?<![![]))\[\[[^\]]+\]\]|(?<!\[)!?\[[^\]]*\]\((?:[^()]|\([^()]*\))+\)|<https?:\/\/[^\s<>]+>/g;
 
 /**
  * The links of a line in order: the text to carry ("" when the address is uncertain), and every address it may stand for (the
@@ -111,7 +113,7 @@ export function carriedSourceLines(
   for (const line of previousTexts.flatMap(outsideCode)) {
     const keys = keysOf(line);
     if (!open(keys)) continue;
-    const definition = /^[ \t]*\[\^[^\]\s]+\]:[ \t]*(.*)$/.exec(line);
+    const definition = /^[ \t]*\[\^[^\]\s]+\]:[ \t]*(?![ \t])(.*)$/.exec(line);
     if (definition) add(`- ${definition[1].trim()}`);
     else if (/^[ \t]*(?:\||#{1,6}[ \t])/.test(line)) for (const token of linkTokens(line, open)) add(`- ${token}`);
     else add(plainLine(line));
@@ -139,7 +141,7 @@ export function carryForwardSources(
   if (existing >= 0) return insertAfterBlock(lines, code, existing, carried, /^#{1,4}[ \t]/);
   const keys = sourcesHeadingKeys(template);
   const start = lines.findIndex((line, index) => {
-    const match = code[index] ? null : /^###\s+(.+?)\s*$/.exec(line);
+    const match = code[index] ? null : /^###\s+(\S(?:.*\S)?|.(?=[\n\r\u2028\u2029]*$))\s*$/.exec(line);
     return !!match && keys.has(match[1].toLocaleLowerCase());
   });
   if (start < 0) return `${detail.trimEnd()}\n\n### ${heading}\n\n${carried.join("\n")}\n`;

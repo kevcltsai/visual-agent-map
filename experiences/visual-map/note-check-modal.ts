@@ -213,14 +213,16 @@ export class NoteCheckModal extends Modal {
     }
   }
   private line(box: HTMLElement, line: string, part: 1 | 2 | 3, check: NoteCheck): void {
-    if (!line.trim() || /^\s*\|?(?:\s*:?-+:?\s*\|)+\s*:?-*:?\s*$/.test(line)) return;
+    if (!line.trim() || /^\s*(?:\|\s*)?(?::?-+:?\s*\|\s*)+:?-*:?\s*$/.test(line)) return;
     const lead =
       /^\s*(#{1,6}\s+|(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?|>\s*(?:\[![^\]]*\][+-]?\s*)?)+/.exec(line)?.[0] ?? "";
     const heading = /^\s*#/.test(line);
     const el = box.createDiv({ cls: heading ? "vam-check-heading" : "vam-check-para", attr: { dir: "auto" } });
-    if (/[-*+]\s|\d+[.)]\s/.test(lead) && !heading) el.addClass("is-item");
+    if (/[-*+]\s|(?<!\d)\d+[.)]\s/.test(lead) && !heading) el.addClass("is-item");
     const shown = (text: string): string =>
-      /^\s*\|/.test(line) ? text.replace(/^\s*\||\|\s*$/g, "").replace(/\s*\|\s*/g, "\u3000") : asReadIn(text);
+      /^\s*\|/.test(line)
+        ? text.replace(/^\s*\||\|\s*$/g, "").replace(/(?:(?<!\s)\s+)?\|\s*/g, "\u3000")
+        : asReadIn(text);
     // Where each compared sentence stands in this line, in order; one inside another is left to the longer one.
     const spans = check.items
       .filter(item => item.done !== "edited")
@@ -495,7 +497,7 @@ const lockedWords = ({ card }: NoteCheck): string =>
   t(card.plain ? "ui.note_check_locked_note" : "ui.note_check_locked");
 /** A piece of a line as the reader sees it; the space at its ends stays. */
 function asReadIn(text: string): string {
-  const [, before, , after] = /^(\s*)([\s\S]*?)(\s*)$/.exec(text)!;
+  const [, before, , after] = /^(\s*)([\s\S]*\S|)(\s*)$/.exec(text)!;
   return `${before}${asRead(text)}${after}`;
 }
 const hostOf = (url: string): string => {

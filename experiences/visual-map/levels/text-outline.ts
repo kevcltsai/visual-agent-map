@@ -64,15 +64,18 @@ export function conclusionOf(markdown: string): string {
 export const plainWords = (text: string): string =>
   text
     .replace(/!\[[^\]]*\]\([^)]*\)|!\[\[[^\]]*\]\]/g, "")
-    .replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1")
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/(?<!\[)\[\[(?<!\[\[[^\]]*?\[\[)(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1")
+    .replace(/(?<!\[)\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/\[\^[^\]]*\]/g, "")
     .replace(/\*\*|__|==|[*`]/g, "")
     .trim();
 const withoutComments = (markdown: string): string => markdown.replace(/<!--[\s\S]*?-->|%%[\s\S]*?%%/g, "");
 /** Without what is not read: comments and blocks of code. */
 export const tidyText = (markdown: string): string =>
-  withoutComments(markdown).replace(/^[ \t]*(```+|~~~+)[\s\S]*?^[ \t]*\1.*$/gm, "");
+  withoutComments(markdown).replace(
+    /^[ \t]*(?=(?:```|~~~)[\s\S]*?^[ \t]*(?:```|~~~))(```+|~~~+)[\s\S]*?^[ \t]*\1.*$/gm,
+    ""
+  );
 
 interface Heading {
   level: number;
@@ -84,7 +87,11 @@ function headings(markdown: string): Heading[] {
   for (const line of withoutComments(markdown).split("\n")) {
     const mark = /^\s*(```+|~~~+)/.exec(line)?.[1];
     if (mark && (!fence || mark.startsWith(fence))) fence = fence ? "" : mark;
-    const heading = !fence && /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line);
+    const heading =
+      !fence &&
+      /^(#{1,6})\s+((?!\s).+(?:(?<![\s#])|(?<=#)(?=\s+#))|#(?=#*\s*$)|.(?=[\n\r\u2028\u2029]*$))\s*(?:#+\s*)?$/.exec(
+        line
+      );
     if (heading)
       found.push({
         level: heading[1].length,
@@ -113,7 +120,7 @@ export function partsOf(markdown: string): string[] {
 
 const wordsOnly = (text: string): string => foldSearchText(text.replace(/[^\p{L}\p{N}]+/gu, ""));
 /** Pictures, tables, code and links count, whatever stands around them. */
-const HAS_MORE = /!\[|\]\(|```|~~~|^\s*\|/m;
+const HAS_MORE = /!\[|\]\(|```|~~~|^(?<!^\s+?)\s*\|/m;
 const isSaid = (text: string, line: string): boolean =>
   !HAS_MORE.test(text) && wordsOnly(plainWords(line)).includes(wordsOnly(plainWords(text)));
 /** A text that only says the sentence of the card again, or a part of it, under a heading or not, says nothing more than the card. */
@@ -130,7 +137,7 @@ export function saysMore(markdown: string | undefined, line: string): boolean {
 /** The text without a first paragraph that only says the sentence of the card again. */
 export function withoutRepeat(markdown: string, line: string): string {
   const [, before = "", first = ""] =
-    /^((?:\s|<!--[\s\S]*?-->)*)([^\s#<][\s\S]*?)(?=\n\s*\n|\n#|$)/.exec(markdown) ?? [];
+    /^((?:\s|<!--(?:(?!-->)[\s\S])*-->)*)([^\s#<][\s\S]*?)(?=\n\s*\n|\n#|$)/.exec(markdown) ?? [];
   if (!line || !first) return markdown;
   if (isSaid(first, line)) return markdown.slice(before.length + first.length).trim();
   // A picture or a table right below the sentence, without a blank line between them, stays.

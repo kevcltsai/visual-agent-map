@@ -85,7 +85,7 @@ function ownLines(list: readonly string[], maps: readonly Named[]): (line: strin
   const names = new Set(paths.map(path => shown(nameOf(path))));
   const folders = new Set(paths.map(path => path.slice(0, path.lastIndexOf("/") + 1)));
   const read = (line: string): { target?: string; name: string } | null => {
-    const text = /^\s*- (.*?)\s*$/.exec(line)?.[1];
+    const text = /^\s*- (.*\S|)\s*$/.exec(line)?.[1];
     if (text === undefined) return null;
     const wiki = /^\[\[([^\]|]+)\|([^\]]*)\]\]$/.exec(text);
     if (wiki) return { target: wiki[1].replace(/\.md$/i, ""), name: wiki[2] };
@@ -204,7 +204,7 @@ function withAlias(content: string, before: string, title: string): string {
           ...(add
             ? [
                 lines[mine].replace(
-                  /^(\s*)- (?:"[^"]*"|'[^']*'|.*?)(\s+#.*)?$/,
+                  /^(\s*)- (?:"[^"]*"|'[^']*'|(?:|.*?\S)(?=\s+#|$)|.*$)(\s+#.*)?$/,
                   (_, indent: string, note = "") => `${indent}${item}${note}`
                 )
               ]

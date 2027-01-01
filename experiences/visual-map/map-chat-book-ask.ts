@@ -48,11 +48,11 @@ const ZH_HOURS: Record<string, number> = { 一: 1, 二: 2, 兩: 2, 两: 2, 三: 
  */
 export function statedMinutes(text: string): number | undefined {
   const found = new Set<number>();
-  for (const m of text.matchAll(/(\d+(?:\.\d+)?)\s*(?:分鐘|分钟|min(?:ute)?s?\b)/gi)) found.add(Number(m[1]));
-  for (const m of text.matchAll(/(\d+(?:\.\d+)?)\s*(?:個|个)?\s*(?:小時|小时|hours?\b|hrs?\b)/gi))
+  for (const m of text.matchAll(/((?<!\d)\d+(?:\.\d+)?)\s*(?:分鐘|分钟|min(?:ute)?s?\b)/gi)) found.add(Number(m[1]));
+  for (const m of text.matchAll(/((?<!\d)\d+(?:\.\d+)?)\s*(?:(?:個|个)\s*)?(?:小時|小时|hours?\b|hrs?\b)/gi))
     found.add(Number(m[1]) * 60);
-  for (const m of text.matchAll(/([一二兩两三])\s*(?:個|个)?\s*小[時时]/g)) found.add(ZH_HOURS[m[1]] * 60);
-  if (/半\s*(?:個|个)?\s*小[時时]/.test(text)) found.add(30);
+  for (const m of text.matchAll(/([一二兩两三])\s*(?:(?:個|个)\s*)?小[時时]/g)) found.add(ZH_HOURS[m[1]] * 60);
+  if (/半\s*(?:(?:個|个)\s*)?小[時时]/.test(text)) found.add(30);
   if (found.size !== 1) return undefined;
   const minutes = Math.round([...found][0]);
   return minutes >= READING_MINUTES_MIN && minutes <= READING_MINUTES_MAX ? minutes : undefined;

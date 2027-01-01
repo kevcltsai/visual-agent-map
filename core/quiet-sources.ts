@@ -49,7 +49,7 @@ function saidOn(lines: readonly string[], code: readonly boolean[]): Map<string,
     for (const piece of TABLE.test(line) ? [line] : sentencesOf(line)) {
       let from = 0;
       let cited: string[] = [];
-      for (const run of piece.matchAll(/(?:\s*\[\^[^\]\s]+\])+/g)) {
+      for (const run of piece.matchAll(/(?:(?:(?<!\s)\s+)?\[\^[^\]\s]+\])+/g)) {
         cited = labelsIn(run[0]);
         for (const label of cited) add(label, piece.slice(from, run.index));
         from = run.index + run[0].length;

@@ -90,7 +90,7 @@ export function safeImageName(name: string, mime: string): string | null {
     .replace(/[^\p{L}\p{M}\p{N}\-_ .]/gu, "_")
     .replace(/\.{2,}/g, ".")
     .replace(/^[ .]+/g, "");
-  return `${shortName(cleaned).replace(/[ .]+$/g, "") || "image"}.${extension}`;
+  return `${shortName(cleaned).replace(/(?<![ .])[ .]+$/g, "") || "image"}.${extension}`;
 }
 
 const SIZE_LIMIT = 65535 * 16;

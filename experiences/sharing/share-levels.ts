@@ -30,7 +30,9 @@ const partOf = ({ text, at }: CardPart): SharePart =>
 
 /** A link says its words, as in the note of the file: never the folder of the note it leads to. A picture stays, it is not read as words. */
 const linksByName = (text: string): string =>
-  text.replace(/!?\[\[[^\]\n]+\]\]/g, link => (link.startsWith("!") ? link : plainWikilinks(link)));
+  text.replace(/(?:(?<!\[\[)!|(?<![![]))\[\[[^\]\n]+\]\]/g, link =>
+    link.startsWith("!") ? link : plainWikilinks(link)
+  );
 
 /** topic id -> what its page and the place beside it say that only the Markdown of its note tells. */
 export function shareReadings(
@@ -157,7 +159,7 @@ function endNames(notes: readonly string[]): Pick<ShareLevels, "sources" | "log"
   for (const html of notes)
     for (const [, inside] of html.matchAll(HEADING)) {
       const name = inside
-        .replace(/<[^>]*>/g, "")
+        .replace(/(?<!<)<[^>]*>/g, "")
         .replace(/&amp;/g, "&")
         .trim();
       const part = endPart(name);

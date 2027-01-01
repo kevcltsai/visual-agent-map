@@ -81,7 +81,7 @@ const saysNothingNew = (line: string): boolean => {
   const text = line
     .replace(/^[\s>*+_-]+/, "")
     .replace(DATE_PREFIX, "")
-    .replace(/[\s*_]+$/, "");
+    .replace(/(?<![\s*_])[\s*_]+$/, "");
   return isPlaceholder(text) || /^本次无(?:新增|添加)内容[.。]?$/.test(text);
 };
 
@@ -140,7 +140,7 @@ function scan(text: string, classify: Classifier): Scan {
   const headings: Heading[] = [];
   lines.forEach((line, index) => {
     if (code[index]) return;
-    const match = /^###\s+(.+?)\s*$/.exec(line);
+    const match = /^###\s+(\S(?:.*\S)?|.(?=[\n\r\u2028\u2029]*$))\s*$/.exec(line);
     if (match) headings.push({ line: index, text: match[1], key: classify.classify(match[1]) });
   });
   return { text, lines, starts, code, headings };
@@ -200,7 +200,7 @@ const summaryLine = (now: Date, summary: string): string =>
 
 /** A log line with what became of the old conclusion behind it; all on the one line of the run. */
 const withChanges = (line: string, { changes, language }: WritebackInput): string =>
-  changes ? translate(language, "note.log_joined_0_1", line.replace(/[。.；;\s]+$/, ""), changes) : line;
+  changes ? translate(language, "note.log_joined_0_1", line.replace(/(?<![。.；;\s])[。.；;\s]+$/, ""), changes) : line;
 
 /** The list marker the old log lines use ("- " and the like); empty when the last old line has none (or there is no old line). */
 function logMarker(oldLines: string[]): string {
@@ -326,7 +326,9 @@ function replySections(reply: string, classify: Classifier, template: DetailTemp
     const to = view.headings[position + 1]?.line ?? view.lines.length;
     const body = view.lines.slice(heading.line + 1, to);
     const existing = found.get(heading.key);
-    const part = arranged ? body.join("\n").replace(/^(?:[ \t]*\n)+|\s+$/g, "") : body.join("\n");
+    const part = arranged
+      ? body.join("\n").replace(/^(?:[ \t]*\n)+|(?:(?<!\s)|(?<=\n)(?![ \t]*\n)(?<=^(?:[ \t]*\n)+))\s+$/g, "")
+      : body.join("\n");
     if (arranged && existing && !(part && existing.body)) {
       existing.body ||= part;
       return;
@@ -446,7 +448,7 @@ function deepenHeadings(body: string): string {
   const code = fencedLines(lines);
   return lines
     .map((line, index) => {
-      const match = code[index] ? null : /^(#{1,6})([ \t]+.*|[ \t]*)$/.exec(line);
+      const match = code[index] ? null : /^(#{1,6})([ \t].*|[ \t]*)$/.exec(line);
       return match && match[1].length < 5 ? `#####${match[2]}` : line;
     })
     .join("\n");
@@ -736,7 +738,7 @@ interface Picture {
 const addressIn = (pattern: RegExp, line: string): string | undefined => pattern.exec(line)?.[1].replace(/^<|>$/g, "");
 
 /** Every picture or video written in a line, wherever it stands; the group is its address. */
-const EMBEDS = /!\[[^\]]*\]\(\s*(<[^<>]*>|(?:[^\s()]|\([^\s()]*\))+)/g;
+const EMBEDS = /(?<!!\[)!\[[^\]]*\]\(\s*(<[^<>]*>|(?:[^\s()]|\([^\s()]*\))+)/g;
 
 /** Whether `text` already embeds this address (a plain link to it does not show it); a video counts under any spelling. */
 function shows(text: string, url: string): boolean {
@@ -883,7 +885,7 @@ export async function backupNote(
   input: { notePath: string; content: string; folder: string; now: Date }
 ): Promise<BackupResult> {
   try {
-    const folder = input.folder.replace(/\/+$/, "");
+    const folder = input.folder.replace(/(?<!\/)\/+$/, "");
     const parts = folder.split("/").filter(Boolean);
     let exists = true;
     for (let index = 0; index < parts.length; index++) {

@@ -18,7 +18,7 @@ export function numberTokens(text: string): string[] {
 function noteProse(detail: string): string {
   // Source quote lines (core/source-quotes.ts, marked %%vam-q:…%%) are the pages' sentences, not the note's: their numbers are no
   // evidence of the note. Matched here by their mark alone, so this file keeps no imports.
-  let t = detail.replace(/\r\n/g, "\n").replace(/^[ \t]+[^\n]*%%vam-q:[0-9a-f]{8}%%[ \t]*(?:\n|$)/gm, "");
+  let t = detail.replace(/\r\n/g, "\n").replace(/^[ \t][^\n]*%%vam-q:[0-9a-f]{8}%%[ \t]*(?:\n|$)/gm, "");
   t = t.replace(/^[ \t]*(`{3,}|~{3,})[ \t]*mermaid[^\n]*\n[\s\S]*?\n[ \t]*\1[ \t]*$/gm, "");
   return t
     .replace(/\]\([^)]*\)/g, "]")
@@ -137,13 +137,17 @@ function decoded(value: string): string {
 export function linksOf(texts: string[]): Map<string, string> {
   const out = new Map<string, string>();
   const add = (kind: string, raw: string): void => {
-    const shown = raw.trim().replace(/[.,;:!?*_'"]+$/, "");
-    const key = decoded(shown).toLowerCase().replace(/\/+$/, "").replace(/\.md$/, "");
+    const shown = raw.trim().replace(/(?<![.,;:!?*_'"])[.,;:!?*_'"]+$/, "");
+    const key = decoded(shown)
+      .toLowerCase()
+      .replace(/(?<!\/)\/+$/, "")
+      .replace(/\.md$/, "");
     if (key) out.set(`${kind}${key}`, shown);
   };
   for (const text of texts) {
     for (const match of text.matchAll(/https?:\/\/[^\s<>"'`)\]]+/g)) add("", match[0]);
-    for (const match of text.matchAll(/!?\[\[([^\]|#]+)(?:[#|][^\]]*)?\]\]/g)) add("wiki:", match[1]);
+    for (const match of text.matchAll(/(?:(?<!\[\[)!|(?<![![]))\[\[([^\]|#]+)(?:[#|][^\]]*)?\]\]/g))
+      add("wiki:", match[1]);
     for (const match of text.matchAll(/\]\(\s*<?([^)\s>]+)/g)) {
       const target = match[1];
       if (/^(?:https?:|mailto:|#)/i.test(target)) continue;

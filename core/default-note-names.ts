@@ -15,7 +15,7 @@ let known: Set<string> | undefined;
 
 /** Whether a file still has the name VAM gave it (「新卡片」, 「新卡片 2」), not one the user chose. */
 export const isDefaultNoteName = (basename: string): boolean =>
-  (known ??= names()).has(basename.replace(/(?: \d+)+$/, ""));
+  (known ??= names()).has(basename.replace(/(?<! \d+)(?: \d+)+$/, ""));
 
 /** Whether a file is named after `title`: by it alone, or with the number a second file of the same name gets. */
 export const isNamedAfter = (basename: string, title: string): boolean => {

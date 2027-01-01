@@ -253,7 +253,9 @@ export function withFoundCover(content: string, link: string, origin: { source: 
 /** The raw value of a frontmatter key (quotes removed; the first item of a list), or null when the key is absent. */
 function rawValue(content: string, key: string): string | null {
   const block = /^---\r?\n([\s\S]*?)\r?\n---/.exec(content)?.[1] ?? "";
-  const lines = [...block.matchAll(/^([\w-]+):[ \t]*(?:\r?\n[ \t]*-[ \t]+)?(.*?)[ \t\r]*$/gm)];
+  const lines = [
+    ...block.matchAll(/^([\w-]+):[ \t]*(?![ \t])(?:\r?\n[ \t]*-[ \t]+(?![ \t]))?(.*(?<![ \t])|)[ \t\r]*$/gm)
+  ];
   const value = lines.find(([, name]) => name === key)?.[2];
   return value === undefined ? null : value.replace(/^["']|["']$/g, "");
 }
@@ -292,11 +294,11 @@ export function appendImageEmbed(content: string, link: string): string {
   if (!safe) return content;
   const embed = `![[${safe}]]`;
   const heading = /^## User Notes[ \t]*$/m.exec(content);
-  if (!heading) return `${content.replace(/\s+$/, "")}\n\n## User Notes\n\n${embed}\n`;
+  if (!heading) return `${content.trimEnd()}\n\n## User Notes\n\n${embed}\n`;
   const from = heading.index + heading[0].length;
   const next = /^## /m.exec(content.slice(from));
   const end = next ? from + next.index : content.length;
-  const at = from + content.slice(from, end).replace(/\s+$/, "").length;
+  const at = from + content.slice(from, end).trimEnd().length;
   const tail = content.slice(at);
   // The section may end the file without a final line break.
   return `${content.slice(0, at)}\n\n${embed}${tail.includes("\n") ? tail : `${tail}\n`}`;

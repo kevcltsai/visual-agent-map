@@ -322,7 +322,7 @@ function sectionBodies(detail: string, template: DetailTemplate): Map<number, st
   const bodies = new Map<number, string[]>();
   let current: number | undefined;
   lines.forEach((line, index) => {
-    const heading = code[index] ? null : /^###\s+(.+?)\s*$/.exec(line);
+    const heading = code[index] ? null : /^###\s+(\S(?:.*\S)?|.(?=[\n\r\u2028\u2029]*$))\s*$/.exec(line);
     const match = heading ? lookup.get(heading[1].toLocaleLowerCase()) : undefined;
     if (match !== undefined) {
       current = match;
@@ -404,13 +404,13 @@ function structureText(
           type: callout.type,
           fold: callout.fold,
           // A multi-line callout body is joined into one sentence: line breaks become spaces.
-          body: callout.body.replace(/\s*\n\s*/g, " ").trim()
+          body: callout.body.replace(/(?:(?<!\s)\s+)?\n\s*/g, " ").trim()
         })
       );
   }
   if (template.layout === "intro")
     return introDetailStructure(language, {
-      intro: (template.intro ?? "").replace(/\s*\n\s*/g, " ").trim(),
+      intro: (template.intro ?? "").replace(/(?:(?<!\s)\s+)?\n\s*/g, " ").trim(),
       count: String(template.sections.length),
       headings,
       rules: rules.length ? `\n${rules.join("\n")}` : ""

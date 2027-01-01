@@ -67,7 +67,9 @@ const EXTERNAL_URL = /url\(\s*['"]?\s*(?!#)/i;
 const HARD_TO_VET = /\\|image-set\(|-webkit-image-set\(|expression\(/i;
 
 function cleanStyle(value: string): string {
-  return value.replace(/@import[^;]*;?/gi, "").replace(/url\(\s*(['"]?)(?!#)[^)]*\1\s*\)/gi, "none");
+  return value
+    .replace(/@import[^;]*;?/gi, "")
+    .replace(/url\((?!#)(?=[^)]*\))\s*("(?!#)(?=[^)]*"\s*\))|'(?!#)(?=[^)]*'\s*\))|)[^)]*\)/gi, "none");
 }
 
 function cleanAttributes(node: SvgNode): void {

@@ -37,7 +37,7 @@ export const SUGGEST_SETTINGS_SCHEMA = {
 /** One suggestion as plain text: links keep their text, Markdown marks and list markers go, one line, at most 200 characters. */
 export function plainSuggestion(value: string): string {
   const text = value
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/(?:(?<!\[)!|(?<![![]))\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/[`*_~#>|\\]/g, "")
     .replace(/^\s*(?:[-+]|\d+[.)])\s+/, "");
   return singleLine(text, SUGGEST_VALUE_CHARS);

@@ -24,12 +24,12 @@ export function stripMermaidComments(source: string): string {
         break;
       }
     }
-    lines.push(raw.slice(0, cut).replace(/\s+$/, ""));
+    lines.push(raw.slice(0, cut).trimEnd());
   }
   return lines.join("\n").trim();
 }
 
-const UNSAFE_LINE = /^\s*(?:click|call|link|links|callback)\b/im;
+const UNSAFE_LINE = /^(?<!^\s+?)\s*(?:click|call|link|links|callback)\b/im;
 const UNSAFE_TEXT =
   /\bhref\b|javascript:|data:text\/html|<\s*script|<\s*iframe|\bon(?:click|mouse[a-z]*|load|error|focus|key[a-z]*)\s*=/i;
 /** True when a diagram source could run or open something: click/call/link statements, href, script-ish text. */
@@ -97,7 +97,7 @@ export function mermaidLabelSpans(source: string): MermaidSpan[] {
     for (const match of source.matchAll(/"([^"]+)"/g)) {
       let at = (match.index ?? 0) + 1;
       for (const piece of match[1].split("\n")) {
-        const inner = /^[\s`]*(.*?)[\s`]*$/.exec(piece)?.[1] ?? "";
+        const inner = /^[\s`]*(?![\s`])(.*[^\s`]|)[\s`]*$/.exec(piece)?.[1] ?? "";
         const start = at + piece.indexOf(inner);
         add({ start, end: start + inner.length, quoted: true });
         at += piece.length + 1;
@@ -123,7 +123,9 @@ export function mermaidLabelSpans(source: string): MermaidSpan[] {
           end: offset + (match.index ?? 0) + 1 + match[1].length,
           quoted: false
         });
-      for (const match of text.matchAll(/(?:--|==|-\.)\s+([^\n>|"=-][^\n|"]*?)\s+(?:-->|==>|\.->|---|===|-\.-)/g)) {
+      for (const match of text.matchAll(
+        /(?:--|==|-\.)\s+((?:(?!\s)[^\n>|"=-]|[^\S\n](?!\s))(?:|[^\n|"]*?[^\s|"])|[^\S\n](?=\n*\s(?!\s)))\s+(?:-->|==>|\.->|---|===|-\.-)/g
+      )) {
         const at = (match.index ?? 0) + match[0].indexOf(match[1]);
         add({ start: offset + at, end: offset + at + match[1].length, quoted: false });
       }
@@ -149,9 +151,9 @@ export function mermaidLabelSpans(source: string): MermaidSpan[] {
     if (type === "sequencediagram") {
       const aliased = /^\s*(?:participant|actor)\s+\S+\s+as\s+/i.exec(text);
       if (aliased) add(tailSpan(text, aliased[0].length, offset));
-      const note = /^\s*note\s+(?:over|left of|right of)\s+[^:\n]+:/i.exec(text);
+      const note = /^\s*note\s+(?:over|left of|right of)\s+(?:(?!\s)[^:\n]+|(?<=\s[^\S\n])):/i.exec(text);
       if (note) add(tailSpan(text, note[0].length, offset));
-      const message = /^\s*[^\s:]+\s*(?:-->>|->>|--x|-x|--\)|-\)|-->|->)[+-]?\s*[^\s:]+\s*:/.exec(text);
+      const message = /^(?=[^:]*:)\s*[^\s:]+\s*(?:-->>|->>|--x|-x|--\)|-\)|-->|->)[+-]?\s*[^\s:]+\s*:/.exec(text);
       if (message) add(tailSpan(text, message[0].length, offset));
       const block = /^\s*(?:loop|alt|else|opt|par|and|critical|option|break|rect)\b/i.exec(text);
       if (block && !/^\s*rect\b/i.test(text)) add(tailSpan(text, block[0].length, offset));
@@ -228,7 +230,7 @@ const keep = (text: string): string => text;
 /** The title in a diagram's front matter; it is written back in quotes, which YAML reads as plain text. */
 function frontMatterTitle(source: string): MermaidCut[] {
   const head = FRONT_MATTER.exec(source)?.[0] ?? "";
-  const match = /^title:[ \t]*(["']?)(.+?)\1[ \t]*$/m.exec(head);
+  const match = /^title:[ \t]*(["']?)(.+?)(?:(?<![ \t])|(?=["']|$))\1[ \t]*$/m.exec(head);
   if (!match) return [];
   const end = match.index + match[0].trimEnd().length;
   const start = match.index + match[0].indexOf(match[2], 6) - match[1].length;

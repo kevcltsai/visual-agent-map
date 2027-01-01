@@ -158,7 +158,7 @@ export function tableAt(doc: string, offset: number): { from: number; to: number
   while (end < doc.length && isRow(end + 1)) end = lineEnd(end + 1);
   // A table has a delimiter row as its second line.
   const lines = doc.slice(start, end).split("\n");
-  if (lines.length < 2 || !/^\s{0,3}\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$/.test(lines[1])) return null;
+  if (lines.length < 2 || !/^\s{0,3}\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*(?:\|\s*)?$/.test(lines[1])) return null;
   return { from: start, to: end };
 }
 
@@ -252,7 +252,7 @@ export function parseBatchResults(raw: string, targetIds: readonly string[]): Ba
   const body = raw
     .trim()
     .replace(/^```(?:json)?\s*/, "")
-    .replace(/\s*```$/, "");
+    .replace(/(?<!\s)\s*```$/, "");
   let value: unknown;
   try {
     value = JSON.parse(body);
@@ -341,7 +341,7 @@ export function planBatch(
     }
     let insert = clean(target, result.replacement);
     // A text span keeps the whitespace around it; a table keeps its line breaks around it.
-    insert = target.kind === "table" ? insert.replace(/^\s*\n|\n\s*$/g, "").trimEnd() : insert.trim();
+    insert = target.kind === "table" ? insert.replace(/^\s*\n|(?<!\n)\n\s*$/g, "").trimEnd() : insert.trim();
     if (!insert && target.kind === "table") {
       fail(target, "no_result");
       continue;

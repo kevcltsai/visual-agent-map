@@ -30,7 +30,7 @@ function privateIpv4(a: number, b: number, c: number): boolean {
 /** The eight 16-bit groups of an IPv6 address (a dotted IPv4 tail counts as two groups); undefined when it is not one. */
 function ipv6Groups(address: string): number[] | undefined {
   let text = address.split("%")[0].toLowerCase();
-  const dotted = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text);
+  const dotted = /(?<!\d)(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text);
   if (dotted) {
     const [a, b, c, d] = dotted.slice(1).map(Number);
     if ([a, b, c, d].some(n => n > 255)) return undefined;

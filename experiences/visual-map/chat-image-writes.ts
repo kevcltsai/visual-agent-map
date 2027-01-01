@@ -274,7 +274,7 @@ export class ChatImageWrites {
             result = { ok: false, reason: t("ui.ai_locked_notice") };
             return;
           }
-          const before = note.detail.replace(/\s+$/, "");
+          const before = note.detail.trimEnd();
           // The title is a whitelist (see cleanImageTitle): nothing the search result says becomes Markdown the reader acts on.
           // An append: the old Detail stays, so an image it already has is not embedded again (its source link still is).
           const addition = dedupeImageEmbeds(

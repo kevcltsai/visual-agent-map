@@ -69,7 +69,7 @@ export interface NoteItem {
 }
 
 const LINK =
-  /!\[\[[^\]\n]*\]\]|\[\[[^\]\n]*\]\]|!\[[^\]\n]*\]\([^)\n]*\)|\[[^\]\n]*\]\([^)\n]*\)|<https?:\/\/[^>\s]+>|https?:\/\/[^\s<>)\]]+/g;
+  /!\[\[[^\]\n]*\]\]|(?<!\[)\[\[[^\]\n]*\]\]|(?<!\[)!?\[[^\]\n]*\]\([^)\n]*\)|<https?:\/\/[^>\s]+>|https?:\/\/[^\s<>)\]]+/g;
 
 /** The first piece of program-owned syntax in a text, or null. Tokens `⟦..⟧` never match any of these. */
 export function forbiddenSyntax(text: string): string | null {
@@ -120,7 +120,7 @@ export function snapshotNotes(raw: string): NoteItem[] {
 const LEAD = /^\s*(?:>\s*)*(?:[-*+]\s+|\d+[.)]\s+)?/;
 
 /** A lead with one space after each `>` and after the marker dropped, so only that single space may differ from the original. */
-const canonLead = (lead: string): string => lead.replace(/> ?/g, ">").replace(/([-*+]|\d+[.)]) ?$/, "$1");
+const canonLead = (lead: string): string => lead.replace(/> ?/g, ">").replace(/([-*+]|(?<!\d)\d+[.)]) ?$/, "$1");
 const leadOf = (line: string): string => LEAD.exec(line)?.[0] ?? "";
 /** The reply lead is the original's, give or take one space after `>` or the marker; a tab is never allowed (so no 4-column run appears that the original lacks). */
 function sameLead(original: string, reply: string): boolean {

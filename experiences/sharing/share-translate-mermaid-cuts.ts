@@ -92,7 +92,7 @@ function flowchart(source: string, cuts: Cuts): void {
   const bare: { name: string; end: number }[] = [];
   for (const [index, line] of linesOf(flat).entries()) {
     if (index === 0 || FLOW_SKIP.test(line.text)) continue;
-    const sub = /^\s*subgraph\s+(.+?)\s*$/d.exec(line.text);
+    const sub = /^\s*subgraph\s+(\S(?:.*\S)?|.(?=[\n\r\u2028\u2029]*$))\s*$/d.exec(line.text);
     if (sub) {
       const title = sub[1];
       const end = line.offset + (sub.indices?.[1][1] ?? 0);
@@ -109,11 +109,13 @@ function flowchart(source: string, cuts: Cuts): void {
       .replace(/\|[^|]*\|/g, same)
       // The words in a shape, then those on an arrow, then the arrows.
       .replace(
-        /([^\s([{])([([{])(.*?[\])}]+)(?=[\s;&:~=<-]|$)|([\p{L}\p{N}_])(>)([^\]]*\])/gu,
+        /([^\s([{])([([{])(?<!(?:[^\s([{\]]|\](?<!>[^\]]*\]))[([{](?:(?![})](?:[\s;&:~=<-]|$))[^\]\n\r\u2028\u2029])*?[^\s([{][([{])(.*?[\])}])(?=[\s;&:~=<-]|$)|([\p{L}\p{N}_])(>)([^\]]*\])/gu,
         (_all, a: string, open: string, inside: string, b: string, flag: string, text: string) =>
           a ? `${a}${open}${same(inside)}` : `${b}${flag}${same(text)}`
       )
-      .replace(/(--|==|-\.)(\s+[^\s>|=-].*?\s+)(-->|==>|\.->|---|===|-\.-|--[xo]\b)/g, (all: string) => same(all))
+      .replace(/(--|==|-\.)(\s+[^\s>|=-](?:|.*?\S)\s+)(-->|==>|\.->|---|===|-\.-|--[xo]\b)/g, (all: string) =>
+        same(all)
+      )
       .replace(/<?(?:-{2,}|={2,}|-\.+-|~{3,})(?:>|[xo](?=\s|$))?/g, same);
     for (const match of masked.matchAll(/([^\s&;:()[\]{}>"|@]+)(:::[\w-]+)?([([{>@])?/g)) {
       const name = match[1];
@@ -135,7 +137,7 @@ function state(source: string, cuts: Cuts): void {
   const idOf = (text: string): string => text.split(":::")[0];
   for (const { text } of lines) {
     const known =
-      /\bas\s+(\S+?)\s*\{?\s*$/.exec(text) ??
+      /\bas\s+(\S+(?=\{\s*$)|\S+)\s*(?:\{\s*)?$/.exec(text) ??
       /^\s*state\s+([^\s"{]+)/.exec(text) ??
       (/-->/.test(text) ? null : /^\s*([^\s:"]+)\s*:(?!:)/.exec(text));
     if (known) described.add(idOf(known[1]));
@@ -149,7 +151,7 @@ function state(source: string, cuts: Cuts): void {
       else cuts.span(line.offset, text);
       continue;
     }
-    const note = /^\s*note\s+(?:left|right)\s+of\s+[^\s:]+\s*(?::\s*(.+))?$/di.exec(text);
+    const note = /^\s*note\s+(?:left|right)\s+of\s+[^\s:]+\s*(?::\s*(\S.*|.))?$/di.exec(text);
     if (note) {
       if (note[1]) cuts.part(line, note, 1);
       else inNote = true;
@@ -162,44 +164,45 @@ function state(source: string, cuts: Cuts): void {
       cuts.insert(at, name, true, label => `"${label}" as `);
       continue;
     }
-    const step = /^\s*(\S+)\s*-->\s*([^\s:]+(?::::[\w-]+)?)\s*(?::\s*(.+))?$/d.exec(text);
+    const step = /^\s*(\S+)\s*-->(?![^\s:]*?-->[^\s:])\s*([^\s:]+(?::::[\w-]+)?)\s*(?::\s*(\S.*|.))?$/d.exec(text);
     if (step) {
       declare(line, [idOf(step[1]), idOf(step[2])]);
       if (step[3]) cuts.part(line, step, 3);
       continue;
     }
-    const says = /^\s*[^\s:"]+\s*:(?!:)\s*(.+)$/d.exec(text);
+    const says = /^\s*[^\s:"]+\s*:(?!:)\s*(\S.*|.)$/d.exec(text);
     if (says) cuts.part(line, says, 1);
     else if (/^\s*[^\s{}"[\]-]+\s*$/.test(text)) declare(line, [idOf(text.trim())]);
   }
 }
 
 const SEQUENCE_MESSAGE =
-  /^\s*([^:\n]+?)\s*(?:<<-->>|<<->>|-->>|->>|--x|-x|--\)|-\)|-->|->)\s*[+-]?\s*([^:\n]+?)\s*:\s*(.+)$/d;
+  /^(?=[^:]*:\s*(?:\S.*|.)$)\s*((?!\s)[^:\n](?:|[^:\n]*?[^\s:])|[^\S\n](?=\n*(?!\s)))\s*(?:<<-->>|<<->>|-->>|->>|--x|-x|--\)|-\)|-->|->)\s*(?:[+-]\s*)?((?!\s)[^:\n]+(?<!\s)|[^\S\n](?=\n*:))\s*:\s*(\S.*|.)$/d;
 function sequence(source: string, cuts: Cuts): void {
   const lines = linesOf(source).slice(1);
   const declared = new Set<string>();
   const seen = new Set<string>();
   for (const line of lines) {
     const { text } = line;
-    const person = /^\s*(?:create\s+)?(?:participant|actor)\s+(.+?)\s*$/di.exec(text);
+    const person = /^\s*(?:create\s+)?(?:participant|actor)\s+(\S(?:.*\S)?|.(?=[\n\r\u2028\u2029]*$))\s*$/di.exec(text);
     if (person) {
-      const name = person[1].split(/\s+as\s+|@\{/i)[0].trim();
+      const name = person[1].split(/(?<!\s)\s+as\s+|@\{/i)[0].trim();
       if (name === person[1] && !seen.has(name))
         cuts.insert(line.offset + (person.indices?.[1][1] ?? 0), name, false, label => ` as ${label}`);
       declared.add(name);
       seen.add(name);
       continue;
     }
-    const box = /^\s*box\s+(?:(?:rgba?\([^)]*\)|transparent|[a-z]+)\s+)?(.+?)\s*$/di.exec(text);
-    const titled = /^\s*title\s*:\s*(.+)$/di.exec(text);
+    const box =
+      /^\s*box\s+(?:(?:rgba?\([^)]*\)|transparent|[a-z]+)\s+)?(\S(?:.*\S)?|.(?=[\n\r\u2028\u2029]*$))\s*$/di.exec(text);
+    const titled = /^\s*title\s*:\s*(\S.*|.)$/di.exec(text);
     if (box || titled) {
       cuts.part(line, box ?? titled, 1);
       continue;
     }
     const message = SEQUENCE_MESSAGE.exec(text);
-    const note = /^\s*note\s+(?:over|left of|right of)\s+([^:\n]+):/i.exec(text);
-    const active = /^\s*(?:activate|deactivate)\s+(.+?)\s*$/i.exec(text);
+    const note = /^\s*note\s+(?:over|left of|right of)\s+((?!\s)[^:\n]+|[^\S\n](?=:)):/i.exec(text);
+    const active = /^\s*(?:activate|deactivate)\s+(\S(?:.*\S)?|.(?=[\n\r\u2028\u2029]*$))\s*$/i.exec(text);
     const names = message ? [message[1], message[2]] : note ? note[1].split(",") : active ? [active[1]] : [];
     if (message) cuts.part(line, message, 3);
     // Who comes first stands first: everybody new on this line is named here, in order.
@@ -223,9 +226,12 @@ function sequence(source: string, cuts: Cuts): void {
 
 function quadrant(source: string, cuts: Cuts): void {
   for (const line of linesOf(source)) {
-    const axis = /^\s*[xy]-axis\s+(.+?)(?:\s*-->\s*(.+?))?\s*$/d.exec(line.text);
-    const area = /^\s*quadrant-[1-4]\s+(.+?)\s*$/d.exec(line.text);
-    const point = /^\s*([^":\n]+?)\s*(?::::[\w-]+)?\s*:\s*\[/d.exec(line.text);
+    const axis =
+      /^\s*[xy]-axis\s+(\S(?:|.*?\S)(?=\s*-->\s*(?:\S(?:.*\S)?|.(?=[\n\r\u2028\u2029]*$))\s*$)|[^\S\n\r\u2028\u2029](?=[\n\r\u2028\u2029]*-->\s*(?:\S(?:.*\S)?|.(?=[\n\r\u2028\u2029]*$))\s*$)|\S(?:.*\S)?|.(?=[\n\r\u2028\u2029]*$))(?:\s*-->\s*(\S(?:.*\S)?|.(?=[\n\r\u2028\u2029]*$)))?\s*$/d.exec(
+        line.text
+      );
+    const area = /^\s*quadrant-[1-4]\s+(\S(?:.*\S)?|.(?=[\n\r\u2028\u2029]*$))\s*$/d.exec(line.text);
+    const point = /^\s*((?!\s)[^":\n]+(?<!\s)|[^\S\n](?=\n*(?!\s)))\s*(?::::[\w-]+\s*)?:\s*\[/d.exec(line.text);
     for (const [match, group] of [
       [axis, 1],
       [axis, 2],
@@ -238,9 +244,10 @@ function quadrant(source: string, cuts: Cuts): void {
 
 function xychart(source: string, cuts: Cuts): void {
   for (const line of linesOf(source)) {
-    const axis = /^\s*[xy]-axis\s+(?:"[^"]*"|([^"[\]\d-][^"[\]]*?))?\s*(?:\[([^\]]*)\]|[-\d.]+\s*-->.*)?\s*$/d.exec(
-      line.text
-    );
+    const axis =
+      /^\s*[xy]-axis\s+(?:"[^"]*"|((?:[^\s"[\]\d-]|\s(?!\s))(?:|[^"[\]]*?[^\s"[\]]))|(?!\s))\s*(?:\[([^\]]*)\]\s*|(?<!\S[-\d.])[-\d.]+\s*-->.*(?:[\n\r\u2028\u2029]\s*)?)?$/d.exec(
+        line.text
+      );
     if (axis?.[1]) cuts.part(line, axis, 1, inQuotes);
     if (axis?.[2] === undefined) continue;
     let at = line.offset + (axis.indices?.[2][0] ?? 0);
@@ -259,7 +266,8 @@ function entities(source: string, cuts: Cuts): void {
     if (own) labelled.add(own[1]);
   }
   const declare = declarer(cuts, labelled, (name, label) => `${name}["${label}"]`);
-  const underscored = (label: string): string => label.replace(/[^\p{L}\p{N}]+/gu, "_").replace(/^_+|_+$/g, "") || "_";
+  const underscored = (label: string): string =>
+    label.replace(/[^\p{L}\p{N}]+/gu, "_").replace(/^_+|(?<!_)_+$/g, "") || "_";
   let inside = false;
   for (const line of lines) {
     const { text } = line;
@@ -273,9 +281,10 @@ function entities(source: string, cuts: Cuts): void {
       continue;
     }
     if (/^\s*(?:style|classDef|class|direction|title|accTitle|accDescr)\b/.test(text)) continue;
-    const link = /^\s*([^\s"[\]{}:]+)\s+(?:\S*(?:--|\.\.)\S*|.+\bto\b.*?)\s+([^\s"[\]{}:]+)\s*(?::\s*([^"]*))?$/d.exec(
-      text
-    );
+    const link =
+      /^\s*([^\s"[\]{}:]+)\s(?:\s*(?=\S*?(?:--|\.\.))\S+|(?:\s*[\n\r\u2028\u2029])?.+\bto\b(?:(?!\bto\b).)*?(?<!\s))\s+([^\s"[\]{}:]+)\s*(?::\s*([^"]*))?$/d.exec(
+        text
+      );
     if (link) {
       declare(line, [link[1], link[2]]);
       if (link[3]) cuts.part(line, link, 3, inQuotes);
@@ -290,7 +299,7 @@ function entities(source: string, cuts: Cuts): void {
 }
 
 const CLASS_LINK =
-  /^\s*([^\s"`:~]+?)(?:~[^~]*~)?\s*(?:"[^"]*"\s*)?(?:<\||<|\*|(?<=\s)o|\|>|>|\(\))?(?:--|\.\.)(?:\|>|>|<\||<|\*|o(?=\s)|\(\))?\s*(?:"[^"]*"\s*)?([^\s"`:~]+)(?:~[^~]*~)?\s*(?::\s*(.+))?$/d;
+  /^\s*([^\s"`:~]+?)(?:~[^~]*~)?\s*(?:"[^"]*"\s*)?(?:<\||<|\*|(?<=\s)o|\|>|>|\(\))?(?:--|\.\.)(?!(?<=[^\s"`:~](?:--|\.\.)[^\s"`:~]*?(?:--|\.\.))(?!(?:\|>|>|<\||<|\*|o(?=\s)|\(\))(?![^\s"`:~]))[^\s"`:~])(?:\|>|>|<\||<|\*|o(?=\s)|\(\))?\s*(?:"[^"]*"\s*)?([^\s"`:~]+)(?:~[^~]*~)?\s*(?::\s*(\S.*|.))?$/d;
 function classes(source: string, cuts: Cuts): void {
   const lines = linesOf(source).slice(1);
   const stated = new Set<string>();
@@ -342,7 +351,7 @@ function classes(source: string, cuts: Cuts): void {
 
 function journey(source: string, cuts: Cuts): void {
   for (const line of linesOf(source)) {
-    const people = /^\s*[^:\n]+:\s*[\d.]+\s*:\s*(.+)$/d.exec(line.text);
+    const people = /^\s*(?:(?!\s)[^:\n]+|(?<=[^\S\n])):\s*[\d.]+\s*:\s*(\S.*|.)$/d.exec(line.text);
     if (!people) continue;
     let at = line.offset + (people.indices?.[1][0] ?? 0);
     for (const name of people[1].split(",")) {
@@ -355,21 +364,24 @@ function journey(source: string, cuts: Cuts): void {
 function timeline(source: string, cuts: Cuts): void {
   for (const line of linesOf(source).slice(1)) {
     if (/^\s*(?:title|section|accTitle|accDescr)\b/.test(line.text)) continue;
-    cuts.part(line, /^\s*([^:\n]+?)\s*(?::|$)/d.exec(line.text), 1);
+    cuts.part(line, /^\s*((?!\s)[^:\n]+(?<!\s)|[^\S\n](?=\n*(?!\s)))\s*(?::|$)/d.exec(line.text), 1);
   }
 }
 
 function sankey(source: string, cuts: Cuts): void {
   const field = (label: string): string => (label.includes(",") ? inQuotes(label) : label);
   for (const line of linesOf(source).slice(1)) {
-    const row = /^\s*([^",\n]+|"[^"\n]*")\s*,\s*([^",\n]+|"[^"\n]*")\s*,/d.exec(line.text);
+    const row =
+      /^\s*((?!\s)[^",\n]+(?![^",\n])|"[^"\n]*"|[^\S\n](?=\n*(?!\s)))\s*,\s*((?!\s)[^",\n]+(?![^",\n])|"[^"\n]*"|[^\S\n](?=\n*(?!\s)))\s*,/d.exec(
+        line.text
+      );
     for (const group of [1, 2]) if (row) cuts.part(line, row, group, field, true);
   }
 }
 
 function kanban(source: string, cuts: Cuts): void {
   for (const line of linesOf(source).slice(1)) {
-    const card = /\[([^\]"]+)\]/d.exec(line.text);
+    const card = /(?<!\[)\[([^\]"]+)\]/d.exec(line.text);
     if (card) cuts.part(line, card, 1);
     else if (!/[@[\]{}"]/.test(line.text)) cuts.span(line.offset, line.text);
     const who = /\bassigned\s*:\s*'([^'\n]+)'/d.exec(line.text);
@@ -379,7 +391,7 @@ function kanban(source: string, cuts: Cuts): void {
 
 function requirement(source: string, cuts: Cuts): void {
   for (const line of linesOf(source)) {
-    const value = /^\s*(?:text|type|docref)\s*:\s*([^"\s].*?)\s*$/di.exec(line.text);
+    const value = /^\s*(?:text|type|docref)\s*:\s*([^"\s](?:.*\S)?)\s*$/di.exec(line.text);
     if (value) cuts.part(line, value, 1, inQuotes);
   }
 }

@@ -171,7 +171,7 @@ export function isProcessNoteSentence(sentence: string): boolean {
 
 const DOT = /[・·•‧･]/gu;
 const HAN_NAME = /^[\p{Script=Han}\-－‐]+(?:・[\p{Script=Han}\-－‐]+)+$/u;
-const HAN_RUN = /[\p{Script=Han}\-－‐]+(?:・[\p{Script=Han}\-－‐]+)+/gu;
+const HAN_RUN = /(?<![\p{Script=Han}\-－‐])[\p{Script=Han}\-－‐]+(?:・[\p{Script=Han}\-－‐]+)+/gu;
 const sameDots = (text: string): string => text.replace(DOT, "・");
 
 /** Characters that end a word of prose before a name (攝影師, 和, 的): dropped from the front of a variant cut to the title's length. */

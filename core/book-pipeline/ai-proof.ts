@@ -320,7 +320,7 @@ export interface AiProofSource {
   url: string;
   title: string;
 }
-const MD_LINK = /(?<!!)\[([^\]\n]*)\]\((https:\/\/[^)\s]+)\)/g;
+const MD_LINK = /(?<!!|(?<!!)\[)\[([^\]\n]*)\]\((https:\/\/[^)\s]+)\)/g;
 const SOURCES_HEADING = /^#{2,6}\s+(?:來源|来源|Sources?)\s*$/;
 /** A line of the Sources section: a list item (`- `, `* `, `1. `) or a footnote definition (`[^n]: `). */
 const SOURCE_LINE = /^\s*(?:[-*+]\s|\d+[.)]\s|\[\^[^\]\s]+\]:)/;

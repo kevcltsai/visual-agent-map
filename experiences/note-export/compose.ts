@@ -94,7 +94,7 @@ export interface NoteScene {
 
 export const oneLine = (text: string): string =>
   summaryLead(text)
-    .replace(/\s*\n\s*/g, " ")
+    .replace(/(?:(?<!\s)\s+)?\n\s*/g, " ")
     .trim();
 export const defaultTitle = (card: string, map: string, words: NoteWords): string =>
   !map || card.includes(map) ? card : words.titleOf(card, map);

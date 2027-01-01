@@ -47,9 +47,9 @@ const HINTS = new RegExp(
 
 const clausesOf = (sentence: string): string[] =>
   sentence
-    .replace(/\[\^[^\]\n]+\]|\[([^\]\n]*)\]\([^)\n]*\)|<[^>\n]*>/g, "$1")
+    .replace(/\[\^[^\]\n]+\]|(?<!\[)\[([^\]\n]*)\]\([^)\n]*\)|(?<!<)<[^>\n]*>/g, "$1")
     .split(/[，；;。！？!?、（()）]|,\s|\.\s|\.$/)
-    .map(clause => clause.replace(/^[\s>*_=「」-]+|[\s*_=「」]+$/g, ""))
+    .map(clause => clause.replace(/^[\s>*_=「」-]+|(?<![\s*_=「」])[\s*_=「」]+$/g, ""))
     .filter(Boolean);
 
 /** What kind of sentence `quote` is, read where it stands in `text` (a quote may leave out the label around it). */

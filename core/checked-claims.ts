@@ -12,10 +12,11 @@ const ZH = new RegExp(
   "gm"
 );
 const EN =
-  /(?<=^|[|#*>(]\s*|\b(?:the|these|some|only|with|found|has|have)\s)checked (?=(?:data|sources?|facts?|figures?|numbers?|evidence)\b)/gim;
+  /checked (?<=(?:^|[|#*>(]\s*|\b(?:the|these|some|only|with|found|has|have)\s)checked )(?=(?:data|sources?|facts?|figures?|numbers?|evidence)\b)/gim;
 
 /** The clause up to the words says something is missing. */
-const NONE = /(?:[沒没無无未缺]|\b(?:no|not|without|never)\b)[^，。；：、！？,;:!?|\n]*$/i;
+const NONE =
+  /(?:[沒没無无未缺]|\b(?:no|not|without|never)\b)(?<!(?:[沒没無无未缺]|\b(?:no|not|without|never)\b)[^，。；：、！？,;:!?|\n]*?(?:[沒没無无未缺]|\b(?:no|not|without|never)\b))[^，。；：、！？,;:!?|\n]*$/i;
 
 export const withoutCheckedClaims = (text: string): string =>
   [ZH, EN].reduce(
@@ -38,7 +39,7 @@ export function uncheckedResult(
     text
       .split("\n")
       .map(line => {
-        const heading = /^\s*#{1,6}\s+(.+?)\s*$/.exec(line)?.[1];
+        const heading = /^\s*#{1,6}\s+(\S(?:.*\S)?|.(?=[\n\r\u2028\u2029]*$))\s*$/.exec(line)?.[1];
         return before.has(line.trim()) || (heading && format.includes(heading)) ? line : withoutCheckedClaims(line);
       })
       .join("\n");

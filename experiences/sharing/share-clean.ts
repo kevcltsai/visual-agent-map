@@ -161,7 +161,8 @@ function cleanSegment(text: string, ctx: ShareCleanContext, out: ShareCleanResul
     return ctx.titleOf(pathPart) ?? basename(pathPart);
   };
   // One pass over the original text, so replacement output is never rescanned.
-  const pattern = /!\[\[([^\]\n]+)\]\]|\[\[([^\]\n]+)\]\]|!\[([^\]\n]*)\]\(([^)\n]+)\)|\[([^\]\n]*)\]\(([^)\n]+)\)/g;
+  const pattern =
+    /!\[\[([^\]\n]+)\]\]|(?<!\[)\[\[([^\]\n]+)\]\]|(?<!\[)!\[([^\]\n]*)\]\(([^)\n]+)\)|(?<!\[)\[([^\]\n]*)\]\(([^)\n]+)\)/g;
   return text.replace(
     pattern,
     (
@@ -202,7 +203,7 @@ function cleanSegment(text: string, ctx: ShareCleanContext, out: ShareCleanResul
       if (src !== undefined) {
         const raw = src
           .trim()
-          .replace(/\s+"[^"]*"$/, "")
+          .replace(/(?<!\s)\s+"[^"]*"$/, "")
           .replace(/^<|>$/g, "");
         // A YouTube, Facebook or Instagram video in image syntax is no image: share it as a video link the viewer turns into a card.
         if (youtubeVideoId(raw) || socialVideoOf(raw)) return `[${VIDEO_MARK}▶ ${alt || escapeMd(raw)}](${raw})`;

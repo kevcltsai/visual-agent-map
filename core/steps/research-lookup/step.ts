@@ -430,7 +430,7 @@ const LABELS = {
 /** A free text field made plain: no comment, embed, wiki link or tag survives, a markdown link keeps only its words and no address stays (addresses come from events only). */
 const plain = (value: string, limit = 400): string =>
   cleanPlanField(value, limit)
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/(?<!\[)\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/https?:\/\/\S+/gi, "")
     .replace(/\s+/g, " ")
     .trim();

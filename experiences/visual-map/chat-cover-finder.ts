@@ -96,7 +96,7 @@ const whyEnded = (error: unknown): string =>
     ? error.why === "downloads"
       ? t("ui.map_chat_covers_why_downloads")
       : t("ui.map_chat_covers_why_web_limit_0", WEB_MAX)
-    : errorMessage(error).replace(/[.。]+$/, "");
+    : errorMessage(error).replace(/(?<![.。])[.。]+$/, "");
 
 /**
  * find_covers: finds the cover of each card it is asked for and puts it on the card, with no research and no word of the note's text

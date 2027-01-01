@@ -26,7 +26,7 @@ const DETAIL_END = "<!-- visual-agent-map:detail:end -->";
  * The AIM open-items marker of a conclusion note. It is saved right after the Detail block, so Detail holds only what
  * the reader reads; `readNote` hands it back at the end of `detail`, where the AIM code and older notes keep it.
  */
-const OPEN_ITEMS_MARKER = /\n*^<!--\s*aim-open-items\s+\[[^\n]*\]\s*-->[ \t]*$/m;
+const OPEN_ITEMS_MARKER = /(?<!\n)\n*^<!--\s*aim-open-items\s+\[[^\n]*\]\s*-->[ \t]*$/m;
 export function splitOpenItems(value: string): { text: string; marker: string } {
   const match = OPEN_ITEMS_MARKER.exec(value);
   return match
@@ -98,7 +98,7 @@ function markerlessHeadingSet(content: string): NoteHeadings | undefined {
   const code = fencedLines(lines);
   const headings = new Set<string>();
   lines.forEach((line, index) => {
-    const text = code[index] ? undefined : /^## (.+?)[ \t]*\r?$/.exec(line)?.[1];
+    const text = code[index] ? undefined : /^## (.*[^ \t\n\r\u2028\u2029]|.)[ \t]*\r?$/.exec(line)?.[1];
     if (text !== undefined) headings.add(text);
   });
   if (headings.has("Current Summary") || headings.has("Detail")) return undefined;
@@ -110,7 +110,7 @@ export function noteHeadingSet(content: string): NoteHeadings | undefined {
   const start = content.indexOf(DETAIL_START);
   if (start < 0) return markerlessHeadingSet(content);
   const before = content.slice(0, start);
-  const heading = [...before.matchAll(/^## (.+?)[ \t]*\r?$/gm)].at(-1)?.[1];
+  const heading = [...before.matchAll(/^## (.*[^ \t\n\r\u2028\u2029]|.)[ \t]*\r?$/gm)].at(-1)?.[1];
   const localized = NOTE_HEADING_SETS.filter(set => !isCanonical(set));
   // A Detail heading the user renamed: the summary heading (written right under the title) still names the set.
   const summary = (set: NoteHeadings): boolean =>
@@ -185,7 +185,7 @@ export function ownLanguage<L>(
   const same = set.Detail === headings.Detail && set["Current Summary"] === headings["Current Summary"];
   return same ? language : undefined;
 }
-const CALLOUT_TITLE = /^(> \[!(?:info|vam-book)\][+-]? )(.+?)([ \t]*\r?)$/;
+const CALLOUT_TITLE = /^(> \[!(?:info|vam-book)\][+-]? )(.*[^ \t\n\r\u2028\u2029]|.)([ \t]*\r?)$/;
 /**
  * Walks a note body's lines outside fenced code, the Detail block and the quoted Thinking Origin text (the places
  * where a heading-like line is content), and lets `rename` replace a `## ` heading text or a callout title.
@@ -207,7 +207,7 @@ function renameManagedHeadings(
     else if (origin === "heading" && line.trim()) origin = "none";
     else if (origin === "quote" && !line.startsWith(">")) origin = "none";
     if (origin === "quote") continue;
-    const heading = /^## (.+?)([ \t]*\r?)$/.exec(line);
+    const heading = /^## (.*[^ \t\n\r\u2028\u2029]|.)([ \t]*\r?)$/.exec(line);
     const callout = heading ? null : CALLOUT_TITLE.exec(line);
     const current = heading?.[1] ?? callout?.[2];
     const next = current === undefined ? undefined : rename(current, heading ? "heading" : "callout");
@@ -593,7 +593,7 @@ export function detailWithVisualReferences(
       const lines = current.split("\n");
       const code = fencedLines(lines);
       const at = lines.findIndex((line, index) => {
-        const heading = code[index] ? null : /^###\s+(.+?)\s*$/.exec(line);
+        const heading = code[index] ? null : /^###\s+(\S(?:.*\S)?|.(?=[\n\r\u2028\u2029]*$))\s*$/.exec(line);
         return !!heading && keys.has(heading[1].toLocaleLowerCase());
       });
       current =
@@ -609,7 +609,7 @@ export function detailWithVisualReferences(
 
 export function initialPreview(summary: string, detail: string): string {
   // A backslash before the `!` (an odd number of them) writes the picture as text: it is never the preview picture.
-  const image = [...detail.matchAll(/(\\*)(!\[[^\]]*\]\((?:https?:\/\/[^)\s]+)\))/g)].find(
+  const image = [...detail.matchAll(/(?<!\\)(\\*)(!\[[^\]]*\]\((?:https?:\/\/[^)\s]+)\))/g)].find(
     match => match[1].length % 2 === 0
   )?.[2];
   return [summary.trim(), image].filter(Boolean).join("\n\n");
@@ -620,7 +620,7 @@ const normalizePreviewText = (value: string): string =>
   value
     .normalize("NFC")
     .replace(/\r\n/g, "\n")
-    .replace(/[ \t]+$/gm, "")
+    .replace(/(?<![ \t])[ \t]+$/gm, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 const previewHash = (value: string): string => `v1:${contentHash(normalizePreviewText(value))}`;
@@ -635,11 +635,12 @@ const LEGACY_PREVIEW_IMAGE = /^!\[[^\]]*\]\(https?:\/\/[^)\s]+\)$/;
 const AUTO_PREVIEW_MAX = 3000;
 const EMBED_WIKI = /!\[\[([^\]\n|]+)(?:\|[^\]\n]*)?\]\]/g;
 /** One strict Markdown image (a `"title"` allowed) or one strict `![[target]]` embed: the only forms read as the same thing by every parser. */
-const STRICT_IMAGE = /!\[([^[\]\n]*)\]\(\s*(<[^<>\n]*>|(?:[^\s()<>]|\([^\s()<>]*\))*)\s*(?:"[^"\n]*")?\)/g;
+const STRICT_IMAGE = /!\[([^[\]\n]*)\]\(\s*(<[^<>\n]*>|(?:[^\s()<>]|\([^\s()<>]*\))+|(?!\s))\s*(?:"[^"\n]*")?\)/g;
 const STRICT_EMBED = /!\[\[([^[\]\n|]*)(?:\|[^[\]\n]*)?\]\]/g;
 const STRICT_ANY = new RegExp(`${STRICT_IMAGE.source}|${STRICT_EMBED.source}`, "g");
 /** An image address or embed target that can be written back as it is: no character that ends, nests or opens anything. */
-const SAFE_URL = /^(?:https?:\/\/)?[^\s()<>`[\]"'\\~:]+(?:\?[^\s()<>`[\]"'\\~]*)?$|^https?:\/\/[^\s()<>`[\]"'\\~]+$/;
+const SAFE_URL =
+  /^(?:https?:\/\/)?[^\s()<>`[\]"'\\~:][^\s()<>`[\]"'\\~:?]*(?:\?[^\s()<>`[\]"'\\~]*)?$|^https?:\/\/[^\s()<>`[\]"'\\~]+$/;
 const SAFE_TARGET = /^[^[\]|`<>\\~:\n]+$/;
 /** A reference definition whose target is an address, or a footnote definition: dropped. Any other `[x]: text` line is text. */
 const REFERENCE_DEFINITION = /^\s*\[\^[^\]\n]+\]:|^\s*\[[^\]\n]+\]:\s*(?:<[^>\n]*>|[A-Za-z][A-Za-z0-9+.-]*:\/\/\S*)/;
@@ -752,7 +753,7 @@ export function cleanAutoPreview(raw: string, detail: string, summary: string): 
     .replace(/<(s|del)>([^\s<>~](?:[^<>\n~]*[^\s<>~])?)<\/\1>/gi, "~~$2~~")
     .replace(/<\/?(?:b|i|em|strong|u|mark|small|kbd)>/gi, "")
     .replace(/<\/?a(?:\s[^>]*)?>/gi, "")
-    .replace(/(?<!!)\[\[([^\]\n|]+)(?:\|([^\]\n]*))?\]\]/g, (_m, target: string, alias?: string) =>
+    .replace(/(?<!!|(?<!!)\[)\[\[([^\]\n|]+)(?:\|([^\]\n]*))?\]\]/g, (_m, target: string, alias?: string) =>
       linkText(alias || target)
     );
   // A slot counts as what it is written back as.
@@ -779,7 +780,12 @@ export function cleanAutoPreview(raw: string, detail: string, summary: string): 
   // Every removal is done: only now do line starts mean anything. A heading line becomes bold (the last line-start step).
   text = text
     .split("\n")
-    .map(line => line.replace(/^ {0,3}#{1,6}[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/, "**$1**"))
+    .map(line =>
+      line.replace(
+        /^ {0,3}#{1,6}[ \t]+((?![ \t])(?:.+(?<![ \t])(?=[ \t]+#+[ \t]*$)|.+(?<![ \t]))|[ \t](?![ \t]))(?:[ \t]+#+)?[ \t]*$/,
+        "**$1**"
+      )
+    )
     .join("\n");
 
   // 3. Every active opener in the rest, over the whole string, becomes an entity.
@@ -838,7 +844,7 @@ const MARKUP = /[[\]<>`\n\\]|!$|:\/\/|www\.|(?:javascript|data|obsidian|file):/i
 /** What of a preview paragraph is not plain words: its pictures and links, and the marks its lines begin with. */
 const markupOf = (text: string): string =>
   JSON.stringify([
-    text.match(/!?\[[^\]\n]*\](?:\([^)\n]*\)|\])?|<[^>\n]*>|\w+:\/\/\S+/g),
+    text.match(/(?<!\[)!?\[[^\]\n]*\](?:\([^)\n]*\)|\])?|(?<!<)<[^>\n]*>|(?<!\w)\w+:\/\/\S+/g),
     text.split("|").length,
     text.split("\n").map(line => /^\s*(?:#+|>+|[-+*]\s|\d+[.)]\s|\||~{3,}|={3,})?/.exec(line)?.[0])
   ]);

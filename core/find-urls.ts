@@ -4,7 +4,7 @@ const CJK_TEXT = "\\u3040-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff";
 const URL_GROUP = "\\([^\\s()]*\\)";
 const URL_FULL = new RegExp(`https?://(?:[^${URL_STOP}]|${URL_GROUP})+`, "g");
 const URL_SHORT_AT_START = new RegExp(`^https?://(?:[^${URL_STOP}${CJK_TEXT}]|${URL_GROUP})+`);
-const trimUrl = (url: string): string => url.replace(/[.,;:!?]+$/, "");
+const trimUrl = (url: string): string => url.replace(/(?<![.,;:!?])[.,;:!?]+$/, "");
 
 /**
  * A link found in the user's own text, where it stands. `readings[0]` is the link as written (a Chinese path included);

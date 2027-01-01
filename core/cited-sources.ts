@@ -61,15 +61,16 @@ export interface CitedSource {
   cards: CitedCard[];
 }
 
-const DEFINITION = /^ {0,3}\[\^([^\]\s]+)\]:[ \t]*(.*)$/;
-const HEADING = /^(#{1,6})[ \t]+(.+?)[ \t]*#*$/;
+const DEFINITION = /^ {0,3}\[\^([^\]\s]+)\]:[ \t]*(?![ \t])(.*)$/;
+const HEADING = /^(#{1,6})[ \t]+((?![ \t])(?:.+(?:(?<![ \t#])|(?<=#)(?=[ \t]))|#)|[ \t](?![ \t]))[ \t]*#*$/;
 const PICTURE = /^[ \t>]*(?:!\[|\[!\[|<(?:img|video|iframe)\b)/i;
 const LINK_ONLY = /^[ \t>*_]*\[(?:[^[\]\n]|\[[^[\]\n]*\])*\]\([^\n]*\)[*_ \t]*$/;
 /** Beside a picture: the line that says whose it is. */
 const CREDIT =
   /^[ \t>*_（(]*(?:(?:圖|图|影片|视频|照片|來源|来源|資料來源|资料来源|出處|出处|image|picture|photo|video|source|credit)[^：:。，,\n]{0,12}[：:]|(?:image|picture|photo|video) by\b)/i;
 const VIDEO = /^https?:\/\/(?:[\w-]+\.)*(?:youtube(?:-nocookie)?\.com|youtu\.be|vimeo\.com)\//i;
-const WIKILINK = /(?<!!)\[\[([^\]|#]+)[^\]|]*(?:\|([^\]]*))?\]\](?:%%vam-src:([A-Za-z0-9_-]+):[0-9a-f]+%%)?/g;
+const WIKILINK =
+  /(?<!!|(?<!!)\[)\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\](?:%%vam-src:([A-Za-z0-9_-]+):[0-9a-f]+%%)?/g;
 const OLD_SOURCES = new Set(["證據與來源", "证据与来源", "evidence and sources"]);
 
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -105,8 +106,8 @@ function sentenceStart(line: string, at: number): number {
   const text = line
     .slice(0, at)
     .replace(/\]\((?:<[^>]*>|(?:[^()\s]|\([^()]*\))*)\)/g, hidden)
-    .replace(/<[^>]*>/g, hidden)
-    .replace(/[。！？!?|」』）)"”.\s]+$/, "");
+    .replace(/(?<!<)<[^>]*>/g, hidden)
+    .replace(/(?<![。！？!?|」』）)"”.\s])[。！？!?|」』）)"”.\s]+$/, "");
   return [...text.matchAll(/[。！？!?|]|\.(?=\s)/g)].at(-1)?.index ?? -1;
 }
 /** That sentence as the note shows it, without the marks of a list. */
@@ -115,7 +116,7 @@ function sentenceBefore(line: string, at: number): string {
     .slice(sentenceStart(line, at) + 1, at)
     .replace(/\[\^[^\]\s]+\]/g, "")
     .replace(/\[([^[\]]*)\]\((?:<[^>]*>|(?:[^()\s]|\([^()]*\))*)\)/g, "$1")
-    .replace(/<[^>]*>/g, "")
+    .replace(/(?<!<)<[^>]*>/g, "")
     .trim()
     .replace(/\|$/, "")
     .replace(/^[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+|#{1,6}[ \t]+)?/, "")

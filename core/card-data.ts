@@ -106,7 +106,7 @@ export const sameApartFromCards = (a: string, b: string): boolean =>
 export function withoutCardBlock(content: string): string {
   const block = blockOf(content);
   if (!block) return content;
-  const before = content.slice(0, block.start).replace(/(?:%%[ \t]*\r?\n\s*)?[^\n]*\n$/, "");
+  const before = content.slice(0, block.start).replace(/(?:%%[ \t]*\r?\n\s*(?:\S[^\n]*)?|(?<![^\n])[^\n]*)\n$/, "");
   const inside = content.slice(block.start, block.end < 0 ? undefined : block.end);
   const own = inside.split(/\r?\n/).filter(line => line.trim() && !/^(?:[{%]|"|```)/.test(line));
   const after =

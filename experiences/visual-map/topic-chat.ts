@@ -423,7 +423,7 @@ export class TopicChatWindow {
 
   /** An exploration prompt goes after what is typed, a blank line apart; the kind of the draft stays. Nothing is sent. */
   private appendExploration(text: string): void {
-    const before = this.inputEl.value.replace(/\s+$/, "");
+    const before = this.inputEl.value.trimEnd();
     this.inputEl.value = before ? `${before}\n\n${text}` : text;
     this.host.setDraft(this.host.session().draftKind, this.inputEl.value);
     this.refresh();

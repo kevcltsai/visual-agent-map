@@ -60,18 +60,18 @@ const DISPLAY_FENCE_LANGUAGES = new Set([
  * info string, if any). An opening whose language is not in DISPLAY_FENCE_LANGUAGES keeps its prefix and fence and becomes
  * `text`.
  */
-const FENCE_LINE = /^((?:[ \t]*>|[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+)*[ \t]*)(`{3,}|~{3,})(.*)$/gm;
+const FENCE_LINE = /^((?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t])))*[ \t]*)(`{3,}(?!`)|~{3,}(?!~))(.*)$/gm;
 /**
  * The only info strings kept: a display language as the first word, after ASCII spaces only (any other leading space,
  * such as a no-break space, is not trusted to be read the same way by every plugin).
  */
-const DISPLAY_INFO = /^[ \t]*\{?[ \t]*([A-Za-z0-9+#.-]+)(?=$|[ \t}])/;
+const DISPLAY_INFO = /^[ \t]*(?:\{[ \t]*)?([A-Za-z0-9+#.-]+)(?=$|[ \t}])/;
 /**
  * A backtick run followed (after any spaces, line breaks or `>` container marks) by `=` or `$=`: it may open an inline
  * Dataview query or script, so it always gets a zero-width space before the `=`. No exception, not even a setext `===`
  * line under a line ending in a backtick (that one then reads as text, not a heading).
  */
-const INLINE_QUERY = /(`+)([\s>]*)(?=\$?=)/g;
+const INLINE_QUERY = /(?<!`)(`+)([\s>]*)(?=\$?=)/g;
 /**
  * Inline HTML tags that only format text. Only bare ones stay HTML: with any attribute (style, background, …) they are text.
  * Not `<code>`: Dataview runs a code element whose text starts with `=` or `$=`, however it was written.
@@ -109,7 +109,7 @@ const TOPIC_LINE_ENDS = /\r(?!\n)|[\u0085\u2028\u2029]/g;
  */
 export const topicLineEnds = (text: string): string => text.replace(TOPIC_LINE_ENDS, "\n");
 /** A Markdown image start `![` (not a wiki embed), with the backslashes before it. */
-const IMAGE_START = /(\\*)!\[(?!\[)/g;
+const IMAGE_START = /(?<!\\)(\\*)!\[(?!\[)/g;
 
 /** A web target of a wiki embed: a scheme or a `//host` start. */
 const WEB_TARGET = /:|^\s*\/\//;
@@ -128,7 +128,7 @@ function neutralizeImages(text: string, webImages: boolean): string {
         : match
   );
   // Each other `![[` is judged alone, by its own text up to a `|`, a `]` or the line end, so no start inside another hides one.
-  const embeds = links.replace(/(\\*)!\[\[(?=([^\]|\n]*))/g, (match, slashes: string, target: string) =>
+  const embeds = links.replace(/(?<!\\)(\\*)!\[\[(?=([^\]|\n]*))/g, (match, slashes: string, target: string) =>
     slashes.length % 2 || !WEB_TARGET.test(target) ? match : `${slashes}!\u200b[[`
   );
   return webImages
@@ -231,7 +231,7 @@ function keepsTag(text: string, at: number, given: ReadonlySet<string>, old: str
 const INLINE_IMAGE =
   /!\[([^\][\\`<>\p{Cc}\u2028\u2029]{0,500})\]\((<(?:[^\s<>\\`\p{Cc}]| ){1,1000}>|(?:[^()\s\\`<>\p{Cc}]|\([^()\s\\`<>\p{Cc}]*\))+)(?: +("[^"\][\\`<>\p{Cc}\u2028\u2029]*"|'[^'\][\\`<>\p{Cc}\u2028\u2029]*'))? *\)/uy;
 /** Any `![`, with the backslashes before it (the wiki-embed case is decided by the guard itself). */
-const ANY_IMAGE_START = /(\\*)!\[/g;
+const ANY_IMAGE_START = /(?<!\\)(\\*)!\[/g;
 /** A complete `![[target]]` embed: no bracket, backslash (but the table form `\|`), backtick, `<` or line break inside. */
 const WIKI_AT = /!\[\[(?:[^\][\\`<\p{Cc}\u2028\u2029]|\\\|)*\]\]/uy;
 /** A mark inside a `![[…]]` embed that can cut it. */

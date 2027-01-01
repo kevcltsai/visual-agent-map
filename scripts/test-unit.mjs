@@ -18,6 +18,7 @@ export const nodeTestFiles = [
   "tests/screen-marks.mjs",
   "tests/quiet-limits.mjs",
   "tests/quiet-stops.mjs",
+  "tests/doubling-patterns.mjs",
   "tests/changelog-section.mjs",
   "tests/public-copy.mjs",
   "tests/run-scenario.mjs",

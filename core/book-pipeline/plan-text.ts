@@ -227,7 +227,7 @@ export function parseCardScope(prompt: string): { owns: string[]; leaves: CardLe
   let owns: string[] | undefined;
   let leaves: CardLeave[] = [];
   for (const line of prompt.split(/\r?\n/)) {
-    const m = /^([^:：]+)[:：]\s*(.*)$/.exec(line);
+    const m = /^([^:：]+)[:：]\s*(?!\s)(.*)$/.exec(line);
     if (!m) continue;
     const label = m[1].trim();
     if (owns === undefined && matches(L.owns, label)) {
@@ -292,7 +292,7 @@ export function composeCardPrompt(plan: CardPlanText, language: ContentLanguage)
   return demoteHeadings(lines.join("\n"));
 }
 
-const CHECK_LINE = /^[-*]\s+(C\d+)\s+\[([^\]]+)\]\s+(.+?)\s*$/;
+const CHECK_LINE = /^[-*]\s+(C\d+)\s+\[([^\]]+)\]\s+(\S(?:.*\S)?|.(?=[\n\r\u2028\u2029]*$))\s*$/;
 /** The acceptance checklist of a Prompt body (the owner may have edited it); lines that are not items are skipped. */
 export function parseChecklist(prompt: string): ChecklistItem[] {
   const items: ChecklistItem[] = [];
@@ -305,7 +305,7 @@ export function parseChecklist(prompt: string): ChecklistItem[] {
   return items;
 }
 
-const IMAGES_HEAD = /^(\S[^:：]*)[:：]\s*(.*)$/;
+const IMAGES_HEAD = /^(\S[^:：]*)[:：]\s*(?!\s)(.*)$/;
 const SLOT_LINE = /^[-*]\s+(?:圖位|Image slot)\s+(\d+)\s*｜(.*)$/;
 /**
  * The image plan of a Prompt body (the owner may have edited it). `undefined` = the Prompt has no image plan line (an older card):
@@ -326,12 +326,12 @@ export function parseImageSlots(prompt: string): ImageSlot[] | undefined {
     const index = Number(m[1]);
     const parts = m[2].split(SLOT_SEPARATOR);
     // The optional last part `英文搜尋詞：a, b` (a slot planned before search terms existed has none).
-    const tail = /^([^:：]*)[:：]\s*(.*)$/.exec(parts[parts.length - 1] ?? "");
+    const tail = /^([^:：]*)[:：]\s*(?!\s)(.*)$/.exec(parts[parts.length - 1] ?? "");
     const search = tail && matches(L.search, tail[1].trim()) ? tail[2] : undefined;
     if (search !== undefined) parts.pop();
     if (parts.length < 3 || index < 1 || slots.some(slot => slot.index === index) || slots.length >= MAX_IMAGE_SLOTS)
       continue;
-    const place = /^[^:：]*[:：]\s*(.*)$/.exec(parts[parts.length - 1]);
+    const place = /^[^:：]*[:：]\s*(?!\s)(.*)$/.exec(parts[parts.length - 1]);
     if (!place) continue;
     const terms = search === undefined ? [] : cleanSearchTerms(unescapeMarkdownText(search).split(","));
     slots.push({
@@ -380,7 +380,7 @@ export function parseCardPrompt(
     parent: labelsOf("parent")
   };
   for (const line of prompt.split(/\r?\n/)) {
-    const m = /^([^:：]+)[:：]\s*(.*)$/.exec(line);
+    const m = /^([^:：]+)[:：]\s*(?!\s)(.*)$/.exec(line);
     if (!m) continue;
     const label = m[1].trim();
     for (const [key, words] of Object.entries(fields))
@@ -393,7 +393,7 @@ export function parseCardPrompt(
 /** The card's content headings (the `內容標題：a · b · c` line); undefined when the Prompt has none (planned before they existed). */
 export function parseCardPoints(prompt: string): string[] | undefined {
   for (const line of prompt.split(/\r?\n/)) {
-    const m = /^([^:：]+)[:：]\s*(.*)$/.exec(line);
+    const m = /^([^:：]+)[:：]\s*(?!\s)(.*)$/.exec(line);
     if (!m || !matches(L.points, m[1].trim())) continue;
     const points = unescapeMarkdownText(m[2].trim())
       .split(/\s·\s/)
@@ -629,7 +629,7 @@ export function cardKindOfPrompt(prompt: string): CardKind {
   return fields.previous !== undefined && matches(L.none, fields.previous.trim()) ? "preface" : "chapter";
 }
 
-const PLAN_CALLOUT = /^[ \t]{0,3}>[ \t]?\[!vam-book\][+-]?[ \t]+(.+?)[ \t]*$/i;
+const PLAN_CALLOUT = /^[ \t]{0,3}>[ \t]?\[!vam-book\][+-]?[ \t]+((?![ \t]).+(?<![ \t])|[ \t](?![ \t]))[ \t]*$/i;
 const QUOTE_PREFIX = /^[ \t]{0,3}>[ \t]?/;
 
 /**
@@ -651,7 +651,7 @@ function planLines(markdown: string): string[] | undefined {
     return body;
   }
   const start = lines.findIndex(line => {
-    const m = /^##[ \t]+(.+?)\s*$/.exec(line);
+    const m = /^##[ \t]+((?![ \t])(?:.*\S|.)|[ \t](?![ \t]))\s*$/.exec(line);
     return !!m && matches(L.plan, m[1]);
   });
   return start < 0 ? undefined : lines.slice(start + 1);
@@ -672,7 +672,7 @@ export function replaceBookPlanThread(raw: string, thread: string): string | und
   while (end < lines.length && QUOTE_PREFIX.test(lines[end])) end++;
   const body = lines.slice(callout + 1, end).map(line => line.replace(/\r$/, "").replace(QUOTE_PREFIX, ""));
   const head = body.findIndex(line => {
-    const m = /^###[ \t]+(.+?)\s*$/.exec(line);
+    const m = /^###[ \t]+((?![ \t])(?:.*\S|.)|[ \t](?![ \t]))\s*$/.exec(line);
     return !!m && matches(L.thread, m[1]);
   });
   if (head < 0) return undefined;
@@ -697,13 +697,13 @@ export function parseBookPlanDecisions(markdown: string): BookSettings {
   let inDecisions = false;
   for (const line of plan) {
     if (/^##(?!#)/.test(line)) break;
-    const sub = /^###[ \t]+(.+?)\s*$/.exec(line);
+    const sub = /^###[ \t]+((?![ \t])(?:.*\S|.)|[ \t](?![ \t]))\s*$/.exec(line);
     if (sub) {
       inDecisions = matches(L.decisions, sub[1]);
       continue;
     }
     if (!inDecisions) continue;
-    const m = /^[-*]\s+([^:：]+)[:：]\s*(.+?)\s*$/.exec(line);
+    const m = /^[-*]\s+((?!\s)[^:：]+|\s(?!\s))[:：]\s*(\S(?:.*\S)?|.(?=[\n\r\u2028\u2029]*$))\s*$/.exec(line);
     if (!m) continue;
     const field = BOOK_SETTING_FIELDS.find(key => matches(SETTING_WORDS[key], m[1].trim()));
     if (field && out[field] === undefined) out[field] = unescapeMarkdownText(m[2]);
@@ -719,7 +719,7 @@ export function parseBookPlanSourceLines(markdown: string): string[] {
   let inside = false;
   for (const line of plan) {
     if (/^##(?!#)/.test(line)) break;
-    const sub = /^###[ \t]+(.+?)\s*$/.exec(line);
+    const sub = /^###[ \t]+((?![ \t])(?:.*\S|.)|[ \t](?![ \t]))\s*$/.exec(line);
     if (sub) {
       inside = matches(L.sources, sub[1]);
       continue;
@@ -740,7 +740,7 @@ export function parseBookPlanSourceRows(
   for (const line of lines) {
     // The row's colon is the last one before the first link (a chapter title may hold a colon of its own: "Sleep Book：書：[[…]]"); a
     // row with no link ends at its last colon.
-    const body = /^[-*]\s+(.+)$/.exec(line.trim())?.[1];
+    const body = /^[-*]\s+(\S.*|.)$/.exec(line.trim())?.[1];
     if (!body) continue;
     const firstLink = body.indexOf("[[");
     const head = firstLink >= 0 ? body.slice(0, firstLink) : body;
@@ -749,11 +749,11 @@ export function parseBookPlanSourceRows(
     const m = [body, body.slice(0, cut), body.slice(cut + 1).trim()];
     const notes: { path: string; title: string }[] = [];
     const rest = m[2]
-      .replace(/\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g, (_all, path: string, title?: string) => {
+      .replace(/(?<!\[)\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g, (_all, path: string, title?: string) => {
         notes.push({ path: path.trim(), title: (title ?? path).trim() });
         return "";
       })
-      .replace(/^[\s、,]+|[\s、,]+$/g, "")
+      .replace(/^[\s、,]+|(?<![\s、,])[\s、,]+$/g, "")
       .replace(/[\s、,]{2,}/g, " ")
       .trim();
     rows.push({ card: m[1].trim(), notes, rest });
@@ -773,14 +773,15 @@ export function parseBookPlanBody(markdown: string): {
   let part: "thread" | "materials" | undefined;
   for (const line of plan) {
     if (/^##(?!#)/.test(line)) break;
-    const sub = /^###[ \t]+(.+?)\s*$/.exec(line);
+    const sub = /^###[ \t]+((?![ \t])(?:.*\S|.)|[ \t](?![ \t]))\s*$/.exec(line);
     if (sub) {
       part = matches(L.thread, sub[1]) ? "thread" : matches(L.materials, sub[1]) ? "materials" : undefined;
       continue;
     }
     if (part === "thread" && line.trim()) thread.push(line.trim());
     if (part === "materials") {
-      const m = /^[-*]\s+(.+?)[:：]\s*(.+?)\s*$/.exec(line);
+      const m =
+        /^[-*]\s+((?!\s).+?|[^\S\n\r\u2028\u2029](?!\s))[:：]\s*(\S(?:.*\S)?|.(?=[\n\r\u2028\u2029]*$))\s*$/.exec(line);
       if (m) {
         // The trailing " — 歸屬：title" (either language) is the owning card; a line without it (an older plan) has none.
         const owned = new RegExp(`^(.+?)\\s+—\\s+(?:${L.home.zh}|${L.home.en})[:：]\\s*(.+?)$`).exec(m[2]);

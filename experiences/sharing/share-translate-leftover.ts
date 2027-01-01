@@ -19,7 +19,7 @@ function foreignTo(language: string): RegExp | null {
 
 /** What stays as it is in every language: addresses, tags, file names. */
 const KEPT =
-  /(?:https?:\/\/|www\.)[^\s<>"'，。、；：）」』】》]+|(?<![\p{L}\p{N}&])#[\p{L}\p{N}_/-]+|[^\s「」『』《》（）()"“”:：，。、]+\.(?:md|pdf|png|jpe?g|gif|svg|webp|html?|docx?|xlsx?|pptx?|csv|txt|zip|mp[34])\b/giu;
+  /(?:https?:\/\/|www\.)[^\s<>"'，。、；：）」』】》]+|(?<![\p{L}\p{N}&])#[\p{L}\p{N}_/-]+|(?:(?<![^\s「」『』《》（）()"“”:：，。、])|(?![\p{L}\p{N}_/-])(?<=#[\p{L}\p{N}_/-]+)|(?=[\s<>"'，。、；：）」』】》])(?<=(?:https?:\/\/|www\.)[^\s<>"'，。、；：）」』】》]+))[^\s「」『』《》（）()"“”:：，。、]+\.(?:md|pdf|png|jpe?g|gif|svg|webp|html?|docx?|xlsx?|pptx?|csv|txt|zip|mp[34])\b/giu;
 
 /** How many letters of `text` are still in a script that `language` does not use. */
 export function leftoverLetters(text: string, language: string): number {

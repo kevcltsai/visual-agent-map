@@ -41,15 +41,15 @@ export const DIAGRAM_TYPES: readonly string[] = [
   "ishikawa",
   "ishikawa-beta"
 ];
-const FLOWCHART_HEADER = /^(?:flowchart|graph)(?:\s+(?:LR|RL|TD|TB|BT))?\s*;?\s*$/i;
+const FLOWCHART_HEADER = /^(?:flowchart|graph)(?:\s+(?:LR|RL|TD|TB|BT))?\s*(?:;\s*)?$/i;
 const TYPE_HEADER = new RegExp(`^(?:${DIAGRAM_TYPES.map(t => t.replace(/[-]/g, "\\-")).join("|")})(?![\\w-])`);
 const allowedHeader = (header: string): boolean => FLOWCHART_HEADER.test(header) || TYPE_HEADER.test(header);
 const UNSAFE_LINE: readonly RegExp[] = [
   // A directive starts a line or follows a `;` statement separator.
   /(?:^|;)\s*(?:click|call|href|link|links|style|classDef|class|linkStyle|interpolate)\b/i,
   /%%\s*\{/, // init or config directive
-  /<\s*\/?\s*[a-z!?]/i, // HTML tag, comment or processing instruction
-  /\b[a-z][a-z0-9+.-]*:\/\//i, // URL with a scheme
+  /<\s*(?:\/\s*)?[a-z!?]/i, // HTML tag, comment or processing instruction
+  /\b[a-z](?<!\b[a-z][a-z0-9+.-]*?\b[a-z])[a-z0-9+.-]*:\/\//i, // URL with a scheme
   /\b(?:javascript|vbscript|data|mailto|file):/i,
   /\bwww\./i,
   /:::/, // class shorthand
@@ -72,9 +72,9 @@ const CLASS_ANNOTATION = /<<[A-Za-z][A-Za-z0-9_]*>>/g;
  * Only the `class Name~T~` prefix is exempt from the `class` directive rule, and only when nothing else but that
  * optional `{` or label follows (so `class A foo`, a cssClass directive, stays unsafe); the label is still checked.
  */
-const CLASS_DECLARATION = /^class\s+[A-Za-z_][A-Za-z0-9_-]*(?:~[A-Za-z0-9_, ]*~)?(?=\s*(?:\{|\["[^"\]]*"\])?\s*$)/;
+const CLASS_DECLARATION = /^class\s+[A-Za-z_][A-Za-z0-9_-]*(?:~[A-Za-z0-9_, ]*~)?(?=\s*(?:(?:\{|\["[^"\]]*"\])\s*)?$)/;
 
-const FENCE = /^(`{3,}|~{3,})(.*)$/;
+const FENCE = /^(`{3,}(?!`)|~{3,}(?!~))(.*)$/;
 /** One layer of line prefix: indentation, a blockquote marker, or a list/task marker. */
 const PREFIX = /^(?:[ \t]+|>|(?:[-*+]|\d+[.)])(?=[ \t])|\[[ xX]\](?=[ \t]))/;
 
@@ -131,7 +131,9 @@ function withoutColors(body: readonly string[]): (string | null)[] | null {
   const styled = STYLED_HEADER.test(header);
   const classDiagram = /^classDiagram/i.test(header);
   const classes = new Set(
-    texts.flatMap(line => (STYLE_LINE.test(line) ? (CLASS_NAMES.exec(line)?.[1].split(/\s*,\s*/) ?? []) : []))
+    texts.flatMap(line =>
+      STYLE_LINE.test(line) ? (CLASS_NAMES.exec(line)?.[1].split(/(?:(?<!\s)\s+)?,\s*/) ?? []) : []
+    )
   );
   // The sentences of a note over several lines are words, whatever they start with.
   let inNote = false;
@@ -141,7 +143,7 @@ function withoutColors(body: readonly string[]): (string | null)[] | null {
       inNote = !/^end note$/i.test(text);
       return line;
     }
-    inNote = /^note\s+(?:left|right)\s+of\s+[^:]+$/i.test(text);
+    inNote = /^note\s+(?:left|right)\s+of\s[^:]+$/i.test(text);
     if (INIT_LINE.test(text)) return null;
     if (!styled) return line;
     if (STYLE_LINE.test(text)) return null;
@@ -386,7 +388,7 @@ export async function demoteUnparsableMermaid(
     const opening = parts[at(index)];
     const prefix = opening.slice(0, opening.length - core(opening).length);
     // A list marker is continued by spaces of the same width.
-    const continued = prefix.replace(/(?:[-*+]|\d+[.)])(?=[ \t])|\[[ xX]\](?=[ \t])/g, marker =>
+    const continued = prefix.replace(/(?:[-*+]|(?<!\d)\d+[.)])(?=[ \t])|\[[ xX]\](?=[ \t])/g, marker =>
       " ".repeat(marker.length)
     );
     const body: string[] = [];
@@ -445,7 +447,7 @@ function mermaidBlocks(markdown: string): Array<MermaidBlock & { key: string }> 
     }
     const opening = lines[index];
     const prefix = opening.slice(0, opening.length - core(opening).length);
-    const continued = prefix.replace(/(?:[-*+]|\d+[.)])(?=[ \t])|\[[ xX]\](?=[ \t])/g, marker =>
+    const continued = prefix.replace(/(?:[-*+]|(?<!\d)\d+[.)])(?=[ \t])|\[[ xX]\](?=[ \t])/g, marker =>
       " ".repeat(marker.length)
     );
     const body: string[] = [];

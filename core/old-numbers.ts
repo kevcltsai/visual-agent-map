@@ -32,7 +32,7 @@ export const goneNumbers = (before: NoteText, now: NoteText): number[] =>
 
 /** The parts of a sentence between its links, each with the links right after it (those before it, when none follow). */
 function linkedPlaces(sentence: string): Array<{ text: string; links: string }> {
-  const parts = sentence.split(/((?:\[\[[^\]\n]*\]\][\s、,，和及與与]*)+)/);
+  const parts = sentence.split(/((?:(?<!\[)\[\[[^\]\n]*\]\][\s、,，和及與与]*)+)/);
   return parts.flatMap((text, at) => (at % 2 ? [] : [{ text, links: parts[at + 1] ?? parts[at - 1] ?? "" }]));
 }
 
@@ -140,7 +140,7 @@ const written = oncePerNote((note): Written[] =>
   body(note)
     .split("\n")
     .flatMap(line => {
-      const plain = line.replace(/\[\^[^\]]*\]|\[\[[^\]]*\]\]|https?:\/\/\S+/g, " ");
+      const plain = line.replace(/\[\^[^\]]*\]|(?<!\[)\[\[[^\]]*\]\]|https?:\/\/\S+/g, " ");
       return [...plain.matchAll(WRITTEN)].map(match => {
         const text = match[0].trim();
         const around = `${plain.slice(Math.max(0, match.index - 16), match.index)} ${plain.slice(match.index + match[0].length, match.index + match[0].length + 6)}`;
@@ -148,7 +148,7 @@ const written = oncePerNote((note): Written[] =>
         return {
           text,
           amounts: amountsIn(text).map(Number),
-          unit: /[^\d]*$/.exec(text)![0].replace(/\s/g, ""),
+          unit: /(?<![^\d])[^\d]*$/.exec(text)![0].replace(/\s/g, ""),
           range: /\d[^\d.,]*[-–—~～至到]\s*\d/.test(text),
           words: new Set(letters.slice(1).map((letter, at) => letters[at] + letter))
         };
@@ -165,7 +165,7 @@ interface Single {
 const counts = ({ unit }: Written): string =>
   unit.replace(/[百千萬万億亿]/g, "") || (/[萬万億亿]/.test(unit) ? "元" : "");
 const singles = (item: Written): Single[] => {
-  const last = /(\d[\d,]*(?:\.(\d+))?)\s*[百千]?[萬万億亿]\D*$/.exec(item.text);
+  const last = /(?<!\d,*)(\d[\d,]*(?:\.(\d+))?)\s*[百千]?[萬万億亿]\D*$/.exec(item.text);
   const shown = last ? Number(last[1].replace(/,/g, "")) : 0;
   // In one card a small number says enough when it counts the same thing: 23 cups in the text and in the summary.
   return item.amounts

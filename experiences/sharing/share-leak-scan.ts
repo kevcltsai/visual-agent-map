@@ -157,7 +157,7 @@ export function forbiddenStringsFor(
   add("vault-path", vault.vaultPath);
   // As a folder (`Agent Workspace/`): the bare name alone is ordinary text; a path under it is not.
   for (const folder of vault.internalFolders ?? []) {
-    const name = folder.trim().replace(/^\/+|\/+$/g, "");
+    const name = folder.trim().replace(/^\/+|(?<!\/)\/+$/g, "");
     if (name) add("vault-folder", `${name}/`);
   }
   for (const external of vault.externalPaths ?? []) add("external-path", external);
@@ -180,7 +180,10 @@ export function forbiddenStringsFor(
 
 /** Removes `<pre>…</pre>` and `<code>…</code>` contents (any case, any attributes). Unclosed or mismatched tags stay as text. */
 export function stripHtmlCode(html: string): string {
-  return html.replace(/<(pre|code)(?=[\s>/])[^>]*>[\s\S]*?<\/\1\s*>/gi, " ");
+  return html.replace(
+    /<(pre|code)(?=[\s>/])(?<!<\1(?=[\s>/])(?:(?!<\/(?:pre|code)\s*>)[\s\S])*?<\1)[^>]*>[\s\S]*?<\/\1\s*>/gi,
+    " "
+  );
 }
 
 /** The fields that hold a note as HTML: the note itself and the preview beside its card. */
@@ -234,8 +237,8 @@ export function leakExcerpts(node: unknown, forbidden: readonly ForbiddenString[
   const visit = (value: unknown, key: string): void => {
     if (typeof value === "string") {
       const parts = (html: string): { text: string; markup: string } => ({
-        text: clean(html.replace(/<[^>]*>/g, " ")),
-        markup: clean((html.match(/<[^>]*>/g) ?? []).join(" "))
+        text: clean(html.replace(/(?<!<)<[^>]*>/g, " ")),
+        markup: clean((html.match(/(?<!<)<[^>]*>/g) ?? []).join(" "))
       });
       const whole = parts(value);
       // As in the scan above: only link text is let through inside code.

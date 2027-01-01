@@ -312,7 +312,7 @@ export function parseRecipeFile(text: string): RecipeFile {
       for (let index = 1; index < end; index++) {
         const raw = lines[index];
         if (!raw.trim() || /^\s*#/.test(raw) || /^[\s-]/.test(raw)) continue;
-        const pair = /^([^:：]+?)\s*[:：]\s*(.*)$/.exec(raw);
+        const pair = /^([^:：]*[^\s:：]|[^:：])\s*[:：]\s*(?!\s)(.*)$/.exec(raw);
         if (!pair) continue;
         const name = pair[1].trim().toLocaleLowerCase();
         const slot = (Object.keys(KEYS) as (keyof typeof KEYS)[]).find(item => KEYS[item].includes(name));
@@ -447,7 +447,7 @@ export function updateRecipeFileText(oldText: string, parts: RecipeFileInput, la
   for (let index = 1; index < closing; index++) {
     const raw = bare(lines[index]);
     if (!raw.trim() || /^\s*#/.test(raw) || /^[\s-]/.test(raw)) continue;
-    const pair = /^(([^:：]+?)\s*[:：]\s*)(.*)$/.exec(raw);
+    const pair = /^(([^:：]*[^\s:：]|[^:：])\s*[:：]\s*)(?!\s)(.*)$/.exec(raw);
     if (!pair) continue;
     const key = pair[2].trim().toLocaleLowerCase();
     const slot = SLOTS.find(item => KEYS[item].includes(key));
@@ -495,7 +495,7 @@ export function renamePartInRecipeText(
   for (let index = 1; index < closing; index++) {
     const raw = bare(lines[index]);
     if (!raw.trim() || /^\s*#/.test(raw) || /^[\s-]/.test(raw)) continue;
-    const pair = /^(([^:：]+?)\s*[:：]\s*)(.*)$/.exec(raw);
+    const pair = /^(([^:：]*[^\s:：]|[^:：])\s*[:：]\s*)(?!\s)(.*)$/.exec(raw);
     if (!pair || !KEYS[category].includes(pair[2].trim().toLocaleLowerCase())) continue;
     const value = pair[3].trim();
     const quote = value.length >= 2 && /^(["']).*\1$/.test(value) ? value[0] : "";

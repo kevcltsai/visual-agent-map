@@ -5,7 +5,8 @@ import type { MapChatResult } from "./step";
 const RECOMMENDS =
   /(推薦|推荐)(你)?(先|從|从|第|「|『|：|:)|建議(你)?(先|從|優先)|建议(你)?(先|从|优先)|最值得先|\bI (would |'d )?(recommend|suggest)\b|\brecommend(ed)? (starting|that you|the|you)\b|\bstart(ing)? with ["“]/i;
 /** The words of an offer's label without its marks, such as "（推薦）": a reply that names the offer already recommends it. */
-const labelCore = (label: string): string => label.replace(/[（(][^）)]*[）)]/g, "").replace(/[\s「」『』"“”]/g, "");
+const labelCore = (label: string): string =>
+  label.replace(/(?<![（(])[（(][^）)]*[）)]/g, "").replace(/[\s「」『』"“”]/g, "");
 /** Whether a reply already recommends: it uses recommending wording, or it names the first offer (so "建議選「…」" counts). The eval check shares this. */
 export function replyRecommends(reply: string, firstLabel: string): boolean {
   const core = labelCore(firstLabel);

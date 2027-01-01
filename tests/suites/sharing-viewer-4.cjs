@@ -355,6 +355,37 @@ test('sharing ebook reader: resume returns to a subsection with its chapter in t
   assert.deepEqual([report.broken.rendered, report.broken.errors], [true, []], 'a throwing localStorage does not break the page');
   assert.equal(report.brokenRead.cover, false, 'and reading still works');
 });
+/**
+ * Chrome itself now and then gives a file:// page an empty localStorage (5 of 2,082 visits on 2027-01-01; keys the book does not know are gone too, and mostly back at the next visit).
+ * `keep()` notes what is stored now. When the book's own first read in the next document finds nothing at all, not even the test's mark, it gets that back first, so the book is still asked for the page.
+ * Not checked any earlier: a script that only looks at localStorage when the document starts makes Chrome lose it in about 1 visit of 5.
+ * A page that empties the storage itself is told apart by Chrome's DOMStorage events, which that loss does not send: `report()` gives both.
+ */
+async function guardStorage({ evaluate, send }) {
+  let script = null;
+  let emptied = false;
+  const lost = [];
+  await send('DOMStorage.enable');
+  await evaluate(`localStorage.setItem('test-storage-mark', '1')`);
+  for (const event of ['DOMStorage.domStorageItemsCleared', 'DOMStorage.domStorageItemRemoved']) send.waitEvent(event).then(() => { emptied = true; });
+  return {
+    keep: async () => {
+      if (script) await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: script });
+      const stored = await evaluate('JSON.stringify(Object.entries(localStorage))');
+      const source = `if (window === top) {
+        const read = Storage.prototype.getItem;
+        Storage.prototype.getItem = function (wanted) {
+          Storage.prototype.getItem = read;
+          if (this.length === 0) { window.__storageLost = true; for (const [key, value] of ${stored}) this.setItem(key, value); }
+          return read.call(this, wanted);
+        };
+      }`;
+      script = (await send('Page.addScriptToEvaluateOnNewDocument', { source })).identifier;
+    },
+    note: async step => { if (await evaluate('window.__storageLost === true')) lost.push(step); },
+    report: () => ({ lost, emptied })
+  };
+}
 for (const [width, height] of [[375, 640], [1280, 800]]) {
   test(`sharing ebook reader: one page per screen, no vertical scroll, keys and edge clicks flip, page numbers, chapters open a page, figures fit a page (headless Chrome, ${width}x${height})`, async t => {
     const report = await ebookPage(t, 'ebook-pages', width, height, async ({ evaluate, key, send, shot }) => {
@@ -435,6 +466,7 @@ for (const [width, height] of [[375, 640], [1280, 800]]) {
   test(`sharing ebook reader: the contents nest every section under its chapter, fold by chevron, and a section jump shows its page; Aa keeps the paragraph; a reload and a new visit come back to the page (headless Chrome, ${width}x${height})`, async t => {
     const report = await ebookPage(t, 'ebook-toc', width, height, async ({ evaluate, click, key, send, reload, shot }) => {
       const result = {};
+      const storage = await guardStorage({ evaluate, send });
       result.tree = await evaluate(`(() => {
         const subs = Array.from(document.querySelectorAll('.eb-sub')).map(s => [s.dataset.ebId, s.closest('.eb-chapter').dataset.ebId]);
         const toc = nav => ({
@@ -484,16 +516,21 @@ for (const [width, height] of [[375, 640], [1280, 800]]) {
       result.aaAfter = { shown: await evaluate(isShown(result.aaText)), folio: await evaluate(EB_FOLIO), scale: await evaluate('document.documentElement.dataset.ebScale') };
       // Reload, and a new visit without the address, come back to the same page.
       result.beforeReload = await evaluate(EB_FOLIO);
+      await storage.keep();
       await reload();
       await EB_PAUSE(300);
+      await storage.note('reload');
       result.afterReload = await evaluate(EB_FOLIO);
       const url = (await evaluate('location.href')).split('#')[0];
+      await storage.keep();
       const loaded = send.waitEvent('Page.loadEventFired');
       await send('Page.navigate', { url });
       await Promise.race([loaded, EB_PAUSE(2500)]);
       await settled(send, 1800);
       await EB_PAUSE(300);
+      await storage.note('new visit');
       result.newVisit = await evaluate(EB_FOLIO);
+      result.storage = storage.report();
       return result;
     }, ebookPagesBook());
     if (!report) return;
@@ -515,6 +552,8 @@ for (const [width, height] of [[375, 640], [1280, 800]]) {
     assert.ok(report.aaText && /Water/.test(report.aaText), `a chapter 2 paragraph was on the page: ${report.aaText}`);
     assert.equal(report.aaAfter.shown, true, `Aa keeps the same paragraph on screen: ${JSON.stringify([report.aaText, report.aaBefore, report.aaAfter])}`);
     assert.notEqual(report.aaAfter.scale, '1');
+    if (report.storage.lost.length) t.diagnostic(`Chrome lost the localStorage at: ${report.storage.lost.join(', ')}; the test put it back before the book started`);
+    assert.ok(!(report.storage.lost.length && report.storage.emptied), `the page itself emptied the storage that holds the reader's place: ${JSON.stringify(report.storage)}`);
     assert.deepEqual(report.afterReload, report.beforeReload, 'a reload shows the same page');
     assert.deepEqual(report.newVisit, report.beforeReload, 'a new visit opens on the page read last');
   });

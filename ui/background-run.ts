@@ -45,6 +45,33 @@ export function backgroundResultNotice(
   return notice;
 }
 
+/** A Notice for a run that has no other place on the screen, with its Stop: it stays until `hide`. */
+export interface RunningNotice {
+  /** The run is at another count. */
+  say(words: string): void;
+  hide(): void;
+}
+/** `time` adds to the line how long the run takes; what it adds is kept when the words change. */
+export function runningNotice(
+  message: string,
+  stop: BackgroundAction,
+  time: (line: HTMLElement) => void
+): RunningNotice {
+  const notice = backgroundResultNotice(message, stop, 0);
+  const line = (notice.containerEl as HTMLElement | undefined)?.querySelector<HTMLElement>(
+    ".vam-background-notice-text"
+  );
+  line?.empty();
+  const words = line?.createSpan({ text: message });
+  if (line) time(line);
+  return {
+    say: next => {
+      if (words && words.textContent !== next) words.setText(next);
+    },
+    hide: () => notice.hide()
+  };
+}
+
 /** What was said last with {@link sayOnce}, by its words. */
 const said = new Map<string, Notice>();
 

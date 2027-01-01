@@ -18,7 +18,7 @@ import type { Action, MapSession } from "../session/map-session";
 import type { HeldRun, TreeProofControlHost } from "../tree-proof-control";
 import { branchMovesOf, type BranchMoves } from "./branch-moves";
 import { RefitChangesModal, type RefitChangedCard } from "./refit-changes";
-import { runBranchRefit, type RefitChange, type RefitResult } from "./refit-run";
+import { refitParts, runBranchRefit, type RefitChange, type RefitResult } from "./refit-run";
 
 type Written = { id: string; before: Note; after: Note };
 interface RefitRun extends HeldRun {
@@ -148,6 +148,7 @@ export class BranchRefit {
     };
     const written: Written[] = [];
     state.total = cards.length;
+    if (refitParts(cards).length > 1) state.clock.kind = "groups";
     for (const card of cards) if (!card.locked) state.tags.set(card.id, "refitting");
     this.host.render();
     const result = await runBranchRefit(
@@ -159,7 +160,8 @@ export class BranchRefit {
           stop();
           return false;
         },
-        progress: (done, checked) => {
+        progress: (done, checked, failed) => {
+          if (!failed) state.clock.moved();
           state.done = done;
           for (const id of checked) state.tags.delete(id);
           if (live()) this.host.render(true);

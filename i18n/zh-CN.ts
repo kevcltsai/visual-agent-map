@@ -4848,6 +4848,7 @@ export const zhCN: Record<TranslationKey, string> = {
   "ui.run_progress_started_0": "刚开始，已经 {0} 秒",
   "ui.run_progress_moved_0": "{0} 秒前有进展",
   "ui.run_progress_chat_first": "等 AI 对话做完再写上去",
+  "ui.run_progress_stuck_short": "可能卡住了",
   "ui.merged_cards_relinked_0": "已修好之前合并时接错笔记的卡片：{0}。合并前的卡片在“未归类笔记”。",
   "ui.just_done_0": "{0} 张刚做完。点击全部标成看过。",
   "ui.legend": "图例",

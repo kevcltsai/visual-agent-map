@@ -26,6 +26,7 @@ import { type MapDocument, type MapNode } from "../../map-model";
 import { joinCardUndo, type CardUndoItem } from "../../map-history";
 import { type Note } from "../../repository";
 import { ProgressRender } from "./progress-render";
+import { RunClock } from "./cards-progress";
 import { detailAiHash, summaryLeftByProof, summaryOwner, writtenBy } from "../../core/detail-ai-hash";
 import { errorNotice } from "./note-style-picker";
 import { withNoteFile } from "./map-copy/map-copies";
@@ -101,6 +102,7 @@ export interface ProofState {
   total: number;
   /** "checked" is the run's own record: a card shows nothing for it (owner 2026-12-23), the end notice says the run is done. */
   tags: Map<string, keyof typeof PROOF_TAGS | "checked">;
+  clock: RunClock;
 }
 
 /** A run while it holds the map's texts. */
@@ -456,7 +458,14 @@ export class TreeProofControl {
     this.dropTreeProof();
     this.researchAll.refitting = refit;
     const path = this.session.path;
-    const state: ProofState = { ...(refit ? { refit: true } : {}), path, done: 0, total: 0, tags: new Map() };
+    const state: ProofState = {
+      ...(refit ? { refit: true } : {}),
+      path,
+      done: 0,
+      total: 0,
+      tags: new Map(),
+      clock: new RunClock("group")
+    };
     this.proof = state;
     const live = (): boolean =>
       !this.closed && this.proof === state && this.session.path === path && this.session.map?.id === map.id;
@@ -710,6 +719,8 @@ export class TreeProofControl {
               else state.tags.set(id, "checked");
             } else if (!state.tags.has(id)) state.tags.set(id, "checking");
           }
+          if (event.families > 1) state.clock.kind = "groups";
+          if (event.phase === "checked" && !event.failed) state.clock.moved();
           state.done = event.done;
           state.total = event.total;
           this.progress.soon();

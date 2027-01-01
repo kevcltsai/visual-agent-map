@@ -24,7 +24,8 @@ export interface RefitPorts {
     edits: readonly RefitChange[],
     signal: AbortSignal
   ): Promise<boolean>;
-  progress(done: number, checked: readonly string[]): void;
+  /** `failed`: the call for these cards gave nothing. */
+  progress(done: number, checked: readonly string[], failed: boolean): void;
 }
 export interface RefitResult {
   changed: { id: string; edits: RefitChange[] }[];
@@ -77,6 +78,7 @@ export async function runBranchRefit(
   await mapPool(refitParts(cards), CALLS_AT_ONCE, async part => {
     if (signal.aborted) return;
     const open = part.filter(card => !card.locked);
+    let broken = false;
     try {
       const edits = open.length ? await ports.ask(part, signal) : [];
       for (const card of open)
@@ -85,12 +87,14 @@ export async function runBranchRefit(
           edits.filter(edit => edit.id === card.id)
         );
     } catch {
+      broken = true;
       if (!signal.aborted) for (const card of open) if (!changed.has(card.id)) failed.add(card.id);
     }
     done += part.length;
     ports.progress(
       done,
-      part.map(card => card.id)
+      part.map(card => card.id),
+      broken
     );
   });
   return {

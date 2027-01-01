@@ -5,7 +5,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load } = require('./support.cjs');
-const { CardsProgress } = load('experiences/visual-map/cards-progress.ts');
+const { CardsProgress, RunClock } = load('experiences/visual-map/cards-progress.ts');
+const dom = require('./support-dom.cjs');
 
 const after = (run, seconds) => run.words(Date.now() + seconds * 1000);
 
@@ -57,4 +58,42 @@ test('the seconds are rounded: cut off, one of them would stand for almost two o
   run.asks(60, 8); run.finished(4);
   const at = ms => Number(/(\d+) s ago/.exec(run.words(run.movedAt + ms))[1]);
   assert.deepEqual([0, 400, 600, 1400, 1600].map(at), [0, 0, 1, 1, 2]);
+});
+
+test('a run with words of its own: the time since it began, and what a long silence means for its kind', () => {
+  const at = (clock, seconds, how = 'words') => clock[how](clock.startedAt + seconds * 1000);
+  const groups = new RunClock('groups');
+  assert.deepEqual([at(groups, 0), at(groups, 83), at(groups, 119)], ['0:00', '1:23', '1:59']);
+  assert.equal(at(groups, 185), 'Nothing for 3 min. It may be stuck.');
+  assert.equal(at(groups, 185, 'brief'), 'May be stuck');
+  // A result: the time goes on from the start, it does not begin anew.
+  groups.movedAt += 180_000;
+  assert.equal(at(groups, 185), '3:05');
+  // One call only says nothing in between, so nobody can know that it is stuck.
+  const group = new RunClock('group');
+  assert.equal(at(group, 125), 'Responding slowly, still waiting');
+  assert.equal(at(group, 125, 'brief'), 'Responding slowly, still waiting');
+  assert.equal(at(new RunClock('one'), 125), '2:05 · Responding slowly, still waiting');
+});
+
+test('a run that only a notice tells of: its words follow the count, its time stays, and it has a Stop', () => {
+  const timers = [], shown = [];
+  class Notice {
+    constructor(message, timeout) { Object.assign(this, { timeout, gone: false }); this.containerEl = dom.element('div'); this.containerEl.appendChild(message); shown.push(this); }
+    hide() { this.gone = true; }
+  }
+  const window = { createFragment: dom.createFragment, setInterval: run => timers.push(run), clearInterval() {} };
+  const { runningNotice } = load('ui/background-run.ts', { obsidian: { Notice } }, window);
+  const { showRunTime } = load('experiences/visual-map/run-line.ts', {}, window);
+  const clock = new RunClock('one');
+  let stopped = 0;
+  const notice = runningNotice('Tea: Checking', { label: 'Stop', open: () => stopped++ }, line => showRunTime(line, clock));
+  const [{ containerEl, timeout }] = shown;
+  const words = () => dom.find(containerEl, item => item.cls?.includes('vam-background-notice-text')).children.map(item => item.text);
+  assert.equal(timeout, 0, 'it does not go by itself');
+  assert.deepEqual(words(), ['Tea: Checking', ' · 0:00']);
+  notice.say('Tea: Checking, 1 of 4');
+  assert.deepEqual(words(), ['Tea: Checking, 1 of 4', ' · 0:00']);
+  dom.find(containerEl, item => item.tag === 'button').click();
+  assert.deepEqual([stopped, shown[0].gone], [1, true]);
 });

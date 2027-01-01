@@ -22,6 +22,7 @@ import { openTagMenu, pressable, type TagStep } from "./tag-menu";
 import { type AiLockControl } from "./ai-lock-control";
 import { type CardAi } from "./card-ai";
 import { type ResearchBar } from "./research-bar";
+import { type ResearchStageClock } from "./research-stage-clock";
 import { type CardRuns } from "./card-runs";
 import { type TreeAlignment } from "./tree-alignment";
 /** Why a card the proofread keeps as it is is marked "needs you" (or "locked" for an AI-locked note). */
@@ -95,6 +96,7 @@ export interface CardMarksHost {
     readonly aiLockControl: AiLockControl;
     readonly cardRuns: CardRuns;
     readonly researchBar: ResearchBar;
+    readonly researchStageClock: Pick<ResearchStageClock, "showRun">;
   };
 }
 
@@ -226,12 +228,14 @@ export class CardMarks {
         text: t(PROOF_TAGS[proofMark])
       });
     // 全部研究大綱: the cards it writes now.
-    else if (tab === "writing")
-      card.createSpan({
+    else if (tab === "writing") {
+      const { levels } = this.treeProof;
+      const tag = card.createSpan({
         cls: "vam-proof-tag is-checking",
-        text: t(this.treeProof.levels.plainRunning ? "ui.plain_tag_writing" : "ui.research_outline_tag_writing")
+        text: t(levels.plainRunning ? "ui.plain_tag_writing" : "ui.research_outline_tag_writing")
       });
-    else if (tab === "queued") card.createSpan({ cls: "vam-proof-tag", text: t("ui.research_outline_tag_queued") });
+      this.host.view().researchStageClock.showRun(tag, levels.rewriteClock(id));
+    } else if (tab === "queued") card.createSpan({ cls: "vam-proof-tag", text: t("ui.research_outline_tag_queued") });
     // 查不到來源: a press says why and what to do, or puts the tag away (可信度 stays 低). While the text is what the proofread of its 完整研究 judged.
     const unsourced = proofMark || tab ? undefined : this.unsourcedOf(id);
     const unsourcedWhy = unsourced === undefined ? "" : whyUnsourced(unsourced);
@@ -471,7 +475,7 @@ export class CardMarks {
     ];
   }
   /** The 深摘要 run: the research paint reads how far it is. */
-  get outlineLevels(): Pick<TreeProofControl["levels"], "outlineProgress"> {
+  get outlineLevels(): Pick<TreeProofControl["levels"], "outlineProgress" | "outlineClock" | "plainClock"> {
     return this.treeProof.levels;
   }
   /** "locked" for an AI-locked note; otherwise the reason the last 全部校對 on this map left the card as it is, or null. */

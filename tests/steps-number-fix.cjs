@@ -39,7 +39,7 @@ async function cafe(options = {}) {
   view.plugin.topicRuns.proof.treeProof = async (request, signal) => { requests.push(request); return h.reply(request, signal); };
   h.detail = async node => (await repo.readNote(node.path, doc)).detail;
   h.sync = async () => { for (const node of doc.nodes) view.notes.set(node.id, await repo.readNote(node.path, doc)); };
-  h.bar = () => { const el = dom.element('div'); view.researchBar.numberFix.paint(el, view.map.nodes); return el; };
+  h.bar = () => { const el = dom.element('div'); view.researchBar.numberFix.paint(el, view.map.nodes, view.researchStageClock); return el; };
   h.press = async cls => { const [button] = all(h.bar(), cls); assert.ok(button, `${cls} is there: ${words(h.bar())}`); button.click(); for (let i = 0; i < 400 && (i < 3 || view.researchBar.numberFix.running); i++) await new Promise(resolve => setTimeout(resolve, 2)); };
   h.change = async (node, detail) => { await repo.updateNote(node.path, { detail }); await h.sync(); };
   await h.sync();

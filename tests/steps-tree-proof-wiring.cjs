@@ -288,6 +288,16 @@ test('progress: the cards read show 校對中, the button counts, and a proofrea
   const card = dom.element('div');
   h.view.cardMarks.paintTreeTag(card, h.cost.id);
   assert.equal(dom.find(card, item => item.cls?.includes('vam-proof-tag')), undefined, 'nothing to do about it: no tag');
+  // How long it goes on stands beside the count; after two quiet minutes the button says that it may be stuck, its tooltip for how long.
+  const clock = root => dom.find(root, item => item.cls?.includes('vam-run-clock'))?.text;
+  assert.match(clock(bar) ?? '', /^ · 0:0\d$/);
+  h.view.treeProof.proof.clock.movedAt -= 125_000;
+  const later = dom.element('div');
+  h.view.researchBar.renderResearchAllButton(later);
+  assert.equal(clock(later), ' · May be stuck');
+  const stuck = dom.find(later, item => item.cls?.includes('vam-research-all'));
+  // Obsidian's tooltip reads the aria-label.
+  for (const name of ['title', 'aria-label']) assert.match(stuck.getAttribute(name), /Stop · Nothing for 2 min\. It may be stuck\.$/);
   dom.find(bar, item => item.cls?.includes('vam-research-all')).click();
   release();
   await run;

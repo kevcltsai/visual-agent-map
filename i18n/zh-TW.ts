@@ -4849,6 +4849,7 @@ export const zhTW: Record<TranslationKey, string> = {
   "ui.run_progress_started_0": "剛開始，已經 {0} 秒",
   "ui.run_progress_moved_0": "{0} 秒前有進展",
   "ui.run_progress_chat_first": "等 AI 對話做完再寫上去",
+  "ui.run_progress_stuck_short": "可能卡住了",
   "ui.merged_cards_relinked_0": "已修好之前合併時接錯筆記的卡片：{0}。合併前的卡片在「未歸類筆記」。",
   "ui.just_done_0": "{0} 張剛做完。按一下全部標成看過。",
   "ui.legend": "圖例",

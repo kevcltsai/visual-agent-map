@@ -3,6 +3,7 @@ import type VisualAgentMapPlugin from "../../main";
 import { researchStepOf, type ResearchProgress } from "./research-progress";
 import type { CardStage } from "./chat-live-stage";
 import { MapCanvas } from "./map-canvas";
+import { minutes, type RunClock } from "./cards-progress";
 import { MapSession } from "./session/map-session";
 
 /** What the research stage texts and their clock need from the map view. */
@@ -162,10 +163,8 @@ export class ResearchStageClock {
     }
   }
   researchElapsedText(startedAt: number): string {
-    const seconds = Math.max(0, Math.round((Date.now() - startedAt) / 1000));
-    const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
     // The stage is a separate element (the screen-reader announcement), so only the separator and the clock are here.
-    return t("ui.aim_stage_with_elapsed_0_1", "", clock);
+    return t("ui.aim_stage_with_elapsed_0_1", "", minutes(Date.now() - startedAt));
   }
   trackResearchElapsed(element: HTMLElement, startedAt: number): void {
     this.researchElapsed.set(element, startedAt);
@@ -174,6 +173,19 @@ export class ResearchStageClock {
   trackText(element: HTMLElement, text: () => string | null): void {
     this.timedTexts.set(element, text);
     this.startTick();
+  }
+  /**
+   * 「・1:23」 after the words of a run, or that it may be stuck. Of its own element, hidden from screen readers: it changes every second.
+   * `brief`: only a few words fit; `quiet` is told the sentence they stand for, null while there is none.
+   */
+  showRun(after: HTMLElement, clock: RunClock | null | undefined, brief?: (quiet: string | null) => void): void {
+    if (!clock) return;
+    const text = (): string => {
+      brief?.(clock.quiet());
+      return t("ui.aim_stage_with_elapsed_0_1", "", brief ? clock.brief() : clock.words());
+    };
+    const el = after.createSpan({ cls: "vam-run-clock", text: text(), attr: { "aria-hidden": "true" } });
+    this.trackText(el, text);
   }
   private startTick(): void {
     if (this.researchTick === null) this.researchTick = window.setInterval(() => this.tickResearch(), 1000);

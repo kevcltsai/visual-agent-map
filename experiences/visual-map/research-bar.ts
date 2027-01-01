@@ -15,6 +15,7 @@ import { type ResearchLevel } from "./research-levels";
 import { justDoneOf } from "./just-done";
 import type { CardRuns } from "./card-runs";
 import type { HistoryTravel } from "./history-travel";
+import type { ResearchStageClock } from "./research-stage-clock";
 import { NumberFix } from "./number-fix";
 import { ResearchPickModal, researchPickTrees, ResearchRestModal, type ResearchDepth } from "./research-pick";
 import { type RunAvailability } from "./run-availability";
@@ -45,6 +46,7 @@ export interface ResearchBarHost {
     readonly historyTravel: Pick<HistoryTravel, "undoStep">;
     readonly cardRuns: Pick<CardRuns, "holds" | "treeProofRunning">;
     readonly conclude: Pick<ConcludeMap, "asked">;
+    readonly researchStageClock: Pick<ResearchStageClock, "showRun">;
     revealPath(path: string): Promise<boolean>;
     render(): void;
   };
@@ -99,6 +101,15 @@ export class ResearchBar {
     button.setAttr("aria-label", label);
     button.setAttr("title", label);
     if (running) button.addClass("is-running");
+    // Where the header is narrow these have their Stop nowhere else.
+    if (proofing || (running && this.host.treeProof().levels.outlineProgress())) button.addClass("is-only-stop");
+    if (proofing)
+      this.host.owner().researchStageClock.showRun(button, proof?.clock, quiet => {
+        const whole = quiet ? t("ui.aim_stage_with_elapsed_0_1", label, quiet) : label;
+        // Obsidian's own tooltip shows the aria-label.
+        if (button.getAttribute("aria-label") !== whole)
+          for (const name of ["title", "aria-label"]) button.setAttr(name, whole);
+      });
     button.disabled = fixing;
     // The arrow beside it opens the research levels and switches, and 全部校對 (with the number of cards the user changed) where it applies.
     const more = this.host

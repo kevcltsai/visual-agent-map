@@ -1,3 +1,5 @@
+import { inertCode } from "./inert-code";
+
 /** Why a card or map title cannot be saved: it would break the note's H1 or a `[[link|alias]]`. */
 export type TitleProblem = "fence" | "brackets";
 
@@ -32,12 +34,15 @@ export function neutralizeMathCommands(text: string): string {
 /**
  * A title a model wrote. It is the note's H1, so no picture or tag in it may load an address either: on top of
  * {@link sanitizeGeneratedTitle}, `![` becomes `[`, a `<` that opens a tag becomes `＜` and a directly written math command that loads an address is
- * written as text ({@link neutralizeMathCommands}). Never for a name the user typed.
+ * written as text ({@link neutralizeMathCommands}), and so is code a plugin would run ({@link inertCode}; a Templater tag gets the same wide `＜`).
+ * Never for a name the user typed.
  */
 export function sanitizeModelTitle(text: string): string {
-  return neutralizeMathCommands(
-    sanitizeGeneratedTitle(text)
-      .replace(/!+(?=\[)/g, "")
-      .replace(/<(?=[A-Za-z/!?])/g, "＜")
+  return inertCode(
+    neutralizeMathCommands(
+      sanitizeGeneratedTitle(text)
+        .replace(/!+(?=\[)/g, "")
+        .replace(/<(?=[A-Za-z/!?%])/g, "＜")
+    )
   );
 }

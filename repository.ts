@@ -1,5 +1,8 @@
 import { isLegacyAiCard, withLegacyRegionHeld } from "./core/legacy-ai-card";
 import { managedNodeIds } from "./core/ai-lock";
+import { aiPatchAsText } from "./core/ai-patch-text";
+import { cardWordsIn, inertNote, writtenByAi, type NewNoteInitial, type NoteWriteOptions } from "./core/note-write";
+export type { NewNoteInitial };
 import { sourceRevision } from "./ai/reference-materials";
 import { parentPath, baseName, isCopyOfNote } from "./core/repository-paths";
 import { bareNote } from "./core/bare-note";
@@ -120,14 +123,14 @@ import {
 import { type KnowledgeRefIO } from "./experiences/visual-map/knowledge-refs";
 import { MapDocument, MapNode, serializeMap, parseMap } from "./map-model";
 import { normalizeReasoningLevel } from "./ai/task-policy";
-import { standardTemplate, type DetailTemplate } from "./ai/detail-templates";
+import { standardTemplate } from "./ai/detail-templates";
 import { DETAIL_AI_HASH_KEY, newSummaryFields, readSummaryHashes, readDetailAiHash } from "./core/detail-ai-hash";
 import { readableNote, withOwnFootnotes } from "./core/moved-footnotes";
 import { CardStore } from "./core/card-store";
 import { hasOwnStamp } from "./core/card-props";
 import { useCardStore } from "./core/card-vault";
 import { CheckedTexts } from "./core/checked-texts";
-import { NoteUserWords, type WordsOptions } from "./core/note-user-words";
+import { NoteUserWords } from "./core/note-user-words";
 import { patchResearchMarks, readResearchMarks } from "./core/research-marks";
 import { readOnce, type NoteReadContext } from "./core/note-read-context";
 import { aiTextWriteBlocked } from "./core/ai-write-gate";
@@ -305,41 +308,8 @@ export interface MapMeta {
 
 const noteName = (path: string): string => baseName(path).replace(/\.md$/, "");
 
-/** What a new card's note starts with (see `Repository.createNote`). */
-export type NewNoteInitial = Parameters<typeof newSummaryFields>[1] & {
-  topicKind?: TopicKind;
-  /** Deprecated alias of `topicKind: "hypothesis"`, kept per decision #30. */
-  hypothesis?: true;
-  /** A hypothesis's starting leaning and strength (default undecided and none); ignored for other kinds. */
-  hypothesisLeaning?: HypothesisLeaning;
-  hypothesisStrength?: HypothesisStrength;
-  /** The id of the card (the node id written into the note); default a new one. A card shown before its note is written keeps it. */
-  nodeId?: string;
-  /**
-   * A generated card's finished content (summary, body, source notes, status), applied to the new note's text before
-   * its single write: a crash can never leave an empty shell that startup adoption would list as a half card.
-   */
-  complete?: {
-    patch: NotePatch;
-    options?: Pick<NoteWriteOptions, "detailTemplate" | "newVisualReferences" | "structure" | "words">;
-  };
-};
-
 /** How long a rename stays in the set of moves whose Obsidian link update may still be pending (see RenameRepairWatch). */
 const RECENT_RENAME_MS = 10 * 60 * 1000;
-
-/** How a note is written, apart from what. */
-type NoteWriteOptions = WordsOptions & {
-  contentLanguage?: NoteLanguage;
-  structure?: NoteLanguage;
-  detailTemplate?: DetailTemplate;
-  /** New AI content: a visual reference whose image the Detail already has keeps its text, without the image line. */
-  newVisualReferences?: boolean;
-  /** The state of a run, not the note's content: `updated` stays. */
-  keepUpdated?: boolean;
-  /** Whose words are written (see {@link writeTags}); the user's own, unless said otherwise. */
-  words?: TagWriter;
-};
 
 export class Repository {
   readonly app: App;
@@ -781,6 +751,7 @@ export class Repository {
   ): Promise<"written" | "discarded"> {
     const { expectedContent, authorize, finalize, rejectAiCard, rejectAiLock, ...writeOptions } = options;
     if (rejectAiCard) writeOptions.words = "unsure";
+    if (rejectAiCard || rejectAiLock) writeOptions.byAi = true;
     const above = !!(rejectAiCard || rejectAiLock) && (await this.lockedAbove(path));
     let outcome: "written" | "discarded" = "written";
     await this.app.vault.process(this.file(path), content => {
@@ -796,7 +767,11 @@ export class Repository {
       if (rejectAiCard || writeOptions.newVisualReferences) this.admitAiWriter(content);
       // `finalize` may put the AI's answer into the old text, so the user's words are looked for in what it returns.
       const next = this.patchedNote(path, content, patch, { ...writeOptions, finalized: !!finalize });
-      const made = finalize ? this.finalizedWithPlan(content, next, finalize) : next;
+      const whole = finalize ? this.finalizedWithPlan(content, next, finalize) : next;
+      const made =
+        whole && finalize && writtenByAi(patch, writeOptions)
+          ? inertNote(whole, `${content}\n\n${writeOptions.stood ?? ""}`)
+          : whole;
       const how = { finalized: !!finalize, byAi: !!rejectAiCard };
       const final = made && this.userWords.settled(path, content, made, patch, writeOptions, how);
       if (final === null) {
@@ -833,7 +808,9 @@ export class Repository {
         return content;
       }
       if (rejectAiCard) this.admitAiWriter(content);
-      const next = rejectAiCard ? writeTags(transform(content), "ai", content) : transform(content);
+      const given = transform(content);
+      const text = rejectAiCard || byAi ? inertNote(given, content) : given;
+      const next = rejectAiCard ? writeTags(text, "ai", content) : text;
       return rejectAiCard || byAi ? this.userWords.step(path, content, next) : next;
     });
     return outcome;
@@ -917,8 +894,11 @@ export class Repository {
     return done === null ? null : putPlanRegions(done, regions);
   }
 
-  private patchedNote(path: string, saved: string, patch: NotePatch, options: NoteWriteOptions): string {
+  private patchedNote(path: string, saved: string, asked: NotePatch, options: NoteWriteOptions): string {
     const content = readTags(saved); // the text as it reads; writeTags puts back what keeps a `#` from being a tag
+    const patch = writtenByAi(asked, options)
+      ? aiPatchAsText(asked, () => cardWordsIn(path, content, this.userWords.detailIn(content)), options.stood)
+      : asked;
     // A marker comment inside a text field (AI or typed) would make a block of its own or move the edge of one: it is cut out.
     const clean = Object.values(patch).some(value => typeof value === "string" && value.includes("visual-agent-map:"))
       ? (Object.fromEntries(

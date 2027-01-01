@@ -3643,7 +3643,8 @@ export const en = {
   "ui.map_chat_diagram_colors_0": ". Colours taken out of diagrams, which are drawn without them: {0}",
   "ui.map_chat_pictures_blocked_0":
     ". Pictures not shown, because the file is missing or VAM could not confirm where they come from: {0}",
-  "ui.map_chat_code_blocked": ". Some code blocks or web tags are kept as plain text",
+  "ui.map_chat_code_blocked":
+    ". Some code or web tags are kept as plain text, so nothing runs by itself; you can paste them back yourself if you need them",
   "ui.map_chat_synthesize_bare_0":
     "{0} of the subcards have not been researched, so only what they say now is used. To research them first, use “Synthesize into this card” in the card’s AI menu.",
   "ui.map_growing_0_1": "{0} cards so far. Writing the branch “{1}”",

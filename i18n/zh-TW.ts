@@ -3397,7 +3397,7 @@ export const zhTW: Record<TranslationKey, string> = {
     "，{0} 張圖表的寫法畫不出來（有拿不掉的配色、連結、網頁標籤、圖示，或語法有錯），只存成文字",
   "ui.map_chat_diagram_colors_0": "，{0} 張圖表拿掉了配色，照樣畫得出來",
   "ui.map_chat_pictures_blocked_0": "，{0} 張圖片沒有顯示，因為找不到圖檔或無法確認來源",
-  "ui.map_chat_code_blocked": "，部分程式碼區塊或網頁標籤只存成一般文字",
+  "ui.map_chat_code_blocked": "，部分程式碼或網頁標籤只存成一般文字，不會自己執行；需要的話可以自己貼回去",
   "ui.map_chat_synthesize_bare_0":
     "其中 {0} 張子卡片還沒研究，只用現有的內容。要先研究再整合，到卡片的「AI」選單按「整合進這張卡片」。",
   "ui.map_growing_0_1": "已長出 {0} 張，正在寫「{1}」這一支",

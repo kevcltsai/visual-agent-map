@@ -23,6 +23,9 @@ const same = (text: string): string => text.replace(/\s+/g, "").toLowerCase();
 const [OPEN, CLOSE] = ["\u0001", "\u0002"];
 const LINK = new RegExp(`${OPEN}[^${CLOSE}]*${CLOSE}`, "g");
 
+/** A character written as its number or its name (the AI's own preview is stored so): the map shows what it stands for, as the note does. */
+const ENTITY = /&(?:#([1-9]\d{1,4})|(lt|gt|amp|quot));/g;
+const NAMED: Record<string, string> = { lt: "<", gt: ">", amp: "&", quot: '"' };
 /** The words of a line of Markdown. A link says its words and never a folder. */
 function plain(text: string): string {
   return text
@@ -40,6 +43,7 @@ function plain(text: string): string {
     .replace(/~~(?=\S)(.+?)~~/g, "")
     .replace(/(?<![A-Za-z0-9*])\*(?=\S)([^*]+?)\*(?![A-Za-z0-9*])/g, "$1")
     .replace(/`([^`]+)`/g, "$1")
+    .replace(ENTITY, (_, code?: string, name?: string) => (code ? String.fromCodePoint(+code) : NAMED[name!]))
     .replace(/\s+/g, " ")
     .trim();
 }

@@ -110,7 +110,7 @@ const WIKI_PICTURE = /!\[\[([^\]|\n]{1,500})/g;
 const INLINE_CODE = /`[^`\n]*`/g;
 /** A tag that loads or runs something, or a query, made text by a zero-width space. */
 const MADE_TEXT =
-  /<\u200b(?:%|\/?(?:script|iframe|frame|object|embed|img|picture|source|video|audio|svg|style|link|form|input|button)(?=[\s/>]))|`[\s>]*\u200b(?=\$?=)/gi;
+  /<\u200b(?:%|\/?(?:script|iframe|frame|object|embed|img|picture|source|video|audio|svg|style|link|form|input|button)(?=[\s/>]))|(?:`|<code\b[^>\n]*>)[\s>]*\u200b(?=\$?=)/gi;
 /** The opening of a code block in any language but plain text and mermaid (which `mermaidLosses` counts). */
 const CODE_LANGUAGE = /^[ \t>*+-]*(?:`{3,}|~{3,})(?!`|~)[ \t]*(?:\{[ \t]*)?(?!(?:text|mermaid)\b)[A-Za-z][^`\n]*$/gim;
 const countOf = (text: string, pattern: RegExp): number => text.match(pattern)?.length ?? 0;

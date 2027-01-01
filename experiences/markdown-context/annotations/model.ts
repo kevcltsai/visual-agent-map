@@ -1,4 +1,5 @@
 import { guardEditedRange } from "../../../ai/markdown-neutralize";
+import { applyChanges as withChanges, codeChanges, inertCode } from "../../../core/inert-code";
 import { cleanSearchTerms } from "../../../core/book-pipeline/image-slots";
 import { extractJsonObject } from "../../../core/steps/task/parse";
 
@@ -373,6 +374,37 @@ function insertionsOf(text: string, guarded: string): { at: number; char: string
   return i === text.length ? found : null;
 }
 
+/** `doc` after all edits (in order), and where each of them stands in it. */
+function written(
+  doc: string,
+  changes: readonly BatchOutcome["changes"][number][]
+): { next: string; spans: { from: number; to: number }[] } {
+  let offset = 0;
+  const spans = changes.map(change => {
+    const from = change.from + offset;
+    offset += change.insert.length - (change.to - change.from);
+    return { from, to: from + change.insert.length };
+  });
+  return { next: applyChanges(doc, changes), spans };
+}
+
+/**
+ * Makes code in the edits that a plugin would run text: first what is in one of them alone, then what it makes together with the
+ * words beside it. What can only be changed in the user's own text is left to the guard below, which drops that edit.
+ */
+function plainCode(doc: string, changes: readonly BatchOutcome["changes"][number][]): void {
+  for (const change of changes) change.insert = inertCode(change.insert, doc.slice(change.from, change.to));
+  changes.forEach((change, index) => {
+    const { next, spans } = written(doc, changes);
+    const { from, to } = spans[index];
+    const inside = codeChanges(next, doc, { from, to }).filter(item => item.start >= from && item.end <= to);
+    change.insert = withChanges(
+      change.insert,
+      inside.map(item => ({ ...item, start: item.start - from, end: item.end - from }))
+    );
+  });
+}
+
 /**
  * Judges each planned edit as `guardEditedRange` would on the note after all edits: what the guard changes inside the edit's own
  * range is written into the edit; an edit whose result the guard would change in the user's text outside every edit is dropped
@@ -387,18 +419,15 @@ function guardPictures(
 ): void {
   const order = outcome.changes.map((change, index) => ({ change, target: owners[index] }));
   order.sort((a, b) => a.change.from - b.change.from);
+  plainCode(
+    doc,
+    order.map(item => item.change)
+  );
   for (let round = 0; ; round++) {
-    const next = applyChanges(
+    const { next, spans } = written(
       doc,
       order.map(item => item.change)
     );
-    const spans: { from: number; to: number }[] = [];
-    let offset = 0;
-    for (const { change } of order) {
-      const from = change.from + offset;
-      spans.push({ from, to: from + change.insert.length });
-      offset += change.insert.length - (change.to - change.from);
-    }
     const drop = new Set<number>();
     const edits: { index: number; insert: string }[] = [];
     order.forEach(({ change }, index) => {

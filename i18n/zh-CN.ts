@@ -3397,7 +3397,7 @@ export const zhCN: Record<TranslationKey, string> = {
     "，{0} 张图表的写法画不出来（有拿不掉的配色、链接、网页标签、图标，或语法有错），只存成文字",
   "ui.map_chat_diagram_colors_0": "，{0} 张图表拿掉了配色，照样画得出来",
   "ui.map_chat_pictures_blocked_0": "，{0} 张图片没有显示，因为找不到图片文件或无法确认来源",
-  "ui.map_chat_code_blocked": "，部分代码块或网页标签只存成普通文字",
+  "ui.map_chat_code_blocked": "，部分代码或网页标签只存成普通文字，不会自己运行；需要的话可以自己贴回去",
   "ui.map_chat_synthesize_bare_0":
     "其中 {0} 张子卡片还没研究，只用现有的内容。要先研究再整合，到卡片的“AI”菜单按“整合进这张卡片”。",
   "ui.map_growing_0_1": "已长出 {0} 张，正在写“{1}”这一支",

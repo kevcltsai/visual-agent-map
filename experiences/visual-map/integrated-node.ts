@@ -114,14 +114,13 @@ export class IntegratedNode {
       await this.host.cardContext().mapStyle(language, { style: task.options.noteStyle, kind: "topic" })
     ).template;
     const read = new Set(latest.documents.map(document => document.path));
-    const webBasis = webBasisOf(
-      // The cards and the cards they refer to: both went in.
-      await Promise.all(
-        this.map.nodes
-          .filter(node => sources.some(source => source.id === node.id) || read.has(node.path))
-          .map(node => this.plugin.repo.readNote(node.path, this.map ?? undefined))
-      )
+    // The cards and the cards they refer to: both went in.
+    const wentIn = await Promise.all(
+      this.map.nodes
+        .filter(node => sources.some(source => source.id === node.id) || read.has(node.path))
+        .map(node => this.plugin.repo.readNote(node.path, this.map ?? undefined))
     );
+    const webBasis = webBasisOf(wentIn);
     // One write with the finished content: a crash can never leave an empty shell for startup adoption to list (F06-z).
     const integrated = await this.plugin.repo.createNote(
       sanitizeModelTitle(title),
@@ -160,7 +159,12 @@ export class IntegratedNode {
             webBasis,
             ...formatIssuesPatch(result.formatIssues, this.plugin.settings.language)
           },
-          options: { detailTemplate, newVisualReferences: true, structure: outputStructure(language) }
+          options: {
+            detailTemplate,
+            newVisualReferences: true,
+            structure: outputStructure(language),
+            stood: wentIn.map(note => `${note.summary}\n\n${note.detail}`).join("\n\n")
+          }
         }
       }
     );

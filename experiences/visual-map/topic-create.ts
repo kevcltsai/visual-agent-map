@@ -217,7 +217,9 @@ export class TopicCreate {
                 // Only a chat reply starts a card with a summary: the text is the AI's.
                 ...(start.summary ? { summary: start.summary, aiDetail: "result" as const } : {}),
                 ...(start.prompt ? { prompt: start.prompt } : {})
-              }
+              },
+              // The question went through the chat's own check; a picture's is the user's own message.
+              ...(start.prompt ? { options: { stood: start.prompt } } : {})
             }
           }
         : {})

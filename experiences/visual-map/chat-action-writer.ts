@@ -44,6 +44,8 @@ import { imageRoots } from "./image-root";
 import { type Note, type NotePatch, topicAppearanceValues, type TopicAppearanceChange } from "../../repository";
 import { blockedParts, intakeAiMarkdown, intakeAiMarkdownChecked } from "../../ai/markdown-intake";
 import { guardEditedRange, guardGivenMedia } from "../../ai/markdown-neutralize";
+import { inertCode } from "../../core/inert-code";
+import { plainPath } from "../../core/repository-names";
 import { sanitizeModelTitle } from "../../core/title-safety";
 import {
   readAiLocked,
@@ -94,6 +96,10 @@ function storedNote(written: string, stored: string, whole = stored): Pick<ChatD
   ].join("");
   return note ? { note, ...(plain || pictures || code ? { loud: true } : {}) } : {};
 }
+
+/** What the answer wrote, with no picture or tag nobody gave and no code that a plugin would run; what `old` says already stays. */
+const asText = (text: string, given: ReadonlySet<string>, old?: string): string =>
+  inertCode(guardGivenMedia(text, given, old), old);
 
 /** What one chat action came to: written, skipped with a reason (shown in the chat), or failed. */
 export type ChatOutcome =
@@ -451,8 +457,8 @@ export class ChatActionWriter {
         if (run.deferRebuild) (run.ownershipDirty ??= new Set()).add(this.map.id);
         // The type is written when the note is created, like "+ Topic" of that type (the parser dropped it on an AIM map).
         // Its leaning and strength go in the same creation (initial values), not a write after it.
-        const summary = action.summary === undefined ? undefined : guardGivenMedia(action.summary, given);
-        const question = action.question === undefined ? undefined : guardGivenMedia(action.question, given);
+        const summary = action.summary === undefined ? undefined : asText(action.summary, given);
+        const question = action.question === undefined ? undefined : asText(action.question, given);
         await this.ports.addNode(
           parent,
           sanitizeModelTitle(action.title),
@@ -594,9 +600,7 @@ export class ChatActionWriter {
         run.notes?.add(node.id);
         // A picture the card shows already stays when the model writes the whole text again.
         const stored =
-          action.kind === "update_summary"
-            ? guardGivenMedia(summary, given, now?.summary)
-            : guardGivenMedia(detail, given, now?.detail);
+          action.kind === "update_summary" ? asText(summary, given, now?.summary) : asText(detail, given, now?.detail);
         let kept: KeptOfUser | undefined;
         const written = await this.ports.noteChange(
           node,
@@ -697,10 +701,11 @@ export class ChatActionWriter {
         return done;
       }
       case "edit_md_file": {
+        const path = this.newFilePath(action.path);
         // Path rules first, so a refused place is named as such rather than as a missing or stale file.
         const early = guardMapChatWrite({
           kind: "edit",
-          path: action.path,
+          path,
           newContent: "",
           knownHashes: hashes,
           readOnlyPaths: baseline.mapSourcePaths,
@@ -708,14 +713,14 @@ export class ChatActionWriter {
         });
         if (!early.ok) return guardSkipped(early.code);
         // An attached file outside the map folder is read-only (the chip of this very message keeps its old rules).
-        const editKey = normalizeVaultPath(action.path);
+        const editKey = normalizeVaultPath(path);
         if (editKey && this.ports.attachedReadOnly(editKey, baseline))
           return skipped("ui.map_chat_skip_attached_read_only");
-        let source = await this.ports.readChatFile(action.path);
+        let source = await this.ports.readChatFile(path);
         if (!source) return skipped("ui.map_chat_skip_file_missing");
         // A card of any map under a locked one (the note of this map's own cards is refused before).
         if (editKey && (await this.plugin.repo.lockedAbove(editKey))) return skipped("ui.ai_locked_notice");
-        if (isMdStale(hashes, action.path, source.text)) return skipped("ui.map_chat_skip_stale");
+        if (isMdStale(hashes, path, source.text)) return skipped("ui.map_chat_skip_stale");
         // The colours of a new diagram go. Those of one the edit works on are the user's: it is judged as it is, below.
         const replace = hasDiagramColors(action.find) ? action.replace : dropMermaidColors(action.replace);
         const raw = applyMdEdit(source.text, action.find, replace);
@@ -750,7 +755,7 @@ export class ChatActionWriter {
             }
           }
           // The editor branch has no race check at the write, so the file is read again after the wait.
-          const again = await this.ports.readChatFile(action.path);
+          const again = await this.ports.readChatFile(path);
           if (!again || again.text !== source.text) return skipped("ui.map_chat_skip_stale");
           source = again;
         } else if (added.some(block => block.code?.trim())) {
@@ -758,7 +763,7 @@ export class ChatActionWriter {
         }
         const verdict = guardMapChatWrite({
           kind: "edit",
-          path: action.path,
+          path,
           oldContent: source.text,
           newContent: next,
           parseFrontmatter: frontmatter,
@@ -833,16 +838,17 @@ export class ChatActionWriter {
         return edited();
       }
       case "create_md_file": {
-        const key = normalizeVaultPath(action.path);
+        const path = this.newFilePath(action.path);
+        const key = normalizeVaultPath(path);
         const exists = key ? !!this.app.vault.getAbstractFileByPath(key) : false;
         // Model-written file: same allow-list and parser check as an AI task result.
-        const content = guardGivenMedia(
+        const content = asText(
           await intakeAiMarkdownChecked(action.content, { kind: "chat-new-file" }, this.plugin.mermaidSyntax),
           given
         );
         const verdict = guardMapChatWrite({
           kind: "create",
-          path: action.path,
+          path,
           newContent: content,
           parseFrontmatter: frontmatter,
           exists,
@@ -990,10 +996,15 @@ export class ChatActionWriter {
         );
         return;
       }
-      const description = action.description ? normalizeRelationDescription(action.description) : undefined;
+      const description = action.description ? normalizeRelationDescription(inertCode(action.description)) : undefined;
       setTopicRelations(map, [...list, description ? { ...link, description } : link]);
     }, false);
     return box.refused ? skipped(box.refused) : { status: "done" };
+  }
+  /** Where a file the answer names is: a new one gets a name with no code in it, so the same reply finds it there again. */
+  private newFilePath(path: string): string {
+    const key = normalizeVaultPath(path);
+    return key && this.app.vault.getAbstractFileByPath(key) ? path : plainPath(path);
   }
   /**
    * add_anchor / link_anchor: the same Map.md write as an anchor placed or linked by hand (`addAnchor`, `addAnchorRelation`),
@@ -1026,7 +1037,7 @@ export class ChatActionWriter {
           map.canvasItems = addAnchor(convertToAnnotatedImage(map.canvasItems ?? [], action.imageId), action.imageId, {
             id: anchorId,
             at: { kind: "image-2d", x: action.x, y: action.y },
-            ...(action.note ? { note: action.note } : {})
+            ...(action.note ? { note: inertCode(action.note) } : {})
           });
       }, false);
       if (box.refused) return skipped(box.refused);
@@ -1046,7 +1057,7 @@ export class ChatActionWriter {
       kind: action.relationKind,
       from: anchorId,
       to: nodeId,
-      ...(action.description ? { description: action.description } : {})
+      ...(action.description ? { description: inertCode(action.description) } : {})
     };
     if (!anchorRelationAllowed(image, link)) return skipped("ui.map_chat_skip_relation_not_allowed");
     const box: { refused: TranslationKey | null; ring: boolean; hadRing: boolean } = {
@@ -1103,7 +1114,7 @@ export class ChatActionWriter {
       const current = findAnchorableImage(map.canvasItems ?? [], action.imageId);
       if (!current) box.refused = "ui.map_chat_skip_image_gone";
       else if (userNote(current)) box.refused = "ui.map_chat_skip_image_note_user";
-      else map.canvasItems = setImageNote(map.canvasItems ?? [], action.imageId, action.note, true);
+      else map.canvasItems = setImageNote(map.canvasItems ?? [], action.imageId, inertCode(action.note), true);
     }, false);
     return box.refused ? skipped(box.refused) : { status: "done" };
   }
@@ -1210,7 +1221,7 @@ export class ChatActionWriter {
         if (briefWrite) {
           const guarded = await scoped.updateNoteGuarded(
             path,
-            { prompt: guardGivenMedia(action.question ?? "", baseline?.givenMedia ?? new Set<string>()) },
+            { prompt: asText(action.question ?? "", baseline?.givenMedia ?? new Set<string>()) },
             { expectedContent: written.get(node.id)!.content, rejectAiCard: true }
           );
           if (guarded !== "written") throw new BriefDiscarded();

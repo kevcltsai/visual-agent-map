@@ -6,6 +6,7 @@ import { defaultOutputLanguage, existingNoteLanguage } from "../../core/content-
 import { chatSynthesisOptions } from "./topic-integration";
 import { resolveMapTextLanguage, synthesisDefaultName } from "./map-text-language";
 import { skipped, type ChatOutcome } from "./chat-action-writer";
+import { sanitizeModelTitle } from "../../core/title-safety";
 import { type MapDocument, type MapNode } from "../../map-model";
 import { type Note, isPlaceholder, type TopicAppearanceChange } from "../../repository";
 import { type MapChatAction } from "../../core/steps/map-chat/step";
@@ -241,7 +242,7 @@ export class ChatCombine {
     const mergeIds = targets.length ? targets : this.chatHighlight.chatTargetIds(selection.ids);
     if (!mergeIds.length) return skipped("ui.map_chat_skip_unavailable");
     this.chatHighlight.chatSelect(mergeIds);
-    const title = action.title.trim();
+    const title = sanitizeModelTitle(action.title).trim();
     if (!title) return skipped("ui.map_chat_skip_unavailable");
     if (this.mergeFlow.mergeDrafts.has(this.path)) return skipped("ui.map_chat_skip_merge_locked");
     const check = this.mergeFlow.mergeCheck();

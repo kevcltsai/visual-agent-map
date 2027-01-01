@@ -5,6 +5,7 @@
  * The program finds each paragraph again by its exact text and replaces it in one pass; a paragraph that changed meanwhile, or that
  * cannot be told from another, is left alone and its note says so. Every replacement is recorded so it can be undone.
  */
+import { inertCode } from "../inert-code";
 import { findNotes } from "./book-notes";
 import { chapterTextMask } from "./note-sections";
 
@@ -259,11 +260,12 @@ export function applyReplies(
     const same = paragraphs.filter(p => p.text === item.text);
     if (same.length === 1) {
       const [p] = same;
+      const after = inertCode(reply.text, item.text);
       edits.push({
         from: p.from,
         to: p.to,
-        insert: eol(reply.text, p.crlf),
-        replace: { id: item.id, before: item.text, after: reply.text }
+        insert: eol(after, p.crlf),
+        replace: { id: item.id, before: item.text, after }
       });
       continue;
     }

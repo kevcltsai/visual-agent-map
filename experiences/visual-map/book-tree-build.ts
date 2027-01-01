@@ -6,6 +6,7 @@ import { allowsBranchLayout } from "../../layouts/compose";
 import { isManagedMapPath, type Note } from "../../repository";
 import { clearOfTexts } from "../../map-layout-text";
 import { addAnalysisTree } from "../../core/analysis-commit-here";
+import { inertCode } from "../../core/inert-code";
 import { bookTreeNodes, bookTreeRelations, planBookTree } from "../../core/book-tree";
 import { bookTreeOverText } from "./book-pipeline-start-modal";
 import type VisualAgentMapPlugin from "../../main";
@@ -86,9 +87,11 @@ export class BookTreeBuild {
             const notes: MapNode[] = [];
             for (const card of cards)
               notes.push(
-                await this.host.plugin().repo.createNote(card.title, model, before, this.host.path(), "workspace", {
-                  nodeId: card.id
-                })
+                await this.host
+                  .plugin()
+                  .repo.createNote(inertCode(card.title), model, before, this.host.path(), "workspace", {
+                    nodeId: card.id
+                  })
               );
             copies.push(...bookTreeNodes(plan, notes));
             relations.push(...bookTreeRelations(plan));

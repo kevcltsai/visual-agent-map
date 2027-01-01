@@ -616,7 +616,11 @@ export class MapWrite {
       },
       redo: async (scope?: Repository) => {
         await unchangedSince(scope ?? this.plugin.repo, before);
-        await (scope ?? this.plugin.repo).updateNote(node.path, { ...patch, tagNames: after.tagNames });
+        await (scope ?? this.plugin.repo).updateNote(
+          node.path,
+          { ...patch, tagNames: after.tagNames },
+          { byAi: !!rejectAiCard }
+        );
         await file?.redo(scope);
       },
       onBookSave: "keep"

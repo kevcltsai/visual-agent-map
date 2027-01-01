@@ -2,6 +2,7 @@ import type { ModelChoice } from "../../ai/model-resolution";
 import { untilAborted } from "../../core/abort";
 import { trustLevel } from "../../core/card-trust";
 import { neutralizeText } from "../../core/book-pipeline/note-sections";
+import { inertChange } from "../../core/inert-code";
 import {
   askedKey,
   checkedAs,
@@ -743,9 +744,9 @@ export class NoteChecks {
       const chosen = check.items.filter(item => wanted.has(item.id));
       const next = pressed(textsOf(saved), chosen, action, check.language);
       if (next) {
-        const after = plainContent(before, next.detail);
-        answer = await this.host.plain().write(card.path, before, after);
-        if (answer === "written") {
+        const after = inertChange(before, plainContent(before, next.detail));
+        answer = after === undefined ? "edited" : await this.host.plain().write(card.path, before, after);
+        if (answer === "written" && after !== undefined) {
           how.recordPlain?.(card.path, before, after);
           check.items = check.items.map(item => (wanted.has(item.id) ? { ...item, done: doneBy(action) } : item));
           check.texts = next;

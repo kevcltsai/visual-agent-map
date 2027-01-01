@@ -16,11 +16,11 @@ import { isBookRoot, type MapDocument, type MapNode } from "../../map-model";
 import type { Note, NotePatch } from "../../repository";
 import type { ModelChoice } from "../../ai/model-resolution";
 import type { ChatReplyStep } from "./merge-drafts";
+import { IDLE_CHECK_MS, CardsProgress } from "./cards-progress";
 import type { Action, MapSession } from "./session/map-session";
 
 /** A reply that makes fewer cards than this is a small change, not a map: it costs no second call. */
 export const CONCLUDE_MIN_NEW = 5;
-export const IDLE_CHECK_MS = 500;
 
 /** A card before and after its points were written. */
 export interface PointsChange {
@@ -60,6 +60,8 @@ export interface ParentConclusionsHost {
   drawnOnce(work: () => Promise<void>): Promise<void>;
   /** A run started or ended: the bar with its Stop comes or goes. */
   runningChanged(): void;
+  /** The run got further: the bar shows it at once. */
+  progressed(): void;
 }
 export interface ConcludeOptions {
   /** Only these cards; absent: every card of the map that has cards below it. */
@@ -88,6 +90,8 @@ export interface ConcludeResult {
  */
 export class ParentConclusions {
   private running: AbortController | null = null;
+  /** How far the run is that goes on now, or the last one. */
+  progress: CardsProgress | null = null;
   constructor(private readonly host: ParentConclusionsHost) {}
 
   get busy(): boolean {
@@ -112,6 +116,7 @@ export class ParentConclusions {
   private async start(options: ConcludeOptions, same: () => boolean): Promise<ConcludeResult> {
     const controller = new AbortController();
     this.running = controller;
+    const progress = (this.progress = new CardsProgress(() => this.host.progressed()));
     this.host.runningChanged();
     const alive = (): boolean => same() && !controller.signal.aborted;
     // The map was closed or another one opened: its answer would have nowhere to go, so the call ends too.
@@ -120,7 +125,7 @@ export class ParentConclusions {
     }, IDLE_CHECK_MS);
     const written = new Map<string, string>();
     try {
-      await this.write(options, controller.signal, alive, written);
+      await this.write(options, controller.signal, alive, written, progress);
       return { written: written.size, ...(alive() ? {} : { stopped: true as const }) };
     } catch (error) {
       return {
@@ -139,15 +144,22 @@ export class ParentConclusions {
     options: ConcludeOptions,
     signal: AbortSignal,
     alive: () => boolean,
-    written: Map<string, string>
+    written: Map<string, string>,
+    progress: CardsProgress
   ): Promise<void> {
     let left = await this.targets(options.only);
+    const total = left.length;
     const own: OwnStep = { entries: [], step: null };
     while (left.length && alive()) {
       const call = nextConclusionCall(left, written);
       const done = new Set([...call.targets, ...call.tooLong]);
       left = left.filter(target => !done.has(target));
-      if (!call.cards.length) continue;
+      // What the later calls hold depends on the answers, but not whether there are any.
+      if (done.size + left.length === total) progress.asks(total, left.length ? 2 : 1);
+      if (!call.cards.length) {
+        progress.finished(done.size);
+        continue;
+      }
       const reply = await runParentConclusions(
         this.host.aiCalls(),
         {
@@ -161,14 +173,15 @@ export class ParentConclusions {
         signal
       );
       const accepted = acceptedSentences(call, reply, written);
-      if (!accepted.size) continue;
       // A reply that is being made was asked about the old sentences: they stay until it is done. One may start while this waits for its
       // turn to write, so `save` looks again.
-      let saved = false;
-      while (alive() && !saved) {
-        if (this.host.chatBusy()) await new Promise(resolve => window.setTimeout(resolve, IDLE_CHECK_MS));
-        else saved = await this.save(call.targets, accepted, written, options, own, alive);
-      }
+      if (accepted.size)
+        await progress.afterChat(
+          () => this.host.chatBusy(),
+          alive,
+          async () => (await this.save(call.targets, accepted, written, options, own, alive)) || null
+        );
+      if (alive()) progress.finished(done.size);
     }
   }
 

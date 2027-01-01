@@ -63,7 +63,7 @@ export class BackgroundBars {
       });
     this.outlineAi.renderBar(parent);
     this.titleSuggest.renderBar(parent);
-    this.host.conclude().renderBar(parent);
+    this.host.conclude().renderBar(parent, this.researchStageClock);
     const merge = this.mergeFlow.mergeDrafts.tasks.get(this.path);
     if (merge) {
       const names = merge.sources.map(source => this.notes.get(source.id)?.title ?? source.path);

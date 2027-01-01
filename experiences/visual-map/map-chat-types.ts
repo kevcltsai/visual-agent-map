@@ -21,6 +21,7 @@ import type { ModelChoice } from "../../ai/model-resolution";
 import type { CardStage } from "./chat-live-stage";
 import type { ModelMenuSource } from "./model-menu";
 import type { NotesMissing } from "./chat-turn-state";
+import { quietWords } from "./cards-progress";
 
 /**
  * How much of each earlier round's reply a chain keeps in history. A chain has up to {@link MAP_CHAT_CHAIN_MAX_ROUNDS} rounds in one
@@ -156,13 +157,12 @@ export function coverWords(block: MapChatCovers): { head: string; more: { text: 
     ]
   };
 }
-/** After this long without a result the line says so: longer than any one step takes that goes well (an AI call is given up at 2 minutes). */
-export const COVER_QUIET_MS = 120_000;
 /** What a running search is doing and how long ago a step of it last brought something. Only a real result starts the seconds anew. */
 export function coverLiveWords({ step, searched, startedAt, movedAt }: MapChatCoverLive, now: number): string {
   if (!step) return t("ui.map_chat_covers_queued");
   const quiet = Math.max(0, now - (movedAt ?? startedAt));
-  if (quiet >= COVER_QUIET_MS) return t("ui.map_chat_covers_quiet_0", Math.floor(quiet / 60_000));
+  const silence = quietWords(quiet, true);
+  if (silence) return silence;
   const doing = t(`ui.map_chat_covers_step_${step}`);
   const seconds = Math.floor(quiet / 1000);
   return movedAt === null

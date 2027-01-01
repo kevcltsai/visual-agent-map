@@ -365,3 +365,14 @@ test('while it runs the map has a bar with Stop: pressed, the call ends, nothing
   assert.equal(aborted, true); assert.ok(drawn > 0, 'the map is drawn without it'); same(bars(h), []);
   assert.equal(await h.said('Beans'), TREE[1].summary); same(h.later, []); same(h.logs, []);
 });
+
+test('the bar says how many cards of how many are done, and keeps the line that changes every second from screen readers', async () => {
+  const h = await built({ reply: (_prompt, signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('stopped')))) });
+  await until(() => h.calls.length === 1);
+  const el = dom.element('div'); h.view.backgroundBars.renderBackgroundBars(el);
+  const line = dom.findAll(el, item => dom.hasCls(item, 'vam-run-progress'))[0];
+  h.view.conclude.sentences.stop(); await h.settled();
+  assert.ok(line, 'the bar has only its title and Stop');
+  assert.match(line.text, /^0 of 2 cards done\. Just started, \d+ s so far$/);
+  assert.equal(line.attrs['aria-hidden'], 'true');
+});

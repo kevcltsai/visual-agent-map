@@ -178,12 +178,8 @@ export class ResearchStageClock {
   private startTick(): void {
     if (this.researchTick === null) this.researchTick = window.setInterval(() => this.tickResearch(), 1000);
   }
-  /** One-second tick: rewrite only the elapsed texts, never the cards; stops when none is left on screen. */
-  private tickResearch(): void {
-    for (const [element, startedAt] of [...this.researchElapsed]) {
-      if (this.closed || !element.isConnected) this.researchElapsed.delete(element);
-      else element.setText(this.researchElapsedText(startedAt));
-    }
+  /** Brings the lines that change with time up to date now, without waiting for the second. */
+  tickTexts(): void {
     for (const [element, text] of [...this.timedTexts]) {
       if (this.closed || !element.isConnected) this.timedTexts.delete(element);
       else {
@@ -191,6 +187,14 @@ export class ResearchStageClock {
         if (next !== null && next !== element.textContent) element.setText(next);
       }
     }
+  }
+  /** One-second tick: rewrite only the elapsed texts, never the cards; stops when none is left on screen. */
+  private tickResearch(): void {
+    for (const [element, startedAt] of [...this.researchElapsed]) {
+      if (this.closed || !element.isConnected) this.researchElapsed.delete(element);
+      else element.setText(this.researchElapsedText(startedAt));
+    }
+    this.tickTexts();
     if (!this.researchElapsed.size && !this.timedTexts.size && this.researchTick !== null) {
       window.clearInterval(this.researchTick);
       this.researchTick = null;

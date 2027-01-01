@@ -1,0 +1,60 @@
+'use strict';
+// How far a run over many cards says it is (cards-progress.ts): the count, when the seconds start anew, and that waiting for the chat is
+// not called stuck. The bar itself on a real map: vam-ai-team research/2026-12-31-ai-progress/routes.
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { load } = require('./support.cjs');
+const { CardsProgress } = load('experiences/visual-map/cards-progress.ts');
+
+const after = (run, seconds) => run.words(Date.now() + seconds * 1000);
+
+test('reading, then the count; only a finished group starts the seconds anew', () => {
+  let drawn = 0;
+  const run = new CardsProgress(() => drawn++);
+  assert.equal(after(run, 130), 'Reading the cards, 130 s so far');
+  run.asks(60, 8);
+  assert.equal(after(run, 12), '0 of 60 cards done. Just started, 12 s so far');
+  run.startedAt -= 30_000;
+  run.finished(8);
+  assert.equal(after(run, 4), '8 of 60 cards done. Last progress 4 s ago');
+  run.finished(0);
+  assert.equal(after(run, 119), '8 of 60 cards done. Last progress 119 s ago');
+  assert.equal(after(run, 120), '8 of 60 cards done. Nothing for 2 min. It may be stuck.');
+  assert.equal(after(run, 185), '8 of 60 cards done. Nothing for 3 min. It may be stuck.');
+  assert.equal(drawn, 2);
+});
+
+test('one group only: a long silence is slow, not stuck', () => {
+  const run = new CardsProgress(() => {});
+  run.asks(6, 1);
+  assert.equal(after(run, 125), '0 of 6 cards done. Responding slowly, still waiting');
+});
+
+test('an answer that waits for the chat says so, however long; it is written when the chat is done', async () => {
+  const run = new CardsProgress(() => {});
+  run.asks(60, 8);
+  let busy = true, tries = 0;
+  // The chat begins again just before the first turn to write.
+  const saved = run.afterChat(() => busy, () => true, async () => (++tries === 1 ? null : 4));
+  assert.equal(after(run, 125), '0 of 60 cards done. Waiting for the AI chat to finish before writing to the cards');
+  busy = false;
+  assert.equal(await saved, 4);
+  assert.equal(tries, 2);
+  assert.match(after(run, 3), /Just started/);
+});
+
+test('a run that is stopped while it waits writes nothing', async () => {
+  const run = new CardsProgress(() => {});
+  let alive = true;
+  const saved = run.afterChat(() => true, () => alive, async () => assert.fail('written after Stop'));
+  alive = false;
+  assert.equal(await saved, null);
+});
+
+test('the seconds are rounded: cut off, one of them would stand for almost two on a line drawn once a second', () => {
+  const run = new CardsProgress(() => {});
+  run.asks(60, 8); run.finished(4);
+  const at = ms => Number(/(\d+) s ago/.exec(run.words(run.movedAt + ms))[1]);
+  assert.deepEqual([0, 400, 600, 1400, 1600].map(at), [0, 0, 1, 1, 2]);
+});

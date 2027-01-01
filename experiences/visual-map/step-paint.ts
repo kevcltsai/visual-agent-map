@@ -372,7 +372,8 @@ export class StepPaint {
     this.stop();
     if (replaced && this.itemsDrawn !== "[]") this.redrawItems();
     this.header();
-    this.keepingFocus([canvas.viewportEl ?? undefined], () => host.finish());
+    // Also what stands outside the map and lists its cards (the selection bar, the chips of the chat).
+    this.keepingFocus([canvas.viewportEl?.ownerDocument.body], () => host.finish());
     canvas.pace.followed(worked + performance.now() - from);
     this.release();
     if (again) canvas.renderForRun();

@@ -266,12 +266,22 @@ test('a step of a run leaves the keyboard where it is and waits while the user p
         await write('〔第三次〕'); canvas.renderForRun(); await wait(700);
         const typed = [label()?.value, document.activeElement === label(), view.map.canvasItems.find(item => item.id === 'frame').label];
         label().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); view.render(); await wait(250);
+        // In selection mode: a color picked with the keyboard, and a step of a run while the keyboard is on a button of the bar.
+        view.selection.toggleMultiSelect(); for (const id of ['leaf', 'open']) view.selection.setChecked(id, true); view.render(); await wait(250);
+        const bar = () => view.contentEl.querySelector('.vam-selection-bar'), on = () => document.activeElement?.closest('.vam-selection-bar') === bar() && (document.activeElement.dataset.cardAction ?? document.activeElement.className);
+        const bars = [bar()], picked = [];
+        bar().querySelector('[data-card-action="batch-color"]').click(); [...bar().querySelectorAll('.vam-style-popover button')].find(one => one !== document.activeElement).click(); await wait(900); bars.push(bar()); picked.push(on());
+        bar().querySelector('.vam-selection-more').focus(); await write('〔選取時〕'); canvas.renderForRun(); await wait(900); bars.push(bar()); picked.push(on());
+        view.toggleMapChat(); await wait(250); const chip = () => view.contentEl.querySelector('.vam-map-chat-selected-remove'), oldChip = chip(); oldChip.focus(); await write('〔對話開著時〕'); canvas.renderForRun(); await wait(900);
+        const chat = { replaced: chip() !== oldChip, kept: document.activeElement === chip() }; view.toggleMapChat(); await wait(250);
+        const chosen = { drawnAnew: new Set(bars).size, picked, chat };
+        view.selection.toggleMultiSelect(); view.render(); await wait(250);
         // A step that fails half way must not leave the map waiting for it for ever.
         const place = view.levels.hideCards; view.levels.hideCards = () => { view.levels.hideCards = place; throw new Error('〔壞掉〕'); };
         await write('〔第四次〕'); canvas.renderForRun(); await wait(700);
-        return { focus, held, after, typed, failed: !view.stepPaint.sweep && card().textContent.includes('〔第四次〕'), told: window.wrong.length };
+        return { focus, held, after, typed, chosen, failed: !view.stepPaint.sweep && card().textContent.includes('〔第四次〕'), told: window.wrong.length };
       })()`);
-      assert.deepEqual(seen, { focus: { replaced: true, kept: true }, held: true, after: true, typed: ['〔打到一半〕', true, '〔外框的名字〕'], failed: true, told: 1 });
+      assert.deepEqual(seen, { focus: { replaced: true, kept: true }, held: true, after: true, typed: ['〔打到一半〕', true, '〔外框的名字〕'], chosen: { drawnAnew: 3, picked: ['batch-color', 'vam-selection-more'], chat: { replaced: true, kept: true } }, failed: true, told: 1 });
     });
   } finally { fs.rmSync(directory, { recursive: true, force: true }); }
 });

@@ -7,17 +7,30 @@ const { readCover } = require('./support-screen-cover.cjs');
 
 const file = path.join(root, 'tests/screen-inventory.json'), CMSG = 'cmsg_019FpzVaC7q4FXLaoAXCBhwV1234';
 
+/** Runs in the page: what a card still shows of itself when the map is zoomed far out, apart from what is meant to stay (tests/steps-counter-zoom.cjs names it too). */
+function leftInOverview() {
+  const stays = '.vam-card-title, .vam-card-title-input, .vam-change-tag, .vam-proof-tag, .vam-depth-sheets, .vam-depth-shape, .vam-done-glow, :is(.is-selected, :focus-within) > :is(.vam-node-tools, .vam-card-edge)';
+  const views = [...document.querySelectorAll('.vam-viewport:not(.is-zoom-overview)')];
+  // What fades would still count as shown at this moment.
+  const still = document.head.appendChild(document.createElement('style')); still.textContent = '* { transition: none !important; }';
+  views.forEach(view => view.classList.add('is-zoom-overview'));
+  const left = [...document.querySelectorAll('.vam-viewport .vam-node > *:not(svg)')].filter(part => !part.matches(stays) && getComputedStyle(part).visibility === 'visible' && getComputedStyle(part).display !== 'none').map(part => part.className);
+  views.forEach(view => view.classList.remove('is-zoom-overview')); still.remove();
+  return left;
+}
+
 test('every screen still shows and offers what tests/screen-inventory.json says', { timeout: 180000 }, async t => {
   const chrome = findChrome();
   // In CI a skip would look like a pass, so there it fails.
   assert.ok(chrome || !process.env.CI, 'CI has no Chrome to look at the screens with');
   if (!chrome) return t.skip('no Chrome on this machine; CI has one');
   const { goneFrom, listScreens } = await import('../scripts/screens.mjs');
-  const was = JSON.parse(fs.readFileSync(file, 'utf8')), unknown = new Set();
-  const now = await listScreens({ chrome, look: async (page, screen) => { for (const bar of (await page.evaluate(`(${readCover})()`)).unknown) unknown.add(`${bar} (${screen})`); } });
+  const was = JSON.parse(fs.readFileSync(file, 'utf8')), unknown = new Set(), left = new Set();
+  const now = await listScreens({ chrome, look: async (page, screen) => { for (const bar of (await page.evaluate(`(${readCover})()`)).unknown) unknown.add(`${bar} (${screen})`); for (const part of await page.evaluate(`(${leftInOverview})()`)) left.add(`${part} (${screen})`); } });
   const lost = goneFrom(was, now), won = goneFrom(now, was);
   assert.ok(!lost.length && !won.length, `the screens changed. Read each line: did you mean to take that away? Then: node scripts/screens.mjs --update, and commit the file.\n${[...lost.map(line => `- ${line}`), ...won.map(line => `+ ${line}`)].join('\n')}`);
   assert.deepEqual([...unknown], [], 'these float over the cards and are not in floatingControlRects(), so what is placed on the map goes under them');
+  assert.deepEqual([...left], [], 'zoomed far out a card shows its title alone: name these in the overview rule in styles.css');
   // The picture is no real file in this vault, so only its words can be compared.
   const read = Object.entries(now).filter(([screen]) => now[screen.replace(/^閱讀：/, '匯出的網頁：')] && screen.startsWith('閱讀：')), less = read.flatMap(([screen, items]) => items.filter(item => /^內容：(?!.*（圖）$)/.test(item) && !now[screen.replace('閱讀：', '匯出的網頁：')].includes(item)).map(item => `${screen} | ${item}`));
   assert.equal(read.length, 3);

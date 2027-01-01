@@ -56,6 +56,17 @@ test('whatever a card is built with is either hidden in the overview or meant to
   for (const file of files)
     for (const [, name] of read(`experiences/visual-map/${file}`).matchAll(/\bbutton\(card,[\s\S]{0,200}?\.addClass\("(vam-[a-z-]+)"/g)) found.set(`.${name}`, file);
   assert.ok(found.has('.vam-card-error-report'));
+  // The cards of 「閱讀」 are made in levels/, each under a name of its own there. This one stands beside the cards.
+  const notOnCard = new Set(['.vam-level-small']);
+  const levels = fs.readdirSync(path.join(dir, 'levels')).filter(name => name.endsWith('.ts'));
+  for (const file of levels)
+    for (const [, made] of read(`experiences/visual-map/levels/${file}`).matchAll(/(?:\b(?:el|face|card)|faces\.get\(\w+\)[!?]?)\??\.create(?:Div|Span|El)\(([^;]{0,160})/g)) {
+      const first = made.match(/["`](vam-[a-z-]+)/);
+      if (first && !notOnCard.has(`.${first[1]}`)) found.set(`.${first[1]}`, `levels/${file}`);
+    }
+  // Its mark (drawTag), what runs on it (statusOf) and its picture (drawSmallPicture) get their name elsewhere.
+  for (const name of ['.vam-planned-tag', '.vam-level-status', '.vam-level-picture']) found.set(name, 'levels/');
+  for (const name of ['.vam-level-said', '.vam-level-more', '.vam-level-check', '.vam-planned-more']) assert.ok(found.has(name), name);
   for (const name of ['.vam-card-fade', '.vam-card-more', '.vam-card-cover']) found.set(name, 'card-face.ts / cover-layout.ts');
   assert.ok(found.size >= 20, `the parts are found: ${found.size}`);
   const unknown = [...found].filter(([name]) => !hidden.has(name) && !stays.has(name) && !elsewhere.has(name));

@@ -122,9 +122,13 @@ export class SelectionState {
   refreshBar(): void {
     const workspace = this.selectionBarEl?.parentElement;
     if (!this.selection.state.multiSelectMode || !this.selectionBarEl?.isConnected || !workspace) return;
+    // The keyboard may be on one of its buttons (after a color was picked, or while an AI run draws cards): it stays on that button.
+    const active = workspace.ownerDocument?.activeElement ?? null;
+    const held = this.selectionBarEl.contains(active) ? this.mapCanvas.describeMapFocus(active) : null;
     const bar = this.selectionBar.renderSelectionBar(workspace);
     this.selectionBarEl.replaceWith(bar);
     this.selectionBarEl = bar;
+    if (held) this.mapCanvas.restoreMapFocus(held);
   }
   /** The outline highlights the selected topic; with no selection it falls back to the opened note. */
   private syncOutlineActive(nextId: string | null): void {

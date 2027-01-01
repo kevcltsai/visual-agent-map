@@ -12,7 +12,7 @@ import type { MapDocument, MapNode } from "../../map-model";
 import type { PictureFetch } from "../../core/steps/book-pipeline/image-fit-check";
 import type { Note } from "../../repository";
 import { translate } from "../../i18n";
-import { createAssetRegistry, cleanShareMarkdown } from "./share-clean";
+import { createAssetRegistry, cleanShareMarkdown, registryByFile } from "./share-clean";
 import { mapTextsOf, translatePayload } from "./share-map-texts";
 import { anchorEmbeddedFiles, extractEmbedContent, isManagedShareEmbed, shareNoteMarkdown } from "./share-embeds";
 import { classifyShareTarget, markdownProtectedRanges, normalizeNewlines } from "./share-code";
@@ -723,7 +723,7 @@ export class ShareExporter {
       embedOf: target => embeds.get(target),
       attachmentOf: ref => this.registerFile(ref, fromPath),
       embedTitle: title => translate(this.config.language, "share.embed_title_0", title),
-      assets: this.registry
+      assets: registryByFile(this.registry, ref => this.locateFile(ref, fromPath)?.path)
     });
     const host = this.host().createDiv();
     const child = new Component();

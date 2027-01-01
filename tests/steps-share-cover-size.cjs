@@ -12,7 +12,7 @@ const createEl = () => {
   return canvas;
 };
 const COVER = '1024x768@0.75', FULL = '1600x1200@0.82', PREVIEW = '640x480@0.82';
-const FILES = ['Pics/p.png', 'Pics/q.png', 'Pics/small.png', 'Pics/two words.png'];
+const FILES = ['Pics/p.png', 'Pics/q.png', 'Pics/small.png', 'Pics/two words.png', 'Else/p.png'];
 class FileSystemAdapter { getBasePath() { return '/Users/me/Vault'; } }
 const sharing = load('experiences/sharing/share-exporter.ts', { obsidian: { ...obsidian, FileSystemAdapter, Component: class { load() {} unload() {} addChild() {} removeChild() {} } } }, { createEl }, { banner: { js: BROWSER } });
 const clean = load('experiences/sharing/share-clean.ts');
@@ -36,8 +36,8 @@ const exporting = ({ cards, items, embedded, everyTree, book, web }) => {
     ...(having('tones').size ? { tones: { texts: having('tones'), trees: [] } } : {})
   };
   const exporter = new sharing.ShareExporter(app, source, { vamVersion: '1', language: 'en', ...(web ? { fetchWebImage: async () => ({ status: 200, bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2]).buffer }) } : {}) });
-  exporter.renderOne = async (markdown, _titles, _ids, embeds) => {
-    const cleaned = clean.cleanShareMarkdown(markdown, { titleOf: () => undefined, embedOf: target => embeds.get(target), assets: exporter.registry });
+  exporter.renderOne = async (markdown, _titles, _ids, embeds, fromPath) => {
+    const cleaned = clean.cleanShareMarkdown(markdown, { titleOf: () => undefined, embedOf: target => embeds.get(target), assets: clean.registryByFile(exporter.registry, ref => exporter.locateFile(ref, fromPath)?.path) });
     const html = cleaned.markdown.replace(/!\[[^\]]*\]\((vam-asset:[^)]+|https:[^)]+)\)/g, '<img src="$1">');
     return { html, diagrams: [], diagramsUnsourced: 0, localRefs: 0, attachments: cleaned.attachments.map(item => item.name), files: [], mermaidUndrawn: 0, mermaidBlocked: 0 };
   };
@@ -45,7 +45,7 @@ const exporting = ({ cards, items, embedded, everyTree, book, web }) => {
     await exporter.ensureRendered(ticket, () => {});
     await exporter.ensureImages(ticket, () => {});
     const sizes = {};
-    for (const [name, data] of exporter.images) if (exporter.shownImages.has(name)) (sizes[exporter.resolveImageFile(name).path.slice(5)] ??= []).push(data?.split(',')[1]);
+    for (const [name, data] of exporter.images) if (exporter.shownImages.has(name)) (sizes[exporter.resolveImageFile(name).path.replace('Pics/', '')] ??= []).push(data?.split(',')[1]);
     return sizes;
   };
   return { exporter, build };
@@ -58,25 +58,26 @@ test('a picture that is only a cover is carried at 1024 px, one that is smaller 
   assert.deepEqual(sizes, { 'p.png': [COVER], 'small.png': ['800x600@0.75'], 'two words.png': [COVER] });
 });
 
-test('a picture a text shows keeps its size, also as the cover of the same card or of another one', async () => {
+test('a picture a text shows keeps its size and is carried once, also as the cover of the same card or of another one', async () => {
   const shown = {
     'own note': { a: { detail: 'x\n\n![[p.png]]', cover: P } },
     'own note, as a Markdown link': { a: { detail: 'x\n\n![](../Pics/p.png)', cover: P } },
     'another card': { a: { detail: 'x', cover: P }, b: { detail: '![[p.png]]' } },
+    'another card, by its path from there': { a: { detail: 'x', cover: P }, b: { detail: '![](../Pics/p.png)' } },
+    'two cards, each in its own way': { a: { detail: '![[p.png]]', cover: P }, b: { detail: '![](../Pics/p.png)' }, c: { detail: '![[Pics/p.png]]' } },
     'the preview': { a: { detail: 'x', preview: 'y\n\n![[p.png]]', cover: P } },
     'a tone tab': { a: { detail: 'x', cover: P, tones: { plain: { detail: 'z\n\n![[p.png]]' } } } }
   };
-  for (const [where, cards] of Object.entries(shown)) {
-    // A note that writes the name without its folder makes a second entry for the same file; both must be the size of before.
-    const sizes = await sizesOf({ cards });
-    assert.deepEqual([Object.keys(sizes), [...new Set(sizes['p.png'])]], [['p.png'], [FULL]], where);
-  }
-  const twoWords = await sizesOf({ cards: { a: { detail: 'x\n\n![](../Pics/two%20words.png)', cover: 'Pics/two words.png' } } });
-  assert.ok(twoWords['two words.png'].every(size => size === FULL), 'a name written another way is the same picture');
+  for (const [where, cards] of Object.entries(shown)) assert.deepEqual(await sizesOf({ cards }), { 'p.png': [FULL] }, where);
+  assert.deepEqual(await sizesOf({ cards: { a: { detail: 'x\n\n![](../Pics/two%20words.png)', cover: 'Pics/two words.png' } } }), { 'two words.png': [FULL] }, 'a name written another way is the same picture');
   const embedded = await sizesOf({ embedded: 'In it\n\n![[p.png]]', cards: { a: { detail: 'x', cover: P }, b: { detail: '![[e.md]]' } } });
   assert.deepEqual(embedded, { 'p.png': [FULL] }, 'an embedded note');
   const own = await sizesOf({ embedded: 'In it\n\n![[p.png]]', cards: { a: { detail: '![[e.md]]', cover: P } } });
   assert.deepEqual(own, { 'p.png': [FULL] }, 'a note embedded in the card with that cover');
+});
+
+test('two pictures with one name in two folders stay two', async () => {
+  assert.deepEqual(await sizesOf({ cards: { a: { detail: '![[Pics/p.png]]' }, b: { detail: '![[Else/p.png]]' }, c: { cover: 'Else/p.png' } } }), { 'p.png': [FULL], 'Else/p.png': [FULL] });
 });
 
 test('a picture a note only names, in code, a comment or plain words, is still only a cover', async () => {
@@ -107,11 +108,11 @@ test('a book keeps every picture; in the whole of a map with several trees its c
 
 test('leaving a picture out of a note, or taking it back, sizes the cover again', async () => {
   const { exporter, build } = exporting({ cards: { a: { detail: 'x', cover: P }, b: { detail: 'y\n\n![[p.png]]\n來源：x.example' } } });
-  assert.deepEqual([...new Set((await build())['p.png'])], [FULL]);
+  assert.deepEqual(await build(), { 'p.png': [FULL] });
   exporter.dropFigures(new Map([['b', new Set([0])]]));
-  assert.deepEqual([...new Set((await build())['p.png'])], [COVER]);
+  assert.deepEqual(await build(), { 'p.png': [COVER] });
   exporter.dropFigures(new Map());
-  assert.deepEqual([...new Set((await build())['p.png'])], [FULL]);
+  assert.deepEqual(await build(), { 'p.png': [FULL] });
 });
 
 test('a web picture keeps 1600 px and quality 0.82', async () => {

@@ -295,7 +295,9 @@ test('progress: the cards read show 校對中, the button counts, and a proofrea
   const later = dom.element('div');
   h.view.researchBar.renderResearchAllButton(later);
   assert.equal(clock(later), ' · May be stuck');
-  assert.match(dom.find(later, item => item.cls?.includes('vam-research-all')).attrs?.title ?? dom.find(later, item => item.cls?.includes('vam-research-all')).title, /Stop · Nothing for 2 min\. It may be stuck\.$/);
+  const stuck = dom.find(later, item => item.cls?.includes('vam-research-all'));
+  // Obsidian's tooltip reads the aria-label.
+  for (const name of ['title', 'aria-label']) assert.match(stuck.getAttribute(name), /Stop · Nothing for 2 min\. It may be stuck\.$/);
   dom.find(bar, item => item.cls?.includes('vam-research-all')).click();
   release();
   await run;

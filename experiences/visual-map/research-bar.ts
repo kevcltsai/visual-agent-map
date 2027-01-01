@@ -104,11 +104,12 @@ export class ResearchBar {
     // Where the header is narrow these have their Stop nowhere else.
     if (proofing || (running && this.host.treeProof().levels.outlineProgress())) button.addClass("is-only-stop");
     if (proofing)
-      this.host
-        .owner()
-        .researchStageClock.showRun(button, proof?.clock, quiet =>
-          button.setAttr("title", quiet ? t("ui.aim_stage_with_elapsed_0_1", label, quiet) : label)
-        );
+      this.host.owner().researchStageClock.showRun(button, proof?.clock, quiet => {
+        const whole = quiet ? t("ui.aim_stage_with_elapsed_0_1", label, quiet) : label;
+        // Obsidian's own tooltip shows the aria-label.
+        if (button.getAttribute("aria-label") !== whole)
+          for (const name of ["title", "aria-label"]) button.setAttr(name, whole);
+      });
     button.disabled = fixing;
     // The arrow beside it opens the research levels and switches, and 全部校對 (with the number of cards the user changed) where it applies.
     const more = this.host

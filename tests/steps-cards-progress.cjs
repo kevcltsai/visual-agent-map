@@ -51,3 +51,10 @@ test('a run that is stopped while it waits writes nothing', async () => {
   alive = false;
   assert.equal(await saved, null);
 });
+
+test('the seconds are rounded: cut off, one of them would stand for almost two on a line drawn once a second', () => {
+  const run = new CardsProgress(() => {});
+  run.asks(60, 8); run.finished(4);
+  const at = ms => Number(/(\d+) s ago/.exec(run.words(run.movedAt + ms))[1]);
+  assert.deepEqual([0, 400, 600, 1400, 1600].map(at), [0, 0, 1, 1, 2]);
+});

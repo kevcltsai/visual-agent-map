@@ -53,7 +53,7 @@ const screen = view => {
   for (const node of view.map.nodes) {
     const card = cards.createDiv('vam-node'), note = view.notes.get(node.id);
     view.cardMarks.paintTreeTag(card, node.id);
-    if (view.map.bookPipeline) view.cardBookFace.paintBookHeader(card, node, note, view.cardBookFace.bookCardOf(node, note));
+    if (view.map.bookPipeline) view.cardBookFace.paintBookHeader(card.createDiv('vam-node-header'), node, note, view.cardBookFace.bookCardOf(node, note));
     if (note.titleSuggestion) view.titleSuggest.paintTitleSuggestion(card, node, note, note.titleSuggestion);
   }
   return el;

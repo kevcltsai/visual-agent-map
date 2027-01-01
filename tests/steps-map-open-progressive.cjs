@@ -628,7 +628,7 @@ test('q2 (B1): lockWhileLoading disables card buttons', async () => {
   const { h, finish } = await loadingHarness();
   const { view } = h;
   const card = view.contentEl.createDiv('vam-node');
-  const button = card.createEl('button', { text: 'Rerun' });
+  const button = card.createDiv('vam-node-tools').createEl('button', { text: 'Rerun' });
   button.closest = () => null;
   view.noteLoading.lockWhileLoading();
   assert.equal(button.disabled, true);

@@ -1,6 +1,7 @@
 // A small DOM stand-in for modal tests: enough of Obsidian's element helpers to build, find and drive dialogs.
 // Listeners are kept as arrays and fired with `fire`, a select defaults to its first option, and `modalEl` contains
 // `contentEl` as in Obsidian.
+const { onCard } = require('./support-overview.cjs');
 function element(tag, options = {}) {
   const opts = typeof options === 'string' ? { cls: options } : options ?? {};
   const el = {
@@ -12,7 +13,7 @@ function element(tag, options = {}) {
     get value() { if (this._value !== undefined) return this._value; if (tag === 'select') { const first = this.children.find(c => c.tag === 'option'); return first ? (first.optionValue ?? first.value ?? '') : ''; } return this._initial ?? ''; },
     set value(next) { this._value = String(next); },
     _initial: opts.value ?? (tag === 'textarea' ? opts.text : undefined) ?? '',
-    child(name, value) { const c = element(name, value); c.parent = this; c.root = this.root; if (name === 'option') c.optionValue = typeof value === 'object' && value?.value !== undefined ? value.value : (value?.text ?? ''); this.children.push(c); return c; },
+    child(name, value) { const c = element(name, value); c.parent = this; c.root = this.root; if (name === 'option') c.optionValue = typeof value === 'object' && value?.value !== undefined ? value.value : (value?.text ?? ''); this.children.push(c); onCard(this, c); return c; },
     createDiv(value) { return this.child('div', value); },
     createEl(name, value) { return this.child(name, value); },
     createSpan(value) { return this.child('span', value); },
@@ -26,11 +27,11 @@ function element(tag, options = {}) {
     hasClass(name) { return this.classes.includes(name); },
     classList: { toggle(name, on) { const el2 = this._owner; on === undefined ? (el2.hasClass(name) ? el2.removeClass(name) : el2.addClass(name)) : el2.toggleClass(name, on); }, contains(name) { return this._owner.hasClass(name); }, add(name) { this._owner.addClass(name); }, remove(name) { this._owner.removeClass(name); } },
     contains(other) { return findAll(this, x => x === other).length > 0; },
-    appendChild(node) { node.parent = this; this.children.push(node); return node; },
+    appendChild(node) { node.parent = this; this.children.push(node); onCard(this, node); return node; },
     append(...nodes) { for (const node of nodes) { if (node.parent) node.parent.children = node.parent.children.filter(c => c !== node); this.appendChild(node); } },
-    insertBefore(node, ref) { if (node.parent) node.parent.children = node.parent.children.filter(c => c !== node); node.parent = this; const at = ref ? this.children.indexOf(ref) : -1; at < 0 ? this.children.push(node) : this.children.splice(at, 0, node); return node; },
-    prepend(node) { if (node.parent) node.parent.children = node.parent.children.filter(c => c !== node); node.parent = this; this.children.unshift(node); },
-    after(node) { if (!this.parent) return; if (node.parent) node.parent.children = node.parent.children.filter(c => c !== node); const at = this.parent.children.indexOf(this); node.parent = this.parent; this.parent.children.splice(at + 1, 0, node); },
+    insertBefore(node, ref) { if (node.parent) node.parent.children = node.parent.children.filter(c => c !== node); node.parent = this; const at = ref ? this.children.indexOf(ref) : -1; at < 0 ? this.children.push(node) : this.children.splice(at, 0, node); onCard(this, node); return node; },
+    prepend(node) { if (node.parent) node.parent.children = node.parent.children.filter(c => c !== node); node.parent = this; this.children.unshift(node); onCard(this, node); },
+    after(node) { if (!this.parent) return; if (node.parent) node.parent.children = node.parent.children.filter(c => c !== node); const at = this.parent.children.indexOf(this); node.parent = this.parent; this.parent.children.splice(at + 1, 0, node); onCard(this.parent, node); },
     empty() { this.children = []; }, replaceChildren(...next) { this.children = next; }, add(option) { this.children.push(option); },
     remove() { if (this.parent) this.parent.children = this.parent.children.filter(c => c !== this); },
     addEventListener(name, fn) { (this.listeners[name] ??= []).push(fn); },

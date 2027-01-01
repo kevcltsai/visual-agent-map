@@ -35,12 +35,7 @@ test('every rule that sizes something by the zoom has its element in the list th
 });
 
 test('whatever a card is built with is either hidden in the overview or meant to stay', () => {
-  const hide = rules.find(({ selector, body }) => /^\.vam-viewport\.is-zoom-overview \.vam-node > :is\(\.vam-node-header,/.test(selector) && /visibility:\s*hidden/.test(body));
-  assert.ok(hide, 'the rule that hides by name');
-  const hidden = classesOf(hide.selector);
-  const stays = new Set(['.vam-card-title', '.vam-card-title-input', '.vam-change-tag', '.vam-proof-tag', '.vam-depth-sheets', '.vam-depth-shape', '.vam-done-glow', '.vam-kind-shape']);
-  // Only in the window that sets a card's cover frame, which has no zoom.
-  const elsewhere = new Set(['.vam-card-frame-width']);
+  const { hidden, stays, elsewhere } = require('./support-overview.cjs');
   const dir = path.join(root, 'experiences/visual-map');
   // These build a card of their own (in the chat or the book panel), not one on the map.
   const other = /^(chat-plan-card|book-|cover-editor|growing-map)/;
@@ -65,12 +60,13 @@ test('whatever a card is built with is either hidden in the overview or meant to
       if (first && !notOnCard.has(`.${first[1]}`)) found.set(`.${first[1]}`, `levels/${file}`);
     }
   // Its mark (drawTag), what runs on it (statusOf) and its picture (drawSmallPicture) get their name elsewhere.
-  for (const name of ['.vam-planned-tag', '.vam-level-status', '.vam-level-picture']) found.set(name, 'levels/');
+  assert.match(read('experiences/visual-map/levels/level-face.ts'), /const cls = `\$\{tag\.look\} vam-level-tag`/, 'every mark, whatever it says, has this name too');
+  for (const name of ['.vam-level-tag', '.vam-level-status', '.vam-level-picture']) found.set(name, 'levels/');
   for (const name of ['.vam-level-said', '.vam-level-more', '.vam-level-check', '.vam-planned-more']) assert.ok(found.has(name), name);
   for (const name of ['.vam-card-fade', '.vam-card-more', '.vam-card-cover']) found.set(name, 'card-face.ts / cover-layout.ts');
   assert.ok(found.size >= 20, `the parts are found: ${found.size}`);
-  const unknown = [...found].filter(([name]) => !hidden.has(name) && !stays.has(name) && !elsewhere.has(name));
-  assert.deepEqual(unknown, [], 'name it in the overview rule in styles.css, or in `stays` here when it is to show in the overview');
+  const unknown = [...found].filter(([name]) => ![hidden, stays, elsewhere].some(names => names.has(name.slice(1))));
+  assert.deepEqual(unknown, [], 'name it in the overview rule in styles.css, or in `stays` in tests/support-overview.cjs when it is to show in the overview');
 });
 
 function element(card = null) {

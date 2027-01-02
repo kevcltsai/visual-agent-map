@@ -144,7 +144,7 @@ export class MapCamera {
       // Read before any style below is written: otherwise every card's style is worked out twice in one wheel step.
       // A big map does not stop the wheel for it: detail draws a card as normal zoom does (styles.css has no rule for it), so nothing
       // is done there, and for the overview the cards are held in showLook, before their look changes. No card changes its size.
-      this.boxesStay = this.underHand();
+      this.boxesStay = this.underHand() || (tier === "detail" && isBig(this.mapCanvas.cardEls));
       if (tier !== "normal" && was !== "overview" && was !== "detail" && !this.boxesStay)
         this.cardFit.holdDetailHeights(true);
     }

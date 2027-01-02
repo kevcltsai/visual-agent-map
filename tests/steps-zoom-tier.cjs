@@ -605,13 +605,11 @@ for (const map of CROWDED) {
   });
 }
 
-test('a big map opened zoomed in: its cards are held like those of a small map, so no pair is pushed that was not before; seen once, it holds none', async () => {
+test('a big map opened zoomed in: no card is held, and the same cards move as if all were held at whole pixels', async () => {
   for (const map of CROWDED) {
-    const { heldAtFirst, spaces, view } = await opened(map, 1.5);
-    assert.equal(heldAtFirst, map.n);
-    assert.ok(spaces.some(space => space < 0) && spaces.some(space => space >= map.gap - 0.5), `only what covers the next card by a whole pixel moves: ${spaces}`);
-    for (const card of view.mapCanvas.cardEls.values()) { card.style.height = ''; delete card.dataset.detailHold; }
-    view.cardFit.holdPainted();
-    assert.ok([...view.mapCanvas.cardEls.values()].every(card => !card.dataset.detailHold), 'drawn again in detail: nothing is held');
+    const got = await opened(map, 1.5), want = await opened({ ...map, tall: i => Math.round(map.tall(i)) }, 1.5);
+    assert.equal(got.heldAtFirst, 0, 'to hold them all would make the opening longer');
+    assert.ok(want.moved > 0 && want.moved < map.n - 1, 'control: a card that overlaps by a whole pixel makes the ones under it move, one that only touches does not');
+    assert.deepEqual(got.at, want.at);
   }
 });

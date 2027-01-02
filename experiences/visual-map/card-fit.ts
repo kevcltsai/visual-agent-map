@@ -280,9 +280,8 @@ export class CardFit {
   holdPainted(drawn = true): void {
     const { zoomTier, cardEls } = this.mapCanvas;
     if (this.noteLoading.noteLoad || this.mapCanvas.hiddenTab() || zoomTier === "normal") return;
-    // Detail draws a card as normal zoom does: on a big map nothing is held there (map-camera.ts), so nothing is held again. Not when
-    // the map is opened: its first look is the one that makes room, and it goes by the held heights like that of any other map.
-    if (zoomTier === "detail" && isBig(cardEls) && this.heights.looked) return;
+    // Detail draws a card as normal zoom does: on a big map nothing is held there (map-camera.ts), so nothing is held again.
+    if (zoomTier === "detail" && isBig(cardEls)) return;
     if (this.holdDetailHeights(false) && drawn) this.host.edgeLayer().drawEdges();
   }
   private cardsOf(ids: readonly string[]): HTMLElement[] {

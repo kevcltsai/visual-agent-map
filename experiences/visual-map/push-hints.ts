@@ -14,12 +14,13 @@ interface Drawn {
 /**
  * What the push needs from the screen (A9): each drawn card's box including its cover and other children, and each summary
  * bracket's reach beyond its cards, all in canvas units (screen size divided by zoom). A card or bracket that is not drawn
- * is left out, so the layout falls back to the stored size.
+ * is left out, so the layout falls back to the stored size. `whole`: a card's height in whole pixels, as it is seen and held.
  */
 export function pushHintsFor(
   map: Drawn,
   cardEls: Map<string, HTMLElement> | undefined,
-  summaryEls: Map<string, HTMLElement> | undefined
+  summaryEls: Map<string, HTMLElement> | undefined,
+  whole = false
 ): PushHints {
   const storedZoom = map.viewport?.zoom || 1;
   // The zoom the card is really drawn at: the stored one is behind while the zoom is still moving (a wheel, a step back from a zoom tier).
@@ -43,7 +44,7 @@ export function pushHintsFor(
     let left = own.left,
       top = own.top,
       right = own.right,
-      bottom = own.bottom;
+      bottom = whole ? own.top + card.offsetHeight * zoom : own.bottom;
     for (const part of Array.from(card.querySelectorAll<HTMLElement>(".vam-card-cover"))) {
       const rect = part.getBoundingClientRect();
       if (!rect.width || !rect.height) continue;

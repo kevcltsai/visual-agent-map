@@ -3,7 +3,9 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { fixture, load, obsidian, DEFAULT_SETTINGS } = require('./support.cjs');
 const { Repository } = load('repository.ts', { obsidian });
-const { finishInterruptedMoves } = load('core/interrupted-move.ts', { obsidian });
+const { relinkAtStartup } = load('experiences/visual-map/merged-card-relink.ts', { obsidian });
+/** What runs when Obsidian starts. */
+const start = repo => relinkAtStartup(repo, line => assert.fail(line), { backupBookNote: async () => {} });
 
 async function setup() {
   const { app, contents } = fixture('zh-TW');
@@ -14,14 +16,13 @@ async function setup() {
   await repo.rebuildDerivedData();
   return { app, contents, repo, path, root: path.slice(0, path.lastIndexOf('/')) };
 }
-const none = error => assert.fail(String(error));
 
 test('a folder renamed without its map being told: every card opens again and no user word is lost', async () => {
   const s = await setup(), next = s.root.replace(/圖$/, '新名');
   const note = (await s.repo.readMap(s.path)).nodes[1].path;
   s.contents.set(note, `${s.contents.get(note)}\n使用者寫的一句。\n`);
   await s.app.vault.rename(s.app.vault.getAbstractFileByPath(s.root), next);
-  await finishInterruptedMoves(s.repo, none);
+  await start(s.repo);
   const map = await s.repo.readMap(`${next}/Map.md`);
   for (const node of map.nodes) {
     assert.ok(node.path.startsWith(`${next}/Notes/`) && s.contents.has(node.path), node.path);
@@ -32,10 +33,10 @@ test('a folder renamed without its map being told: every card opens again and no
 
 test('a map whose notes are where it says, or whose old folder is still there, is left as it is', async () => {
   const s = await setup(), before = new Map(s.contents);
-  await finishInterruptedMoves(s.repo, none);
+  await start(s.repo);
   assert.deepEqual(new Map(s.contents), before);
   const map = await s.repo.readMap(s.path);
   s.contents.delete(map.nodes[0].path);
-  await finishInterruptedMoves(s.repo, none);
+  await start(s.repo);
   assert.equal((await s.repo.readMap(s.path)).nodes[0].path, map.nodes[0].path);
 });

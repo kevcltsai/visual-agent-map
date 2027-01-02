@@ -326,5 +326,5 @@ test('a stop between the backup and the write keeps the text', async () => {
 
 test('the module stands below the features: no obsidian, no view, no feature', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/ai-note-write.ts'), 'utf8');
-  assert.deepEqual([...source.matchAll(/^import (?!type).* from ["']([^"']+)["']/gm)].map(match => match[1]), ['../../core/ai-write-gate', '../../ai/note-writeback', '../../i18n']);
+  assert.deepEqual([...source.matchAll(/^import (?!type).* from ["']([^"']+)["']/gm)].map(match => match[1]), ['../../core/moved-paths', '../../core/ai-write-gate', '../../ai/note-writeback', '../../i18n']);
 });

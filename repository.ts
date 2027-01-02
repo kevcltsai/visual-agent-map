@@ -146,7 +146,7 @@ import { readOneOfMany } from "./core/read-ahead";
 import { citedPaths, notesLinkedToMaps, readMaps, unreadableFrontmatterMaps } from "./core/repository-note-lookups";
 import { splitFrontmatter } from "./core/link-rewrite";
 import { rewriteCopiedLinks } from "./core/copy-links";
-import { keepFrontmatterFormatting } from "./core/rename-link-guard";
+import { keepFrontmatterFormatting, LinkUpdateSetting } from "./core/rename-link-guard";
 import { RenameRepairWatch } from "./core/rename-repair";
 import type { OwnMoves, RenamePair } from "./core/rename-batch";
 import { alwaysFollowedMove, chainRebase, mentionsOldPath, rebasePathList } from "./core/rename-batch";
@@ -2076,20 +2076,12 @@ export class Repository {
     asRead: (path, text) => this.cards.joined(path, text)
   });
 
-  private alwaysUpdateSeen: boolean | undefined;
+  private readonly linkUpdates = new LinkUpdateSetting();
   private recentRenames: { pair: RenamePair; at: number }[] = [];
 
-  /**
-   * Obsidian may still write link positions it took before VAM's rewrite: always for "Just once", and for "Always update"
-   * when that choice was made in this very dialog (the setting turned true after VAM last saw it false).
-   */
+  /** See {@link LinkUpdateSetting.mayUpdate}. */
   obsidianMayUpdateLinks(): boolean {
-    const vault = this.app.vault as unknown as { getConfig?: (key: string) => unknown };
-    if (typeof vault.getConfig !== "function") return false;
-    const always = vault.getConfig("alwaysUpdateLinks") === true;
-    const chosenNow = always && this.alwaysUpdateSeen === false;
-    this.alwaysUpdateSeen = always;
-    return !always || chosenNow;
+    return this.linkUpdates.mayUpdate(this.app.vault as unknown as { getConfig?: (key: string) => unknown });
   }
 
   async replaceSourcePath(oldPath: string, newPath: string): Promise<void> {

@@ -35,3 +35,20 @@ export function keepFrontmatterFormatting(original: string, rewritten: string): 
   });
   return out.join("\n") + (trailing ? "\n" : "");
 }
+
+/** What Obsidian's "update links" setting was when VAM last looked. */
+export class LinkUpdateSetting {
+  private alwaysSeen: boolean | undefined;
+
+  /**
+   * Obsidian may still write link positions it took before VAM's rewrite: always for "Just once", and for "Always update"
+   * when that choice was made in this very dialog (the setting turned true after VAM last saw it false).
+   */
+  mayUpdate(vault: { getConfig?: (key: string) => unknown }): boolean {
+    if (typeof vault.getConfig !== "function") return false;
+    const always = vault.getConfig("alwaysUpdateLinks") === true;
+    const chosenNow = always && this.alwaysSeen === false;
+    this.alwaysSeen = always;
+    return !always || chosenNow;
+  }
+}

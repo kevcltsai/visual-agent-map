@@ -82,14 +82,16 @@ test('the notice stays until it is clicked away, names the model used now and wh
 });
 
 test('a notice that stays starts the whole column under the map header, and gives the place back when the last one is gone', () => {
-  let header = { height: 48, top: 78, bottom: 126.3, right: 1440 }; let left; const vars = {}, classes = new Set(); let held = [];
-  const ownerDocument = { querySelectorAll: () => [{ getBoundingClientRect: () => ({ height: 0 }) }, { getBoundingClientRect: () => header }] };
-  const column = { getBoundingClientRect: () => ({ top: 22, bottom: 89, left: 1144 }), style: { setProperty: (name, value) => { vars[name] = value; } }, addClass: cls => classes.add(cls), removeClass: cls => classes.delete(cls), hasClass: cls => classes.has(cls), querySelector: () => held[0] ?? null };
+  let header = { height: 48, top: 78, bottom: 126.3, left: 44, right: 1440 }; let left; const vars = {}, classes = new Set(); let held = [];
+  let runs; const place = box => ({ getBoundingClientRect: () => box, closest: () => ({ querySelector: () => (runs ? place(runs) : null) }) });
+  const ownerDocument = { querySelectorAll: selector => (/notices/.test(selector) ? (classes.size ? [column] : []) : [place({ height: 0 }), place(header)]) };
+  const column = { getBoundingClientRect: () => ({ top: 22, bottom: 89, left: 1144, right: 1440 }), ownerDocument, style: { setProperty: (name, value) => { vars[name] = value; } }, addClass: cls => classes.add(cls), removeClass: cls => classes.delete(cls), hasClass: cls => classes.has(cls), querySelector: () => held[0] ?? null };
   const Notice = class { constructor() { this.containerEl = { parentElement: column, ownerDocument, addClass: () => held.push(this) }; } };
   class MutationObserver { constructor(run) { left = run; } observe() {} disconnect() {} }
-  const { upgradeNotice, backgroundResultNotice } = require('./support-replay.cjs').load('ui/background-run.ts', { obsidian: { ...obsidian, Notice } }, { MutationObserver });
+  const { upgradeNotice, backgroundResultNotice, keepNoticesClear } = require('./support-replay.cjs').load('ui/background-run.ts', { obsidian: { ...obsidian, Notice } }, { MutationObserver });
   upgradeNotice('one'); backgroundResultNotice('done', undefined, 15000);
   assert.ok(classes.has('vam-notices-under-header')); assert.equal(vars['--vam-notice-top'], '127px');
+  runs = { height: 40, bottom: 167, left: 44, right: 1440 }; keepNoticesClear(ownerDocument); assert.equal(vars['--vam-notice-top'], '167px', 'below the line of the AI work and its keys');
   held.pop(); left(); assert.equal(classes.size, 1, 'one is still there');
   held.pop(); left(); assert.equal(classes.size, 0);
   header = { height: 48, top: 500, bottom: 548, right: 1440 }; upgradeNotice('map in the lower pane'); assert.equal(classes.size, 0, 'nothing covered, nothing moved');

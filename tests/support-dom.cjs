@@ -9,6 +9,7 @@ function element(tag, options = {}) {
     disabled: false, hidden: false, open: false, checked: false, style: { setProperty(name, value) { this[name] = value; }, removeProperty(name) { delete this[name]; } }, parent: null,
     get firstChild() { return this.children[0] ?? null; },
     get textContent() { return this.text; },
+    get parentElement() { return this.parent; },
     get classes() { return this.cls.split(/\s+/).filter(Boolean); },
     get value() { if (this._value !== undefined) return this._value; if (tag === 'select') { const first = this.children.find(c => c.tag === 'option'); return first ? (first.optionValue ?? first.value ?? '') : ''; } return this._initial ?? ''; },
     set value(next) { this._value = String(next); },
@@ -19,7 +20,7 @@ function element(tag, options = {}) {
     createSpan(value) { return this.child('span', value); },
     setCssProps(props) { for (const [name, value] of Object.entries(props)) this.style.setProperty(name, value); },
     setText(value) { this.text = String(value); }, setAttr(name, value) { this.attrs[name] = String(value); this[name] = String(value); },
-    getAttr(name) { return this.attrs[name]; }, getAttribute(name) { return this.attrs[name] ?? null; },
+    setAttribute(name, value) { this.setAttr(name, value); }, getAttr(name) { return this.attrs[name]; }, getAttribute(name) { return this.attrs[name] ?? null; },
     removeAttribute(name) { delete this.attrs[name]; delete this[name]; },
     addClass(...names) { for (const n of names) if (!this.classes.includes(n)) this.cls = `${this.cls} ${n}`.trim(); },
     removeClass(...names) { this.cls = this.classes.filter(n => !names.includes(n)).join(' '); },
@@ -41,7 +42,9 @@ function element(tag, options = {}) {
     hide() { this.hidden = true; }, show() { this.hidden = false; },
     focus() { lastFocused = this; this.focused = true; if (this.root) this.root.activeElement = this; }, select() {}, setSelectionRange() {},
     querySelector(selector) { return findAll(this, matcher(selector))[0] ?? null; },
-    querySelectorAll(selector) { return findAll(this, matcher(selector)); }
+    querySelectorAll(selector) { return findAll(this, matcher(selector)); },
+    matches(selector) { return matcher(selector)(this); },
+    closest(selector) { let at = this; while (at && !matcher(selector)(at)) at = at.parent; return at ?? null; }
   };
   el.classList._owner = el;
   return el;

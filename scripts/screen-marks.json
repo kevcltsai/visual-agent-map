@@ -296,6 +296,8 @@
     }
   ],
   "names": [
+    "ui.run_details",
+    "ui.book_stop",
     "ui.proof_join",
     "ui.canvas_boundary_default",
     "ui.run_left_quiet",
@@ -521,6 +523,8 @@
     "ui.note_check_why_gone_note"
   ],
   "facts": {
+    "ui.run_more_0": "how many other pieces of AI work are behind the line; each leaves with its own work",
+    "ui.run_waiting": "one of the others waits for the user: goes when that one is answered or given up",
     "ui.note_check_written_0": "the tooltip of the button that checks the cards just done; it goes with that line",
     "ui.level_points_more_0": "how many points of a card stand in its text and not beside it; a press on the card shows them all",
     "ui.deleted_notes_folder_0": "the name of a folder in the trash, not on the screen",

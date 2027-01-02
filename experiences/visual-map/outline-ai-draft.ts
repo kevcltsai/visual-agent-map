@@ -2,6 +2,7 @@ import { movedPaths } from "../../core/moved-paths";
 import { RunClock } from "./cards-progress";
 import { showRunTime } from "./run-line";
 import { backgroundResultNotice, renderBackgroundStatus } from "../../ui/background-run";
+import { runBox } from "./run-box";
 import type VisualAgentMapPlugin from "../../main";
 import { t, type ContentLanguage } from "../../i18n";
 import { Notice } from "obsidian";
@@ -290,7 +291,8 @@ export class OutlineAiDraft {
     const draft = this.task;
     if (!draft || !movedPaths.same(draft.mapPath, this.host.session.path)) return;
     const running = draft.state === "running";
-    const bar = renderBackgroundStatus(parent, {
+    const rank = running ? "runs" : draft.state === "stopped" ? "rests" : "waits";
+    const bar = renderBackgroundStatus(runBox(parent, "outline", rank), {
       title: t("ui.outline_ai_generate"),
       value: running
         ? t("ui.outline_ai_running")

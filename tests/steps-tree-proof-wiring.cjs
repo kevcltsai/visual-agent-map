@@ -284,7 +284,8 @@ test('progress: the cards read show 校對中, the button counts, and a proofrea
   const bar = dom.element('div');
   h.view.researchBar.renderResearchAllButton(bar);
   const label = dom.find(bar, item => item.cls?.includes('vam-research-all-label'));
-  assert.match(label.text, /^Proofreading \d+\/\d+ {2}Stop$/);
+  assert.match(label.text, /^Proofreading \d+\/\d+$/);
+  assert.equal(dom.texts(bar).filter(text => /Proofreading|^Stop$/.test(text)).at(-1), 'Stop', 'what the press does stands last');
   const card = dom.element('div');
   h.view.cardMarks.paintTreeTag(card, h.cost.id);
   assert.equal(dom.find(card, item => item.cls?.includes('vam-proof-tag')), undefined, 'nothing to do about it: no tag');
@@ -297,7 +298,7 @@ test('progress: the cards read show 校對中, the button counts, and a proofrea
   assert.equal(clock(later), ' · May be stuck');
   const stuck = dom.find(later, item => item.cls?.includes('vam-research-all'));
   // Obsidian's tooltip reads the aria-label.
-  for (const name of ['title', 'aria-label']) assert.match(stuck.getAttribute(name), /Stop · Nothing for 2 min\. It may be stuck\.$/);
+  for (const name of ['title', 'aria-label']) assert.match(stuck.getAttribute(name), /· Nothing for 2 min\. It may be stuck\.\s+Stop$/);
   dom.find(bar, item => item.cls?.includes('vam-research-all')).click();
   release();
   await run;

@@ -56,7 +56,8 @@ export function minutes(ms: number): string {
 export class CardsProgress {
   private readonly startedAt = Date.now();
   private movedAt: number | null = null;
-  private total = 0;
+  /** How many cards are asked; 0 while they are still being read. */
+  total = 0;
   private done = 0;
   /** The cards go to the AI in more than one group. */
   private groups = false;

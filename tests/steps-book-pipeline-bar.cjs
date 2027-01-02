@@ -201,7 +201,7 @@ test('bar: a map change shows the changed mode with the counts, three real butto
   const bar = dom.element('div');
   bundle.renderBookBar(bar, state, { stop: () => calls.push('stop'), resume() {}, addBudget() {}, confirmGate1() {}, mapChanged: { replan: () => calls.push('replan'), keep: () => calls.push('keep') } });
   assert.equal(one(bar, 'vam-book-map-changed').text, '心智圖變了：多 1 章、少 1 章');
-  const buttons = dom.findAll(bar, i => i.tag === 'button');
+  const buttons = dom.findAll(bar, i => i.tag === 'button' && !dom.hasCls(i, 'vam-run-toggle'));
   assert.equal(buttons.length, 3);
   assert.ok(one(bar, 'vam-book-map-replan') && one(bar, 'vam-book-map-keep') && one(bar, 'vam-book-stop'));
   assert.equal(JSON.stringify(dom.findAll(bar, () => true).map(i => [i.text, i.attrs ?? {}])).includes('node-secret'), false, 'no id in text or attributes');
@@ -546,7 +546,7 @@ test('P8c bar: the plan review has two buttons (go and stop) and one hint line; 
   bundle.renderBookBar(bar, state, { stop() {}, resume() {}, addBudget() {}, confirmGate1: () => calls.push('go') });
   assert.equal(bundle.bookTitleText(state), '圖文書：全書企劃好了，看方向對不對');
   const buttons = dom.findAll(bar, i => i.tag === 'button').map(i => i.text);
-  assert.deepEqual(buttons, ['方向對，開始寫', '停止']);
+  assert.deepEqual(buttons, ['方向對，開始寫', '停止', '細節']);
   one(bar, 'vam-book-confirm').click();
   assert.deepEqual(calls, ['go']);
   for (const cls of ['vam-book-open-plan', 'vam-book-back-to-plan']) assert.equal(one(bar, cls), undefined, cls + ' is gone');
@@ -562,6 +562,32 @@ test('P8c bar: the plan review has two buttons (go and stop) and one hint line; 
   assert.equal(planTrack.attrs['aria-valuemax'], String(state.model.denominator));
   assert.deepEqual(all(planTrack, 'vam-book-seg').map(seg => seg.cls), state.model.segments.plan ? ['vam-book-seg is-plan'] : [], 'nothing written or proofread yet');
   assert.ok(!/試跑|跳過/.test(texts(bar).join('|')), 'no trial buttons');
+});
+
+test('a book that waits for the user leaves the map in view: the way on stays on its line, the rest stands in the details, and the map keeps half of the pane', () => {
+  setUiLanguage('zh-TW');
+  const state = bundle.bookBarState(aiData({ phase: 'gate1', planReview: true, trial: ['a', 'b'] }), undefined, () => undefined);
+  const bar = dom.element('div');
+  bundle.renderBookBar(bar, state, { stop() {}, resume() {}, addBudget() {}, confirmGate1() {} });
+  const details = all(bar, 'vam-run-details');
+  assert.equal(details.length, 1, 'what is more than the line has one place of its own');
+  assert.ok(one(details[0], 'vam-book-plan-hint'), 'the sentence stands there');
+  assert.equal(one(details[0], 'vam-book-confirm'), undefined, 'the way on does not');
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../styles.css'), 'utf8');
+  assert.match(css, /^\.vam-workspace \{[^}]*min-height: 50%/m, 'whatever stands under the header, the map keeps half');
+});
+
+test('a long chapter title on the line can be cut by itself, the state around it stands apart, and the details have all of it', () => {
+  setUiLanguage('zh-TW');
+  const chapter = '種菜第一年要知道的每一件事'.repeat(6);
+  const state = { ...bundle.bookBarState(aiData({ phase: 'done' }), undefined, () => undefined), updating: chapter, book: '陽台種菜' };
+  const bar = dom.element('div');
+  bundle.renderBookBar(bar, state, { stop() {}, resume() {}, addBudget() {}, confirmGate1() {} });
+  const title = one(bar, 'vam-book-bar-title');
+  assert.equal(texts(title).join(''), bundle.bookTitleText(state), 'nothing of the title is lost');
+  assert.equal(one(title, 'vam-book-bar-chapter').text, chapter);
+  assert.equal(one(title, 'vam-book-bar-name').text, '陽台種菜');
+  assert.deepEqual(all(one(bar, 'vam-run-details'), 'vam-book-bar-full-name').map(item => item.text), ['陽台種菜', chapter]);
 });
 
 test('P8c bar: a finished book shows the chapters, what the AI fixed and the open issues, with a button to the closing page', () => {

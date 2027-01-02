@@ -367,7 +367,9 @@ export class BookBar {
     });
     // The plan review also shows which research cards each chapter was planned from (folded; read from the plan in the root note).
     if (state.mode === "gate1" && state.planReview) {
-      const sources = bar.createEl("details", { cls: "vam-book-plan-sources" });
+      const sources = (bar.querySelector<HTMLElement>(".vam-run-details") ?? bar).createEl("details", {
+        cls: "vam-book-plan-sources"
+      });
       sources.createEl("summary", { text: t("ui.book_plan_sources_title") });
       void this.fillPlanSources(sources.createDiv("vam-book-plan-sources-body"));
     }

@@ -75,6 +75,7 @@ export class MapFile {
     if (!session.map) return;
     if (!isManagedMapPath(host.plugin.settings, session.path)) {
       new Notice(t("ui.legacy_map_view_only"));
+      host.render(); // the title may already read the new name
       return;
     }
     const before = clone(session.map),

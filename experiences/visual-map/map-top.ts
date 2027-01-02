@@ -35,6 +35,9 @@ export function mapSwitcher(toolbar: HTMLElement, { map, edit, files, queue, fil
       if (!name || name === map?.title) edit.renderAfterRelease();
       else
         queue.enqueue(async () => {
+          // The new name at once, the notes behind it: on a big map writing them takes seconds. A failure draws the old one.
+          field.remove();
+          titleButton(switcher, map, name, files);
           try {
             await file.rename(name);
           } catch (error) {
@@ -44,19 +47,21 @@ export function mapSwitcher(toolbar: HTMLElement, { map, edit, files, queue, fil
         });
     });
     field.setAttr("size", String(Math.max(8, Math.min(40, [...field.value].length + 2))));
-  } else {
-    // The title ▾ is the one place to switch, rename, duplicate and delete maps.
-    const title = switcher.createEl("button", { cls: "vam-map-title-button" });
-    title.setAttr("aria-label", map ? t("ui.map_menu") : t("ui.switch_mind_map"));
-    title.setAttr("aria-haspopup", map ? "menu" : "dialog");
-    title.createSpan({ text: mapName, cls: "vam-map-title", attr: { dir: "auto" } });
-    setIcon(title.createSpan("vam-map-switcher-icon"), "chevron-down");
-    title.addEventListener("click", event => {
-      event.stopPropagation();
-      if (map) files.openMapTitleMenu(event);
-      else files.openMapSwitcher();
-    });
-  }
+  } else titleButton(switcher, map, mapName, files);
+}
+
+/** The title ▾ is the one place to switch, rename, duplicate and delete maps. */
+function titleButton(switcher: HTMLElement, map: MapDocument | null, mapName: string, files: MapFiles): void {
+  const title = switcher.createEl("button", { cls: "vam-map-title-button" });
+  title.setAttr("aria-label", map ? t("ui.map_menu") : t("ui.switch_mind_map"));
+  title.setAttr("aria-haspopup", map ? "menu" : "dialog");
+  title.createSpan({ text: mapName, cls: "vam-map-title", attr: { dir: "auto" } });
+  setIcon(title.createSpan("vam-map-switcher-icon"), "chevron-down");
+  title.addEventListener("click", event => {
+    event.stopPropagation();
+    if (map) files.openMapTitleMenu(event);
+    else files.openMapSwitcher();
+  });
 }
 
 /** What the line of a synthesis asks of the map's view. */

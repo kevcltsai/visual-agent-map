@@ -74,7 +74,6 @@ for (const kept of [false, true]) {
       assert.ok(!s.contents.get(note).includes(old), `${note} still names the old folder`);
       assert.ok(s.contents.get(note).includes(`[[${root(next)}/Notes/`), `${note} has the new path`);
     }
-    console.log('writes per note', format, JSON.stringify([...new Set(notes.map(n => s.writes.filter(p => p === n).length))]), 'modify?', !!s.app.vault.modify, 'adapter.write?', !!s.app.vault.adapter?.write);
     const before = new Map(s.contents);
     s.writes.length = 0;
     await s.repo.rebuildDerivedData({ roots: [root(next)] });

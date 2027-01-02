@@ -2284,7 +2284,8 @@ test('W2b: the synthesis and merge status bars show stage and seconds in hidden 
     empty() { this.kids = []; this.text = ''; } setText(v) { this.kids = []; this.text = v; } setAttr(k, v) { this.attrs[k] = v; }
     createEl(_tag, o = {}) { const e = new El(o.cls); e.text = o.text ?? ''; Object.assign(e.attrs, o.attr ?? {}); e.parent = this; this.kids.push(e); return e; }
     createSpan(o = {}) { return this.createEl('span', o); } createDiv(o = {}) { return this.createEl('div', typeof o === 'string' ? { cls: o } : o); }
-    addEventListener() {}
+    addEventListener() {} toggleClass(c, on) { on ? this.cls.add(c) : this.cls.delete(c); }
+    closest(sel) { for (let e = this; e; e = e.parent) if (e.cls.has(sel.slice(1))) return e; return null; }
     querySelector(sel) { const c = sel.slice(1); for (const k of this.kids) { if (k.cls.has(c)) return k; const d = k.querySelector(sel); if (d) return d; } return null; }
   }
   const walk = e => [e, ...e.kids.flatMap(walk)];
@@ -2297,13 +2298,14 @@ test('W2b: the synthesis and merge status bars show stage and seconds in hidden 
   const key = view.noteRecord.taskProgressKey('merge'); assert.equal(key, 'vam-task:merge:Map.md'); assert.ok(key.includes(':'), 'cannot collide with a Vault path');
   store.begin(key, 'x', Date.now()); view.researchPaint.onResearchProgress(key);
   assert.equal(renders, 1, 'a new entry redraws the bar once');
-  const parent = new El('root'); const bar = parent.createDiv({ cls: 'vam-aim-statusbar', attr: { 'aria-live': 'polite' } });
+  const parent = new El('root vam-run'); const bar = parent.createDiv({ cls: 'vam-aim-statusbar', attr: { 'aria-live': 'polite' } });
   view.researchStageClock.renderTaskProgress(bar, parent, key);
   const stage = bar.querySelector('.vam-research-stage'), elapsed = bar.querySelector('.vam-research-elapsed');
   assert.equal(stage.text, 'Waiting for the model'); assert.equal(stage.attrs['aria-hidden'], 'true'); assert.equal(elapsed.attrs['aria-hidden'], 'true');
   const preview = parent.querySelector('.vam-task-preview');
   assert.equal(preview.parent, parent, 'a sibling of the live bar'); assert.equal(walk(bar).includes(preview), false, 'not inside the live region');
   assert.equal(walk(preview).some(e => e.attrs['aria-live'] || e.attrs.role), false); assert.equal(preview.hidden, true);
+  assert.equal(parent.hasClass('has-details'), false, 'nothing to open yet: no key for it');
   store.stage(key, 'x', 'writing', Date.now()); view.researchPaint.onResearchProgress(key);
   assert.deepEqual(spoken, ['Merging: Waiting for the model', 'Merging: Writing'], 'the announcer speaks the stage');
   view.researchStageClock.renderTaskProgress(new El('bar'), new El('root'), key); // the redraw the stage change asked for
@@ -2313,6 +2315,7 @@ test('W2b: the synthesis and merge status bars show stage and seconds in hidden 
   store.end(key); store.begin(key, 'y', Date.now()); store.preview(key, 'y', { summary: '**raw** summary' }); view.researchStageClock.renderTaskProgress(bar, parent, key);
   const second = parent.kids.filter(k => k.cls.has('vam-task-preview')).at(-1);
   assert.equal(second.hidden, false); assert.equal(second.querySelector('.vam-card-preview-text').text, '**raw** summary', 'plain text, not rendered');
+  assert.equal(parent.hasClass('has-details'), true);
   store.preview(key, 'y', { summary: 'longer **raw** summary' }); view.researchStageClock.paintTaskPreview(key);
   assert.equal(second.querySelector('.vam-card-preview-text').text, 'longer **raw** summary'); assert.equal(second.hidden, false);
   store.end(key); view.researchStageClock.paintTaskPreview(key);

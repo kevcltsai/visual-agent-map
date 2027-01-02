@@ -214,6 +214,7 @@ export function settingsFromSaved(saved: Partial<Settings> | null, appLocale?: s
     deletedMaps: Array.isArray(saved?.deletedMaps) ? saved.deletedMaps.filter(item => typeof item === "string") : [],
     mapView: saved?.mapView === "all" ? "all" : "levels",
     readingLook: saved?.readingLook === "tabs" ? "tabs" : "page",
+    runDetailsOpen: saved?.runDetailsOpen === true,
     legendSeen: typeof saved?.legendSeen === "number" ? saved.legendSeen : 0,
     beginnerGuide: normalizeBeginnerGuide(saved?.beginnerGuide),
     ...(typeof saved?.reportedRecoveryFiles === "string" && saved.reportedRecoveryFiles

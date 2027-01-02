@@ -2,6 +2,7 @@ import { movedPaths } from "../../core/moved-paths";
 import { setIcon } from "obsidian";
 import { sanitizeGeneratedTitle } from "../../core/title-safety";
 import { t } from "../../i18n";
+import { runBox, runToggle } from "./run-box";
 import type VisualAgentMapPlugin from "../../main";
 import { type MapDocument } from "../../map-model";
 import { type CardRuns } from "./card-runs";
@@ -58,26 +59,31 @@ export function mapSwitcher(toolbar: HTMLElement, { map, edit, files, queue, fil
   }
 }
 
-export interface SynthesisLineParts {
-  view: Parameters<VisualAgentMapPlugin["topicRuns"]["synthesis"]["syntheses"]>[0];
+/** What the line of a synthesis asks of the map's view. */
+type SynthesisHost = Parameters<VisualAgentMapPlugin["topicRuns"]["synthesis"]["syntheses"]>[0] & {
   path: string;
   plugin: VisualAgentMapPlugin;
-  parts: UiParts;
-  runs: CardRuns;
-  dialog: SynthesisDialog;
-  clock: ResearchStageClock;
-  record: NoteWriteRecord;
-  selection: SelectionSynthesisRun;
-}
+  uiParts: UiParts;
+  cardRuns: CardRuns;
+  synthesisDialog: SynthesisDialog;
+  researchStageClock: ResearchStageClock;
+};
 /** The line of a synthesis under the header: it runs, waits for a choice, or failed. */
-export function synthesisLine(top: HTMLElement, at: SynthesisLineParts): void {
-  const { view, path, plugin, parts, runs, dialog, clock, record, selection } = at;
+export function synthesisLine(
+  top: HTMLElement,
+  view: SynthesisHost,
+  record: NoteWriteRecord,
+  selection: SelectionSynthesisRun
+): void {
+  const { path, plugin, uiParts: parts, cardRuns: runs, synthesisDialog: dialog } = view;
+  const { researchStageClock: clock } = view;
   const startingSelection = runs.startingTasks.get(dialog.selectionTaskKey());
   const selectionTask = plugin.topicRuns.synthesis.syntheses(view).selection;
   if (startingSelection && !(movedPaths.same(selectionTask?.mapPath, path) && selectionTask?.state === "running")) {
     // The dialog hid itself and the run has not produced its task yet: the bar still shows it and offers Stop.
-    const state = top.createDiv("vam-integration-progress");
+    const state = runBox(top, "synthesis", "runs").createDiv("vam-integration-progress vam-run-row");
     state.setAttr("aria-live", "polite");
+    state.createSpan({ cls: "vam-run-dot", attr: { "aria-hidden": "true" } });
     state.createSpan({ text: t("ui.integration_running") });
     parts.button(state, t("ui.stop_research"), () => runs.startingTasks.get(dialog.selectionTaskKey())?.abort());
   }
@@ -87,8 +93,14 @@ export function synthesisLine(top: HTMLElement, at: SynthesisLineParts): void {
     !(startingSelection && selectionTask.state !== "running")
   ) {
     const task = selectionTask,
-      state = top.createDiv("vam-integration-progress");
+      box = runBox(
+        top,
+        "synthesis",
+        task.state === "directions" || task.state === "failed" ? "waits" : task.state === "cancelled" ? "rests" : "runs"
+      ),
+      state = box.createDiv("vam-integration-progress vam-run-row");
     state.setAttr("aria-live", "polite");
+    state.createSpan({ cls: "vam-run-dot", attr: { "aria-hidden": "true" } });
     state.createSpan({
       text:
         task.state === "running"
@@ -102,9 +114,14 @@ export function synthesisLine(top: HTMLElement, at: SynthesisLineParts): void {
                 : t("ui.research_stopped_existing_content_was_preserved")
     });
     if (task.state === "running")
-      clock.renderTaskProgress(state, top, record.taskProgressKey("integration", task.mapPath));
+      clock.renderTaskProgress(
+        state,
+        box.createDiv("vam-run-details"),
+        record.taskProgressKey("integration", task.mapPath)
+      );
     if (task.state === "running")
       parts.button(state, t("ui.stop_research"), () => plugin.topicRuns.synthesis.stopSelection(view));
+    if (task.state === "running") runToggle(state);
     if (task.state === "directions")
       parts
         .button(state, t("ui.choose_synthesis_direction"), () => dialog.openSelectionSynthesis(task))

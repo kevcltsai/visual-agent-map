@@ -20,12 +20,7 @@ export function bookFootText(model: BookProgressModel): string {
 /** Planning and the trial end at a stop for the owner. */
 const FOR_YOU: readonly string[] = ["global", "plan", "chief", "trial"];
 /** The track in three colours (plan, writing, proofread lit lights) and, once known, the time left under it. The percentage is for screen readers only (owner 2026-12-23: the stage row says how far it is). */
-export function renderTrack(
-  bar: HTMLElement,
-  model: BookProgressModel,
-  /** Keeps the line true between two repaints: `text` is asked again as time passes. */
-  trackEta?: (element: HTMLElement, text: (seconds: number) => string) => void
-): void {
+export function renderTrack(bar: HTMLElement, model: BookProgressModel): void {
   const track = bar.createDiv("vam-book-track");
   const foot = bookFootText(model);
   // Every light lit while the run still ends: not a full bar either.
@@ -41,9 +36,17 @@ export function renderTrack(
     if (!count) continue;
     track.createSpan({ cls: `vam-book-seg is-${key}` }).style.width = `${(count / total) * 100}%`;
   }
+}
+/** About how long it still takes. */
+export function renderEta(
+  line: HTMLElement,
+  model: BookProgressModel,
+  /** Keeps the line true between two repaints: `text` is asked again as time passes. */
+  trackEta?: (element: HTMLElement, text: (seconds: number) => string) => void
+): void {
   if (model.etaSeconds === undefined) return;
   const text = (seconds: number): string => bookEtaText(seconds, FOR_YOU.includes(model.say.code));
-  const eta = bar.createDiv("vam-book-foot").createSpan({ cls: "vam-book-bar-eta", text: text(model.etaSeconds) });
+  const eta = line.createSpan({ cls: "vam-book-bar-eta", text: text(model.etaSeconds) });
   trackEta?.(eta, text);
 }
 

@@ -54,7 +54,7 @@ let globalWin = {};
 const chain = () => new Proxy(function () {}, { get: (_t, key) => (key === 'then' ? undefined : chain()), apply: () => chain() });
 
 async function harness() {
-  globalWin = { createFragment: dom.createFragment, CSS: { escape: v => v }, createSvg: tag => new El(new Doc(), tag), makeDiv: cls => new El(new Doc(), 'div', typeof cls === 'string' ? { cls } : cls) };
+  globalWin = { ResizeObserver: class { observe() {} disconnect() {} }, createFragment: dom.createFragment, CSS: { escape: v => v }, createSvg: tag => new El(new Doc(), tag), makeDiv: cls => new El(new Doc(), 'div', typeof cls === 'string' ? { cls } : cls) };
   const { repo, app } = fixture('en');
   const settings = { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' };
   repo.settings = settings; app.scope = { appScope: true };
@@ -156,6 +156,20 @@ test('P1 C1: paint runs its phases in this order (holds, empty, rebuild, restore
     'restoreChat', 'remountTopicChat', 'keepMapFocus', 'focusInlineName', 'focusInlineSummary',
     'syncStatusBarClearance', 'applyPresentationMarks', 'restoreSearch', 'lockWhileLoading', 'settleCardHeights'
   ]);
+});
+
+test('the lines of the AI work are put back as they were (how far they were scrolled) only once the map stands under them', async () => {
+  const h = await harness(), { runStack } = h.view, painted = runStack.painted.bind(runStack), under = [];
+  runStack.painted = () => { under.push(h.contentEl.children.some(item => item.classes.has('vam-workspace'))); painted(); };
+  h.view.render();
+  h.view.render();
+  assert.deepEqual(under, [true, true]);
+  // On a big or slow map a step of a run draws only the header again (step-paint.ts): the lines are new there too.
+  h.view.stepPaint.topEl = h.contentEl.add('div');
+  const before = h.view.paintCount;
+  h.view.redrawHeader();
+  assert.equal(h.view.paintCount, before, 'the map itself was not drawn again');
+  assert.deepEqual(under, [true, true, true]);
 });
 
 test('P1 C2: a focused leaf card is focused again as the NEW element (same data-node-id), restoringFocus true only during that focus', async () => {

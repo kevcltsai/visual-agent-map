@@ -1256,7 +1256,8 @@ integrationTest('focus mode: the view marks itself, the canvas shows one exit bu
   assert.match(source, /this\.contentEl\.toggleClass\("is-focus-mode", this\.branchFocusView\.focusMode && !!this\.map\)/);
   assert.match(source, /if \(this\.branchFocusView\.focusMode\)\s*this\.uiParts\s*\.iconButton\(canvas, "minimize-2", t\("ui\.exit_focus_mode"\), \(\) => this\.branchFocusView\.setFocusMode\(false\)\)/);
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
-  assert.match(css, /\.is-focus-mode \.vam-toolbar > :not\(\.vam-book-bar\), \.is-focus-mode \.vam-canvas-controls, \.is-focus-mode \.vam-map-chat-toggle \{ display: none; \}/, 'header and floating controls hide; a running book keeps its bar and Stop');
+  assert.match(css, /\.is-focus-mode \.vam-toolbar, \.is-focus-mode \.vam-canvas-controls, \.is-focus-mode \.vam-map-chat-toggle \{ display: none; \}/, 'header and floating controls hide');
+  assert.doesNotMatch(css, /\.is-focus-mode [^{}]*\.vam-run-stack/, 'a running book, like any AI work, keeps its line and Stop: it stands under the header, not in it');
 });
 integrationTest('UI wording: short research (subtopic research), not shallow research; the synthesis draft is reviewed (檢閱) everywhere', () => {
   const { translate } = load('i18n.ts');
@@ -4975,24 +4976,22 @@ integrationTest('B17 narrow header: under 560px the pane gets is-header-narrow a
   width = 0; fx.view.onResize(); assert.equal(fx.header.hasClass('is-header-narrow'), true, 'a hidden pane (width 0) keeps its state');
   width = 600; fx.view.onResize(); assert.equal(fx.header.hasClass('is-header-narrow'), false);
 });
-test('screen defects: the integration bar has its own bar look, and an overview title stays under the Stop button', () => {
+test('screen defects: an overview title stays under the Stop button', () => {
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
-  const bar = css.match(/\n\.vam-integration-progress \{([^}]*)\}/);
-  assert.ok(bar, 'a base rule for the integration bar');
-  for (const part of [/display: flex;/, /padding: 8px 14px;/, /border-left: 4px solid var\(--interactive-accent\);/, /background: var\(--background-secondary\);/]) assert.match(bar[1], part);
   const title = css.match(/\.vam-node\.has-run-stop > \.vam-card-title \{([^}]*)\}/);
   assert.ok(title, 'a card showing Stop moves its overview title down');
   assert.match(title[1], /top: calc\(\(var\(--vam-card-padding\) \+ 24px \+ 12px \* 0\.85 \/ var\(--vam-zoom, 1\)\)/); assert.match(title[1], /-webkit-line-clamp: 1;/);
   const view = fs.readFileSync(path.join(root, 'experiences/visual-map/view.ts'), 'utf8');
   assert.doesNotMatch(view, /task\.state === "directions"\s*\? t\("ui\.choose_synthesis_direction"\)/, 'the bar text must not repeat its own button label');
 });
-test('B17 styles: the narrow header hides all but title, data sources, undo and ⋯; the chat edge is 28px; a narrow status bar keeps one line and its Stop', () => {
+test('B17 styles: the narrow header hides all but title, data sources, undo and ⋯; the chat edge is 28px; a line of AI work keeps its Stop', () => {
   const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
   assert.match(css, /\.vam-view\.is-header-narrow \.vam-header-wide[^{]*\{ display: none; \}/);
   assert.match(css, /\.vam-map-chat\.is-rail \{ width: 28px;/); assert.match(css, /\.vam-map-chat\.is-overlay \+ \.vam-canvas \{ margin-left: 28px; \}/);
-  assert.match(css, /\.vam-view\.is-header-narrow \.vam-aim-statusbar, \.vam-view\.is-header-narrow \.vam-integration-progress \{[^}]*flex-wrap: nowrap;/);
-  assert.match(css, /\.vam-view\.is-header-narrow \.vam-aim-statusbar > span, \.vam-view\.is-header-narrow \.vam-integration-progress > span \{[^}]*text-overflow: ellipsis;/);
-  assert.match(css, /\.vam-view\.is-header-narrow \.vam-aim-statusbar > button, \.vam-view\.is-header-narrow \.vam-integration-progress > button \{[^}]*flex: none;/);
+  // Every line of AI work is one kind of row (run-stack.ts): it breaks between its parts, the work is cut with "…", a key is not.
+  assert.match(css, /\.vam-run-row \{[^}]*flex-wrap: wrap;/);
+  assert.match(css, /\.vam-run-work \{[^}]*text-overflow: ellipsis;/);
+  assert.match(css, /\.vam-run-row > button,[^{]*\{[^}]*flex: none;/);
   assert.doesNotMatch(css, /vam-multi-research-statusbar/, 'a research has no bar of its own: its count and Stop are in the header');
   const source = fs.readFileSync(path.join(root, 'experiences/visual-map/canvas-chrome.ts'), 'utf8');
   assert.match(source, /const CHAT_RAIL_WIDTH = 28;/);

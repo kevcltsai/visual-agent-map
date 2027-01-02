@@ -119,7 +119,9 @@ export function renderOneStop(
   bar: HTMLElement,
   { view, read, strike }: OneStopActions,
   actions: BookBarActions,
-  changes: BookStructureEditView | undefined
+  changes: BookStructureEditView | undefined,
+  /** The keys of the line above: the way on never scrolls away with the chapters. */
+  row: HTMLElement
 ): void {
   const box = bar.createDiv("vam-book-one");
   if (view.about) box.createEl("b", { cls: "vam-book-one-about", text: t("ui.book_one_about_0", view.about) });
@@ -154,7 +156,6 @@ export function renderOneStop(
   }
   const others = otherChanges(changes, view);
   if (others) renderStructureEdit(box, others, actions, t("ui.book_one_others_0", others.active));
-  const row = box.createDiv("vam-book-one-actions");
   const { first } = view;
   if (first) makeButton(row, t("ui.book_one_read"), "mod-cta vam-book-one-read", () => read(first));
   makeButton(row, t("ui.book_one_go"), `${first ? "" : "mod-cta "}vam-book-confirm`, actions.confirmGate1);

@@ -170,6 +170,6 @@ test('progress CSS (live 12-04): a passed gate (確認方向, 看試寫) lights 
   const gate = /\.vam-book-stage\.is-confirm, \.vam-book-stage\.is-review \{ --vam-book-light: ([^;]+); \}/.exec(css);
   assert.ok(gate, 'the gate cells set their light colour');
   assert.doesNotMatch(gate[1], /orange/, 'a passed gate is not orange');
-  assert.match(css, /\.vam-book-stage\[data-state="wait"\] \.vam-book-stage-dot, \.vam-book-stage\[data-state="warn"\] \.vam-book-stage-dot[^{]*\{ background: var\(--color-orange\)/);
+  assert.match(css, /\.vam-book-stage:is\(\[data-state="wait"\], \[data-state="warn"\]\) \.vam-book-stage-dot \{[^}]*background: color-mix\(in srgb, var\(--color-orange\)/);
   assert.match(css, /\.vam-book-stage\[data-state="on"\] \.vam-book-stage-dot[^{]*\{ background: var\(--vam-book-light\)/);
 });

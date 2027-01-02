@@ -1,4 +1,5 @@
 import { t } from "../../i18n";
+import { runBox, runToggle } from "./run-box";
 import { renderBackgroundStatus } from "../../ui/background-run";
 import { type ConcludeMap } from "./conclude-map";
 import { type MergeFlow } from "./merge-flow";
@@ -54,7 +55,7 @@ export class BackgroundBars {
   renderBackgroundBars(parent: HTMLElement): void {
     const proposals = this.reviewControl.treeProposalsOfMap().length;
     if (proposals && !this.reviewControl.treeProposalsClosed())
-      renderBackgroundStatus(parent, {
+      renderBackgroundStatus(runBox(parent, "proposals", "rests"), {
         title: t("ui.tree_proposals_bar_0", proposals),
         value: "",
         running: false,
@@ -67,7 +68,8 @@ export class BackgroundBars {
     const merge = this.mergeFlow.mergeDrafts.tasks.get(this.path);
     if (merge) {
       const names = merge.sources.map(source => this.notes.get(source.id)?.title ?? source.path);
-      renderBackgroundStatus(parent, {
+      const box = runBox(parent, "merge", "runs");
+      const row = renderBackgroundStatus(box, {
         title: t("ui.merge_bar_title"),
         value: names.join(t("ui.list_separator")),
         running: true,
@@ -78,12 +80,13 @@ export class BackgroundBars {
               detail: bar =>
                 this.researchStageClock.renderTaskProgress(
                   bar,
-                  parent,
+                  box.createDiv("vam-run-details"),
                   this.noteRecord.taskProgressKey("merge", merge.mapPath)
                 )
             }
           : {})
       });
+      runToggle(row);
     }
   }
 }

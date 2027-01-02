@@ -564,6 +564,19 @@ test('P8c bar: the plan review has two buttons (go and stop) and one hint line; 
   assert.ok(!/試跑|跳過/.test(texts(bar).join('|')), 'no trial buttons');
 });
 
+test('a book that waits for the user leaves the map in view: the way on stays on its line, the rest stands in the details, and the map keeps half of the pane', () => {
+  setUiLanguage('zh-TW');
+  const state = bundle.bookBarState(aiData({ phase: 'gate1', planReview: true, trial: ['a', 'b'] }), undefined, () => undefined);
+  const bar = dom.element('div');
+  bundle.renderBookBar(bar, state, { stop() {}, resume() {}, addBudget() {}, confirmGate1() {} });
+  const details = all(bar, 'vam-run-details');
+  assert.equal(details.length, 1, 'what is more than the line has one place of its own');
+  assert.ok(one(details[0], 'vam-book-plan-hint'), 'the sentence stands there');
+  assert.equal(one(details[0], 'vam-book-confirm'), undefined, 'the way on does not');
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../styles.css'), 'utf8');
+  assert.match(css, /^\.vam-workspace \{[^}]*min-height: 50%/m, 'whatever stands under the header, the map keeps half');
+});
+
 test('P8c bar: a finished book shows the chapters, what the AI fixed and the open issues, with a button to the closing page', () => {
   setUiLanguage('zh-TW');
   const data = aiData({ phase: 'done', aiProof: { a: slot({ done: true, fixed: 3, open: [{ problem: 'p', reason: 'r' }] }), b: slot({ done: true, fixed: 2 }) }, bookProof: slot({ done: true, fixed: 1, open: [{ problem: 'q', reason: 'r' }] }) });

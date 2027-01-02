@@ -599,7 +599,7 @@ test('owner install guard: only running work in the open Obsidian refuses; a wai
     assert.match(source('main.ts'), new RegExp(`^  (private |readonly |get )*${name}\\b`, 'm'), name);
   }
   for (const [file, name] of [['book-pipeline-run', 'drives'], ['book-note-jobs', 'notesJobs'], ['book-pipeline-notes-apply', 'jobs'], ['book-pipeline-refind-slot', 'jobs'], ['research-all', 'runs'], ['../markdown-context/annotations/controller', 'runs']])
-    assert.match(source(`experiences/visual-map/${file}.ts`), new RegExp(`private readonly ${name} = new (Map|Set)`), `${file}.${name}`);
+    assert.match(source(`experiences/visual-map/${file}.ts`), new RegExp(`private readonly ${name} = new (Path)?(Map|Set)`), `${file}.${name}`);
   // The probe reads the notes jobs through the run.
   assert.match(source('experiences/visual-map/book-pipeline-run.ts'), /^  get notesJobs\(\)/m);
   assert.match(source('experiences/visual-map/view.ts'), /(?:private )?readonly researchAllRuns = new /);

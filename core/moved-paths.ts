@@ -20,16 +20,20 @@ const below = (path: string, folder: string): string | null =>
 const eachPart = (key: string, change: (part: string) => string): string => key.replace(/[^:\n]+/g, change);
 
 /**
- * The address of a `[[link]]` or of a `](link)`, and a quoted text that is the path of a file (lists of paths as JSON). One group, so
- * that `split` keeps the addresses as every second part.
+ * The address of a `[[link]]` or of a `](link)`, a quoted text that is the path of a file (lists of paths as JSON), and a line of a
+ * list that is one (`source-notes`, with quotes only where YAML needs them). One group, so that `split` keeps the addresses as every
+ * second part.
  */
 const LINK_ADDRESS =
-  /((?<=\[\[)[^[\]|#\n\\]+|(?<=\]\(<)[^<>#\n]+|(?<=\]\()[^()<>#\s]+(?:\([^()\s]*\)[^()<>#\s]*)*|(?<=")[^"\\\n]+\.\w{1,5}(?="))/;
+  /((?<=\[\[)[^[\]|#\n\\]+|(?<=\]\(<)[^<>#\n]+|(?<=\]\()[^()<>#\s]+(?:\([^()\s]*\)[^()<>#\s]*)*|(?<=^[ \t]*- )["']?[^"'[\]\s][^"[\]\n\r]*\.\w{1,5}["']?(?=\r?$)|(?<=")[^"\\\n]+\.\w{1,5}(?="))/m;
+/** When VAM last wrote the note: it does so too when it gives the lists of paths in there their new folder. */
+const STAMP = /^(---\r?\n(?:(?!---).*\n)*?updated: )\d{4}-\d\d-\d\dT[\d:.]+Z(?=\r?\n)/;
 const plainAddress = (address: string): string => {
+  const plain = address.replace(/^(["'])(.*)\1$/, "$2");
   try {
-    return address.includes("%") ? decodeURIComponent(address) : address;
+    return plain.includes("%") ? decodeURIComponent(plain) : plain;
   } catch {
-    return address; // A % that is part of the name.
+    return plain; // A % that is part of the name.
   }
 };
 const withoutMd = (path: string): string => path.replace(/\.md$/i, "");
@@ -74,24 +78,27 @@ export class MovedPaths {
   }
   /**
    * Whether two texts are the same but for links into a folder that moved: renaming a map makes Obsidian rewrite those, in notes
-   * nobody changed a word of. Only the address of a link may differ, and only as far as the move explains it: the folder's old and
+   * nobody changed a word of. Only the address of a link or an item of a list of paths may differ (and the note's own stamp), and only as far as the move explains it: the folder's old and
    * new place, or (a setting of Obsidian) the whole path and the file's name alone. Any other letter that differs is the user's.
    */
   sameText(one: string, other: string): boolean {
     if (one === other) return true;
     if (!this.steps.length) return false;
-    const [a, b] = [one.split(LINK_ADDRESS), other.split(LINK_ADDRESS)];
+    const [a, b] = [one, other].map(text => text.replace(STAMP, "$1").split(LINK_ADDRESS));
     // Every second part is an address, what stands around them is the text.
     return (
       a.length === b.length &&
-      a.every((part, at) => part === b[at] || (at % 2 === 1 && this.sameAddress(part, b[at], a[at - 1].endsWith('"'))))
+      a.every(
+        (part, at) =>
+          part === b[at] || (at % 2 === 1 && this.sameAddress(part, b[at], !/\[\[$|\]\(<?$/.test(a[at - 1])))
+      )
     );
   }
-  private sameAddress(one: string, other: string, quoted: boolean): boolean {
+  private sameAddress(one: string, other: string, whole: boolean): boolean {
     const [a, b] = [plainAddress(one), plainAddress(other)];
     if (this.same(a, b)) return true;
     const [short, long] = a.length < b.length ? [a, b] : [b, a];
-    return !quoted && !short.includes("/") && this.touched(long) && withoutMd(long).endsWith(`/${withoutMd(short)}`);
+    return !whole && !short.includes("/") && this.touched(long) && withoutMd(long).endsWith(`/${withoutMd(short)}`);
   }
   /** Whether `path` lies in a folder that moved, at its old or its new place. */
   private touched(path: string): boolean {

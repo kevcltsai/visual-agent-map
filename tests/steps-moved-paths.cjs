@@ -40,6 +40,14 @@ test('sameText: links that Obsidian rewrote for the rename are no edit', () => {
     assert.equal(paths.sameText(JSON.stringify(['t', was]), JSON.stringify(['t', now])), true, `${now}, as JSON`);
   }
   assert.equal(paths.sameText(JSON.stringify(['Maps/My map (1)/Notes/A.md']), JSON.stringify(['Maps/New map (2)/Notes/A.md'])), true, 'a list of paths');
+  for (const [was, now, same] of [
+    ['source-notes:\n  - Maps/My map (1)/Notes/A.md\nstatus: idea', 'source-notes:\n  - Maps/New map (2)/Notes/A.md\nstatus: idea', true],
+    ['source-notes:\n  - Maps/My map (1)/Notes/A.md\nstatus: idea', 'source-notes:\n  - "Maps/New map (2)/Notes/A.md"\nstatus: idea', true],
+    ['source-notes:\n  - Maps/My map (1)/Notes/A.md\n', 'source-notes:\n  - A.md\n', false], ['- Maps/My map (1)/Notes/A.md', '- Maps/New map (2)/Notes/B.md', false],
+    ['---\nupdated: 2027-01-02T02:48:27.851Z\n---\nx', '---\nupdated: 2027-01-02T02:48:28.000Z\n---\nx', true],
+    ['---\nupdated: 2027-01-02T02:48:27.851Z\n---\nx', '---\nupdated: 2027-01-02T02:48:28.000Z\n---\ny', false],
+    ['---\na: b\n---\nupdated: 2027-01-02T02:48:27.851Z\n', '---\na: b\n---\nupdated: 2027-01-02T02:48:28.000Z\n', false]
+  ]) assert.equal(paths.sameText(was, now), same, now);
   assert.equal(after().sameText('[[Maps/My map (1)/Notes/A]]', '[[A]]'), false, 'nothing moved');
 });
 

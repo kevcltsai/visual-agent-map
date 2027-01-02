@@ -81,3 +81,20 @@ test('links from elsewhere and to the map follow too, and a repair cut off is fi
   assert.ok(own.includes(`[[${note.replace(s.root, next)}]] 和 [[${next}/Map|那張圖]]`), own);
   assert.ok(own.includes(`\`\`\`\n[[${note}]]\n\`\`\``), 'code stays as written');
 });
+
+test('a property link, both forms of a Markdown link and a canvas card follow too', async () => {
+  const s = await setup(), next = s.root.replace(/圖$/, '新名');
+  const note = (await s.repo.readMap(s.path)).nodes[0].path, stem = note.replace(/\.md$/, '');
+  const encoded = note.replace(/ /g, '%20');
+  await s.app.vault.create('屬性.md', `---\nrelated: "[[${stem}]]"\n---\n字\n`);
+  await s.app.vault.create('百分比.md', `看 [x](${encoded}#段)。\n`);
+  await s.app.vault.create('角括號.md', `看 [x](<${note}>)。\n`);
+  await s.app.vault.create('白板.canvas', JSON.stringify({ nodes: [{ id: 'a', type: 'file', file: note }], edges: [] }));
+  await s.app.vault.rename(s.app.vault.getAbstractFileByPath(s.root), next);
+  await start(s.repo);
+  const moved = note.replace(s.root, next);
+  assert.equal(s.contents.get('屬性.md'), `---\nrelated: "[[${moved.replace(/\.md$/, '')}]]"\n---\n字\n`);
+  assert.equal(s.contents.get('百分比.md'), `看 [x](${moved.replace(/ /g, '%20')}#段)。\n`);
+  assert.equal(s.contents.get('角括號.md'), `看 [x](<${moved}>)。\n`);
+  assert.equal(JSON.parse(s.contents.get('白板.canvas')).nodes[0].file, moved);
+});

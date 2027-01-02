@@ -180,3 +180,31 @@ export function rewriteLinkTargets(
   }
   return { text: out + text.slice(cursor), hits, unsupported };
 }
+
+/**
+ * `text` with every wikilink and Markdown link that names a moved file by its full old path pointed at the new one,
+ * frontmatter included. For a move that is already over, when Obsidian can no longer tell what the old link meant.
+ */
+export function repairMovedLinks(text: string, moves: ReadonlyMap<string, string>): string {
+  const resolve = (link: string): string | undefined =>
+    moves.has(link) ? link : moves.has(`${link}.md`) ? `${link}.md` : undefined;
+  const wiki = rewriteLinkTargets(text, resolve, moves).text,
+    code = codeRanges(wiki);
+  return wiki.replace(MARKDOWN_TARGET, (match: string, angled: string, bare: string, at: number) => {
+    const written = angled ?? bare;
+    const decoded = written.replace(/(%[0-9a-f]{2})+/gi, run => {
+      try {
+        return decodeURIComponent(run);
+      } catch {
+        return run;
+      }
+    });
+    const ref = linkPathOf(decoded),
+      path = resolve(ref);
+    if (path === undefined || code.some(([from, to]) => at >= from && at < to)) return match;
+    const to = moves.get(path) ?? path,
+      next = `${ref === path ? to : stripMd(to)}${decoded.slice(ref.length)}`;
+    const encoded = next.replace(/[ ()<>%]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+    return match.replace(written, () => (angled === undefined ? encoded : next));
+  });
+}

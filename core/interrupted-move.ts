@@ -2,7 +2,7 @@
 // the old one, and no card would open. Put right at the next start.
 import type { TFile } from "obsidian";
 import type { MapDocument } from "../map-model";
-import { rewriteLinkTargets, splitFrontmatter } from "./link-rewrite";
+import { repairMovedLinks } from "./link-rewrite";
 import { rebaseMapNotePaths } from "./repository-map-content";
 import { frontmatter } from "./repository-frontmatter";
 
@@ -11,7 +11,6 @@ interface Ports {
     vault: {
       getAbstractFileByPath(path: string): unknown;
       getFiles(): TFile[];
-      getMarkdownFiles(): TFile[];
       cachedRead(file: TFile): Promise<string>;
       process(file: TFile, change: (text: string) => string): Promise<string>;
     };
@@ -43,7 +42,7 @@ async function leftBehind(repo: Ports, mapPath: string, nodes: { id: string; pat
 }
 
 /**
- * The full-path links into the moved folder that the rename had not yet rewritten, in every note of the vault: to cards, to
+ * The full-path links into the moved folder that the rename had not yet rewritten, in every note and canvas of the vault: to cards, to
  * the map and to its pictures, from this map or from elsewhere. Every note is read, which only this repair does.
  */
 async function relink(repo: Ports, old: string, root: string): Promise<void> {
@@ -53,14 +52,17 @@ async function relink(repo: Ports, old: string, root: string): Promise<void> {
       .filter(file => file.path.startsWith(`${root}/`))
       .map(file => [`${old}${file.path.slice(root.length)}`, file.path])
   );
-  const resolve = (link: string): string | undefined =>
-    moves.has(link) ? link : moves.has(`${link}.md`) ? `${link}.md` : undefined;
-  for (const file of repo.app.vault.getMarkdownFiles()) {
-    if (!(await repo.app.vault.cachedRead(file)).includes(`${old}/`)) continue;
-    await repo.app.vault.process(file, text => {
-      const { head, body } = splitFrontmatter(text);
-      return head + rewriteLinkTargets(body, resolve, moves).text;
-    });
+  for (const file of repo.app.vault.getFiles()) {
+    if (file.extension !== "md" && file.extension !== "canvas") continue;
+    const repair =
+      file.extension === "md"
+        ? (text: string) => repairMovedLinks(text, moves)
+        : (text: string) =>
+            text.replace(/("file"\s*:\s*")([^"\\]+)"/g, (all: string, key: string, path: string) =>
+              moves.has(path) ? `${key}${moves.get(path)}"` : all
+            );
+    const before = await repo.app.vault.cachedRead(file);
+    if (repair(before) !== before) await repo.app.vault.process(file, repair);
   }
 }
 

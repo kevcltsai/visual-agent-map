@@ -60,3 +60,28 @@ test('moved: each way a name can come back', () => {
   const twice = after(['A', 'B'], ['A/Map.md', 'B/Map.md']); assert.equal(twice.steps.length, 1, 'told by the folder and by its file');
   const third = after(['A', 'B'], [null, 'A'], ['A', 'C'], [null, 'A']); assert.equal(third.same('A/n.md', 'C/n.md'), false, 'a third map under that name');
 });
+
+test('processRead: a whole new text made before the rename is saved with the new addresses; over an edit of the user nothing is followed', async () => {
+  const { processRead, movedPaths } = load('core/moved-paths.ts'); movedPaths.moved('Maps/Old (1)', 'Maps/New');
+  const was = 'Rent is 12, [[Maps/Old (1)/Notes/A|a]] [b](Maps/Old%20(1)/Notes/B.md) [[C]]', now = 'Rent is 12, [[Maps/New/Notes/A|a]] [b](Maps/New/Notes/B.md) [[C]]', change = text => text.replace('12', '15 (not Maps/Old (1)/Notes/A)');
+  const over = async (stands, make = change) => { let out; await processRead({ process: async (_file, run) => (out = run(stands)) }, {}, was, make); return out; };
+  assert.equal(await over(now), change(now), 'the links follow, the words of the AI stay');
+  assert.equal(await over(was), change(was), 'nothing was rewritten yet');
+  assert.equal(await over(now, text => text), now, 'a change that writes nothing leaves the new addresses');
+  const given = []; await over(now.replace('12', '13'), text => { given.push(text); return text; }); assert.deepEqual(given, [now.replace('12', '13')], 'an edit is shown to the check as it is');
+  // The same path where the rename did not touch it: in code, in a list the user typed, in words. Each stays letter for letter.
+  const link = '[[Maps/Old (1)/Notes/A]]', item = '- Maps/Old (1)/Notes/A.md', moved = text => text.replaceAll('Maps/Old (1)', 'Maps/New');
+  const note = (to, mine) => `---\nsource-notes:\n${to(item)}\nupdated: 2027-01-02T02:48:27.851Z\n---\n${to(link)}\n\n${mine}\n\nRent is 12.\n`;
+  const write = async (mine, make) => { const read = note(x => x, mine), stands = note(moved, mine), seen = []; let out; await processRead({ process: async (_file, run) => (out = run(stands)) }, {}, read, text => { seen.push(text); return text === read ? make(text) : text; }); return { out, stands, seen }; };
+  const more = text => text.replace('12', '15');
+  for (const mine of [`\`\`\`\n${link}\n\`\`\``, `~~~md\n${item}\n~~~`, `\`\`\`\`\n\`\`\`\n${link}\n\`\`\`\``, item, `  ${item}`, `As code: \`${link}\``, `> \`\`\`\n> ${link}\n> \`\`\``]) {
+    const { out, stands } = await write(mine, more);
+    assert.equal(out, more(stands), mine);
+    const quoted = await write(mine, text => text.replace(/Z\n---\n([\s\S]*)$/, (_all, body) => `Z\n---\nNew.\n\n> [!note]- Earlier text\n${body.split('\n').map(line => `> ${line}`).join('\n')}`));
+    assert.ok(quoted.out.includes(mine.split('\n').map(line => `> ${line}`).join('\n')) && quoted.out.includes(`> ${moved(link)}\n`), `${mine}, moved into a quote: ${quoted.out}`);
+  }
+  // A changed line with a path that stands in both ways: nobody can tell, so the note is left as it is and the check decides.
+  const unsure = await write(`\`\`\`\n${link}\n\`\`\``, text => text.replace(`\n${link}\n\nRent`, '').replace(`---\n${link}`, `---\nSee ${link}`));
+  assert.equal(unsure.out, unsure.stands); assert.equal(unsure.seen.length, 2);
+  movedPaths.forget();
+});

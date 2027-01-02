@@ -66,9 +66,10 @@
 ],
 "files": {
   "main.ts": {"writes": 3, "ai": true},
-  "repository.ts": {"writes": 45, "ai": true},
+  "repository.ts": {"writes": 43, "ai": true},
   "core/analysis-commit.ts": {"writes": 1, "ai": true},
   "core/book-pipeline/plan-edit.ts": {"writes": 2, "ai": true},
+  "core/moved-paths.ts": {"writes": 1, "ai": true},
   "core/own-check-record.ts": {"writes": 1, "whose": "the program: when the user checked a card"},
   "core/pending-notes.ts": {"writes": 1, "ai": true},
   "core/repository-folder-moves.ts": {"writes": 1, "whose": "the program: where the notes of a moved folder are"},

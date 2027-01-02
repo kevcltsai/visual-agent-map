@@ -353,35 +353,60 @@ test('the module stands below the features: no obsidian, no view, no feature', (
 });
 
 /** A card whose note names files of its own map in every way VAM and Obsidian give a new folder to: links, a picture, the cover, the lists of sources. */
-test('renamed while AI works, u10 a card that lists its sources is rewritten whole: what the rename changes in its note is no edit of the user, a line the user adds to a list is', () => withMoves(async () => {
-  for (const own of [false, true]) for (const name of ['New name', 'New, 2nd map (b)']) for (const typed of [null, ['source-notes:\n', 'source-notes:\n  - Notes/Mine.md\n'], [/updated: .*\n/, 'updated: mine\n'], ['12 a', '13 a'], ['|the cost]]', '|my cost]]'], ['Assets/p.png', 'Assets/q.png']]) {
-    if (own && typed?.[0] instanceof RegExp) continue; // That store keeps no stamp in the note.
-    const was = process.env.VAM_TEST_OWN_DATA; if (own) process.env.VAM_TEST_OWN_DATA = '1'; else delete process.env.VAM_TEST_OWN_DATA;
-    try {
-      const { repo, app, contents } = fixture('en'), Writer = load('experiences/visual-map/ai-note-write.ts', { obsidian }).AiNoteWriter;
-      const mapPath = await repo.createMap('Old name'), doc = await repo.readMap(mapPath), root = mapPath.replace(/\/Map\.md$/, ''), to = root.replace('Old name', name);
-      const source = await repo.createNote('Source', 'm', doc, mapPath, 'workspace', { summary: 'S.' });
-      const card = await repo.createNote('Cost', 'm', doc, mapPath, 'workspace', { summary: 'The cost.', detail: `Rent is 12 a day, [[${root}/Notes/Source|the cost]].\n\n![[${root}/Assets/p.png]]` });
-      await repo.updateMap(mapPath, map => { map.nodes.push(source, card); });
-      await repo.updateNote(card.path, { sourcePaths: [source.path], referencePaths: [source.path] });
-      contents.set(card.path, contents.get(card.path).replace('cssclasses:', `topic-cover: "[[${root}/Assets/p.png]]"\ncssclasses:`));
-      const read = await repo.readNote(card.path), started = contents.get(card.path), now = card.path.replace(root, to);
+test('renamed while AI works, u10 a card that lists its sources is rewritten whole: the new text is saved in the renamed map and its lists point there; a note the user changed is left as it is', () => withMoves(async () => {
+  const old = process.env.VAM_TEST_OWN_DATA;
+  const edits = { 'a source more': ['source-notes:\n', 'source-notes:\n  - Notes/Mine.md\n'], 'a source less': [/(source-notes:\n  - .*\n)  - .*\n/, '$1'], 'another source': [/(source-notes:\n  - .*)Source\.md/, '$1Mine.md'],
+    'a word': ['12 a', '13 a'], 'the words of a link': ['|the cost]]', '|my cost]]'], 'where a link goes': ['Notes/Source|', 'Notes/Cost|'], 'a picture': ['/Assets/p.png]]\n\nEnd', '/Assets/q.png]]\n\nEnd'], 'a field of their own': ['cssclasses:', 'mine: yes\ncssclasses:'], 'the time': [/updated: .*\n/, 'updated: mine\n'] };
+  // `when`: the map gets its new name before the AI answers, or while the note is being backed up. `typed`: what the user changes right after.
+  const run = async ({ own, name, when = 'asked', typed, other }) => {
+    if (own) process.env.VAM_TEST_OWN_DATA = '1'; else delete process.env.VAM_TEST_OWN_DATA;
+    const { repo, app, contents } = fixture('en'), Writer = load('experiences/visual-map/ai-note-write.ts', { obsidian }).AiNoteWriter, what = JSON.stringify({ own, name, when, typed, other });
+    const mapPath = await repo.createMap('Old name'), doc = await repo.readMap(mapPath), root = mapPath.replace(/\/Map\.md$/, ''), to = root.replace('Old name', name);
+    const make = (title, over = {}) => repo.createNote(title, 'm', doc, mapPath, 'workspace', { summary: 'S.', ...over });
+    const source = await make('Source'), second = await make('Second'), card = await make('Cost', { detail: `Rent is 12 a day, [[${root}/Notes/Source|the cost]].\n\n![[${root}/Assets/p.png]]\n\nEnd.` });
+    await repo.updateMap(mapPath, map => { map.nodes.push(source, second, card); });
+    await repo.updateNote(card.path, { sourcePaths: [source.path, second.path], referencePaths: [source.path] });
+    contents.set(card.path, contents.get(card.path).replace('cssclasses:', `topic-cover: "[[${root}/Assets/p.png]]"\ncssclasses:`));
+    const read = await repo.readNote(card.path), started = contents.get(card.path), now = card.path.replace(root, to);
+    let kept, stranger;
+    const rename = async () => {
       await app.vault.rename(app.vault.getAbstractFileByPath(root), to); process.vamMovedPaths?.moved(root, to);
       await new Promise(done => setTimeout(done, 2)); // The lists get a later stamp.
-      await repo.replaceSourcePaths([source.path, card.path, mapPath].map(at => [at, at.replace(root, to)]));
+      await repo.replaceSourcePaths([source, second, card, { path: mapPath }].map(({ path: at }) => [at, at.replace(root, to)]));
       contents.set(now, contents.get(now).split(`${root}/`).join(`${to}/`)); // Obsidian's own part: the links.
-      assert.ok(contents.get(now).includes(`source-notes:\n  - ${to}/Notes/Source.md\n`), contents.get(now));
-      if (typed) { const before = contents.get(now); contents.set(now, before.replace(...typed)); assert.notEqual(contents.get(now), before, `${typed[0]} is there`); }
-      const kept = contents.get(now), readRaw = async () => contents.get(now);
-      const out = await new Writer({ repository: () => repo, mutate: () => work => work(), clearOtherHistory() {} }).rewrite({
-        path: card.path, origin: 'view', read, version: item => JSON.stringify([item.title, item.summary, item.detail]), stopped: () => false, busy: () => false, written() {},
-        mode: 'fresh', signal: new AbortController().signal, hooks: { readRaw, backupNote: async () => ({ ok: true, path: 'Backups/Cost.md' }) }, unsure: null, inQueue: true, raw: { original: started, started },
-        text: () => ({ aiDetail: '### Core Insights\n\nRent is 15.', summary: 'New.', template: standardTemplate('en'), language: 'en' }), content: (_now, composed) => ({ patch: { detail: composed.detail, aiDetail: 'rewrite' } })
-      });
-      const what = `${name}, ${own ? 'own data, ' : ''}${typed?.[1] ?? 'nothing typed'}`;
-      assert.equal(out.answer, typed ? 'edited' : 'written', what);
-      if (typed) assert.equal(contents.get(now), kept, what); else assert.match(contents.get(now), /Rent is 15/, what);
-      assert.equal(contents.has(card.path), false, what);
-    } finally { if (was === undefined) delete process.env.VAM_TEST_OWN_DATA; else process.env.VAM_TEST_OWN_DATA = was; }
-  }
+      if (typed) { const before = contents.get(now); contents.set(now, before.replace(...edits[typed])); assert.notEqual(contents.get(now), before, `${what}: it is there to change`); }
+      kept = contents.get(now);
+      if (!other) return;
+      const again = await repo.createMap('Old name'), theirs = await repo.readMap(again);
+      assert.equal(again, mapPath, 'the new map stands where the old one was');
+      stranger = await repo.createNote('Cost', 'm', theirs, again, 'workspace', { summary: 'Another map.', detail: 'Another text.' });
+      assert.equal(stranger.path, card.path); stranger = contents.get(card.path);
+    };
+    if (when === 'asked') await rename();
+    const out = await new Writer({ repository: () => repo, mutate: () => work => work(), clearOtherHistory() {} }).rewrite({
+      path: card.path, origin: 'view', read, version: item => JSON.stringify([item.title, item.summary, item.detail]), stopped: () => false, busy: () => false, written() {},
+      mode: 'fresh', signal: new AbortController().signal, unsure: null, inQueue: true, raw: { original: started, started },
+      hooks: { readRaw: async at => contents.get(at) ?? contents.get(now), backupNote: async () => { if (when === 'backup') await rename(); return { ok: true, path: 'Backups/Cost.md' }; } },
+      text: () => ({ aiDetail: '### Core Insights\n\nRent is 15.', summary: 'New.', template: standardTemplate('en'), language: 'en' }), content: (_now, composed) => ({ patch: { detail: composed.detail, aiDetail: 'rewrite' } })
+    });
+    const after = contents.get(now);
+    if (other) { assert.equal(contents.get(card.path), stranger, what); return; }
+    assert.equal(contents.has(card.path), false, `${what}: nothing at the old place`);
+    if (typed) { assert.notEqual(out.answer, 'written', what); assert.equal(after, kept, what); return; }
+    assert.equal(out.answer, 'written', what);
+    assert.match(after, /Rent is 15/, what); const [fresh, earlier, none] = after.split('> [!note]- Earlier text'); assert.equal(none, undefined, what); assert.doesNotMatch(fresh, /Rent is 12/, what); assert.match(earlier, /^> Rent is 12 a day/m, what);
+    assert.ok(after.includes(`source-notes:\n  - ${to}/Notes/Source.md\n  - ${to}/Notes/Second.md\n`), `${what}\n${after}`.replaceAll('"', ''));
+    assert.ok(after.includes(`reference-materials:\n  - ${to}/Notes/Source.md\n`), `${what}\n${after}`);
+    assert.equal(after.includes(`${root}/`), false, `${what}: the old folder is named nowhere\n${after}`);
+  };
+  try {
+    for (const own of [false, true]) {
+      for (const when of ['asked', 'backup']) {
+        for (const name of ['New name', 'New, 2nd map (b)']) await run({ own, name, when });
+        await run({ own, name: 'New name', when, typed: 'a word' });
+        await run({ own, name: 'New name', when, other: true });
+      }
+      for (const typed of Object.keys(edits)) if (!own || typed !== 'the time') await run({ own, name: 'New name', typed }); // The own store keeps no time in the note.
+    }
+  } finally { if (old === undefined) delete process.env.VAM_TEST_OWN_DATA; else process.env.VAM_TEST_OWN_DATA = old; }
 }));

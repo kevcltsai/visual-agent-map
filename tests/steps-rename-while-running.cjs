@@ -71,21 +71,48 @@ test('renamed while AI works, u9 cards that failed: they can still be tried agai
   const { nodes } = h.view.map; h.view.map.nodes = nodes.map(node => ({ ...node, path: node.path.replace(RENAMED, 'Agent Workspace/Topics/map-z') })); assert.deepEqual(failed(), [], 'another map');
 }));
 
-test('renamed while AI works, u11 a card is read just as its folder moves: it is read where it is now; a file that is gone still fails', () => withMoves(async () => {
-  const { app, repo, contents } = fixture('en'), mapPath = await repo.createMap('Old'), root = mapPath.replace(/\/Map\.md$/, ''), to = root.replace(/Old$/, 'New');
-  const { read } = app.vault, missing = () => Object.assign(new Error('ENOENT: no such file or directory'), { code: 'ENOENT' });
+test('renamed while AI works, u11 a card that was just made is read back just as its folder moves: it is read where it is now; a card that is gone fails soon', () => withMoves(async () => {
+  const missing = () => Object.assign(new Error('ENOENT: no such file or directory'), { code: 'ENOENT' }), own = process.env.VAM_TEST_OWN_DATA;
+  const move = async (app, from, to) => { await app.vault.rename(app.vault.getAbstractFileByPath(from), to); process.vamMovedPaths?.moved(from, to); };
+  try {
+    for (const store of ['', '1']) for (const moved of ['before', 'after', 'deleted', 'deleted, another map moves']) {
+      if (store) process.env.VAM_TEST_OWN_DATA = store; else delete process.env.VAM_TEST_OWN_DATA;
+      const { app, repo, contents, files } = fixture('en'), what = `${store ? 'own data' : 'in the note'}, ${moved}`, gone = moved.startsWith('deleted');
+      const make = async (name, detail) => { const at = await repo.createMap(name), doc = await repo.readMap(at); return { doc, root: at.replace(/\/Map\.md$/, ''), card: await repo.createNote('Cost', 'm', doc, at, 'workspace', { summary: `Of ${name}.`, detail }) }; };
+      const { doc, root, card } = await make('Old', 'Rent is 12 a day.'), other = await make('Other', 'Another text.'), to = root.replace(/Old$/, 'New'), { read } = app.vault;
+      let first = true;
+      app.vault.read = async (...args) => {
+        if (args[0].path !== card.path || !(first || gone)) return read(...args);
+        const again = !first; first = false;
+        if (moved === 'before') await move(app, root, to); else if (moved === 'after') setImmediate(move, app, root, to);
+        if (gone && !again) { const file = files.get(card.path); files.delete(card.path); contents.delete(card.path); file.parent.children = file.parent.children.filter(item => item !== file); }
+        if (moved.endsWith('moves') && !again) await move(app, other.root, `${other.root} 2`);
+        throw missing();
+      };
+      const ended = repo.readNote(card.path).then(note => ({ note }), error => ({ error }));
+      if (gone) { // Told before 80 waits of 25 ms (2 seconds) are over, counted beside it: the same clock, however busy the machine is.
+        const late = async () => { for (let round = 0; round < 80; round++) await new Promise(done => setTimeout(done, 25)); return 'late'; };
+        const { error, note } = await Promise.race([ended, late()]); assert.equal(note, undefined, what); assert.equal(error?.code, 'ENOENT', `${what}: ${error?.stack}`);
+        assert.equal(files.has(card.path) || contents.has(card.path), false, `${what}: it is gone`);
+        if (moved.endsWith('moves')) { const at = other.card.path.replace(other.root, `${other.root} 2`); assert.equal(contents.has(at) && !contents.has(other.card.path), true, `${what}: the other map moved`); }
+        continue;
+      }
+      const { note, error } = await ended; assert.equal(error, undefined, `${what}: the card that was just made cannot be read: ${error?.message}`);
+      assert.deepEqual([note.mapId, note.title, note.summary, note.detail], [doc.id, 'Cost', 'Of Old.', 'Rent is 12 a day.'], what);
+      assert.deepEqual([...contents.keys()].filter(at => at.includes('Cost')).sort(), [card.path.replace(root, to), other.card.path].sort(), `${what}: one note, at the new place`);
+    }
+  } finally { if (own === undefined) delete process.env.VAM_TEST_OWN_DATA; else process.env.VAM_TEST_OWN_DATA = own; }
+  // The same for the file of the map itself.
+  const { app, repo, contents } = fixture('en'), mapPath = await repo.createMap('Old'), root = mapPath.replace(/\/Map\.md$/, ''), to = root.replace(/Old$/, 'New'), { read } = app.vault;
   for (const told of ['before', 'after']) { // Obsidian tells of a move a moment after the files moved, so the read fails first or last.
     const [from, next] = told === 'before' ? [root, to] : [to, root], file = app.vault.getAbstractFileByPath(`${from}/Map.md`);
     let first = true;
     app.vault.read = async (...args) => {
       if (!first) return read(...args);
       first = false;
-      const tell = async () => { await app.vault.rename(app.vault.getAbstractFileByPath(from), next); process.vamMovedPaths?.moved(from, next); };
-      if (told === 'before') await tell(); else setImmediate(tell);
+      if (told === 'before') await move(app, from, next); else setImmediate(move, app, from, next);
       throw missing();
     };
     assert.equal(await repo.app.vault.read(file), contents.get(`${next}/Map.md`), told);
   }
-  app.vault.read = async () => { throw missing(); };
-  await assert.rejects(repo.app.vault.read(app.vault.getAbstractFileByPath(mapPath)), /ENOENT/); app.vault.read = read;
 }));

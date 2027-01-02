@@ -1,4 +1,4 @@
-import type { Plugin, Vault } from "obsidian";
+import type { Plugin, TFile, Vault } from "obsidian";
 
 // Where a file is now that the AI work on it began under another path. Renaming a map moves its folder, and with it every card
 // note: work that started before remembers the old paths and would otherwise lose its result, its Stop button and its progress.
@@ -37,6 +37,24 @@ const plainAddress = (address: string): string => {
   }
 };
 const withoutMd = (path: string): string => path.replace(/\.md$/i, "");
+
+/** The lines of a note, each with where it stands (its properties, a code block or the text) and without the `>` of a quote around it. */
+function placedLines(note: string): { place: string; quote: string; text: string }[] {
+  let front = note.startsWith("---");
+  let fence = "";
+  return note.split("\n").map((line, at) => {
+    const quote = /^(?:[ \t]*>)+ ?|^/.exec(line)![0];
+    const text = line.slice(quote.length);
+    const place = front ? "properties " : fence ? "code " : "text ";
+    if (front) front = at === 0 || !/^---\s*$/.test(line);
+    else {
+      const mark = /^\s*(`{3,}|~{3,})/.exec(text)?.[1];
+      if (mark && !fence) fence = mark;
+      else if (mark?.startsWith(fence)) fence = "";
+    }
+    return { place, quote, text };
+  });
+}
 
 export class MovedPaths {
   private steps: Step[] = [];
@@ -93,6 +111,42 @@ export class MovedPaths {
           part === b[at] || (at % 2 === 1 && this.sameAddress(part, b[at], !/\[\[$|\]\(<?$/.test(a[at - 1])))
       )
     );
+  }
+  /**
+   * For a new text that was made from `read` while the links in it got their new addresses (it is `now` in the vault): gives that
+   * text the same new addresses, and only where the rename gave them. The same path in a code block or in the user's own words was
+   * left alone by it and stays. Null when `now` differs in anything else; the made text is null when it cannot be told which is which.
+   */
+  followed(read: string, now: string): ((made: string) => string | null) | null {
+    if (!this.sameText(read, now)) return null;
+    // What a line, or an address by itself, became; null: one thing here and another there.
+    const lines = new Map<string, string | null>();
+    const addresses = new Map<string, string | null>();
+    const became = (all: Map<string, string | null>, was: string, is: string): void => {
+      all.set(was, (all.get(was) ?? is) === is && all.get(was) !== null ? is : null);
+    };
+    const [old, moved] = [read, now].map(text => placedLines(text.replace(STAMP, "$1")));
+    old.forEach(({ place, text }, at) => {
+      became(lines, place + text, moved[at].text);
+      const to = moved[at].text.split(LINK_ADDRESS);
+      text.split(LINK_ADDRESS).forEach((part, index) => {
+        if (index % 2 === 1) became(addresses, part, to[index]);
+      });
+    });
+    return made => {
+      let sure = true;
+      const follow = (all: Map<string, string | null>, was: string, text: string): string => {
+        const is = all.get(was);
+        if (is === null) sure = false;
+        return is ?? text;
+      };
+      const out = placedLines(made).map(({ place, quote, text }) => {
+        if (lines.has(place + text)) return quote + follow(lines, place + text, text);
+        const parts = text.split(LINK_ADDRESS);
+        return quote + parts.map((part, at) => (at % 2 === 1 ? follow(addresses, part, part) : part)).join("");
+      });
+      return sure ? out.join("\n") : null;
+    };
   }
   private sameAddress(one: string, other: string, whole: boolean): boolean {
     const [a, b] = [plainAddress(one), plainAddress(other)];
@@ -157,6 +211,24 @@ export function followMoves(plugin: Pick<Plugin, "app" | "registerEvent">): void
 /** Where the file is now that stood at `path` when the caller wrote the path down; `path` itself while something stands there. */
 export const presentPath = (vault: Pick<Vault, "getAbstractFileByPath">, path: string): string =>
   vault.getAbstractFileByPath(path) ? path : movedPaths.now(path);
+
+/**
+ * Changes the text of a note the caller read as `read`. Where only a move changed it since (the addresses of its links), the change is
+ * still made from what was read, and the links it keeps get the addresses they have now. Where that cannot be told for sure, `change`
+ * is asked about the text as it is now, and its own check refuses it. A link that only the new text has stays as it was written.
+ */
+export const processRead = (
+  vault: Pick<Vault, "process">,
+  file: TFile,
+  read: string | undefined,
+  change: (content: string) => string
+): Promise<string> =>
+  vault.process(file, content => {
+    const follow = read === undefined || read === content ? null : movedPaths.followed(read, content);
+    if (!follow) return change(content);
+    const made = change(read!);
+    return made === read ? content : (follow(made) ?? change(content));
+  });
 
 const MOVE_WAIT_MS = 25;
 /**

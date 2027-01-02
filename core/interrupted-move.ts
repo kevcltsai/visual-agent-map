@@ -2,6 +2,7 @@
 // the old one, and no card would open. Put right at the next start.
 import type { TFile } from "obsidian";
 import type { MapDocument } from "../map-model";
+import { isNoteBackupPath } from "./blocks/block-files";
 import { repairMovedLinks } from "./link-rewrite";
 import { rebaseMapNotePaths } from "./repository-map-content";
 import { frontmatter } from "./repository-frontmatter";
@@ -31,12 +32,14 @@ interface Ports {
 async function leftBehind(repo: Ports, mapPath: string, nodes: { id: string; path: string }[]) {
   const root = repo.topicRoot(mapPath);
   for (const node of nodes) {
-    const at = node.path.indexOf("/Notes/");
-    if (at < 0 || repo.hasNote(node.path)) continue;
-    const old = node.path.slice(0, at);
-    const here = `${root}${node.path.slice(at)}`;
-    if (old === root || repo.app.vault.getAbstractFileByPath(old) || !repo.hasNote(here)) continue;
-    if (frontmatter(await repo.app.vault.cachedRead(repo.file(here)))["node-id"] === node.id) return old;
+    if (repo.hasNote(node.path)) continue;
+    // A folder above the map may itself be called Notes, so every place that reads like one is tried.
+    for (let at = node.path.indexOf("/Notes/"); at >= 0; at = node.path.indexOf("/Notes/", at + 1)) {
+      const old = node.path.slice(0, at);
+      const here = `${root}${node.path.slice(at)}`;
+      if (old === root || repo.app.vault.getAbstractFileByPath(old) || !repo.hasNote(here)) continue;
+      if (frontmatter(await repo.app.vault.cachedRead(repo.file(here)))["node-id"] === node.id) return old;
+    }
   }
   return null;
 }
@@ -45,7 +48,7 @@ async function leftBehind(repo: Ports, mapPath: string, nodes: { id: string; pat
  * The full-path links into the moved folder that the rename had not yet rewritten, in every note and canvas of the vault: to cards, to
  * the map and to its pictures, from this map or from elsewhere. Every note is read, which only this repair does.
  */
-async function relink(repo: Ports, old: string, root: string): Promise<void> {
+async function relink(repo: Ports, old: string, root: string, log: (error: unknown) => void): Promise<void> {
   const moves = new Map(
     repo.app.vault
       .getFiles()
@@ -53,7 +56,8 @@ async function relink(repo: Ports, old: string, root: string): Promise<void> {
       .map(file => [`${old}${file.path.slice(root.length)}`, file.path])
   );
   for (const file of repo.app.vault.getFiles()) {
-    if (file.extension !== "md" && file.extension !== "canvas") continue;
+    // A backup is a byte copy of a note: it stays as it was.
+    if ((file.extension !== "md" && file.extension !== "canvas") || isNoteBackupPath(file.path)) continue;
     const repair =
       file.extension === "md"
         ? (text: string) => repairMovedLinks(text, moves)
@@ -61,23 +65,36 @@ async function relink(repo: Ports, old: string, root: string): Promise<void> {
             text.replace(/("file"\s*:\s*")([^"\\]+)"/g, (all: string, key: string, path: string) =>
               moves.has(path) ? `${key}${moves.get(path)}"` : all
             );
-    const before = await repo.app.vault.cachedRead(file);
-    if (repair(before) !== before) await repo.app.vault.process(file, repair);
+    // One note that cannot be read or written must not keep every card of the map closed.
+    try {
+      const before = await repo.app.vault.cachedRead(file);
+      if (repair(before) !== before) await repo.app.vault.process(file, repair);
+    } catch (error) {
+      log(error);
+    }
   }
 }
 
 export async function finishInterruptedMoves(repo: Ports, log: (error: unknown) => void): Promise<void> {
-  for (const { file, map } of await repo.readableMaps()) {
+  const maps = await repo.readableMaps();
+  for (const { file, map } of maps) {
     try {
       const old = await leftBehind(repo, file.path, map.nodes);
       if (old === null) continue;
+      // The same cards in a second map: one folder is a copy of the other, and which of them the links meant cannot be
+      // told. Nothing is touched; the old folder's name given back still opens everything.
+      const ids = new Set(map.nodes.map(node => node.id));
+      if (maps.some(other => other.file !== file && other.map.nodes.some(node => ids.has(node.id)))) {
+        log(new Error(`${file.path}: its notes moved, but another map holds the same cards; left as it is`));
+        continue;
+      }
       const root = repo.topicRoot(file.path);
       const rebase = (path: string): string => {
         const next = path.startsWith(`${old}/`) ? `${root}${path.slice(old.length)}` : path;
         return repo.app.vault.getAbstractFileByPath(next) ? next : path;
       };
       // Before the map is told: closed again in here, the next start still finds the map behind and finishes.
-      await relink(repo, old, root);
+      await relink(repo, old, root, log);
       await repo.updateMap(file.path, current => void rebaseMapNotePaths(current, rebase));
       const pairs = map.nodes.flatMap(node =>
         rebase(node.path) === node.path ? [] : [[node.path, rebase(node.path)]]

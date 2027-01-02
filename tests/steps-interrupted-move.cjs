@@ -98,3 +98,26 @@ test('a property link, both forms of a Markdown link and a canvas card follow to
   assert.equal(s.contents.get('角括號.md'), `看 [x](<${moved}>)。\n`);
   assert.equal(JSON.parse(s.contents.get('白板.canvas')).nodes[0].file, moved);
 });
+
+for (const copy of ['甲複製', 'zz 複製']) test(`a folder copied by hand beside a renamed one: nothing is guessed and nothing is written (${copy})`, async () => {
+  const s = await setup(), next = s.root.replace(/圖$/, '新名'), twin = s.root.replace(/圖$/, copy);
+  const stem = (await s.repo.readMap(s.path)).nodes[0].path.replace(/\.md$/, '');
+  await s.app.vault.create('自己的筆記.md', `看 [[${stem}]]。\n`);
+  await s.app.vault.createFolder(twin);
+  await s.app.vault.createFolder(`${twin}/Notes`);
+  for (const [path, text] of [...s.contents]) if (path.startsWith(`${s.root}/`)) await s.app.vault.create(twin + path.slice(s.root.length), text);
+  await s.app.vault.rename(s.app.vault.getAbstractFileByPath(s.root), next);
+  const before = new Map(s.contents), said = [];
+  await relinkAtStartup(s.repo, line => said.push(String(line)), { backupBookNote: async () => {} });
+  assert.deepEqual([...s.contents], [...before]);
+  assert.ok(said.length > 0, 'the log says why');
+});
+
+test('a quote in the new name leaves a property as written and still repairs the words', async () => {
+  const s = await setup(), next = s.root.replace(/圖$/, "it's");
+  const note = (await s.repo.readMap(s.path)).nodes[0].path.replace(/\.md$/, '');
+  await s.app.vault.create('屬性.md', `---\nrelated: '[[${note}]]'\n---\n看 [[${note}]]\n`);
+  await s.app.vault.rename(s.app.vault.getAbstractFileByPath(s.root), next);
+  await start(s.repo);
+  assert.equal(s.contents.get('屬性.md'), `---\nrelated: '[[${note}]]'\n---\n看 [[${note.replace(s.root, next)}]]\n`);
+});

@@ -188,8 +188,12 @@ export function rewriteLinkTargets(
 export function repairMovedLinks(text: string, moves: ReadonlyMap<string, string>): string {
   const resolve = (link: string): string | undefined =>
     moves.has(link) ? link : moves.has(`${link}.md`) ? `${link}.md` : undefined;
-  const wiki = rewriteLinkTargets(text, resolve, moves).text,
-    code = codeRanges(wiki);
+  // A property is YAML: a quote or backslash in the new name could end the value it stands in, so those stay as written.
+  const { head, body } = splitFrontmatter(text),
+    safe = new Map([...moves].filter(([, to]) => !/["'\\]/.test(to)));
+  const wiki = rewriteLinkTargets(head, resolve, safe).text + rewriteLinkTargets(body, resolve, moves).text,
+    code = codeRanges(wiki),
+    propertiesEnd = splitFrontmatter(wiki).head.length;
   return wiki.replace(MARKDOWN_TARGET, (match: string, angled: string, bare: string, at: number) => {
     const written = angled ?? bare;
     const decoded = written.replace(/(%[0-9a-f]{2})+/gi, run => {
@@ -202,6 +206,7 @@ export function repairMovedLinks(text: string, moves: ReadonlyMap<string, string
     const ref = linkPathOf(decoded),
       path = resolve(ref);
     if (path === undefined || code.some(([from, to]) => at >= from && at < to)) return match;
+    if (at < propertiesEnd && !safe.has(path)) return match;
     const to = moves.get(path) ?? path,
       next = `${ref === path ? to : stripMd(to)}${decoded.slice(ref.length)}`;
     const encoded = next.replace(/[ ()<>%]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);

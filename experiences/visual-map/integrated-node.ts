@@ -1,3 +1,4 @@
+import { summaryWhoseTagsStay } from "../../core/detail-ai-hash";
 import { movedPaths } from "../../core/moved-paths";
 import { clearOfTexts } from "../../map-layout-text";
 import { noteLanguageOf, outputStructure, t, type ContentLanguage } from "../../i18n";
@@ -166,7 +167,7 @@ export class IntegratedNode {
             detailTemplate,
             newVisualReferences: true,
             structure: outputStructure(language),
-            stood: wentIn.map(note => `${note.summary}\n\n${note.detail}`).join("\n\n")
+            stood: wentIn.map(note => `${summaryWhoseTagsStay(note) ?? ""}\n\n${note.detail}`).join("\n\n")
           }
         }
       }

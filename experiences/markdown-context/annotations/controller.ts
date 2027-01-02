@@ -18,6 +18,9 @@ import {
   type Editor
 } from "obsidian";
 import { noteTextAiLocked } from "../../../note-values";
+import { cardText } from "../../../core/card-vault";
+import { aiWordsIn } from "../../../core/note-write";
+import type { AiWords } from "../../../core/repository-note-body";
 import { legacyAiCardText } from "../../../core/legacy-ai-card";
 import { prepareStep, type PreparedStep } from "../../../core/step-runner";
 import { mediaGiven } from "../../../ai/markdown-neutralize";
@@ -1078,7 +1081,15 @@ export class MarkdownAnnotations extends Component {
       }
       const marks = new Map(markedRanges(cm).map(mark => [mark.id, { from: mark.from, to: mark.to }]));
       const before = this.list(path);
-      const settled = settle(doc, before, marks, targets, results, clean);
+      const settled = settle(
+        doc,
+        before,
+        marks,
+        targets,
+        results,
+        clean,
+        aiWordsIn(path, cardText(this.app, path, doc))
+      );
       const gone = goneFrom(before, settled);
       const effects: StateEffect<unknown>[] = [
         setAnnotationMarks.of(settled.remaining.filter(item => settled.shown.has(item.id)).map(markOf))
@@ -1116,7 +1127,7 @@ export class MarkdownAnnotations extends Component {
           ranges.set(item.id, at);
       }
       const before = this.list(path);
-      settled = settle(data, before, ranges, targets, results, clean);
+      settled = settle(data, before, ranges, targets, results, clean, aiWordsIn(path, cardText(this.app, path, data)));
       undo = { text: { before: data, after: settled.newDoc }, gone: goneFrom(before, settled) };
       return settled.newDoc;
     });
@@ -1238,7 +1249,8 @@ function settle(
   ranges: ReadonlyMap<string, { from: number; to: number }>,
   targets: readonly BatchTarget[],
   results: readonly BatchResult[],
-  clean: (target: BatchTarget, replacement: string) => string
+  clean: (target: BatchTarget, replacement: string) => string,
+  aiWords: AiWords
 ): Settled {
   const outcome = planBatch(
     doc,
@@ -1254,7 +1266,8 @@ function settle(
     mediaGiven(
       list.map(item => item.instruction),
       [doc]
-    )
+    ),
+    aiWords
   );
   const applied = new Set(outcome.applied);
   const failures = new Map(outcome.failed.map(item => [item.id, item]));

@@ -2,7 +2,7 @@ import { wikimediaThumbnail } from "../core/image-candidates";
 import { youtubeVideoId } from "../core/video-embeds";
 import { ACTIVE_MATH_COMMAND, neutralizeMathCommands } from "../core/title-safety";
 import { webUrlsIn } from "../core/web-sources";
-import { applyChanges, codeChanges, type TextChange } from "../core/inert-code";
+import { applyChanges, codeChanges, inertCode, type TextChange } from "../core/inert-code";
 
 /**
  * Code block languages that only display: highlighted code, plain text, or a mermaid chart (checked by the intake). Any other
@@ -189,6 +189,8 @@ const ANGLE_DESTINATION = /<((?:https?|mailto):[^<>"'`\n]*|[^<>"'=`\\\n]+)>(?=\)
 const ACTIVE_NAME = new RegExp(ACTIVE_HTML.source, "i");
 /** The `<` of every tag start: a letter, `/`, `!` or `?` follows. */
 const TAG_START = /<(?=[A-Za-z/!?])/g;
+const NOTHING_GIVEN: ReadonlySet<string> = new Set();
+const FOLD_TAG = /<\/?(?:details|summary)(?=[\s/>])[^<>]*>?/iy;
 
 function matchAt(pattern: RegExp, text: string, at: number): RegExpExecArray | null {
   pattern.lastIndex = at;
@@ -221,6 +223,35 @@ function keepsTag(text: string, at: number, given: ReadonlySet<string>, old: str
   const destination = text.slice(at - 2, at) === "](" ? matchAt(ANGLE_DESTINATION, text, at) : null;
   return !!destination && !ACTIVE_NAME.test(`<${destination[1].trim()}`);
 }
+/** True when the `<` at `at` of a summary would not read as text: see {@link summaryAsText}. */
+function hidesText(text: string, at: number, old: string | undefined): boolean {
+  // The program's own section markers are cut out of every field where it is saved.
+  if (/^<!--\s*visual-agent-map:/.test(text.slice(at, at + 60))) return false;
+  // A fold hides what follows it too, so it is no formatting tag here.
+  const fold = matchAt(FOLD_TAG, text, at);
+  if (fold) return !old?.includes(fold[0]);
+  const close = matchAt(BARE_CLOSE, text, at);
+  if (!close) return !keepsTag(text, at, NOTHING_GIVEN, old);
+  const name = close[1].toLowerCase();
+  return !PLAIN_HTML_TAGS.has(name) && name !== "a" && !old?.includes(close[0]);
+}
+
+/**
+ * A summary an AI wrote, and every copy of it (the preview, the update log's line), as plain text: a tag of a web page that it
+ * names (`<script>`, `<iframe>`, `<!--`) would hide the words behind it when Obsidian shows the note, so its `<` gets a
+ * zero-width space behind it and reads as it was written. Bare formatting tags, links and what stands in `old` stay. `old`
+ * never holds what an AI wrote there before: that is no reason to keep a tag. Code a
+ * plugin would run is made text too ({@link inertCode}). Idempotent.
+ */
+export function summaryAsText(text: string, old?: string): string {
+  const plain = inertCode(text, old);
+  const changes = [...plain.matchAll(TAG_START)]
+    .map(match => match.index ?? 0)
+    .filter(at => hidesText(plain, at, old))
+    .map(at => ({ start: at, end: at + 1, text: "<\u200b", from: at, to: at + 1 }));
+  return applyChanges(plain, changes);
+}
+
 /**
  * The one picture form that may stay, as a whitelist: `![alt](dest)` or `![alt](dest "title")` on one line, ASCII spaces only
  * as separators and none right after `(`. Alt and title hold no bracket, backslash, backtick, `<`, `>`, line break or control

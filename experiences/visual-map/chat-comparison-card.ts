@@ -5,7 +5,7 @@ import {
   type MapChatComparison
 } from "../../core/map-chat-comparison";
 import { summaryTextHash } from "../../core/detail-ai-hash";
-import { inertCode } from "../../core/inert-code";
+import { summaryAsText } from "../../ai/markdown-neutralize";
 import { sanitizeGeneratedTitle } from "../../core/title-safety";
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
@@ -131,7 +131,7 @@ export class ComparisonCard {
     const compared = [...new Set(table.columns.map(column => column.name))];
     // What is compared is named by the AI; the titles are the user's.
     const summary = all.length
-      ? inertCode(plain(t("ui.map_chat_comparison_summary_0_1", list(all), list(compared))), list(all))
+      ? summaryAsText(plain(t("ui.map_chat_comparison_summary_0_1", list(all), list(compared))), list(all))
       : "";
     const repo = plugin.repo;
     const parent = map.nodes.find(node => !node.parentId) ?? null;

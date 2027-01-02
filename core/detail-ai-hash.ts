@@ -137,6 +137,13 @@ export function summaryOwner(note: SummaryState): "none" | "ai" | "user" | "unkn
     : "unknown";
 }
 
+/**
+ * The summary whose tags an AI's new one keeps: any but one the AI wrote itself, which may be the very one whose tag hid the
+ * words. A summary the user typed carries no hash, so "unknown" stays too.
+ */
+export const summaryWhoseTagsStay = (note: SummaryState | undefined): string | undefined =>
+  note && summaryOwner(note) !== "ai" ? note.summary : undefined;
+
 type DetailState = { detail: string; detailAiHash?: string };
 
 export const matchesAiHash = (note: DetailState): boolean => note.detailAiHash === detailAiHash(note.detail);

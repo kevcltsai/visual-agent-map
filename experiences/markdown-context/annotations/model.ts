@@ -1,4 +1,5 @@
-import { guardEditedRange } from "../../../ai/markdown-neutralize";
+import { guardEditedRange, summaryAsText } from "../../../ai/markdown-neutralize";
+import { oldWordsKept, summaryRegion, type AiWords } from "../../../core/repository-note-body";
 import { applyChanges as withChanges, codeChanges, inertCode } from "../../../core/inert-code";
 import { cleanSearchTerms } from "../../../core/book-pipeline/image-slots";
 import { extractJsonObject } from "../../../core/steps/task/parse";
@@ -311,7 +312,9 @@ export function planBatch(
   current: (target: BatchTarget) => { from: number; to: number } | null,
   clean: (target: BatchTarget, replacement: string) => string = (_target, replacement) => replacement,
   /** The picture addresses the note and the annotations gave (see `mediaGiven`); empty: no web picture can be added. */
-  given: ReadonlySet<string> = new Set()
+  given: ReadonlySet<string> = new Set(),
+  /** The note's summary and preview as the AI wrote them (see `aiWordsIn`): empty, every tag there counts as the user's. */
+  aiWords: AiWords = {}
 ): BatchOutcome {
   const byTarget = new Map(results.map(result => [result.target, result]));
   const outcome: BatchOutcome = { changes: [], applied: [], failed: [], pictures: [] };
@@ -354,7 +357,7 @@ export function planBatch(
     owners.push(target);
     for (const item of target.annotations) outcome.applied.push(item.id);
   }
-  guardPictures(doc, outcome, owners, fail, given);
+  guardPictures(doc, outcome, owners, fail, given, aiWords);
   return outcome;
 }
 
@@ -392,8 +395,14 @@ function written(
  * Makes code in the edits that a plugin would run text: first what is in one of them alone, then what it makes together with the
  * words beside it. What can only be changed in the user's own text is left to the guard below, which drops that edit.
  */
-function plainCode(doc: string, changes: readonly BatchOutcome["changes"][number][]): void {
-  for (const change of changes) change.insert = inertCode(change.insert, doc.slice(change.from, change.to));
+function plainCode(doc: string, changes: readonly BatchOutcome["changes"][number][], aiWords: AiWords): void {
+  const summary = summaryRegion(doc);
+  for (const change of changes) {
+    change.insert = inertCode(change.insert, doc.slice(change.from, change.to));
+    // Rewritten words of a card's summary or preview: a tag in them would hide what follows it.
+    if (summary && change.from < summary.to && change.to > summary.from)
+      change.insert = summaryAsText(change.insert, oldWordsKept(doc, change.from, change.to, aiWords));
+  }
   changes.forEach((change, index) => {
     const { next, spans } = written(doc, changes);
     const { from, to } = spans[index];
@@ -415,13 +424,15 @@ function guardPictures(
   outcome: BatchOutcome,
   owners: BatchTarget[],
   fail: (target: BatchTarget, failure: AnnotationFailure) => void,
-  given: ReadonlySet<string>
+  given: ReadonlySet<string>,
+  aiWords: AiWords
 ): void {
   const order = outcome.changes.map((change, index) => ({ change, target: owners[index] }));
   order.sort((a, b) => a.change.from - b.change.from);
   plainCode(
     doc,
-    order.map(item => item.change)
+    order.map(item => item.change),
+    aiWords
   );
   for (let round = 0; ; round++) {
     const { next, spans } = written(

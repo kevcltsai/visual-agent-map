@@ -7,7 +7,7 @@ import {
   parseBookPlanDecisions,
   parseCardPrompt
 } from "../../core/book-pipeline/plan-text";
-import { inertCode } from "../../core/inert-code";
+import { summaryAsText } from "../../ai/markdown-neutralize";
 import { effectiveSettings } from "../../core/book-pipeline/settings";
 import { escapeMarkdownText } from "../../core/book-pipeline/text";
 import type { NotePatch } from "../../repository";
@@ -255,7 +255,7 @@ export class RunPlan {
       drive,
       nodeId,
       card.prompt,
-      drive.ownSummary.has(nodeId) ? undefined : { before: card.summary, wrote: inertCode(result.covers) }
+      drive.ownSummary.has(nodeId) ? undefined : { before: card.summary, wrote: summaryAsText(result.covers) }
     );
     const written = await this.host.updateNoteGuarded(
       path,

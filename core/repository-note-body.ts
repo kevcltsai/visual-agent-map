@@ -125,6 +125,49 @@ export function noteHeadingSet(content: string): NoteHeadings | undefined {
 const SUMMARY_HEADING = new RegExp(
   `^## (?:${NOTE_HEADING_SETS.map(set => set["Current Summary"]).join("|")})[ \\t]*\\r?$`
 );
+/** Where the summary and its preview stand in a note's text: from the summary heading to the next "## " heading. */
+export function summaryRegion(content: string): { from: number; to: number } | null {
+  const heading = new RegExp(SUMMARY_HEADING.source, "m").exec(content);
+  if (!heading) return null;
+  const from = heading.index + heading[0].length;
+  const next = content.slice(from).search(/^## /m);
+  return { from, to: next < 0 ? content.length : from + next };
+}
+/** The summary and the preview of a note as far as the AI wrote them (see `aiWordsIn`). */
+export interface AiWords {
+  summary?: string;
+  preview?: string;
+}
+/**
+ * The words of `doc` between `from` and `to` whose tags a replacement keeps: all but the lines the AI itself wrote into the
+ * summary or the preview, one of which may be the very tag that hid what follows.
+ */
+export function oldWordsKept(doc: string, from: number, to: number, ai: AiWords): string {
+  const start = summaryRegion(doc)?.from ?? 0;
+  const callout = doc.slice(start).search(/^> \[!/m);
+  // Each is looked for where it stands: a preview often repeats words of a summary that is the user's.
+  const theirs = [
+    { words: ai.summary, start },
+    { words: ai.preview, start: callout < 0 ? doc.length : start + callout }
+  ]
+    .flatMap(part =>
+      (part.words ?? "")
+        .split("\n")
+        .map(line => line.trim())
+        .filter(Boolean)
+        .map(line => ({ at: doc.indexOf(line, part.start), length: line.length }))
+    )
+    .filter(found => found.at >= 0)
+    .sort((a, b) => a.at - b.at);
+  const kept: string[] = [];
+  let at = from;
+  for (const words of theirs) {
+    if (words.at > at) kept.push(doc.slice(at, Math.min(words.at, to)));
+    at = Math.max(at, words.at + words.length);
+  }
+  kept.push(doc.slice(at, Math.max(at, to)));
+  return kept.join("\n");
+}
 /**
  * Fenced-code lines of a note body, the Detail block left out: a fence the Detail text opens and never closes must not
  * turn every section after the block into code (it would hide their headings from decoding and encoding).

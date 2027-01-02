@@ -66,6 +66,8 @@ export interface MapFileHost {
  */
 export class MapFile {
   deleted: DeletedMap | null = null;
+  /** The name typed into the title field while its rename is still writing: the title reads it from the moment of Enter. */
+  pending: { mapId: string; name: string } | null = null;
   constructor(private readonly host: MapFileHost) {}
 
   /** Renames the open map (Map.md title and folder) as one undo step; shared by the dialog, the title field and the chat. */
@@ -75,7 +77,8 @@ export class MapFile {
     if (!session.map) return;
     if (!isManagedMapPath(host.plugin.settings, session.path)) {
       new Notice(t("ui.legacy_map_view_only"));
-      host.render(); // the title may already read the new name
+      this.pending = null; // the title goes back to the name the map has
+      host.render();
       return;
     }
     const before = clone(session.map),

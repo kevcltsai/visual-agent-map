@@ -28,23 +28,30 @@ export interface MapSwitcherParts {
 /** The title ▾ opens the map menu (switch, rename, duplicate, delete); a rename edits the title in place. */
 export function mapSwitcher(toolbar: HTMLElement, { map, edit, files, queue, file, render }: MapSwitcherParts): void {
   const switcher = toolbar.createDiv({ cls: "vam-map-switcher" });
-  const mapName = map?.title ?? "Visual Agent Map";
+  const pending = file.pending && file.pending.mapId === map?.id ? file.pending.name : null;
+  const mapName = pending ?? map?.title ?? "Visual Agent Map";
   if (map && edit.inlineName?.target === "map") {
+    // A second rename while the first is still writing starts from the name on screen.
+    if (edit.inlineName.fresh && pending) edit.inlineName.draft = pending;
     const field = edit.createInlineNameInput(switcher, "vam-map-title-input", t("ui.rename_mind_map"), value => {
       const name = sanitizeGeneratedTitle(value ?? "").trim();
-      if (!name || name === map?.title) edit.renderAfterRelease();
-      else
+      if (!name || name === mapName) edit.renderAfterRelease();
+      else {
+        // The new name at once, the notes behind it: on a big map writing them takes seconds. A failure draws the old one.
+        const asked = (file.pending = { mapId: map.id, name });
+        field.remove();
+        titleButton(switcher, map, name, files);
         queue.enqueue(async () => {
-          // The new name at once, the notes behind it: on a big map writing them takes seconds. A failure draws the old one.
-          field.remove();
-          titleButton(switcher, map, name, files);
           try {
             await file.rename(name);
+            if (file.pending === asked) file.pending = null;
           } catch (error) {
+            if (file.pending === asked) file.pending = null;
             errorNotice(error);
             render();
           }
         });
+      }
     });
     field.setAttr("size", String(Math.max(8, Math.min(40, [...field.value].length + 2))));
   } else titleButton(switcher, map, mapName, files);

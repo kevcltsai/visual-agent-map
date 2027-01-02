@@ -1,4 +1,5 @@
 import { sameApartFromCards } from "./card-data";
+import type { AlsoIn } from "./repository-relocation";
 import { TFile, TFolder, normalizePath, type App, type TAbstractFile } from "obsidian";
 import { translate, type TranslationKey } from "../i18n";
 import { parseMap, type MapDocument } from "../map-model";
@@ -29,7 +30,11 @@ export interface FolderMoveHost {
   /** A sibling of `path` whose folded name equals it, other than `exclude`. */
   foldedSibling(path: string, exclude: string): TAbstractFile | null;
   /** Obsidian's rename, with links following. */
-  relocate(item: TFile | TFolder, target: string): Promise<void>;
+  relocate(item: TFile | TFolder, target: string, alsoIn?: AlsoIn): Promise<void>;
+  /** See {@link Repository.noteDeriver}. */
+  noteDeriver(map: MapDocument, mapPath: string): (path: string, content: string) => string;
+  /** Whether a rebuild would leave this note alone for now. */
+  noteWaits(file: TFile): Promise<boolean>;
   mapFiles(): Promise<TFile[]>;
   readMap(path: string): Promise<MapDocument>;
   updateMap(
@@ -374,7 +379,7 @@ export class FolderMoves {
     const originalRoot = root.path;
     const originalMapPath = file.path,
       originalContent = await host.app.vault.read(vaultFile(host, originalMapPath));
-    parseMap(originalContent); // an unreadable map is refused before anything moves
+    const renamed = parseMap(originalContent); // an unreadable map is refused before anything moves
     // A rename only changes this topic's folder: rebuild just it (or nothing, when a batch rebuilds once itself).
     const rebuild = async (): Promise<void> => {
       if (options.rebuild !== false) await host.rebuildDerivedData({ roots: [originalRoot, desired] });
@@ -384,7 +389,20 @@ export class FolderMoves {
     let write: TopicMapWrite | undefined;
     try {
       if (desired !== originalRoot) {
-        await host.relocate(root, desired);
+        // A note the rebuild below would write again anyway gets that text with its new links, in one write: on a big map
+        // the second write of every card's note was a third of the wait.
+        let alsoIn: AlsoIn | undefined;
+        if (options.rebuild !== false) {
+          renamed.title = title;
+          rebaseMapNotePaths(renamed, path =>
+            path.startsWith(`${originalRoot}/`) ? `${desired}/${path.slice(originalRoot.length + 1)}` : path
+          );
+          const derive = host.noteDeriver(renamed, next);
+          const cards = new Set(renamed.nodes.map(node => node.path));
+          alsoIn = async file =>
+            cards.has(file.path) && !(await host.noteWaits(file)) ? text => derive(file.path, text) : undefined;
+        }
+        await host.relocate(root, desired, alsoIn);
         moved = true;
         if (!(host.app.vault.getAbstractFileByPath(desired) instanceof TFolder))
           throw new Error(message(host, "error.move_not_applied"));

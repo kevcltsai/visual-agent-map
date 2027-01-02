@@ -15,7 +15,7 @@ import {
   type TopicRenameOptions
 } from "./core/repository-workspace-move";
 import type { Status, ModelSource, TopicState, TopicCollection, Note, NotePatch } from "./core/repository-note-types";
-import { relocateFile } from "./core/repository-relocation";
+import { relocateFile, type AlsoIn } from "./core/repository-relocation";
 import { FolderMoves, type FolderMoveHost } from "./core/repository-folder-moves";
 import { managedMapContainers, type Settings } from "./core/repository-settings";
 import {
@@ -2045,7 +2045,7 @@ export class Repository {
     return target;
   }
 
-  private async relocate(item: TFile | TFolder, target: string): Promise<void> {
+  private async relocate(item: TFile | TFolder, target: string, alsoIn?: AlsoIn): Promise<void> {
     return relocateFile(
       {
         app: this.app,
@@ -2055,7 +2055,8 @@ export class Repository {
         aroundHostMove: this.noteScope?.aroundHostMove
       },
       item,
-      target
+      target,
+      alsoIn
     );
   }
 
@@ -2606,7 +2607,9 @@ export class Repository {
       isDisposed: () => this.disposed,
       folder: path => this.folder(path),
       foldedSibling: (path, exclude) => this.foldedSibling(path, exclude),
-      relocate: (item, target) => this.relocate(item, target),
+      relocate: (item, target, alsoIn) => this.relocate(item, target, alsoIn),
+      noteDeriver: (map, mapPath) => this.noteDeriver(map, mapPath),
+      noteWaits: file => this.cards.waits(file),
       mapFiles: () => this.mapFiles(),
       readMap: path => this.readMap(path),
       updateMap: (path, change, recordWrite) => this.updateMap(path, change, recordWrite),

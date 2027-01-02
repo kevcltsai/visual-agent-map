@@ -16,6 +16,12 @@ interface RelocationPorts {
 }
 
 /**
+ * What else the caller would write into a note right after the move, so that the note is written once: asked for before
+ * the write, and applied to the text with the new links. Undone together with them.
+ */
+export type AlsoIn = (file: TFile) => Promise<((text: string) => string) | undefined>;
+
+/**
  * Moves or renames a note or folder. When every note that links to it is a VAM note, the move is made with
  * `vault.rename` (no "Update links" dialog) and the links in those VAM notes are rewritten here. When any other
  * note links to it, Obsidian's own `renameFile` runs so the user's link preference is honoured, after one Notice.
@@ -23,7 +29,12 @@ interface RelocationPorts {
  * previous move of the same operation is handled correctly. If a rewrite cannot be applied (the note changed in the
  * meantime) this undoes its own writes and the move, then throws, so the caller's rollback sees an unmoved note.
  */
-export async function relocateFile(ports: RelocationPorts, item: TFile | TFolder, target: string): Promise<void> {
+export async function relocateFile(
+  ports: RelocationPorts,
+  item: TFile | TFolder,
+  target: string,
+  alsoIn?: AlsoIn
+): Promise<void> {
   const origin = item.path;
   const verifyMove = (): void => {
     if (!ports.app.vault.getAbstractFileByPath(target)) throw new Error(ports.message("error.move_not_applied"));
@@ -82,6 +93,7 @@ export async function relocateFile(ports: RelocationPorts, item: TFile | TFolder
       const path = moves.get(edit.path) ?? edit.path,
         file = ports.app.vault.getAbstractFileByPath(path);
       if (!(file instanceof TFile)) throw new Error(`${ports.message("error.file_not_found")}: ${path}`);
+      const also = edit.links ? undefined : await alsoIn?.(file);
       await ports.app.vault.process(file, current => {
         if (edit.links) {
           written.push({ ...edit, path });
@@ -90,8 +102,9 @@ export async function relocateFile(ports: RelocationPorts, item: TFile | TFolder
         if (current !== edit.before)
           throw new Error(translate(ports.language(), "error.move_links_note_changed_0", path));
         // Record before publishing: an adapter can reject after applying the callback's result.
-        written.push({ path, before: edit.before, after: edit.after });
-        return edit.after;
+        const after = also?.(edit.after) ?? edit.after;
+        written.push({ path, before: edit.before, after });
+        return after;
       });
     }
   } catch (error) {

@@ -63,7 +63,7 @@ const renamedMeanwhile = async (detail, now) => {
   const s = await setup({}, () => load('experiences/visual-map/ai-note-write.ts', { obsidian }).AiNoteWriter);
   process.vamMovedPaths ??= new (load('core/moved-paths.ts').MovedPaths)();
   await s.repo.updateNote(s.note, { detail }); const read = await s.repo.readNote(s.note), started = s.raw();
-  process.vamMovedPaths.moved('AI', 'Models'); s.contents.set(s.note, started.replace(detail, now));
+  process.vamMovedPaths?.moved('AI', 'Models'); s.contents.set(s.note, started.replace(detail, now));
   assert.notEqual(s.raw(), started);
   return { s, answer: (await s.writer.write(s.job({ read }))).answer };
 };
@@ -366,7 +366,7 @@ test('renamed while AI works, u10 a card that lists its sources is rewritten who
       await repo.updateNote(card.path, { sourcePaths: [source.path], referencePaths: [source.path] });
       contents.set(card.path, contents.get(card.path).replace('cssclasses:', `topic-cover: "[[${root}/Assets/p.png]]"\ncssclasses:`));
       const read = await repo.readNote(card.path), started = contents.get(card.path), now = card.path.replace(root, to);
-      await app.vault.rename(app.vault.getAbstractFileByPath(root), to); process.vamMovedPaths.moved(root, to);
+      await app.vault.rename(app.vault.getAbstractFileByPath(root), to); process.vamMovedPaths?.moved(root, to);
       await new Promise(done => setTimeout(done, 2)); // The lists get a later stamp.
       await repo.replaceSourcePaths([source.path, card.path, mapPath].map(at => [at, at.replace(root, to)]));
       contents.set(now, contents.get(now).split(`${root}/`).join(`${to}/`)); // Obsidian's own part: the links.

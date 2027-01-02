@@ -170,7 +170,7 @@ test('runBookAuthor: a chapter of a map that got another name since the run read
   const h = authorView(async () => ({ kind: 'written', result: {} })), run = () => Reflect.get(moved, 'bookStart', Object.assign(h.view, { session: h.view })).runBookAuthor(h.input({ path: 'Topics/Old/Notes/N1.md' }));
   h.view.map.nodes[0].path = 'Topics/New/Notes/N1.md';
   same(await run(), { outcome: 'failed', reason: 'missing' });
-  process.vamMovedPaths.moved('Topics/Old', 'Topics/New');
+  process.vamMovedPaths?.moved('Topics/Old', 'Topics/New');
   same(await run(), { outcome: 'written' });
 }));
 

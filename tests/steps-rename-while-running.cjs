@@ -80,7 +80,7 @@ test('renamed while AI works, u11 a card is read just as its folder moves: it is
     app.vault.read = async (...args) => {
       if (!first) return read(...args);
       first = false;
-      const tell = async () => { await app.vault.rename(app.vault.getAbstractFileByPath(from), next); process.vamMovedPaths.moved(from, next); };
+      const tell = async () => { await app.vault.rename(app.vault.getAbstractFileByPath(from), next); process.vamMovedPaths?.moved(from, next); };
       if (told === 'before') await tell(); else setImmediate(tell);
       throw missing();
     };

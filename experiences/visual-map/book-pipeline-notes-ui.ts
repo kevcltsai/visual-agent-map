@@ -22,6 +22,7 @@ const WHY: Record<NoteRefusal, TranslationKey> = {
 /** The handle of one header action: its label can change and it can be taken off. */
 export interface ActionHandle {
   setLabel(label: string): void;
+  setRunning(running: boolean): void;
   /** A reason makes the action look and read as disabled (a press still answers with the reason); null makes it normal. */
   setDisabled(reason: string | null): void;
   remove(): void;
@@ -118,8 +119,10 @@ export class BookNotes {
         if (shown.disabled !== disabled) shown.handle.setDisabled(disabled);
         shown.label = label;
         shown.disabled = disabled;
+        shown.handle.setRunning(status.running);
       } else {
         const handle = leaf.addAction(label, () => this.press(leaf));
+        handle.setRunning(status.running);
         if (status.running) handle.setLabel(t("ui.book_note_cancel_hint_0", label));
         if (disabled) handle.setDisabled(disabled);
         this.actions.set(leaf.key, { handle, label, disabled });

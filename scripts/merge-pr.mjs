@@ -252,7 +252,7 @@ export const unknownTo = (pushSource, files) => files.filter(file => !pushSource
 
 // The push check leaves the slow tests of the screens to CI, and CI has not seen the two together: #981 opened a window by the place of
 // its button and #982 put a button before it. Each was green, main was not.
-export const SCREEN_TESTS = ["tests/steps-screens.cjs", "tests/steps-screen-contrast.cjs", "tests/steps-screen-cover.cjs"];
+export const SCREEN_TESTS = ["tests/steps-screens.cjs", "tests/steps-screen-contrast.cjs", "tests/steps-screen-contrast-pages.cjs", "tests/steps-screen-cover.cjs"];
 const TOGETHER = ["sh", "-c", `npm run verify:push && node --test --test-reporter=dot ${SCREEN_TESTS.join(" ")}`];
 
 // Checks the result of merging `base` into `head`, in a throwaway worktree. Returns "" or why it must not be merged.

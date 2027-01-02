@@ -1,4 +1,6 @@
 import { errorNotice } from "../../visual-map/note-style-picker";
+import { RunClock } from "../../visual-map/cards-progress";
+import { RUN_LINE_WIDTH, showRunTime } from "../../visual-map/run-line";
 import { ChangeSet, Text as DocText, Transaction, type StateEffect } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import {
@@ -94,6 +96,7 @@ interface FileUndo {
 interface Run {
   controller: AbortController;
   count: number;
+  clock: RunClock;
 }
 
 const mermaidSyntax = mermaidSyntaxCheck(loadMermaid);
@@ -184,6 +187,13 @@ export class MarkdownAnnotations extends Component {
     this.registerEvent(this.app.workspace.on("layout-change", refresh));
     this.registerEvent(this.app.workspace.on("file-open", refresh));
     this.registerEvent(this.app.workspace.on("active-leaf-change", refresh));
+    this.registerEvent(
+      this.app.workspace.on("resize", () => {
+        // Only where it stands: painted again, its Stop would lose the focus and a screen reader would say it again.
+        for (const [view, { wrap }] of this.headers)
+          if (this.runs.get(view.file?.path ?? "")?.count) placeHeader(view, wrap, true);
+      })
+    );
     this.app.workspace.onLayoutReady(refresh);
     this.registerEvent(
       this.app.workspace.on("editor-menu", (menu, editor, info) => {
@@ -729,7 +739,7 @@ export class MarkdownAnnotations extends Component {
     }
     const path = view.file?.path;
     header.path = path;
-    placeHeader(view, header.wrap);
+    placeHeader(view, header.wrap, !!path && !!this.runs.get(path)?.count);
     header.wrap.hidden = !path;
     if (!path) return;
     const list = this.list(path);
@@ -748,7 +758,8 @@ export class MarkdownAnnotations extends Component {
     header.runButton.toggleClass("mod-cta", true);
     if (run?.count) {
       header.status.addClass("is-running");
-      header.status.createSpan({ text: t("ui.annotation_running_0", run.count) });
+      const words = header.status.createSpan({ text: t("ui.annotation_running_0", run.count) });
+      showRunTime(words, run.clock);
       const stop = header.status.createEl("button", { cls: "vam-annotation-stop", text: t("ui.annotation_stop") });
       stop.addEventListener("click", () => run.controller.abort());
       return;
@@ -978,7 +989,8 @@ export class MarkdownAnnotations extends Component {
   private async runNote(path: string): Promise<void> {
     if (this.runs.has(path)) return;
     // Taken before any await: a second click while this one checks is ignored, and stop/unload reach it.
-    const run: Run = { controller: new AbortController(), count: 0 };
+    // Stop: goes on, it works on this note and not on a map; its line and Stop stand at the top of the note.
+    const run: Run = { controller: new AbortController(), count: 0, clock: new RunClock("one") };
     this.runs.set(path, run);
     this.box?.close();
     this.card?.close();
@@ -1135,6 +1147,7 @@ export class MarkdownAnnotations extends Component {
           // One picture that failed keeps its annotation with the reason; the others still get their turn.
           this.keepPicture(path, picture.id, "picture", error instanceof Error ? error.message : String(error));
         }
+        this.runs.get(path)?.clock.moved();
       }
     } finally {
       // update() clears the shown count at each change; put back the text edits' count plus the swaps.
@@ -1310,12 +1323,15 @@ function selectionOf(editor: Editor): { from: number; to: number } {
 
 /**
  * Beside the reading/editing toggle; where Obsidian hides the view header (a sidebar, or the tab title bar turned off),
- * a slim bar at the top of the note instead, so the controls stay in sight.
+ * a slim bar at the top of the note instead, so the controls stay in sight. So too while a run goes on (`running`) in a narrow pane,
+ * whose header has no room for its words and Stop.
  */
-function placeHeader(view: MarkdownView, wrap: HTMLElement): void {
+function placeHeader(view: MarkdownView, wrap: HTMLElement, running = false): void {
   const actions = (view as unknown as { actionsEl?: HTMLElement }).actionsEl;
   const headerEl = (view as unknown as { headerEl?: HTMLElement }).headerEl;
-  const inNote = !!headerEl?.isConnected && getComputedStyle(headerEl).display === "none";
+  const inNote =
+    !!headerEl?.isConnected &&
+    (getComputedStyle(headerEl).display === "none" || (running && headerEl.clientWidth < RUN_LINE_WIDTH));
   wrap.toggleClass("is-in-note", inNote);
   if (inNote) {
     if (wrap.parentElement !== view.contentEl) view.contentEl.prepend(wrap);

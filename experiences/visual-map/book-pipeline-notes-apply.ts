@@ -2,6 +2,7 @@ import { t } from "../../i18n";
 import { programStampRaw } from "../../core/book-pipeline/body-integrity";
 import { undoApplied } from "../../core/book-pipeline/notes-apply";
 import { undoneWords } from "../../core/note-user-words";
+import { quietWords } from "./cards-progress";
 import type { NotesApplyResult } from "./book-pipeline-run";
 import type { NoteWriteResult } from "./book-pipeline-callouts";
 
@@ -72,12 +73,15 @@ export class BookNotesApply {
   isRunning(path: string): boolean {
     return this.jobs.has(path);
   }
-  /** m:ss since the job began, undefined when none runs. */
+  /** m:ss since the job began, with the word that it takes long after two minutes; undefined when none runs. */
   elapsed(path: string): string | undefined {
     const job = this.jobs.get(path);
     if (!job) return undefined;
-    const seconds = Math.max(0, Math.floor((this.ports.now() - job.startedAt) / 1000));
-    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+    const passed = this.ports.now() - job.startedAt;
+    const seconds = Math.max(0, Math.floor(passed / 1000));
+    const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+    const quiet = quietWords(passed, false);
+    return quiet ? t("ui.aim_stage_with_elapsed_0_1", time, quiet) : time;
   }
   /** Why the action is disabled (a drive runs, or another chapter's job holds the map); null when it can be pressed or is the running one. */
   disabledReason(path: string): string | null {

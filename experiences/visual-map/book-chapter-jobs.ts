@@ -13,6 +13,9 @@ import { BookNoteModal, BookNotes, type NotesLeaf } from "./book-pipeline-notes-
 import { BookNotesApply, type ChapterJobPorts } from "./book-pipeline-notes-apply";
 import { BookRefindSlot } from "./book-pipeline-refind-slot";
 import { showAppliedNotice } from "./book-applied-notice";
+import { runningNotice } from "../../ui/background-run";
+import { RunClock } from "./cards-progress";
+import { RUN_LINE_WIDTH, showRunTime } from "./run-line";
 import { rerenderReadingViews } from "./book-applied-highlight";
 import { effectiveOrder, readBookPipeline } from "../../core/book-pipeline/model";
 import { isNoteBackupPath } from "../../core/blocks/block-files";
@@ -137,6 +140,13 @@ export class BookChapterJobs {
   /** "Find another picture" for one picture of a chapter (V3.3 P5.1b): the job, cancel, messages and the undo of the last swap. */
   readonly bookRefindSlot = new BookRefindSlot({
     ...this.chapterJobPorts(),
+    working: stop =>
+      runningNotice(
+        t("ui.book_refind_started"),
+        { label: t("ui.annotation_stop"), open: stop },
+        line => showRunTime(line, new RunClock("one")),
+        true
+      ),
     run: (path, url, signal, direction) => this.runBookRefind(path, url, signal, direction)
   });
   /** The header action, the menu item and the command end here. */
@@ -199,7 +209,18 @@ export class BookChapterJobs {
           const el = view.addAction("pencil", label, run);
           el.addClass("vam-book-apply-notes");
           const span = el.createSpan({ cls: "vam-book-apply-label", text: label });
+          let home: HTMLElement | null = null;
           return {
+            setRunning: running => {
+              el.toggleClass("is-running", running);
+              // The button is also the only Stop: a narrow header, which would cut its words, hands it to the top of the note meanwhile.
+              const header = el.hasClass("is-in-note") ? view.contentEl : el.parentElement?.parentElement;
+              const inNote = running && !!header && header.clientWidth < RUN_LINE_WIDTH;
+              if (inNote === el.hasClass("is-in-note")) return;
+              if (inNote) home = el.parentElement;
+              el.toggleClass("is-in-note", inNote);
+              (inNote ? view.contentEl : home)?.prepend(el);
+            },
             setLabel: next => {
               el.setAttr("aria-label", next);
               span.setText(next);

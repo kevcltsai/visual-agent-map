@@ -51,19 +51,30 @@ export interface RunningNotice {
   say(words: string): void;
   hide(): void;
 }
-/** `time` adds to the line how long the run takes; what it adds is kept when the words change. */
+/**
+ * `time` adds to the line how long the run takes; what it adds is kept when the words change. With `stays` a click on it does not close it,
+ * because nothing else would say that the run goes on.
+ */
 export function runningNotice(
   message: string,
   stop: BackgroundAction,
-  time: (line: HTMLElement) => void
+  time: (line: HTMLElement) => void,
+  stays = false
 ): RunningNotice {
   const notice = backgroundResultNotice(message, stop, 0);
-  const line = (notice.containerEl as HTMLElement | undefined)?.querySelector<HTMLElement>(
-    ".vam-background-notice-text"
-  );
+  const el = notice.containerEl as HTMLElement | undefined;
+  const line = el?.querySelector<HTMLElement>(".vam-background-notice-text");
   line?.empty();
   const words = line?.createSpan({ text: message });
   if (line) time(line);
+  if (stays)
+    el?.addEventListener(
+      "click",
+      event => {
+        if (!(event.target as HTMLElement).closest("button")) event.stopImmediatePropagation();
+      },
+      true
+    );
   return {
     say: next => {
       if (words && words.textContent !== next) words.setText(next);

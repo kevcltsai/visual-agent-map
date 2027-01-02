@@ -1,3 +1,5 @@
+import { RunClock } from "./cards-progress";
+import { showRunTime } from "./run-line";
 import { backgroundResultNotice, renderBackgroundStatus } from "../../ui/background-run";
 import type VisualAgentMapPlugin from "../../main";
 import { t, type ContentLanguage } from "../../i18n";
@@ -24,6 +26,7 @@ type OutlineDraftTask = {
   mapPath: string;
   controller: AbortController;
   state: "running" | "done" | "failed" | "stopped";
+  clock: RunClock;
   inputs: OutlineDraftInputs;
   markdown?: string;
   /** The AI's summaries by heading path: the outline box only keeps headings, so the import finds them again here. */
@@ -135,6 +138,7 @@ export class OutlineAiDraft {
               mapPath: this.host.session.path,
               controller,
               state: "running",
+              clock: new RunClock("one"),
               inputs
             };
             run.task = own;
@@ -280,7 +284,7 @@ export class OutlineAiDraft {
     const draft = this.task;
     if (!draft || draft.mapPath !== this.host.session.path) return;
     const running = draft.state === "running";
-    renderBackgroundStatus(parent, {
+    const bar = renderBackgroundStatus(parent, {
       title: t("ui.outline_ai_generate"),
       value: running
         ? t("ui.outline_ai_running")
@@ -306,6 +310,10 @@ export class OutlineAiDraft {
         this.host.render();
       }
     });
+    if (!running) return;
+    bar.addClass("has-clock");
+    const words = bar.querySelector<HTMLElement>(".vam-aim-status-value");
+    if (words) showRunTime(words, draft.clock);
   }
   /** A rename or move keeps the waiting result: it follows the open map's new path. */
   followPath(next: string): void {

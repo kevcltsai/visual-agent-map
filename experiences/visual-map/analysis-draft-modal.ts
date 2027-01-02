@@ -1,3 +1,5 @@
+import { RunClock } from "./cards-progress";
+import { showRunTime } from "./run-line";
 import { App, Modal } from "obsidian";
 import { t, type TranslationKey } from "../../i18n";
 import { draftPreorder } from "../../core/analysis-draft";
@@ -412,6 +414,7 @@ export class AnalysisDraftModal extends Modal {
     this.page = 1;
     this.setBusy(true);
     this.show(t("ui.analysis_build_generating"));
+    showRunTime(this.status, new RunClock("one"));
     try {
       const result = await this.host.generate(input, controller.signal);
       // Closed, stopped or replaced meanwhile: a late reply is dropped.

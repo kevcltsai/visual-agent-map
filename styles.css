@@ -332,6 +332,9 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-view.is-header-narrow .vam-aim-statusbar.has-run-progress > .vam-aim-status-title { flex: 1 1 0; }
 .vam-view.is-header-narrow .vam-aim-statusbar.has-run-progress > .vam-aim-status-value:empty { display: none; }
 .vam-view.is-header-narrow .vam-aim-statusbar > .vam-run-progress { order: 1; flex: 1 0 100%; white-space: normal; }
+.vam-view.is-header-narrow .vam-aim-statusbar.has-clock { flex-wrap: wrap; }
+.vam-view.is-header-narrow .vam-aim-statusbar.has-clock > .vam-aim-status-title { flex: 1 1 0; }
+.vam-view.is-header-narrow .vam-aim-statusbar.has-clock > .vam-aim-status-value { order: 1; flex: 1 0 100%; white-space: normal; }
 .vam-view.is-header-narrow .vam-aim-statusbar > button, .vam-view.is-header-narrow .vam-integration-progress > button { flex: none; }
 .vam-aim-start { display: flex; width: 100%; justify-content: center; margin-top: 12px; min-height: 36px; }
 .vam-node[data-aim-kind="conclusion"] { isolation: isolate; border: 0; background: transparent; box-shadow: none; }
@@ -1343,6 +1346,7 @@ body .workspace-leaf-content.vam-topic-markdown .markdown-source-view.mod-cm6 .m
 .vam-annotation-header.is-in-note[hidden] { display: none; }
 .vam-annotation-status { color: var(--text-muted); font-size: var(--font-ui-smaller); white-space: nowrap; }
 .vam-annotation-status:empty { display: none; }
+.vam-annotation-header.is-in-note > .vam-annotation-status.is-running { min-width: 0; white-space: normal; }
 .vam-annotation-status.is-running { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px 2px 10px; border-radius: 999px; background: var(--background-modifier-hover); color: var(--text-normal); }
 .vam-annotation-status.is-running::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--interactive-accent); animation: vam-pulse 1.4s ease-in-out infinite; }
 .vam-annotation-stop { height: auto; padding: 0 6px; border: 0; box-shadow: none; background: none; color: color-mix(in srgb, var(--text-accent) 72%, var(--text-normal)); font-size: var(--font-ui-smaller); text-decoration: underline; }
@@ -1378,8 +1382,8 @@ body .workspace-leaf-content.vam-topic-markdown .markdown-source-view.mod-cm6 .m
 .vam-image-working.is-hidden { display: none; }
 .vam-image-working::before { content: ""; position: absolute; inset: -4px; padding: 3px; border-radius: 9px; background: conic-gradient(from var(--vam-orbit), transparent 0deg, transparent 200deg, var(--interactive-accent) 300deg, transparent 360deg); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: vam-orbit 1.6s linear infinite; }
 .vam-image-working::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.16) 50%, transparent 70%); background-size: 50% 100%; background-repeat: no-repeat; animation: vam-scan 2.2s ease-in-out infinite; }
-.vam-image-working-chip { position: absolute; left: 10px; bottom: 10px; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; border-radius: 999px; background: var(--background-primary); box-shadow: var(--shadow-s); color: color-mix(in srgb, var(--text-accent) 72%, var(--text-normal)); font-size: var(--font-ui-smaller); font-weight: 600; }
-.vam-image-working-chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--interactive-accent); animation: vam-pulse 1.4s ease-in-out infinite; }
+.vam-image-working-chip { position: absolute; left: 10px; bottom: 10px; box-sizing: border-box; max-width: calc(100% - 20px); display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; border-radius: 14px; background: var(--background-primary); box-shadow: var(--shadow-s); color: color-mix(in srgb, var(--text-accent) 72%, var(--text-normal)); font-size: var(--font-ui-smaller); font-weight: 600; }
+.vam-image-working-chip::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--interactive-accent); animation: vam-pulse 1.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .vam-image-action-status.is-running::before, .vam-image-working::before, .vam-image-working::after, .vam-image-working-chip::before { animation: none; } .vam-image-working::before { background: var(--interactive-accent); } }
 
 /* Hide only VAM section boundaries; source mode retains their original text. Live Preview lines get `display: block` from
@@ -1704,6 +1708,8 @@ a.vam-link-scope.footnote-backref ~ a.footnote-backref { display: none; }
 .vam-share-render-host { position: fixed; left: -10000px; top: 0; width: 800px; visibility: hidden; pointer-events: none; }
 .vam-share-preview { margin: 12px 0 4px; font-variant-numeric: tabular-nums; }
 .vam-share-progress { color: var(--text-muted); }
+/* The words get longer while it runs; whatever their lines, they stay above the buttons. */
+.vam-share-translate.is-translating { position: sticky; bottom: 0; padding-block: 8px; border-top: 1px solid var(--background-modifier-border); background: var(--modal-background); }
 .vam-share-error { color: color-mix(in srgb, var(--color-red) 75%, var(--text-normal)); }
 .vam-share-note { margin-top: 6px; color: var(--text-muted); font-size: var(--font-ui-smaller); line-height: 1.5; }
 /* Obsidian's warning orange is 2.95:1 on the default light dialog; mixed toward --text-normal it stays orange and readable (5.7 light, 8.9 dark) */
@@ -2408,6 +2414,7 @@ a.vam-link-scope.footnote-backref ~ a.footnote-backref { display: none; }
 .callout[data-callout="vam-review"] .callout-content.vam-review-content-empty { display: none; }
 .view-action.vam-book-apply-notes { width: auto; gap: var(--vam-space-1, 4px); padding-inline: 6px; }
 .vam-book-apply-label { font-size: var(--font-ui-smaller); }
+.view-action.vam-book-apply-notes.is-in-note { flex: none; align-self: flex-end; height: auto; min-height: 28px; max-width: 100%; margin: 4px 8px; }
 .vam-book-note-selected { margin-block: 0 var(--vam-space-2, 8px); padding: var(--vam-space-1, 4px) var(--vam-space-2, 8px); border-left: 3px solid var(--vam-accent, var(--interactive-accent)); color: var(--vam-muted, var(--text-muted)); }
 .vam-book-note-problem:empty { display: none; }
 .vam-book-note-problem { color: var(--vam-error, var(--text-error)); margin-block: var(--vam-space-1, 4px) 0; }

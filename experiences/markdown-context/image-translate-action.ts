@@ -1,4 +1,6 @@
 import { errorNotice } from "../visual-map/note-style-picker";
+import { RunClock } from "../visual-map/cards-progress";
+import { showRunTime } from "../visual-map/run-line";
 import { Component, MarkdownView, Notice, parseYaml, setIcon, type App, type TFile } from "obsidian";
 import { noteTextAiLocked } from "../../note-values";
 import { legacyAiCardText } from "../../core/legacy-ai-card";
@@ -110,6 +112,7 @@ export function imageFileBase(alt: string): string {
 export class ImageTranslateAction extends Component {
   private popover: HTMLElement | null = null;
   private running: AbortController | null = null;
+  private clock = new RunClock("one");
   private language: ContentLanguage | null = null;
   private halo: HTMLElement | null = null;
   private haloFrame = 0;
@@ -149,7 +152,9 @@ export class ImageTranslateAction extends Component {
     this.stopHalo();
     const halo = this.app.workspace.containerEl.createDiv({ cls: "vam-image-working" });
     halo.setAttribute("aria-hidden", "true");
-    halo.createDiv({ cls: "vam-image-working-chip", text: t("ui.image_translate_working") });
+    // The small window goes with the first click in the note; this is what stays to say how long it takes.
+    const chip = halo.createDiv({ cls: "vam-image-working-chip" });
+    showRunTime(chip.createSpan({ text: t("ui.image_translate_working") }), this.clock);
     this.halo = halo;
     const source = image.getAttribute("src");
     let current = image;
@@ -273,6 +278,7 @@ export class ImageTranslateAction extends Component {
 
   private showRunning(status: HTMLElement, actions: HTMLElement): void {
     status.setText(t("ui.image_translate_running"));
+    showRunTime(status, this.clock);
     status.addClass("is-running");
     actions.empty();
     actions.createEl("button", { text: t("ui.context_ai_stop") }).addEventListener("click", () => {
@@ -305,6 +311,7 @@ export class ImageTranslateAction extends Component {
     }
     const controller = new AbortController();
     this.running = controller;
+    this.clock = new RunClock("one");
     this.showRunning(status, actions);
     this.startHalo(target.image, target.view.containerEl);
     const choices = imageLanguageChoices();

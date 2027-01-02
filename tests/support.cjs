@@ -219,6 +219,7 @@ function fixture(language = 'zh-TW', options = {}) {
     getAbstractFileByPath: p => files.get(p),
     getFileByPath: p => { const file = files.get(p); return file && !file.children ? file : null; },
     getMarkdownFiles: () => Array.from(files.values()).filter(file => file instanceof TFile && file.extension === 'md'),
+    getFiles: () => Array.from(files.values()).filter(file => file instanceof TFile),
     read: async file => contents.get(file.path), cachedRead: async file => contents.get(file.path),
     createFolder: async p => { if (files.has(p)) throw new Error(`Folder already exists: ${p}`); const folder = new TFolder(p); files.set(p, folder); attach(folder); return folder; },
     create: async (p, content) => { assert.equal(files.has(p), false); const file = new TFile(p); files.set(p, file); contents.set(p, content); attach(file); return file; },

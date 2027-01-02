@@ -28,35 +28,47 @@ export interface MapSwitcherParts {
 /** The title ▾ opens the map menu (switch, rename, duplicate, delete); a rename edits the title in place. */
 export function mapSwitcher(toolbar: HTMLElement, { map, edit, files, queue, file, render }: MapSwitcherParts): void {
   const switcher = toolbar.createDiv({ cls: "vam-map-switcher" });
-  const mapName = map?.title ?? "Visual Agent Map";
+  const pending = file.pending && file.pending.mapId === map?.id ? file.pending.name : null;
+  const mapName = pending ?? map?.title ?? "Visual Agent Map";
   if (map && edit.inlineName?.target === "map") {
+    // A second rename while the first is still writing starts from the name on screen.
+    if (edit.inlineName.fresh && pending) edit.inlineName.draft = pending;
     const field = edit.createInlineNameInput(switcher, "vam-map-title-input", t("ui.rename_mind_map"), value => {
       const name = sanitizeGeneratedTitle(value ?? "").trim();
-      if (!name || name === map?.title) edit.renderAfterRelease();
-      else
+      if (!name || name === mapName) edit.renderAfterRelease();
+      else {
+        // The new name at once, the notes behind it: on a big map writing them takes seconds. A failure draws the old one.
+        const asked = (file.pending = { mapId: map.id, name });
+        field.remove();
+        titleButton(switcher, map, name, files);
         queue.enqueue(async () => {
           try {
             await file.rename(name);
+            if (file.pending === asked) file.pending = null;
           } catch (error) {
+            if (file.pending === asked) file.pending = null;
             errorNotice(error);
             render();
           }
         });
+      }
     });
     field.setAttr("size", String(Math.max(8, Math.min(40, [...field.value].length + 2))));
-  } else {
-    // The title ▾ is the one place to switch, rename, duplicate and delete maps.
-    const title = switcher.createEl("button", { cls: "vam-map-title-button" });
-    title.setAttr("aria-label", map ? t("ui.map_menu") : t("ui.switch_mind_map"));
-    title.setAttr("aria-haspopup", map ? "menu" : "dialog");
-    title.createSpan({ text: mapName, cls: "vam-map-title", attr: { dir: "auto" } });
-    setIcon(title.createSpan("vam-map-switcher-icon"), "chevron-down");
-    title.addEventListener("click", event => {
-      event.stopPropagation();
-      if (map) files.openMapTitleMenu(event);
-      else files.openMapSwitcher();
-    });
-  }
+  } else titleButton(switcher, map, mapName, files);
+}
+
+/** The title ▾ is the one place to switch, rename, duplicate and delete maps. */
+function titleButton(switcher: HTMLElement, map: MapDocument | null, mapName: string, files: MapFiles): void {
+  const title = switcher.createEl("button", { cls: "vam-map-title-button" });
+  title.setAttr("aria-label", map ? t("ui.map_menu") : t("ui.switch_mind_map"));
+  title.setAttr("aria-haspopup", map ? "menu" : "dialog");
+  title.createSpan({ text: mapName, cls: "vam-map-title", attr: { dir: "auto" } });
+  setIcon(title.createSpan("vam-map-switcher-icon"), "chevron-down");
+  title.addEventListener("click", event => {
+    event.stopPropagation();
+    if (map) files.openMapTitleMenu(event);
+    else files.openMapSwitcher();
+  });
 }
 
 /** What the line of a synthesis asks of the map's view. */

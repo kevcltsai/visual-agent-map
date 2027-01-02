@@ -74,6 +74,7 @@
   "core/pending-notes.ts": {"writes": 1, "ai": true},
   "core/repository-folder-moves.ts": {"writes": 1, "whose": "the program: where the notes of a moved folder are"},
   "core/repository-map-content.ts": {"writes": 1, "whose": "the program: the list of cards in Map.md"},
+  "core/interrupted-move.ts": {"writes": 1, "whose": "the program: links to a moved note"},
   "core/repository-relocation.ts": {"writes": 2, "whose": "the program: links to a moved note"},
   "core/repository-workspace-move.ts": {"writes": 1, "whose": "the program: links in a moved workspace"},
   "experiences/markdown-context/annotations/controller.ts": {"writes": 5, "ai": true},

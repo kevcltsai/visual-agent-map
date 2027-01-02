@@ -1,3 +1,4 @@
+import { finishInterruptedMoves } from "../../core/interrupted-move";
 import { Notice, TFile } from "obsidian";
 import { t } from "../../i18n";
 import type { MapDocument } from "../../map-model";
@@ -98,6 +99,8 @@ export async function relinkAtStartup(
 ): Promise<void> {
   const names: string[] = [];
   const failed = (error: unknown): void => log(error instanceof Error ? error.message : String(error));
+  // First: a map whose notes it cannot find has no cards to relink.
+  await finishInterruptedMoves(repo, failed);
   await relinkMergedCards(
     repo,
     (path, text) => plugin.backupBookNote(path, text),

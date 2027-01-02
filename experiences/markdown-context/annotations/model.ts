@@ -1,5 +1,6 @@
 import { guardEditedRange, summaryAsText } from "../../../ai/markdown-neutralize";
-import { aiWroteSummary, summaryRegion } from "../../../core/repository-note-body";
+import { aiWroteSummary } from "../../../core/detail-ai-hash";
+import { summaryRegion } from "../../../core/repository-note-body";
 import { applyChanges as withChanges, codeChanges, inertCode } from "../../../core/inert-code";
 import { cleanSearchTerms } from "../../../core/book-pipeline/image-slots";
 import { extractJsonObject } from "../../../core/steps/task/parse";

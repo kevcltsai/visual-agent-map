@@ -1,5 +1,5 @@
-import { aiWroteSummary, summaryRegion } from "../../core/repository-note-body";
-import { summaryWhoseTagsStay } from "../../core/detail-ai-hash";
+import { summaryRegion } from "../../core/repository-note-body";
+import { summaryWhoseTagsStay, aiWroteSummary } from "../../core/detail-ai-hash";
 import { keepsTheirPoints } from "../../core/card-points-reply";
 import { cardText, cardVault, editedCard, settledCard } from "../../core/card-vault";
 import { clip as clipLine } from "../../core/clip";

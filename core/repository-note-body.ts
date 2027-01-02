@@ -1,4 +1,3 @@
-import { summaryTextHash } from "./detail-ai-hash";
 import { LEGACY_REGION_BEGIN, LEGACY_REGION_END } from "./legacy-ai-card";
 import { isPlaceholder } from "./note-placeholder";
 import {
@@ -133,13 +132,6 @@ export function summaryRegion(content: string): { from: number; to: number } | n
   const from = heading.index + heading[0].length;
   const next = content.slice(from).search(/^## /m);
   return { from, to: next < 0 ? content.length : from + next };
-}
-/** Whether the summary in a note's text is still word for word what the AI wrote there. */
-export function aiWroteSummary(content: string): boolean {
-  const region = summaryRegion(content);
-  if (!region) return false;
-  const summary = content.slice(region.from, region.to).split(/^> \[!/m)[0];
-  return /^summary-text-hash:[ \t]*["']?(v1:[0-9a-f]+)/m.exec(content)?.[1] === summaryTextHash(summary);
 }
 /**
  * Fenced-code lines of a note body, the Detail block left out: a fence the Detail text opens and never closes must not

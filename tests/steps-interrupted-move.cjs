@@ -27,7 +27,8 @@ async function setup(kept = false) {
 test('a folder renamed without its map being told: every card opens again and no user word is lost', async () => {
   const s = await setup(), next = s.root.replace(/圖$/, '新名');
   const note = (await s.repo.readMap(s.path)).nodes[1].path;
-  s.contents.set(note, `${s.contents.get(note)}\n使用者寫的一句。\n`);
+  const other = (await s.repo.readMap(s.path)).nodes[2].path.replace(/\.md$/, '');
+  s.contents.set(note, `${s.contents.get(note)}\n使用者寫的一句，看 [[${other}]]。\n`);
   await s.app.vault.rename(s.app.vault.getAbstractFileByPath(s.root), next);
   await start(s.repo);
   const map = await s.repo.readMap(`${next}/Map.md`);
@@ -35,7 +36,7 @@ test('a folder renamed without its map being told: every card opens again and no
     assert.ok(node.path.startsWith(`${next}/Notes/`) && s.contents.has(node.path), node.path);
     assert.ok(!s.contents.get(node.path).includes(`${s.root}/`), `${node.path} still names the old folder`);
   }
-  assert.match(s.contents.get(map.nodes[1].path), /使用者寫的一句。/);
+  assert.match(s.contents.get(map.nodes[1].path), /使用者寫的一句，看 \[\[/);
 });
 
 test('a map whose notes are where it says, or whose old folder is still there, is left as it is', async () => {
@@ -50,7 +51,9 @@ test('a map whose notes are where it says, or whose old folder is still there, i
 
 test('the same for a map that keeps the card data: nothing of a card is lost', async () => {
   const s = await setup(true), next = s.root.replace(/圖$/, '新名');
-  const note = (await s.repo.readMap(s.path)).nodes[1].path, was = await s.repo.readNote(note);
+  const [, { path: note }, { path: third }] = (await s.repo.readMap(s.path)).nodes;
+  s.contents.set(note, `${s.contents.get(note)}\n看 [[${third.replace(/\.md$/, '')}]]。\n`);
+  const was = await s.repo.readNote(note);
   await s.app.vault.rename(s.app.vault.getAbstractFileByPath(s.root), next);
   // The next start knows nothing of the move.
   s.repo = new Repository(s.app, { ...DEFAULT_SETTINGS, language: 'zh-TW' });
@@ -60,4 +63,6 @@ test('the same for a map that keeps the card data: nothing of a card is lost', a
   for (const node of map.nodes) assert.ok(s.contents.has(node.path), node.path);
   const now = await s.repo.readNote(map.nodes[1].path);
   assert.deepEqual([now.summary, now.status], [was.summary, was.status]);
+  assert.ok(s.contents.get(map.nodes[1].path).includes(`[[${next}/Notes/`), 'a link the user wrote follows');
+  assert.ok(!s.contents.get(map.nodes[1].path).includes(`${s.root}/`));
 });

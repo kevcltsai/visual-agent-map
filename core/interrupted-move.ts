@@ -2,11 +2,18 @@
 // the old one, and no card would open. Put right at the next start.
 import type { TFile } from "obsidian";
 import type { MapDocument } from "../map-model";
+import { rewriteLinkTargets, splitFrontmatter } from "./link-rewrite";
 import { rebaseMapNotePaths } from "./repository-map-content";
 import { frontmatter } from "./repository-frontmatter";
 
 interface Ports {
-  app: { vault: { getAbstractFileByPath(path: string): unknown; cachedRead(file: TFile): Promise<string> } };
+  app: {
+    vault: {
+      getAbstractFileByPath(path: string): unknown;
+      cachedRead(file: TFile): Promise<string>;
+      process(file: TFile, change: (text: string) => string): Promise<string>;
+    };
+  };
   topicRoot(mapPath: string): string;
   hasNote(path: string): boolean;
   file(path: string): TFile;
@@ -33,6 +40,22 @@ async function leftBehind(repo: Ports, mapPath: string, nodes: { id: string; pat
   return null;
 }
 
+/** The links to cards that the rename had not yet rewritten, in the notes of the cards: a map that keeps its card data derives none. */
+async function relink(repo: Ports, old: string, moves: ReadonlyMap<string, string>): Promise<void> {
+  const resolve = (link: string): string | undefined => {
+    const path = link.endsWith(".md") ? link : `${link}.md`;
+    return moves.has(path) ? path : undefined;
+  };
+  for (const path of moves.values()) {
+    const file = repo.file(path);
+    if (!(await repo.app.vault.cachedRead(file)).includes(`${old}/`)) continue;
+    await repo.app.vault.process(file, text => {
+      const { head, body } = splitFrontmatter(text);
+      return head + rewriteLinkTargets(body, resolve, moves, path).text;
+    });
+  }
+}
+
 export async function finishInterruptedMoves(repo: Ports, log: (error: unknown) => void): Promise<void> {
   for (const { file, map } of await repo.readableMaps()) {
     try {
@@ -48,6 +71,7 @@ export async function finishInterruptedMoves(repo: Ports, log: (error: unknown) 
         rebase(node.path) === node.path ? [] : [[node.path, rebase(node.path)]]
       );
       await repo.replaceSourcePaths(pairs as [string, string][]);
+      await relink(repo, old, new Map(pairs as [string, string][]));
       await repo.rebuildDerivedData({ roots: [root] });
     } catch (error) {
       log(error);

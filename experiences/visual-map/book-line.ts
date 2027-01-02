@@ -6,14 +6,31 @@ import type { RunRank } from "./run-box";
 
 // The one line of a picture book under the map's header (run-stack.ts): its title, what it is at, and which keys stay on it.
 
-/** The title on the line. A long book title is cut, never the state after it: the details have all of it. */
+/** The title on the line. A long title of the book or of the chapter in work is cut, never the state around it: the details have all of it. */
 export function renderTitle(top: HTMLElement, state: BookBarState, text: string): void {
   const at = state.book ? text.indexOf(state.book) : -1;
-  if (!state.book || at < 0) return void top.createEl("b", { cls: "vam-book-bar-title", text });
-  const title = top.createEl("b", { cls: "vam-book-bar-title is-named", attr: { title: text } });
+  const title = top.createEl("b", { cls: "vam-book-bar-title" });
+  if (!state.book || at < 0) return renderState(title, state, text);
+  title.addClass("is-named");
+  title.setAttr("title", text);
   title.createSpan({ text: text.slice(0, at) });
   title.createSpan({ cls: "vam-book-bar-name", text: state.book });
-  title.createSpan({ text: text.slice(at + state.book.length) });
+  renderState(title.createSpan({ cls: "vam-book-bar-state" }), state, text.slice(at + state.book.length));
+}
+
+function renderState(parent: HTMLElement, state: BookBarState, text: string): void {
+  const at = state.updating ? text.lastIndexOf(state.updating) : -1;
+  if (!state.updating || at < 0) return parent.setText(text);
+  parent.addClass("vam-book-bar-updating");
+  parent.createSpan({ text: text.slice(0, at) });
+  parent.createSpan({ cls: "vam-book-bar-chapter", text: state.updating, attr: { title: state.updating } });
+  parent.createSpan({ text: text.slice(at + state.updating.length) });
+}
+
+/** What the line may cut, in full. */
+export function renderFullNames(details: HTMLElement, state: BookBarState, text: string): void {
+  for (const name of [state.book, state.updating])
+    if (name && text.includes(name)) details.createDiv({ cls: "vam-book-bar-full-name", text: name });
 }
 
 /** What stops for the user comes first; a book the user stopped, or a finished one, only stands there. */

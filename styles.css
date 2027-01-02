@@ -2278,9 +2278,17 @@ a.vam-link-scope.footnote-backref ~ a.footnote-backref { display: none; }
 .vam-toolbar-actions .vam-book-button { margin-right: 6px; white-space: nowrap; }
 .vam-book-button:focus-visible, .vam-book-bar button:focus-visible { outline: 2px solid var(--vam-accent, var(--interactive-accent)); outline-offset: 2px; }
 .vam-book-bar-title { font-weight: 650; }
-.vam-book-bar-title.is-named { display: inline-flex; max-width: 100%; min-width: 0; white-space: pre; }
+/* Beside the dot (9px and the gap of the row), never under it. */
+.vam-book-bar-title { min-width: 0; max-width: calc(100% - 9px - var(--vam-space-3, 12px)); overflow-wrap: anywhere; }
+/* The name of the book gives its room first; what is left of the state goes on the next line, whole. */
+.vam-book-bar-title.is-named { display: inline-flex; white-space: pre; }
+/* With a chapter in it the state stays on one line, and that title is what is cut. */
+.vam-book-bar-updating { display: inline-flex; }
+.vam-book-bar-updating > span { flex: none; white-space: pre; }
+.vam-book-bar-updating > .vam-book-bar-chapter { flex: 0 1 auto; min-width: 2em; max-width: 24em; overflow: hidden; text-overflow: ellipsis; }
 .vam-book-bar-title.is-named > span { flex: none; }
-.vam-book-bar-title.is-named > .vam-book-bar-name { flex: 0 1 auto; min-width: 2em; max-width: 24em; overflow: hidden; text-overflow: ellipsis; }
+.vam-book-bar-title.is-named > .vam-book-bar-state { flex: 0 1 auto; min-width: 0; white-space: pre-wrap; }
+.vam-book-bar-title.is-named > .vam-book-bar-name { flex: 0 1000 auto; min-width: 2em; max-width: 24em; overflow: hidden; text-overflow: ellipsis; }
 .vam-book-bar-full-name { font-weight: 650; overflow-wrap: anywhere; }
 .vam-book-bar-counts { flex: 1 1 160px; min-width: 0; color: var(--vam-muted, var(--text-muted)); font-variant-numeric: tabular-nums; }
 .vam-book-bar-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }

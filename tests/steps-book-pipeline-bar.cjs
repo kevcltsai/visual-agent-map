@@ -577,6 +577,19 @@ test('a book that waits for the user leaves the map in view: the way on stays on
   assert.match(css, /^\.vam-workspace \{[^}]*min-height: 50%/m, 'whatever stands under the header, the map keeps half');
 });
 
+test('a long chapter title on the line can be cut by itself, the state around it stands apart, and the details have all of it', () => {
+  setUiLanguage('zh-TW');
+  const chapter = '種菜第一年要知道的每一件事'.repeat(6);
+  const state = { ...bundle.bookBarState(aiData({ phase: 'done' }), undefined, () => undefined), updating: chapter, book: '陽台種菜' };
+  const bar = dom.element('div');
+  bundle.renderBookBar(bar, state, { stop() {}, resume() {}, addBudget() {}, confirmGate1() {} });
+  const title = one(bar, 'vam-book-bar-title');
+  assert.equal(texts(title).join(''), bundle.bookTitleText(state), 'nothing of the title is lost');
+  assert.equal(one(title, 'vam-book-bar-chapter').text, chapter);
+  assert.equal(one(title, 'vam-book-bar-name').text, '陽台種菜');
+  assert.deepEqual(all(one(bar, 'vam-run-details'), 'vam-book-bar-full-name').map(item => item.text), ['陽台種菜', chapter]);
+});
+
 test('P8c bar: a finished book shows the chapters, what the AI fixed and the open issues, with a button to the closing page', () => {
   setUiLanguage('zh-TW');
   const data = aiData({ phase: 'done', aiProof: { a: slot({ done: true, fixed: 3, open: [{ problem: 'p', reason: 'r' }] }), b: slot({ done: true, fixed: 2 }) }, bookProof: slot({ done: true, fixed: 1, open: [{ problem: 'q', reason: 'r' }] }) });

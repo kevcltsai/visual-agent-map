@@ -31,7 +31,7 @@ import { bookEtaText, bookFootText, CELL_KEY, cellText, renderTrack, stoppedText
 import { bookProgressAnswerText, bookSayText } from "./book-say";
 import { makeButton } from "./book-bar-button";
 import { runBox, runToggle } from "./run-box";
-import { bookRank, lineKeys, renderNow, renderTitle } from "./book-line";
+import { bookRank, lineKeys, renderFullNames, renderNow, renderTitle } from "./book-line";
 import { renderStructureEdit } from "./book-structure-edit-view";
 import { renderOneStop, type OneStopActions } from "./book-one-stop";
 import {
@@ -745,8 +745,7 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
   // What was just pressed and wants an answer stands under the line, also while the details are closed.
   const asks = bar.createDiv("vam-run-ask");
   const details = bar.createDiv("vam-run-details");
-  if (state.book && bookTitleText(state).includes(state.book))
-    details.createDiv({ cls: "vam-book-bar-full-name", text: state.book });
+  renderFullNames(details, state, bookTitleText(state));
   const more = details.createDiv("vam-book-bar-actions vam-book-bar-more");
   if (state.mode === "changed" && state.mapChange) {
     const changed = top.createSpan({

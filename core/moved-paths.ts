@@ -38,6 +38,24 @@ const plainAddress = (address: string): string => {
 };
 const withoutMd = (path: string): string => path.replace(/\.md$/i, "");
 
+/** The lines of a note, each with where it stands (its properties, a code block or the text) and without the `>` of a quote around it. */
+function placedLines(note: string): { place: string; quote: string; text: string }[] {
+  let front = note.startsWith("---");
+  let fence = "";
+  return note.split("\n").map((line, at) => {
+    const quote = /^(?:[ \t]*>)+ ?|^/.exec(line)![0];
+    const text = line.slice(quote.length);
+    const place = front ? "properties " : fence ? "code " : "text ";
+    if (front) front = at === 0 || !/^---\s*$/.test(line);
+    else {
+      const mark = /^\s*(`{3,}|~{3,})/.exec(text)?.[1];
+      if (mark && !fence) fence = mark;
+      else if (mark?.startsWith(fence)) fence = "";
+    }
+    return { place, quote, text };
+  });
+}
+
 export class MovedPaths {
   private steps: Step[] = [];
   private marks = 0;
@@ -96,19 +114,39 @@ export class MovedPaths {
   }
   /**
    * For a new text that was made from `read` while the links in it got their new addresses (it is `now` in the vault): gives that
-   * text the same new addresses. Null when `now` differs in anything else, so it is not what the text was made from.
+   * text the same new addresses, and only where the rename gave them. The same path in a code block or in the user's own words was
+   * left alone by it and stays. Null when `now` differs in anything else; the made text is null when it cannot be told which is which.
    */
-  followed(read: string, now: string): ((made: string) => string) | null {
+  followed(read: string, now: string): ((made: string) => string | null) | null {
     if (!this.sameText(read, now)) return null;
-    const [old, moved] = [read, now].map(text => text.replace(STAMP, "$1").split(LINK_ADDRESS));
-    const addresses = new Map(
-      old.flatMap((part, at) => (at % 2 === 1 && part !== moved[at] ? [[part, moved[at]]] : []))
-    );
-    return made =>
-      made
-        .split(LINK_ADDRESS)
-        .map((part, at) => (at % 2 === 1 ? (addresses.get(part) ?? part) : part))
-        .join("");
+    // What a line, or an address by itself, became; null: one thing here and another there.
+    const lines = new Map<string, string | null>();
+    const addresses = new Map<string, string | null>();
+    const became = (all: Map<string, string | null>, was: string, is: string): void => {
+      all.set(was, (all.get(was) ?? is) === is && all.get(was) !== null ? is : null);
+    };
+    const [old, moved] = [read, now].map(text => placedLines(text.replace(STAMP, "$1")));
+    old.forEach(({ place, text }, at) => {
+      became(lines, place + text, moved[at].text);
+      const to = moved[at].text.split(LINK_ADDRESS);
+      text.split(LINK_ADDRESS).forEach((part, index) => {
+        if (index % 2 === 1) became(addresses, part, to[index]);
+      });
+    });
+    return made => {
+      let sure = true;
+      const follow = (all: Map<string, string | null>, was: string, text: string): string => {
+        const is = all.get(was);
+        if (is === null) sure = false;
+        return is ?? text;
+      };
+      const out = placedLines(made).map(({ place, quote, text }) => {
+        if (lines.has(place + text)) return quote + follow(lines, place + text, text);
+        const parts = text.split(LINK_ADDRESS);
+        return quote + parts.map((part, at) => (at % 2 === 1 ? follow(addresses, part, part) : part)).join("");
+      });
+      return sure ? out.join("\n") : null;
+    };
   }
   private sameAddress(one: string, other: string, whole: boolean): boolean {
     const [a, b] = [plainAddress(one), plainAddress(other)];
@@ -176,7 +214,8 @@ export const presentPath = (vault: Pick<Vault, "getAbstractFileByPath">, path: s
 
 /**
  * Changes the text of a note the caller read as `read`. Where only a move changed it since (the addresses of its links), the change is
- * still made from what was read, and what comes out gets the new addresses too: neither the AI's text nor the links are lost.
+ * still made from what was read, and the links it keeps get the addresses they have now. Where that cannot be told for sure, `change`
+ * is asked about the text as it is now, and its own check refuses it. A link that only the new text has stays as it was written.
  */
 export const processRead = (
   vault: Pick<Vault, "process">,
@@ -188,7 +227,7 @@ export const processRead = (
     const follow = read === undefined || read === content ? null : movedPaths.followed(read, content);
     if (!follow) return change(content);
     const made = change(read!);
-    return made === read ? content : follow(made);
+    return made === read ? content : (follow(made) ?? change(content));
   });
 
 const MOVE_WAIT_MS = 25;

@@ -394,7 +394,7 @@ test('renamed while AI works, u10 a card that lists its sources is rewritten who
     assert.equal(contents.has(card.path), false, `${what}: nothing at the old place`);
     if (typed) { assert.notEqual(out.answer, 'written', what); assert.equal(after, kept, what); return; }
     assert.equal(out.answer, 'written', what);
-    assert.match(after, /Rent is 15/, what); assert.doesNotMatch(after, /^Rent is 12/m, what); assert.match(after, /^> Rent is 12 a day/m, `${what}: the old text is kept as the earlier one`);
+    assert.match(after, /Rent is 15/, what); const [fresh, earlier, none] = after.split('> [!note]- Earlier text'); assert.equal(none, undefined, what); assert.doesNotMatch(fresh, /Rent is 12/, what); assert.match(earlier, /^> Rent is 12 a day/m, what);
     assert.ok(after.includes(`source-notes:\n  - ${to}/Notes/Source.md\n  - ${to}/Notes/Second.md\n`), `${what}\n${after}`.replaceAll('"', ''));
     assert.ok(after.includes(`reference-materials:\n  - ${to}/Notes/Source.md\n`), `${what}\n${after}`);
     assert.equal(after.includes(`${root}/`), false, `${what}: the old folder is named nowhere\n${after}`);

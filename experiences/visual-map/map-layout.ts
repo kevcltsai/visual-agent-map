@@ -289,7 +289,9 @@ export class MapLayout {
   /** Pushes apart what the cards `moving` (grown or just unfolded, at their stored places) cover, with the siblings after it (`spare`: only those without room for the push; `asOne`: nothing stays between the moving cards either); every other card keeps its x and y. */
   pushFrom(map: MapDocument, moving: ReadonlySet<string>, room = 0, spare = false): void {
     const items = map.canvasItems ?? [];
-    const hints = pushHintsFor(map, this.mapCanvas.cardEls, this.mapCanvas.summaryEls);
+    // In detail the cards of a small map are held at a whole number of pixels; those of a big map are not, and count as if they were.
+    const whole = this.mapCanvas.zoomTier === "detail";
+    const hints = pushHintsFor(map, this.mapCanvas.cardEls, this.mapCanvas.summaryEls, whole);
     const fixed = ringTreeIds(map.nodes, items);
     const out = pushAffectedWithText(
       map.nodes,

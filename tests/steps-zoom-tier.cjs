@@ -474,6 +474,7 @@ function bigView() {
   // The pictures come by themselves while the time passes.
   const rest = async ms => { for (const end = Date.now() + ms; Date.now() < end;) { nextFrame(); await new Promise(done => setTimeout(done, 5)); } };
   setZoom(1);
+  nextFrame(); // the map has been on the screen: from now on a hand may be on it
   log.length = 0;
   return { view, cards, classes, log, setZoom, rest, held: () => Object.values(cards).filter(card => card.style.height !== '').length, edges: () => edges };
 }
@@ -537,4 +538,78 @@ test('a big map drawn in the overview: its cards are held, none is asked whether
   big.view.cardFit.holdPainted(false);
   assert.deepEqual([big.held(), asked], [150, []]);
   assert.deepEqual([said.c0, said.c149], ['aria-valuenow=100', 'aria-valuenow=249']);
+});
+
+// ---- A big map that is opened: nobody has a hand on it yet, so its cards are at their own heights when they are looked at ----
+/** Opens a made-up map as 閱讀 does: drawn at the zoom it was saved with, then taken to `to`, and only then looked at. Columns with the usual space; every 7th card stands right under the one before it, and one of those overlaps it by 1 px. */
+async function opened({ n, direction, spacing, gap, tall }, saved, to = saved) {
+  const { view, cards } = detailView(Object.fromEntries(Array.from({ length: n }, (_, i) => [`c${i}`, tall(i)])));
+  const way = direction === 'left' ? -1 : 1, touching = [];
+  let y = 0;
+  const nodes = Object.keys(cards).map((id, i) => {
+    const node = { id, path: `${id}.md`, parentId: i ? 'c0' : null, x: i ? 400 * way : 0, y };
+    if (!i) return node;
+    const near = i % 7 === 3;
+    if (near) touching.push([id, `c${i + 1}`]);
+    y += Math.round(tall(i)) + (near ? (i === 10 ? -1 : 0) : gap);
+    return node;
+  });
+  Object.assign(view.map, { version: 1, id: 'm', title: 'm', layout: { direction, spacing }, nodes, viewport: { x: 0, y: 0, zoom: saved } });
+  for (const [id, card] of Object.entries(cards)) {
+    // A card tells its height in whole pixels; what it covers is measured to the fraction.
+    Object.defineProperty(card, 'offsetHeight', { get: () => (card.style.height !== '' ? parseFloat(card.style.height) : Math.round(card.natural)) });
+    Object.assign(card, { offsetWidth: 270, isConnected: true, querySelectorAll: () => [], getBoundingClientRect() {
+      const { zoom } = view.map.viewport, node = view.map.nodes.find(one => one.id === id), h = card.style.height !== '' ? parseFloat(card.style.height) : card.natural;
+      return { left: node.x * zoom, top: node.y * zoom, right: (node.x + 270) * zoom, bottom: (node.y + h) * zoom, width: 270 * zoom, height: h * zoom };
+    } });
+  }
+  const classes = new Set();
+  Object.assign(view.mapCanvas.viewportEl, { hasClass: name => classes.has(name), toggleClass: (name, on) => { on ? classes.add(name) : classes.delete(name); }, getBoundingClientRect: () => ({ width: 1000, height: 600 }) });
+  newLook(view);
+  view.cardFit.cardsPastOldClamp = () => new Set(Object.keys(cards));
+  const { heights } = view.cardFit, before = Object.fromEntries(nodes.map(node => [node.id, node.y]));
+  let work = Promise.resolve();
+  Object.assign(heights.host, {
+    enqueue: job => (work = work.then(job)),
+    makeRoom: async (ids, room) => { view.mapLayout.tidyAfterResize(view.map, ids, { opening: room === 'covered' }); return null; }
+  });
+  // The stage gets its zoom before the cards are on it, and again when they are.
+  const drawn = view.mapCanvas.cardEls;
+  view.mapCanvas.cardEls = new Map();
+  view.mapCamera.applyStageTransform();
+  view.mapCanvas.cardEls = drawn;
+  view.mapCamera.transform();
+  view.cardFit.holdPainted();
+  const heldAtFirst = Object.values(cards).filter(card => card.dataset.detailHold).length;
+  if (to !== saved) { view.map.viewport.zoom = to; view.mapCamera.transform(); }
+  view.cardFit.settleCardHeights();
+  await work;
+  const at = Object.fromEntries(view.map.nodes.map(node => [node.id, node.y]));
+  return { view, at, heldAtFirst, moved: Object.keys(at).filter(id => at[id] !== before[id]).length, spaces: touching.map(([a, b]) => at[b] - at[a] - cards[a].natural) };
+}
+const CROWDED = [
+  { n: 90, direction: 'right', spacing: 'spacious', gap: 48, tall: i => 120 + (i % 5) * 31 + 0.34 },
+  { n: 140, direction: 'left', spacing: 'compact', gap: 12, tall: i => 99 + (i % 4) * 47 + 0.28 }
+];
+for (const map of CROWDED) {
+  test(`a big map (${map.n} cards, ${map.direction}, ${map.spacing}) saved zoomed out and opened at 100%: cards that touch get the same room as on a map saved at 100%`, async () => {
+    const want = await opened(map, 1);
+    assert.ok(want.moved > 0 && want.spaces.length > 3, 'control: at 100% there is something to move');
+    assert.ok(want.spaces.every(space => Math.abs(space - map.gap) < 0.01), `control: each pair stands apart: ${want.spaces}`);
+    for (const saved of [0.3, 0.5]) {
+      const got = await opened(map, saved, 1);
+      assert.equal(got.heldAtFirst, map.n, 'it was drawn in the overview first, with its cards held');
+      assert.deepEqual(got.spaces, want.spaces, `saved at ${saved}: no pair stays as it was`);
+      assert.deepEqual(got.at, want.at, `saved at ${saved}: every card stands where it stands on the other map`);
+    }
+  });
+}
+
+test('a big map opened zoomed in: no card is held, and the same cards move as if all were held at whole pixels', async () => {
+  for (const map of CROWDED) {
+    const got = await opened(map, 1.5), want = await opened({ ...map, tall: i => Math.round(map.tall(i)) }, 1.5);
+    assert.equal(got.heldAtFirst, 0, 'to hold them all would make the opening longer');
+    assert.ok(want.moved > 0 && want.moved < map.n - 1, 'control: a card that overlaps by a whole pixel makes the ones under it move, one that only touches does not');
+    assert.deepEqual(got.at, want.at);
+  }
 });

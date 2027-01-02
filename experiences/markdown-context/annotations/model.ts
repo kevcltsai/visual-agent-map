@@ -1,5 +1,5 @@
 import { guardEditedRange, summaryAsText } from "../../../ai/markdown-neutralize";
-import { summaryRegion } from "../../../core/repository-note-body";
+import { aiWroteSummary, summaryRegion } from "../../../core/repository-note-body";
 import { applyChanges as withChanges, codeChanges, inertCode } from "../../../core/inert-code";
 import { cleanSearchTerms } from "../../../core/book-pipeline/image-slots";
 import { extractJsonObject } from "../../../core/steps/task/parse";
@@ -395,10 +395,12 @@ function written(
  */
 function plainCode(doc: string, changes: readonly BatchOutcome["changes"][number][]): void {
   const summary = summaryRegion(doc);
+  const own = !!summary && !aiWroteSummary(doc);
   for (const change of changes) {
     change.insert = inertCode(change.insert, doc.slice(change.from, change.to));
     // Rewritten words of a card's summary or preview: a tag in them would hide what follows it.
-    if (summary && change.from >= summary.from && change.to <= summary.to) change.insert = summaryAsText(change.insert);
+    if (summary && change.from >= summary.from && change.to <= summary.to)
+      change.insert = summaryAsText(change.insert, own ? doc.slice(change.from, change.to) : undefined);
   }
   changes.forEach((change, index) => {
     const { next, spans } = written(doc, changes);

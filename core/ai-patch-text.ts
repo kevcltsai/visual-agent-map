@@ -44,8 +44,12 @@ export function aiPatchAsText(patch: NotePatch, words: () => CardWords, stood = 
   if (next.detail !== patch.detail) next.detail = programStamp(patch.detail!, next.detail!);
   for (const key of ["prompt", "rules", "newFindings"] as const)
     if (patch[key] !== undefined) next[key] = plain(patch[key], now => old(now[key]));
-  for (const key of ["preview", "previewSection"] as const)
-    if (patch[key] !== undefined) next[key] = short(patch[key], now => old(now.keptPreview));
+  for (const key of ["preview", "previewSection"] as const) {
+    const said = patch[key];
+    if (said === undefined || summaryAsText(said) === said) continue;
+    // A preview written back word for word is not the AI's writing.
+    if (said !== (card ??= words()).preview) next[key] = short(said, now => old(now.keptPreview));
+  }
   if (patch.autoPreview !== undefined)
     next.autoPreview = short(patch.autoPreview, now =>
       old(now.keptPreview, now.keptSummary, ...made.map(summaryWhoseTagsStay))

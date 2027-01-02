@@ -131,16 +131,6 @@ test('a summary that was already broken does not keep its tag when the AI writes
   assert.equal((await repo.readNote(at)).summary, 'My <iframe> note, checked.');
 });
 
-test('a tag an AI names stays a word: an edit of the note file in the chat, and a rewrite of selected words', async () => {
-  const { summaryLinesAsText } = load('core/repository-note-body.ts');
-  const old = '# A\n\n## Current Summary\n\nOld <div> line.\n\n> [!info]- Preview\n> p\n\n## Detail\n\ntext <video>\n';
-  const next = old.replace('> p', `> ${SAID}`);
-  const done = summaryLinesAsText(next, old);
-  assert.ok(done.includes('Old <div> line.') && done.includes('text <video>'));
-  for (const line of summaryLines(done)) assert.doesNotMatch(line, LIVE);
-  assert.equal(summaryLinesAsText(old, old), old);
-});
-
 test('a tag an AI names stays a word: selected words of a summary an AI rewrites', () => {
   const { makeAnnotation, batchTargets, planBatch, applyChanges } = load('experiences/markdown-context/annotations/model.ts');
   const doc = '# A\n\n## Current Summary\n\nShort line.\n\n## Detail\n\nBody.\n';
@@ -173,4 +163,37 @@ test('every place an AI writes is tried above or named here', () => {
   // These write no summary: a card's body, its title, and a file that is no card.
   const noSummary = ['research-detail', 'title-apply', 'chat-new-file'];
   assert.deepEqual(list.entries.map(row => row.id).filter(id => !drivers[id] && ![...byCardWrite, ...own, ...noSummary].includes(id)), []);
+});
+
+test('an edit of part of a line leaves the user\'s tag in the rest of it', async () => {
+  const { turnWorld, SLEEP, applyReply, topicBaseline } = require('./support-chat-turns.cjs');
+  const h = await turnWorld(SLEEP), { path: at } = h.node('a');
+  await h.repo.updateNote(at, { summary: 'My <iframe> map has a tpyo.' });
+  await h.write.hydrate();
+  const read = () => h.app.vault.read(h.app.vault.getAbstractFileByPath(at));
+  const { contentHash } = load('core/map-chat-context.ts');
+  const [line] = await applyReply(h, [{ kind: 'edit_md_file', path: at, find: '## Current Summary\n\nMy <iframe> map has a tpyo.', replace: '## Current Summary\n\nMy <iframe> map has a typo <script> tail.' }], { [at]: contentHash(await read()) }, undefined, topicBaseline(h), { message: 'Fix it.' });
+  assert.equal(line.status, 'done', JSON.stringify(line));
+  assert.ok((await read()).includes(`My <iframe> map has a typo <${Z}script> tail.`), await read());
+});
+
+test('a preview typed into the file, and one written back as it is, are not changed', async () => {
+  const { repo, contents } = support.fixture('en'), { path: at } = await support.topicNote(repo, 'Pre');
+  await repo.updateNote(at, { summary: 'Short.', aiDetail: 'rewrite', detail: '### Key insights\n\nA.' });
+  const typed = 'See <iframe src="https://e.org"> here.';
+  contents.set(at, contents.get(at).replace(/^> \[!info\]- Preview\n> .*$/m, () => `> [!info]- Preview\n> ${typed}`));
+  const { preview } = await repo.readNote(at);
+  assert.equal(preview, typed);
+  await repo.updateNote(at, { previewSection: preview, aiDetail: 'follow-up' });
+  assert.equal((await repo.readNote(at)).preview, typed);
+  await repo.updateNote(at, { previewSection: `${typed} Checked.`, aiDetail: 'follow-up' });
+  assert.equal((await repo.readNote(at)).preview, `${typed} Checked.`);
+});
+
+test('a card joined from a broken one does not get its live tag', async () => {
+  const { aiPatchAsText } = load('core/ai-patch-text.ts'), { summaryTextHash } = load('core/detail-ai-hash.ts');
+  const said = 'Load with <script>.';
+  const broken = { title: 'A', summary: said, detail: '', summaryTextHash: summaryTextHash(said), status: 'completed' };
+  const next = aiPatchAsText({ summary: said, madeFrom: [broken] }, () => ({ summary: '', detail: '' }));
+  assert.equal(next.summary, `Load with <${Z}script>.`);
 });

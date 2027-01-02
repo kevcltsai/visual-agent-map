@@ -1,4 +1,4 @@
-import { summaryLinesAsText } from "../../core/repository-note-body";
+import { aiWroteSummary, summaryRegion } from "../../core/repository-note-body";
 import { summaryWhoseTagsStay } from "../../core/detail-ai-hash";
 import { keepsTheirPoints } from "../../core/card-points-reply";
 import { cardText, cardVault, editedCard, settledCard } from "../../core/card-vault";
@@ -726,7 +726,14 @@ export class ChatActionWriter {
         if (editKey && (await this.plugin.repo.lockedAbove(editKey))) return skipped("ui.ai_locked_notice");
         if (isMdStale(hashes, path, source.text)) return skipped("ui.map_chat_skip_stale");
         // The colours of a new diagram go. Those of one the edit works on are the user's: it is judged as it is, below.
-        const replace = hasDiagramColors(action.find) ? action.replace : dropMermaidColors(action.replace);
+        let replace = hasDiagramColors(action.find) ? action.replace : dropMermaidColors(action.replace);
+        // Words written into a card's summary or preview: a tag in them would hide what follows it. A tag of the replaced
+        // words stays unless the AI wrote that summary.
+        const region = summaryRegion(source.text),
+          found = source.text.indexOf(action.find);
+        if (region && found >= 0 && found < region.to && found + action.find.length > region.from) {
+          replace = summaryAsText(replace, aiWroteSummary(source.text) ? undefined : action.find);
+        }
         const raw = applyMdEdit(source.text, action.find, replace);
         if (raw === null) return skipped("ui.map_chat_skip_find_failed");
         // A line the replacement starts with an inline tag gets a harmless lead; fence and frontmatter state come from the
@@ -744,7 +751,6 @@ export class ChatActionWriter {
         let next = guardEditedRange(taken, at, Math.max(at, taken.length - tail), given, source.text);
         // An edit the guard would have to change outside its own text (a picture, tag or definition that reaches into it) is not made.
         if (next === null) return skipped("ui.map_chat_skip_edit_reaches_outside");
-        next = summaryLinesAsText(next, source.text);
         // Only the mermaid blocks the edit adds are judged (allow-list, then parser); what the note already had stays as it is.
         const added = addedMermaidBlocks(source.text, next);
         if (added.some(block => block.unsafe)) return skipped("ui.map_chat_skip_unsafe_mermaid");

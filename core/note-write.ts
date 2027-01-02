@@ -13,7 +13,7 @@ import { frontmatter } from "./repository-frontmatter";
 import {
   decodeCalloutSections,
   noteTitle,
-  PREVIEW_MANUAL,
+  isAutoPreview,
   previewSection,
   readPreviewAutoHash,
   section
@@ -85,7 +85,8 @@ export function cardWordsIn(path: string, content: string, detail: string): Card
   });
   return {
     ...(own === undefined ? {} : { keptSummary: own }),
-    ...(readPreviewAutoHash(fm["preview-auto-hash"]) === PREVIEW_MANUAL ? { keptPreview: preview } : {}),
+    // A preview typed into the file keeps its old hash: it no longer matches, so it is not the AI's.
+    ...(isAutoPreview(preview, readPreviewAutoHash(fm["preview-auto-hash"])) ? {} : { keptPreview: preview }),
     title,
     summary,
     detail,

@@ -1,3 +1,4 @@
+import { summaryTextHash } from "./detail-ai-hash";
 import { LEGACY_REGION_BEGIN, LEGACY_REGION_END } from "./legacy-ai-card";
 import { isPlaceholder } from "./note-placeholder";
 import {
@@ -12,7 +13,7 @@ import {
 } from "../i18n";
 import { sourcesHeadingKeys, standardTemplate, type DetailTemplate } from "../ai/detail-templates";
 import { fencedLines } from "../ai/markdown-blocks";
-import { neutralizeAiMarkdown, summaryAsText } from "../ai/markdown-neutralize";
+import { neutralizeAiMarkdown } from "../ai/markdown-neutralize";
 import { contentHash } from "./content-hash";
 import { managedSectionValue } from "../note-values";
 import { dedupeImageEmbeds, imageKey, imageKeysIn } from "./image-keys";
@@ -133,18 +134,12 @@ export function summaryRegion(content: string): { from: number; to: number } | n
   const next = content.slice(from).search(/^## /m);
   return { from, to: next < 0 ? content.length : from + next };
 }
-/**
- * An edit of a note's text by an AI: the lines of the summary it wrote hold no tag that would hide words ({@link summaryAsText}).
- * A line that stood there before stays as it was.
- */
-export function summaryLinesAsText(next: string, old: string): string {
-  const now = summaryRegion(next);
-  if (!now) return next;
-  const before = summaryRegion(old);
-  const had = new Set(before ? old.slice(before.from, before.to).split("\n") : []);
-  const lines = next.slice(now.from, now.to).split("\n");
-  const plain = lines.map(line => (had.has(line) ? line : summaryAsText(line))).join("\n");
-  return next.slice(0, now.from) + plain + next.slice(now.to);
+/** Whether the summary in a note's text is still word for word what the AI wrote there. */
+export function aiWroteSummary(content: string): boolean {
+  const region = summaryRegion(content);
+  if (!region) return false;
+  const summary = content.slice(region.from, region.to).split(/^> \[!/m)[0];
+  return /^summary-text-hash:[ \t]*["']?(v1:[0-9a-f]+)/m.exec(content)?.[1] === summaryTextHash(summary);
 }
 /**
  * Fenced-code lines of a note body, the Detail block left out: a fence the Detail text opens and never closes must not

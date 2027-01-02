@@ -12,18 +12,20 @@ const rename = (h, to = RENAMED) => renameMapFolder({ ...h, mutate: h.host.mutat
 const FOLDER = 'experiences/visual-map';
 const MAP_PATH = String.raw`(?:(?:this\.|[\w$]+(?:\(\))?[?!]?\.)*(?:(?:session|anchor|here|view|from|step|batch|staging|block|snapshot|run|target|saved|state|origin|turn|own|each|other|tab|v|host)(?:\(\))?[?!]?\.)path|this\.path|(?:[\w$]+(?:\(\))?[?!]?\.)*mapPath|anchorPath|currentPath)\b(?!\s*\()`;
 const COMPARES = new RegExp(String.raw`\b(?:run|ask|batch|job|task|block|item|entry|anchor|last)[?!]?\.path\s*[!=]==\s*(?:path|mapPath)\b|${MAP_PATH}\s*[!=]==|[!=]==\s*${MAP_PATH}`);
+/** The same for the note of a card (`card.path === path`), and for anything else that has a path. */
+const COMPARES_CARD = /(?<!typeof [\w$.]*)\.path\s*[!=]==|[!=]==\s*[\w$]+(?:\.[\w$]+)*\.path\b(?!\s*\()/;
 const sources = folder => fs.readdirSync(path.join(root, folder), { withFileTypes: true }).flatMap(item => item.isDirectory() ? sources(`${folder}/${item.name}`) : /\.ts$/.test(item.name) && !/generated/.test(item.name) ? [`${folder}/${item.name}`] : []);
 
-test('renamed while AI works, u4 every place that compares the path of a map is on the list, with its reason', () => {
+test('renamed while AI works, u4 every place that compares the path of a map or a card is on the list, with its reason', () => {
   const list = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/rename/path-compares.json'), 'utf8'));
   const found = [], follows = new Set();
   for (const file of sources(FOLDER)) {
     const text = fs.readFileSync(path.join(root, file), 'utf8'), name = file.slice(FOLDER.length + 1);
-    if (/\b(?:movedPaths|PathMap|PathSet|presentPath)\b/.test(text)) follows.add(name);
-    for (const line of text.split('\n').map(line => line.trim())) if (!/^(?:\*|\/\/)/.test(line) && COMPARES.test(line)) found.push(`${name}: ${line}`);
+    if (/\b(?:movedPaths|PathMap|PathSet|presentPath|atPresentPath)\b/.test(text)) follows.add(name);
+    for (const line of text.split('\n').map(line => line.trim())) if (!/^(?:\*|\/\/)/.test(line) && (COMPARES.test(line) || COMPARES_CARD.test(line))) found.push(`${name}: ${line}`);
   }
   const listed = list.left.map(item => `${item.file}: ${item.line}`);
-  assert.deepEqual(found.filter(item => !listed.includes(item)), [], 'compares a map\'s path and is not on the list: use movedPaths.same (core/moved-paths.ts), or add it to tests/fixtures/rename/path-compares.json with the reason why a renamed map must count as another one');
+  assert.deepEqual(found.filter(item => !listed.includes(item)), [], 'compares the path of a map or a card and is not on the list: use movedPaths.same (core/moved-paths.ts), or add it to tests/fixtures/rename/path-compares.json with the reason why a renamed map must count as another one');
   assert.deepEqual(listed.filter(item => !found.includes(item)), [], 'on the list and gone: take it off');
   assert.deepEqual(list.changed.map(item => item.file).filter(file => !follows.has(file)), [], 'followed a rename before and does not any more');
   for (const item of [...list.changed, ...list.left]) assert.ok(item.why?.length > 10, `${item.file} has a reason`);
@@ -56,4 +58,12 @@ test('renamed while AI works, u6 a second 全部研究 of the same map is refuse
   open(); await ends(first, 'the first 全部研究 after the rename'); await until(() => !running(h));
   const asked = h.asks.length; await ends(h.view.researchAll.startResearchAll(), '全部研究 once more'); await until(() => !running(h)); assert.ok(h.asks.length > asked, 'after the first one it runs again');
   void notices;
+}));
+
+test('renamed after AI work: the cards that failed can still be tried again in the renamed map', () => withMoves(async () => {
+  const h = await researchAll(async title => { if (title === 'Kid1') throw new Error('broken reply'); });
+  await ends(h.view.researchAll.startResearchAll(), '全部研究'); await until(() => !running(h));
+  const failed = () => [...h.view.plugin.expansionBatches.values()].flatMap(batch => h.view.researchStatus.retryableFailures(batch)).map(node => h.view.notes.get(node.id)?.title);
+  assert.deepEqual(failed(), ['Kid1']);
+  await rename(h); assert.deepEqual(failed(), ['Kid1'], 'after the rename');
 }));

@@ -1,4 +1,4 @@
-import { PathMap } from "../../core/moved-paths";
+import { movedPaths, PathMap } from "../../core/moved-paths";
 import type { ModelChoice } from "../../ai/model-resolution";
 import { untilAborted } from "../../core/abort";
 import { trustLevel } from "../../core/card-trust";
@@ -616,7 +616,7 @@ export class NoteChecks {
 
   /** The checks of this note, running or not. */
   allOf(path: string): NoteCheck[] {
-    return [...this.checks.values()].filter(check => check.card.path === path);
+    return [...this.checks.values()].filter(check => movedPaths.same(check.card.path, path));
   }
   /** The cards with a finished check whose note this is. */
   ofNote(path: string): string[] {

@@ -1,3 +1,4 @@
+import { PathMap } from "../../core/moved-paths";
 import type { ChapterJobPorts } from "./book-pipeline-notes-apply";
 import { t } from "../../i18n";
 import { reverseSwap, swapFigureStamped } from "../../core/book-pipeline/refind-slot";
@@ -32,7 +33,7 @@ export type FindOutcome = { replaced: true } | { replaced: false; none: boolean;
 type Replaced = Extract<RefindResult, { kind: "replaced" }>;
 
 export class BookRefindSlot {
-  private readonly jobs = new Map<string, Job>();
+  private readonly jobs = new PathMap<Job>();
   private lastUndo: Replaced | null = null;
   private undoNotice: { hide(): void } | null = null;
   private disposed = false;

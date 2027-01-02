@@ -104,7 +104,7 @@ async function rig(over = {}) {
     log: line => stat.logs.push(line),
     ...over.ports
   };
-  const runs = new BookPipelineRuns(ports);
+  const runs = new (over.runsOf?.() ?? BookPipelineRuns)(ports);
   const state = async () => readBookPipeline(await repo.readMap(mapPath)).data;
   const note = async i => repo.readNote(nodes[i].path);
   const raw = i => contents.get(nodes[i].path);
@@ -2158,6 +2158,18 @@ async function notesRig(over = {}) {
   return r;
 }
 const refusal = code => error => error instanceof BookPipelineRunError && error.code === code;
+
+/** The map's folder gets another name while the AI works on a chapter (the program and the repository of a test share what moved inside `withMoves`). */
+const renameBook = r => S.renameMapFolder({ app: r.app, repo: r.repo, view: { path: r.mapPath, mapSync: { relocate() {}, renamed() {} } }, mutate: work => work() }, 'Agent Workspace/Topics/Renamed book');
+
+test('apply notes: the map gets another name while the AI rewrites: the chapter still gets it, at its new place only', () => S.withMoves(async () => {
+  const r = await notesRig({ runsOf: () => S.load('experiences/visual-map/book-pipeline-run.ts').BookPipelineRuns, notes: async request => { await renameBook(r); return reply(request); } });
+  const was = r.nodes[1].path;
+  const result = await r.runs.applyNotes(r.mapPath, r.nodes[1].id);
+  assert.equal(result.applied, 1);
+  const now = `Agent Workspace/Topics/Renamed book/${was.split('/').slice(-2).join('/')}`;
+  assert.match(r.contents.get(now), /Alpha BETA2 gamma\./); assert.equal(r.contents.has(was), false);
+}));
 
 test('apply notes: an unfinished book keeps the models it started with when the choice in the chat box changed since', async () => {
   const r = await notesRig();

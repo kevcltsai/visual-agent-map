@@ -12719,6 +12719,14 @@ integrationTest('renamed while AI works, u1 in the preparing step: the message g
   assert.equal(h.control.requests.length, 1, 'asked once'); assert.ok((await savedAt(h)).includes('Naps')); nothingLeft(h); eq(h.notices, []);
 }));
 
+integrationTest('renamed while AI works: a card\'s note the reply edits and a file it makes, both named by their old place, end up in the renamed map', () => withMoves(async () => {
+  const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open(); h.view.chatTurns.state.chatAutoApply = true;
+  const old = h.node('b').path; h.contents.set(old, `${h.contents.get(old)}\nA day has hours.\n`); const line = 'A day has hours.'; chat.addFile(old);
+  h.control.reply = async () => { await renameFolder(h); return { reply: 'Here.', actions: [{ kind: 'edit_md_file', path: old, find: line, replace: `${line} and sleep` }, { kind: 'create_md_file', path: 'Agent Workspace/Topics/map-a/Notes/List.md', content: 'One.' }], rejected: [], changeRequested: true }; };
+  h.type('edit it'); await h.view.chatTurns.control.sendMapChat(); await withTimeout(until(() => !chat.isBusy));
+  assert.ok(h.contents.get(h.node('b').path).includes(`${line} and sleep`), visibleText(chat.el)); assert.match(h.contents.get(`${RENAMED}/Notes/List.md`) ?? '', /One\./, visibleText(chat.el)); nothingLeft(h);
+}));
+
 integrationTest('renamed while AI works, u2 a turn that is void for any reason: the chat is free, says why and writes nothing', () => withMoves(async () => {
   // `id`: the map under the chat is another one; `both`: and it stands at another path, as when another map is opened.
   for (const how of ['id', 'both']) for (const when of ['answered', 'failed', 'applying']) {

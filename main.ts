@@ -359,7 +359,7 @@ export default class VisualAgentMapPlugin extends Plugin {
    */
   /** The write coordinator of the chapter notes: the callouts, the reader's notes and (T6) the rewrite all go through it. */
   private readonly bookNoteWriter = createNoteWriter({
-    openViews: path => wholeNoteViews(this.repo.cards, path, this.openMarkdownViews(path)),
+    openViews: path => wholeNoteViews(this.repo.cards, presentPath(this.app.vault, path), this.openMarkdownViews(path)),
     canWrite: content => !isLegacyAiCard(content, frontmatter(content)),
     rawGuarded: (path, transform, options) => this.repo.updateNoteRawGuarded(path, transform, options),
     rerender: path =>
@@ -373,7 +373,7 @@ export default class VisualAgentMapPlugin extends Plugin {
             data: () => view.getViewData(),
             rerender: () => view.previewMode.rerender(true)
           })),
-        path,
+        presentPath(this.app.vault, path),
         async () => {
           const file = this.app.vault.getAbstractFileByPath(presentPath(this.app.vault, path));
           if (!(file instanceof TFile)) throw new Error("missing");
@@ -687,7 +687,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       ),
     lockedSkipped: titles => void new Notice(lockedSkippedNotice(titles)),
     notes: {
-      readText: path => readWholeNote(this.app, path, this.openMarkdownViews(path)[0]),
+      readText: path => readWholeNote(this.app, presentPath(this.app.vault, path), this.openMarkdownViews(path)[0]),
       write: (path, transform) => this.bookNoteWriter(path, transform),
       keepWords: (...write) => this.repo.userWords.inEdit(...write)
     },
@@ -723,7 +723,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     const views: MarkdownView[] = [];
     for (const leaf of this.app.workspace.getLeavesOfType("markdown"))
       if (leaf.view instanceof MarkdownView) views.push(leaf.view);
-    return editorViewsOf(path, views);
+    return editorViewsOf(presentPath(this.app.vault, path), views);
   }
   /** Proposals to improve a map that card researches made, keyed by map id; kept for the proposal list. */
   pendingTreeProposals: Map<string, TreeProposal[]> = new Map();

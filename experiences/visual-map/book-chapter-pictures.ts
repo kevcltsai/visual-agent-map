@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 // The pictures of a run's chapters: an atlas chapter's arranged set, the fill of a written chapter's slots, its cover, and the claims
 // that keep one picture and one work to one place in the book. One instance per drive owns that state; the run asks it for pictures.
 import { NOTE_READS, mapPool } from "../../core/map-pool";
@@ -637,7 +638,7 @@ export class ChapterPictures {
   /** What the other chapters already show (address keys of their pictures and covers); not this card's own (a rerun may pick again). A card deleted meanwhile is skipped. */
   private async otherPictureKeys(path: string): Promise<Set<string>> {
     const others = new Set<string>();
-    const rest = [...this.run.cards.values()].filter(info => info.path !== path);
+    const rest = [...this.run.cards.values()].filter(info => !movedPaths.same(info.path, path));
     await mapPool(rest, NOTE_READS, async info => {
       const other = await this.ports.readCard(info.path).catch(() => undefined);
       if (!other) return;

@@ -116,7 +116,7 @@ export class BookChapterJobs {
     },
     flush: async path => {
       for (const leaf of this.host.app().workspace.getLeavesOfType("markdown"))
-        if (leaf.view instanceof MarkdownView && leaf.view.file?.path === path) await leaf.view.save();
+        if (leaf.view instanceof MarkdownView && movedPaths.same(leaf.view.file?.path, path)) await leaf.view.save();
     },
     undone: path => {
       rerenderReadingViews(

@@ -163,7 +163,7 @@ export class ResearchPaint {
         this.scheduleResearchRender();
       return;
     }
-    const shown = this.map.nodes.find(node => node.path === path);
+    const shown = this.map.nodes.find(node => movedPaths.same(node.path, path));
     if (!shown) return;
     this.hoverPreview.paintHoverResearch();
     const card = this.mapCanvas.cardEls?.get(shown.id);

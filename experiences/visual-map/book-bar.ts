@@ -608,9 +608,10 @@ export class BookBar {
     const current = this.chapterReview.session();
     const node = this.session.map?.nodes.find(item => item.id === id);
     if (!node || !current()) return;
-    const note = await this.plugin.repo.readNote(node.path).catch(() => null);
-    if (note && current() && this.session.map?.nodes.find(item => item.id === id)?.path === node.path)
-      this.session.notes.set(id, note);
+    const { path } = node;
+    const note = await this.plugin.repo.readNote(path).catch(() => null);
+    const now = this.session.map?.nodes.find(item => item.id === id);
+    if (note && current() && now && movedPaths.same(now.path, path)) this.session.notes.set(id, note);
   }
   /** Runs a runner entry (these resolve when the drive ends, except confirmGate1: once writing has begun); a refusal becomes a notice, and the map repaints either way. */
   bookEntry(entry: () => Promise<void>): Promise<void> {

@@ -495,7 +495,7 @@ export class BookStart {
   /** The picture-book author step: one card's single-card research (rewrite, no charts), mapped to the runner's outcomes. */
   async runBookAuthor(input: AuthorInput): Promise<AuthorOutcome> {
     const node = this.map?.nodes.find(item => item.id === input.nodeId);
-    if (!node || node.path !== input.path) return { outcome: "failed", reason: "missing" };
+    if (!node || !movedPaths.same(node.path, input.path)) return { outcome: "failed", reason: "missing" };
     let outcome: ResearchOutcome | undefined;
     const choices: TaskOptions = {
       rewrite: true,

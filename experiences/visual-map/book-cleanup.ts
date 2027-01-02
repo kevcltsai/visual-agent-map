@@ -62,7 +62,9 @@ export class BookCleanup {
     // A map whose live pipeline holds the card comes first, so the busy check below sees a running book.
     let mapPath = this.host.chapterMap(path);
     if (!mapPath) {
-      const holders = (await this.host.readableMaps()).filter(({ map }) => map.nodes.some(node => node.path === path));
+      const holders = (await this.host.readableMaps()).filter(({ map }) =>
+        map.nodes.some(node => movedPaths.same(node.path, path))
+      );
       const live = holders.find(({ map }) => {
         const read = readBookPipeline(map);
         const node = map.nodes.find(item => movedPaths.same(item.path, path));

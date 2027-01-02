@@ -1,8 +1,10 @@
 // The file ledger of one map-chat conversation: which Markdown files it wrote, which the user dragged in, which of them it may read back,
 // and which the record already marks. In-process; it reads only through one port and writes nothing (the caller writes the record marks).
-import { PathMap, PathSet } from "./moved-paths";
+import type { Vault } from "obsidian";
+import { PathMap, PathSet, presentPath } from "./moved-paths";
 import { contentHash, MAP_CHAT_FILE_CHAR_LIMIT } from "./map-chat-context";
 import { normalizeVaultPath } from "./map-chat-guard";
+import type { MapChatAction } from "./steps/map-chat/step";
 
 export interface MapChatFilesPorts {
   /** A vault note's text as it is right now (an open note is read from its editor, which may hold unsaved typing); null when it does not exist. */
@@ -11,6 +13,15 @@ export interface MapChatFilesPorts {
   mapFolder(): string | null;
 }
 export type MapChatFileMark = { kind: "file_written" | "file_attached"; path: string; hash: string };
+
+/** `action` with the file it names at the place where that is now: the map may have got another name since the AI was told the path. */
+export function atPresentPath<A extends MapChatAction>(vault: Pick<Vault, "getAbstractFileByPath">, action: A): A {
+  if (action.kind !== "create_md_file" && action.kind !== "edit_md_file" && action.kind !== "read_md_file")
+    return action;
+  const key = normalizeVaultPath(action.path),
+    path = key && presentPath(vault, key);
+  return path && path !== key ? { ...action, path } : action;
+}
 
 export class MapChatFiles {
   /** Own files: all written versions and the order of the latest write. Restored files belong to round 0. */

@@ -1,5 +1,4 @@
 import type { Plugin, Vault } from "obsidian";
-import { escapeRegExp } from "./escape-regexp";
 
 // Where a file is now that the AI work on it began under another path. Renaming a map moves its folder, and with it every card
 // note: work that started before remembers the old paths and would otherwise lose its result, its Stop button and its progress.
@@ -20,6 +19,21 @@ const below = (path: string, folder: string): string | null =>
 /** Keys may hold paths between colons or line breaks (`brief:<map>:n1`): a vault path has none of its own. */
 const eachPart = (key: string, change: (part: string) => string): string => key.replace(/[^:\n]+/g, change);
 
+/**
+ * The address of a `[[link]]` or of a `](link)`, and a quoted text that is the path of a file (lists of paths as JSON). One group, so
+ * that `split` keeps the addresses as every second part.
+ */
+const LINK_ADDRESS =
+  /((?<=\[\[)[^[\]|#\n\\]+|(?<=\]\(<)[^<>#\n]+|(?<=\]\()[^()<>#\s]+(?:\([^()\s]*\)[^()<>#\s]*)*|(?<=")[^"\\\n]+\.\w{1,5}(?="))/;
+const plainAddress = (address: string): string => {
+  try {
+    return address.includes("%") ? decodeURIComponent(address) : address;
+  } catch {
+    return address; // A % that is part of the name.
+  }
+};
+const withoutMd = (path: string): string => path.replace(/\.md$/i, "");
+
 export class MovedPaths {
   private steps: Step[] = [];
   private marks = 0;
@@ -28,12 +42,15 @@ export class MovedPaths {
 
   /** A folder or map file is at `to` now. Said twice (by the folder and by the file in it) it counts once. */
   moved(from: string, to: string): void {
-    if (from === to || !from || !to || (this.steps.length && this.now(from) === to)) return;
+    if (from === to || !from || !to || (this.steps.length && this.now(this.key(from)) === to)) return;
     this.add({ from, to, mark: "" });
   }
   /** Something new was made at `path`: where a folder moved away before, it is not what moved. */
   made(path: string): void {
     if (!this.steps.length || this.forward(path, 0) === path) return;
+    // In a folder that is known to be new: a whole map that is made there is one step, not one for each of its cards.
+    const key = this.key(path);
+    if (key.startsWith("\u0000") && this.now(key) === path) return;
     this.add({ from: null, to: path, mark: `\u0000${++this.marks}\u0000` });
   }
   private add(step: Step): void {
@@ -56,20 +73,29 @@ export class MovedPaths {
     return paths.some(item => this.same(item, path));
   }
   /**
-   * Whether two texts say the same apart from where a moved folder is: renaming a map makes Obsidian rewrite the links into its
-   * folder, in notes nobody changed a word of, and by its settings it may leave only the file's name of them.
+   * Whether two texts are the same but for links into a folder that moved: renaming a map makes Obsidian rewrite those, in notes
+   * nobody changed a word of. Only the address of a link may differ, and only as far as the move explains it: the folder's old and
+   * new place, or (a setting of Obsidian) the whole path and the file's name alone. Any other letter that differs is the user's.
    */
   sameText(one: string, other: string): boolean {
-    return one === other || (this.steps.length > 0 && this.namesOnly(one) === this.namesOnly(other));
+    if (one === other) return true;
+    if (!this.steps.length) return false;
+    const [a, b] = [one.split(LINK_ADDRESS), other.split(LINK_ADDRESS)];
+    // Every second part is an address, what stands around them is the text.
+    return (
+      a.length === b.length &&
+      a.every((part, at) => part === b[at] || (at % 2 === 1 && this.sameAddress(part, b[at], a[at - 1].endsWith('"'))))
+    );
   }
-  /** `text` with the links into the moved folders cut down to the names of the files. */
-  private namesOnly(text: string): string {
-    const folders = new Set(this.steps.flatMap(({ from, to }) => (from === null ? [] : [from, to])));
-    for (const folder of folders)
-      for (const form of new Set([folder, encodeURI(folder), folder.replace(/ /g, "%20")]))
-        if (text.includes(`${form}/`))
-          text = text.replace(new RegExp(`${escapeRegExp(form)}/(?:[^/[\\]|#()<>"\n]+/)*`, "g"), "");
-    return text;
+  private sameAddress(one: string, other: string, quoted: boolean): boolean {
+    const [a, b] = [plainAddress(one), plainAddress(other)];
+    if (this.same(a, b)) return true;
+    const [short, long] = a.length < b.length ? [a, b] : [b, a];
+    return !quoted && !short.includes("/") && this.touched(long) && withoutMd(long).endsWith(`/${withoutMd(short)}`);
+  }
+  /** Whether `path` lies in a folder that moved, at its old or its new place. */
+  private touched(path: string): boolean {
+    return this.steps.some(({ from, to }) => from !== null && (below(path, from) !== null || below(path, to) !== null));
   }
   /** Where the file that was at `path` (or has this key) is now. */
   now(path: string): string {

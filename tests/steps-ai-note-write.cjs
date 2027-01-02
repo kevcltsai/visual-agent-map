@@ -4,17 +4,17 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { load, fixture, topicNote, obsidian } = require('./support.cjs');
+const { load, fixture, topicNote, obsidian, withMoves } = require('./support.cjs');
 const { AiNoteWriter, NoteTextWriter, aiWriteRefusal } = load('experiences/visual-map/ai-note-write.ts', { obsidian });
 
-async function setup(over = {}) {
+async function setup(over = {}, writerOf = () => AiNoteWriter) {
   const { repo, app, contents } = fixture('en');
   const { path: note } = await topicNote(repo, 'Cost');
   await repo.updateNote(note, { summary: 'The cost.', detail: 'Rent is 12.' });
   const s = { repo, app, contents, note, order: [], changes: [], cleared: [], stopped: false, busy: false };
   s.raw = () => contents.get(note);
   s.read = await repo.readNote(note);
-  s.writer = new AiNoteWriter({
+  s.writer = new (writerOf())({
     repository: () => repo,
     mutate: () => async work => { s.order.push('queue'); await work(); s.order.push('done'); },
     clearOtherHistory: origin => { s.order.push('clear'); s.cleared.push(origin); },
@@ -57,6 +57,29 @@ test('edited: the user changed the card since the run read it', async () => {
   await s.repo.updateNote(s.note, { summary: 'Mine now.' });
   await s.untouched({}, 'edited');
 });
+
+/** The card of `setup` has `detail`, its folder `AI` is renamed to `Models` and the note reads `now` by then. */
+const renamedMeanwhile = async (detail, now) => {
+  const s = await setup({}, () => load('experiences/visual-map/ai-note-write.ts', { obsidian }).AiNoteWriter);
+  process.vamMovedPaths ??= new (load('core/moved-paths.ts').MovedPaths)();
+  await s.repo.updateNote(s.note, { detail }); const read = await s.repo.readNote(s.note), started = s.raw();
+  process.vamMovedPaths.moved('AI', 'Models'); s.contents.set(s.note, started.replace(detail, now));
+  assert.notEqual(s.raw(), started);
+  return { s, answer: (await s.writer.write(s.job({ read }))).answer };
+};
+test('edited: a folder was renamed meanwhile, and words the user changed look a bit like its name', () => withMoves(async () => {
+  for (const [detail, now] of [
+    ['AI/learn/rest', 'AI/run/rest'], ['See AI/learn/rest.', 'See Models/learn/rest.'], ['one\nAI/learn\ntwo/rest', 'one\nAI/other\nthree/rest'],
+    ['OpenAI/new/fast', 'OpenAI/old/fast'], ['[[AI/Cost|what it costs]]', '[[Models/Cost|what I pay]]'], ['[[AI/Cost]] is 12', '[[Models/Cost]] is 15']
+  ]) {
+    const { s, answer } = await renamedMeanwhile(detail, now);
+    assert.equal(answer, 'edited', now); assert.ok(s.raw().includes(now), now);
+  }
+}));
+test('written: a folder was renamed meanwhile, and only the links into it changed', () => withMoves(async () => {
+  for (const [detail, now] of [['See [[AI/Cost]].', 'See [[Models/Cost]].'], ['See [[AI/Cost]].', 'See [[Cost]].'], ['[a](AI/My%20cost.md)', '[a](Models/My%20cost.md)']])
+    assert.equal((await renamedMeanwhile(detail, now)).answer, 'written', now);
+}));
 
 test('edited: another note is at the path, whatever its text', async () => {
   const s = await setup();

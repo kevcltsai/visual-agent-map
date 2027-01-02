@@ -6,7 +6,7 @@ import { readKnowledgeRefs } from "./knowledge-refs";
 import { contentHash } from "../../core/map-chat-context";
 import { planChainOf } from "../../core/map-chat-chain";
 import { normalizeVaultPath } from "../../core/map-chat-guard";
-import { MapChatFiles } from "../../core/map-chat-files";
+import { atPresentPath, MapChatFiles } from "../../core/map-chat-files";
 import type { TopicKind } from "../../note-values";
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
@@ -1051,7 +1051,10 @@ export class ChatTurns {
       unregisterTask: key => ai.unregisterTask(key),
       relocate: () => show.relocate(),
       modelLabel: model => map.store().modelLabel(model),
-      requestChat: (...args) => ai.requestChat(...args),
+      requestChat: async (...args) => {
+        const answer = await ai.requestChat(...args);
+        return { ...answer, actions: answer.actions.map(action => atPresentPath(map.app().vault, action)) };
+      },
       researchSent: () => this.state.chatResearchSent,
       autoApply: () => this.state.chatAutoApply,
       countCovers: (actions, selected) => this.covers.counted(actions, selected),

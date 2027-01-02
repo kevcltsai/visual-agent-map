@@ -1,3 +1,4 @@
+import { PathMap } from "../../core/moved-paths";
 import { t } from "../../i18n";
 import { programStampRaw } from "../../core/book-pipeline/body-integrity";
 import { undoApplied } from "../../core/book-pipeline/notes-apply";
@@ -62,7 +63,7 @@ interface Undo {
 }
 
 export class BookNotesApply {
-  private readonly jobs = new Map<string, Job>();
+  private readonly jobs = new PathMap<Job>();
   private lastUndo: Undo | null = null;
   private undoNotice: { hide(): void } | null = null;
   private tick: unknown = null;

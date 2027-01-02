@@ -3,7 +3,7 @@
 // methods run on plain objects that carry only what they read; real Obsidian behavior (an image actually loading) is UI evidence.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { load, obsidian } = require('./support.cjs');
+const { load, obsidian, withMoves } = require('./support.cjs');
 const dom = require('./support-dom.cjs');
 
 const images = [];
@@ -164,6 +164,15 @@ test('runBookAuthor: calls researchCard as a rewrite without charts, with admiss
   assert.equal(book.request.admission, input.admission); assert.equal(book.request.noContentLog, true);
   assert.equal(book.pipeline.authorize, input.authorize); assert.equal(book.pipeline.finalize, input.finalize);
 });
+
+test('runBookAuthor: a chapter of a map that got another name since the run read it is still written; another note under that id is not', () => withMoves(async () => {
+  const moved = load('main.ts', { obsidian }, windowValues).VisualAgentMapView.prototype; // This program and the test share what moved.
+  const h = authorView(async () => ({ kind: 'written', result: {} })), run = () => Reflect.get(moved, 'bookStart', Object.assign(h.view, { session: h.view })).runBookAuthor(h.input({ path: 'Topics/Old/Notes/N1.md' }));
+  h.view.map.nodes[0].path = 'Topics/New/Notes/N1.md';
+  same(await run(), { outcome: 'failed', reason: 'missing' });
+  process.vamMovedPaths.moved('Topics/Old', 'Topics/New');
+  same(await run(), { outcome: 'written' });
+}));
 
 test('runBookAuthor: keepSummary and whole requirements (the expansion) reach researchCard; a normal write has neither', async () => {
   const h = authorView(async () => ({ kind: 'written', result: {} }));

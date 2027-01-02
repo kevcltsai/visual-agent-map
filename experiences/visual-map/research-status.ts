@@ -144,7 +144,7 @@ export class ResearchStatus {
     const drafts = justDoneOf(this.plugin).draftsOn(this.map.id, this.map.nodes);
     return batch.failedPaths
       .filter((_, at) => drafts.size === 0 || !keptAsDraft(batch.failures[at]))
-      .map(path => this.map!.nodes.find(node => node.path === path))
+      .map(path => this.map!.nodes.find(node => movedPaths.same(node.path, path)))
       .filter((node): node is MapNode => !!node);
   }
   /**
@@ -193,7 +193,7 @@ export class ResearchStatus {
     const failed = retryBatchKey
       ? []
       : (this.plugin.expansionBatches.get(this.runAvailability.multiResearchKey())?.failedPaths ?? []);
-    const sameBatch = retryBatchKey !== undefined || nodes.every(node => failed.includes(node.path));
+    const sameBatch = retryBatchKey !== undefined || nodes.every(node => movedPaths.includes(failed, node.path));
     let referenceGroups = kept?.referenceGroups;
     let sourcesRead = false;
     if (!kept) {

@@ -107,7 +107,9 @@ export class IntegratedNode {
     );
     if (
       documentsSnapshot(latest.documents) !== task.sourceContent ||
-      sources.some(source => !this.map?.nodes.some(node => node.id === source.id && node.path === source.path))
+      sources.some(
+        source => !this.map?.nodes.some(node => node.id === source.id && movedPaths.same(node.path, source.path))
+      )
     )
       throw new Error(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
     const concluded = this.host.cardContext().relationsEnabled();

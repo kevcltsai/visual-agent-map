@@ -1,3 +1,4 @@
+import { atPresentPath } from "../../core/map-chat-files";
 import { movedPaths } from "../../core/moved-paths";
 import {
   skipped,
@@ -461,7 +462,7 @@ export class ChatReplyLoop {
     const write =
       key && movedRoot && key.startsWith(`${movedRoot.from}/`)
         ? { ...action, path: `${movedRoot.to}${key.slice(movedRoot.from.length)}` }
-        : action;
+        : atPresentPath(this.plugin.repo.app.vault, action);
     const box: { outcome: ChatOutcome } = { outcome: { status: "done" } };
     // The card an add_child made is the first one the run gained during it.
     const made = run.created.length;

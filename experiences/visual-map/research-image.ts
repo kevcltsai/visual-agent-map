@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import type { ResearchImageOutcome } from "../../core/steps/research-image/outcome";
 import { imageMarkdown, noteImageLink, type ImageCandidate } from "../../core/image-candidates";
 import { cleanImageTitle, researchImageQuery } from "./chat-image-finder";
@@ -125,7 +126,7 @@ export class ResearchImage {
       }
       const repo = this.host.repository()!;
       const map = options.map;
-      const parentId = map?.nodes.find(node => node.path === path)?.parentId;
+      const parentId = map?.nodes.find(node => movedPaths.same(node.path, path))?.parentId;
       const parent = map?.nodes.find(node => node.id === parentId);
       const parentTitle = parent
         ? await repo.readNote(parent.path, map).then(

@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { t } from "../../i18n";
 import { basisIds, withRootFallback, type BasisLink } from "./question-plan";
 import { type MapDocument, type MapNode, relationAllowed, setTopicRelations } from "../../map-model";
@@ -105,7 +106,7 @@ export class TreeAlignment {
         texts.set(id, note && [note.summary, note.detailLead ?? "", note.detail].join("\n"));
       }
       // Another map is on the screen now: nothing is added to it.
-      if (this.closed || !this.map || this.path !== batchMap.path || this.map.id !== batchMap.id) return;
+      if (this.closed || !this.map || !movedPaths.same(this.path, batchMap.path) || this.map.id !== batchMap.id) return;
       const present = new Set(this.map.nodes.map(node => node.id));
       const parents = new Map(this.map.nodes.map(node => [node.id, node.parentId ?? null]));
       const lines = supportLinesFor({

@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { clearOfTexts } from "../../map-layout-text";
 import { noteLanguageOf, outputStructure, t, type ContentLanguage } from "../../i18n";
 import { Notice } from "obsidian";
@@ -92,7 +93,7 @@ export class IntegratedNode {
       this.plugin.topicRuns.synthesis.syntheses(this.host.owner()).selection !== task ||
       this.closed ||
       task.controller.signal.aborted ||
-      this.path !== task.mapPath ||
+      !movedPaths.same(this.path, task.mapPath) ||
       this.map.id !== task.mapId ||
       task.state !== "applying"
     )
@@ -106,7 +107,9 @@ export class IntegratedNode {
     );
     if (
       documentsSnapshot(latest.documents) !== task.sourceContent ||
-      sources.some(source => !this.map?.nodes.some(node => node.id === source.id && node.path === source.path))
+      sources.some(
+        source => !this.map?.nodes.some(node => node.id === source.id && movedPaths.same(node.path, source.path))
+      )
     )
       throw new Error(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
     const concluded = this.host.cardContext().relationsEnabled();

@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { Notice } from "obsidian";
 import type VisualAgentMapPlugin from "../../main";
 import { mapChatLanguageSources, outputLanguageForMap } from "../../core/content-language";
@@ -145,7 +146,7 @@ export class ConcludeMap {
     const same = this.host.captureSession();
     void (async () => {
       const plugin = this.host.plugin();
-      if (!plugin.settings.quickPoints || this.host.session().path !== path) return;
+      if (!plugin.settings.quickPoints || !movedPaths.same(this.host.session().path, path)) return;
       const saved = await plugin.repo.readMap(path);
       const { map } = this.host.session();
       if (!same() || saved.id !== map?.id) return;

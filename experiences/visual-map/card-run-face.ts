@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { type MapSession } from "./session/map-session";
 import { type CardPaintPass } from "./card-paint-pass";
 import { type CardRuns } from "./card-runs";
@@ -139,7 +140,9 @@ export class CardRunFace {
   paintRuns(node: MapNode, note: Note | undefined, paint: CardRunPaint): void {
     const { header, tools, errorDetails, technicalDetails, research, batch, merging, active, queued } = paint;
     if (batch) {
-      const currentNode = batch.currentPath ? this.map?.nodes.find(item => item.path === batch.currentPath) : undefined;
+      const currentNode = batch.currentPath
+        ? this.map?.nodes.find(item => movedPaths.same(item.path, batch.currentPath))
+        : undefined;
       const currentTitle = currentNode ? this.notes.get(currentNode.id)?.title : undefined;
       const label = this.researchStatus.batchProgressLabel(
         t("ui.shallow_research_counts", batch.succeeded, batch.total),
@@ -193,7 +196,7 @@ export class CardRunFace {
     )
       this.researchStatus.renderOtherProviderButton(tools, [node]);
     const synthesis = this.plugin.topicRuns.synthesis.syntheses(this.host.runOwner()).topics.get(node.path);
-    if (synthesis && synthesis.mapPath === this.path && !this.selection.state.multiSelectMode) {
+    if (synthesis && movedPaths.same(synthesis.mapPath, this.path) && !this.selection.state.multiSelectMode) {
       if (synthesis.state === "running") {
         if (synthesis.progress) header.createSpan({ cls: "vam-status vam-status-running", text: synthesis.progress });
         this.uiParts

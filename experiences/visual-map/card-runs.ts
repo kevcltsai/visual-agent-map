@@ -1,6 +1,7 @@
 // Which AI work is running on one note or card, for which purpose. Every kind of run registers here once; each question names
 // the kinds that answer it, and a kind with `stop` is what stopping the card aborts. `NoteRuns` knows what the plugin runs, by
 // note path; `CardRuns` adds what one open map runs, by card. tests/steps-card-runs.cjs pins both tables.
+import { movedPaths, PathMap } from "../../core/moved-paths";
 import type { TranslationKey } from "../../i18n/en";
 import type { ExpansionBatchState } from "./expansion-batch";
 import type { TopicRunKind } from "./topic-run-ports";
@@ -75,9 +76,13 @@ export class NoteRuns {
       case "batch":
         return host.batches()?.get(path)?.status === "running";
       case "inBatch":
-        return this.runningBatches().some(batch => batch.currentPath === path || batch.queuedPaths.includes(path));
+        return this.runningBatches().some(
+          batch => movedPaths.same(batch.currentPath, path) || movedPaths.includes(batch.queuedPaths, path)
+        );
       case "queued":
-        return !this.has(path, "run") && this.runningBatches().some(batch => batch.queuedPaths.includes(path));
+        return (
+          !this.has(path, "run") && this.runningBatches().some(batch => movedPaths.includes(batch.queuedPaths, path))
+        );
     }
   }
 
@@ -164,7 +169,7 @@ export interface CardRunsHost {
 
 export class CardRuns {
   /** Dialog-started runs that are not accepted yet, by card path (or the selection's key). */
-  readonly startingTasks = new Map<string, AbortController>();
+  readonly startingTasks = new PathMap<AbortController>();
   private readonly sources: Record<CardRunKind, CardRunSource>;
 
   constructor(private readonly host: CardRunsHost) {
@@ -197,7 +202,7 @@ export class CardRuns {
       synthesisHere: {
         holds: card => {
           const task = synthesis(card.path);
-          return task?.state === "running" && task.mapPath === host.mapPath();
+          return task?.state === "running" && movedPaths.same(task.mapPath, host.mapPath());
         }
       },
       synthesisSource: {
@@ -205,7 +210,7 @@ export class CardRuns {
           const task = runs().synthesis.syntheses(host.owner()).selection;
           return (
             task?.state === "running" &&
-            task.mapPath === host.mapPath() &&
+            movedPaths.same(task.mapPath, host.mapPath()) &&
             task.sources.some(source => source.id === card.id)
           );
         }
@@ -218,7 +223,8 @@ export class CardRuns {
         holds: card => {
           const batch = plugin().expansionBatches?.get(host.mapBatchKey());
           return (
-            batch?.status === "running" && (batch.currentPath === card.path || batch.queuedPaths.includes(card.path))
+            batch?.status === "running" &&
+            (movedPaths.same(batch.currentPath, card.path) || movedPaths.includes(batch.queuedPaths, card.path))
           );
         }
       },

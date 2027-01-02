@@ -1,3 +1,4 @@
+import { movedPaths, PathMap } from "../../core/moved-paths";
 import { Notice, TFile } from "obsidian";
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
@@ -188,7 +189,7 @@ export class PlainLanguageRun {
   }
   private get unfinished(): Map<string, string> {
     let cards = UNFINISHED.get(this.plugin);
-    if (!cards) UNFINISHED.set(this.plugin, (cards = new Map<string, string>()));
+    if (!cards) UNFINISHED.set(this.plugin, (cards = new PathMap<string>()));
     return cards;
   }
   private owedKey(id: string, map: MapDocument, tab: PlainTab): string {
@@ -410,7 +411,7 @@ export class PlainLanguageRun {
   private lockedOver(path: string, map: MapDocument): boolean {
     const byId = new Map(map.nodes.map(node => [node.id, node]));
     const { notes } = this.host.session();
-    let up = byId.get(map.nodes.find(node => node.path === path)?.parentId ?? "");
+    let up = byId.get(map.nodes.find(node => movedPaths.same(node.path, path))?.parentId ?? "");
     for (let i = 0; up && i < map.nodes.length; i++, up = byId.get(up.parentId ?? ""))
       if (notes.get(up.id)?.aiLocked) return true;
     return false;

@@ -1,7 +1,10 @@
 // The file ledger of one map-chat conversation: which Markdown files it wrote, which the user dragged in, which of them it may read back,
 // and which the record already marks. In-process; it reads only through one port and writes nothing (the caller writes the record marks).
+import type { Vault } from "obsidian";
+import { PathMap, PathSet, presentPath } from "./moved-paths";
 import { contentHash, MAP_CHAT_FILE_CHAR_LIMIT } from "./map-chat-context";
 import { normalizeVaultPath } from "./map-chat-guard";
+import type { MapChatAction } from "./steps/map-chat/step";
 
 export interface MapChatFilesPorts {
   /** A vault note's text as it is right now (an open note is read from its editor, which may hold unsaved typing); null when it does not exist. */
@@ -11,17 +14,26 @@ export interface MapChatFilesPorts {
 }
 export type MapChatFileMark = { kind: "file_written" | "file_attached"; path: string; hash: string };
 
+/** `action` with the file it names at the place where that is now: the map may have got another name since the AI was told the path. */
+export function atPresentPath<A extends MapChatAction>(vault: Pick<Vault, "getAbstractFileByPath">, action: A): A {
+  if (action.kind !== "create_md_file" && action.kind !== "edit_md_file" && action.kind !== "read_md_file")
+    return action;
+  const key = normalizeVaultPath(action.path),
+    path = key && presentPath(vault, key);
+  return path && path !== key ? { ...action, path } : action;
+}
+
 export class MapChatFiles {
   /** Own files: all written versions and the order of the latest write. Restored files belong to round 0. */
-  private ownFiles = new Map<string, { hashes: Set<string>; seq: number; round: number }>();
+  private ownFiles = new PathMap<{ hashes: Set<string>; seq: number; round: number }>();
   /** Markdown files the user dragged into this conversation -> the content hash each held then. Readable (and, inside the map folder, editable) only while the file still holds one of these or a version the chat wrote after. */
-  private attached = new Map<string, Set<string>>();
+  private attached = new PathMap<Set<string>>();
   private writeSeq = 0;
   private applyRound = 0;
   /** Own files the chat asked to read with `read_md_file`; the next context carries them first and empties this. */
   private readQueue: string[] = [];
   /** `path\0hash` of the reads the last context carried: the same version asked again right after is refused (no read loop). */
-  private lastReads = new Set<string>();
+  private lastReads = new PathSet();
   /** The record conversation whose file already holds a `file_written` line for each of these "path\0hash" pairs. */
   private recorded: { id: string | null; keys: Set<string> } = { id: null, keys: new Set() };
 

@@ -2323,7 +2323,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       message.comparisonSave
         ? `cmpsave:${this.planCard.comparisonState(message.comparisonSave)}:${message.comparisonSave.nodeId ?? ""}:${message.comparisonSave.reason ?? ""}:${this.planCard.comparisonBlock(message) ?? ""}:${t("ui.map_chat_comparison_save")}:${t("ui.map_chat_comparison_saved")}:${t("ui.map_chat_comparison_saving")}`
         : "",
-      offersName(message) ? `name:${message.nameOffer!.title}:${this.working}` : "",
+      offersName(message) ? `name:${message.nameOffer!.title}` : "",
       message.bookOffer ? `book:${t("ui.map_chat_book_offer")}` : "",
       message.bookAsk && this.bookAskTurn?.assistant === message ? `ask:${message.bookAsk.minutes}` : "",
       this.chainWaitingState && this.messages.at(-1) === message
@@ -2457,7 +2457,7 @@ export class MapChatPanel implements MapChatChainPanel<MapChatOrigin, MapChatTur
       this.planCard.buildPlan(row, message.plan, message);
     if (message.choices) this.imageParts.buildChoices(row, message.choices, undone);
     this.taskDetail.buildOutcome(row, message);
-    drawNameOffer(row, message, this.working);
+    drawNameOffer(row, message);
     this.replyParts.buildBasis(row, message);
     if (message.images?.length) this.imageParts.buildImages(row, message.images);
     if (message.covers) this.imageParts.buildCovers(row, message.covers);

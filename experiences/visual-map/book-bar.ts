@@ -1,3 +1,4 @@
+import { movedPaths, PathMap } from "../../core/moved-paths";
 import type { ChatTurns } from "./chat-turns";
 import { errorNotice } from "./note-style-picker";
 import { openBookReader } from "./book-reader-open";
@@ -153,7 +154,7 @@ export class BookBar {
     }
   }
   /** Cards the picture-book author step is writing right now (path to start time); in memory only, never written to a card. */
-  readonly bookAuthoring = new Map<string, number>();
+  readonly bookAuthoring = new PathMap<number>();
   private bookLeftOutSeen: { raw: unknown; left: unknown; out?: BookLeftOut } | null = null;
   /** The book mark of a card that left the book (memoized per `bookPipeline` value: the cards ask once each, no scan). */
   bookLeftOut(id: string): { into?: string } | undefined {
@@ -255,10 +256,10 @@ export class BookBar {
       this.bookBarFocus = "map-go";
     }
     // A card left open while the book stopped being fixable (or a round started) does not come back by itself later.
-    if (this.bookFixAgainAsking === path && !state.fixAgain) this.bookFixAgainAsking = null;
+    if (movedPaths.same(this.bookFixAgainAsking, path) && !state.fixAgain) this.bookFixAgainAsking = null;
     const left = state.mustItems?.filter(item => !item.skipped);
-    if (this.bookSkipped && this.bookSkipped.path !== path) this.bookSkipped = null;
-    if (this.bookUnfolded.path !== path) this.bookUnfolded = { path, open: false, top: 0 };
+    if (this.bookSkipped && !movedPaths.same(this.bookSkipped.path, path)) this.bookSkipped = null;
+    if (!movedPaths.same(this.bookUnfolded.path, path)) this.bookUnfolded = { path, open: false, top: 0 };
     const rerunAsk = this.chapterRewrite.rerunAskFor(path);
     // Giving up an unfinished book takes its own tree away; a finished one only becomes a plain mind map.
     const ownTree = state.mode !== "done" && !!bookTreeRemoval(map);
@@ -301,12 +302,12 @@ export class BookBar {
         }
       },
       fixAgain: {
-        asking: this.bookFixAgainAsking === path,
+        asking: movedPaths.same(this.bookFixAgainAsking, path),
         ask: () => this.askBookFixAgain(path, true),
         cancel: () => this.askBookFixAgain(path, false),
         confirm: () => {
           // A second press on the same card (before the repaint takes it away) starts nothing.
-          if (this.bookFixAgainAsking !== path) return;
+          if (!movedPaths.same(this.bookFixAgainAsking, path)) return;
           this.bookFixAgainAsking = null;
           this.bookSkipped = null;
           void this.bookEntry(() => this.plugin.fixBookAgain(path));
@@ -383,12 +384,12 @@ export class BookBar {
         .cachedRead(file)
         .then(raw => {
           const text = parseBookPlanBody(raw).thread;
-          if (this.closed || (this.bookThread?.path === path && this.bookThread.text === text)) return;
+          if (this.closed || (movedPaths.same(this.bookThread?.path, path) && this.bookThread?.text === text)) return;
           this.bookThread = { path, text };
           this.render();
         })
         .catch(() => undefined);
-    return this.bookThread?.path === path ? this.bookThread.text : undefined;
+    return movedPaths.same(this.bookThread?.path, path) ? this.bookThread?.text : undefined;
   }
   /** The one stop: chapter 1 is written and the user looks at the book as a whole (book-one-stop.ts). */
   private oneStop(data: BookPipelineData, path: string): { oneStop?: OneStopActions } {
@@ -496,8 +497,9 @@ export class BookBar {
   private bookSkipped: { path: string; items: Set<string>; all?: readonly BookItemRef[] } | null = null;
   private async skipBookItem(path: string, ref: BookItemRef, on: boolean): Promise<void> {
     await this.bookEntry(() => this.plugin.bookPipelineRuns.skipBookItem(path, ref, on));
-    if (this.closed || this.session.path !== path) return;
-    const { items, all } = this.bookSkipped?.path === path ? this.bookSkipped : { items: new Set<string>() };
+    if (this.closed || !movedPaths.same(this.session.path, path)) return;
+    const before = movedPaths.same(this.bookSkipped?.path, path) ? this.bookSkipped : null;
+    const { items, all } = before ?? { items: new Set<string>(), all: undefined };
     if (on) items.add(JSON.stringify(ref));
     this.bookSkipped = { path, items, ...(all ? { all } : {}) };
     await this.rereadBookRun();
@@ -509,7 +511,7 @@ export class BookBar {
       await this.plugin.bookPipelineRuns.skipBookItem(path, refs, on);
       done = true;
     });
-    if (!done || this.closed || this.session.path !== path) return;
+    if (!done || this.closed || !movedPaths.same(this.session.path, path)) return;
     this.bookSkipped = on ? { path, items: new Set(), all: refs } : null;
     await this.rereadBookRun();
   }
@@ -606,9 +608,10 @@ export class BookBar {
     const current = this.chapterReview.session();
     const node = this.session.map?.nodes.find(item => item.id === id);
     if (!node || !current()) return;
-    const note = await this.plugin.repo.readNote(node.path).catch(() => null);
-    if (note && current() && this.session.map?.nodes.find(item => item.id === id)?.path === node.path)
-      this.session.notes.set(id, note);
+    const { path } = node;
+    const note = await this.plugin.repo.readNote(path).catch(() => null);
+    const now = this.session.map?.nodes.find(item => item.id === id);
+    if (note && current() && now && movedPaths.same(now.path, path)) this.session.notes.set(id, note);
   }
   /** Runs a runner entry (these resolve when the drive ends, except confirmGate1: once writing has begun); a refusal becomes a notice, and the map repaints either way. */
   bookEntry(entry: () => Promise<void>): Promise<void> {

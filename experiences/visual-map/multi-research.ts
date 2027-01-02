@@ -1,3 +1,4 @@
+import { movedPaths, PathMap, PathSet } from "../../core/moved-paths";
 import { onceRequest, onceWords } from "./multi-research-request";
 import { providerReason } from "../../ai/plain-error";
 import { summaryOwner } from "../../core/detail-ai-hash";
@@ -104,9 +105,9 @@ const lookFailed = (error = ""): string => {
 export class MultiResearch {
   constructor(private readonly host: MultiResearchHost) {}
   /** What each batch was started with (by coordinator key), so "retry with another provider" can repeat it with another model. */
-  readonly batchRequests = new Map<string, ResearchRequestWithReferences & { userWords?: readonly string[] }>();
+  readonly batchRequests = new PathMap<ResearchRequestWithReferences & { userWords?: readonly string[] }>();
   /** The coordinator keys of the batches whose research plan is being made now (the status bar says so; closing the view stops them). */
-  readonly planningBatches = new Set<string>();
+  readonly planningBatches = new PathSet();
   private get selection(): TopicSelection {
     return this.host.selection();
   }
@@ -468,7 +469,11 @@ export class MultiResearch {
                 await stopOnTwoBlocks(planSignal);
                 if (tooFew()) return fillSingles(batchIds, planSignal);
                 // The map changed since the batch began (the usage notice was open): no plan, so no card runs unplanned.
-                if (this.closed || this.session.path !== batchMap.path || this.session.map?.id !== batchMap.id)
+                if (
+                  this.closed ||
+                  !movedPaths.same(this.session.path, batchMap.path) ||
+                  this.session.map?.id !== batchMap.id
+                )
                   throw Object.assign(new Error(t("ui.research_plan_map_changed")), { code: "stopped" });
                 this.planningBatches.add(key);
                 if (!this.closed) this.render(true);

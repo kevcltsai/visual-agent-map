@@ -3,6 +3,7 @@
  * picture". One job per map, exclusive with a drive; each backs the note up first, spends through the map's budget, re-checks after the
  * model calls and writes once through the note port. Same rules as the run: after dispose nothing is written.
  */
+import { movedPaths, PathMap } from "../../core/moved-paths";
 import { bookKindOf } from "../../core/book-pipeline/book-kind";
 import { keepRunModels } from "../../core/book-pipeline/run-models";
 import { isBudgetExhausted } from "../../core/admission";
@@ -104,7 +105,7 @@ export type RefindResult =
     };
 
 export class BookNoteJobs {
-  private readonly notesJobs = new Map<string, AbortController>();
+  private readonly notesJobs = new PathMap<AbortController>();
   private disposed = false;
 
   constructor(
@@ -325,7 +326,8 @@ export class BookNoteJobs {
     refuseIfGone();
     if (again.kind !== "usable" || again.data.runId !== state.runId || !effectiveOrder(again.data).includes(nodeId))
       throw new BookPipelineRunError("stale");
-    if (fresh.nodes.find(item => item.id === nodeId)?.path !== path) throw new BookPipelineRunError("stale");
+    if (!movedPaths.same(fresh.nodes.find(item => item.id === nodeId)?.path, path))
+      throw new BookPipelineRunError("stale");
     if ((await this.ports.readCard(path).catch(() => undefined))?.aiLocked) throw new BookPipelineRunError("ai_locked");
     refuseIfGone();
     let outcome: ApplyOutcome | undefined;
@@ -500,7 +502,8 @@ export class BookNoteJobs {
     refuseIfGone();
     if (again.kind !== "usable" || again.data.runId !== state.runId || !effectiveOrder(again.data).includes(nodeId))
       throw new BookPipelineRunError("stale");
-    if (fresh.nodes.find(entry => entry.id === nodeId)?.path !== path) throw new BookPipelineRunError("stale");
+    if (!movedPaths.same(fresh.nodes.find(entry => entry.id === nodeId)?.path, path))
+      throw new BookPipelineRunError("stale");
     if ((await this.ports.readCard(path).catch(() => undefined))?.aiLocked) throw new BookPipelineRunError("ai_locked");
     refuseIfGone();
     let done: { before: string; after: string } | undefined;

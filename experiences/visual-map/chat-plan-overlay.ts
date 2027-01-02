@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { t } from "../../i18n";
 import { CARD_HEIGHT_MIN, CARD_WIDTH } from "../../map-graph";
 import { layoutOf, resolveLayout, type PushHints } from "../../map-layout";
@@ -81,7 +82,7 @@ export class PlanPreview {
     return preview.moves.flatMap(move => {
       if (move.imageId !== image.id || !Number.isFinite(move.x) || !Number.isFinite(move.y)) return [];
       // The same check Apply makes: another file under the same id is stale, so nothing is drawn.
-      if (move.imageRef !== undefined && move.imageRef !== image.path) return [];
+      if (move.imageRef !== undefined && !movedPaths.same(move.imageRef, image.path)) return [];
       const anchor = image.anchors.find(entry => entry.id === move.anchorId);
       return anchor && isImage2dAnchor(anchor)
         ? [{ x: move.x, y: move.y, from: { x: anchor.at.x, y: anchor.at.y } }]

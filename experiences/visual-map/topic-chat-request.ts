@@ -1,3 +1,4 @@
+import { PathMap } from "../../core/moved-paths";
 import { hasUncheckedPoints } from "../../core/unchecked-points";
 import { withoutEarlierText } from "../../core/earlier-text";
 import { Notice, type App } from "obsidian";
@@ -69,7 +70,7 @@ export class TopicChatRequest {
   /** The record files of the topic chats; created on the first write. */
   topicChatRecords: TopicChatRecordWriter | null = null;
   /** Topic chat conversations by topic id: they outlive the small window (a task goes on when it is closed). */
-  readonly topicChatSessions = new Map<string, TopicChatEntry>();
+  readonly topicChatSessions = new PathMap<TopicChatEntry>();
   /** The one topic chat window that is open (not whether it is attached: a repaint takes it out for a moment). */
   topicChatOpen: { entry: TopicChatEntry; win: TopicChatWindow } | null = null;
   readonly topicChatRun: TopicChatRun;

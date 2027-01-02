@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { Notice } from "obsidian";
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
@@ -126,11 +127,11 @@ export class OutlineImport {
           return;
         }
         await this.host.openMapInMutation(result.mapPath);
-        if (!this.closed && this.path === result.mapPath) this.host.fitNew();
+        if (!this.closed && movedPaths.same(this.path, result.mapPath)) this.host.fitNew();
       });
       if (inNewTab) {
         const view = await this.plugin.openMapInNewTab(result.mapPath);
-        if (view && !view.closed && view.path === result.mapPath) view.mapCamera.fitNew();
+        if (view && !view.closed && movedPaths.same(view.path, result.mapPath)) view.mapCamera.fitNew();
       }
     } catch {
       // mutate() has already shown the Notice.

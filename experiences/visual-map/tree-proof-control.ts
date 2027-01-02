@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { inUserWords } from "../../core/user-words-write";
 import { outputLanguageForMap } from "../../core/content-language";
 import { ResearchLevels } from "./research-levels";
@@ -468,7 +469,10 @@ export class TreeProofControl {
     };
     this.proof = state;
     const live = (): boolean =>
-      !this.closed && this.proof === state && this.session.path === path && this.session.map?.id === map.id;
+      !this.closed &&
+      this.proof === state &&
+      movedPaths.same(this.session.path, path) &&
+      this.session.map?.id === map.id;
     let ran = false;
     try {
       this.render();
@@ -482,13 +486,13 @@ export class TreeProofControl {
       this.proofRuns.end(key, controller);
       this.progress.cancel();
       if (!ran && this.proof === state) this.proof = null;
-      if (live() || (!ran && !this.closed && this.session.path === path)) this.render();
+      if (live() || (!ran && !this.closed && movedPaths.same(this.session.path, path))) this.render();
     }
   }
   /** The proofread's tag on a card: that of the run on screen, else the one kept since the map was last open. */
   tagOf(id: string): keyof typeof PROOF_TAGS | undefined {
     const { map, path } = this.session;
-    const live = this.proof?.path === path ? this.proof.tags.get(id) : undefined;
+    const live = movedPaths.same(this.proof?.path, path) ? this.proof?.tags.get(id) : undefined;
     if (live === "checked") return undefined;
     if (live === "checking" || live === "refitting" || !map) return live;
     const kept = this.keptMarks.of(map, id);

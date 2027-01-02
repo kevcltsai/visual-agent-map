@@ -7,6 +7,7 @@
  * author runs; Stop aborts every call (a provider that ignores abort cannot hang it); after dispose nothing is written, not even
  * the map file. Only ids, counts and codes are logged.
  */
+import { PathMap, PathSet } from "../../core/moved-paths";
 import { fixesWithBoth } from "../../core/book-pipeline/both-versions";
 import {
   aiProofBody,
@@ -395,11 +396,10 @@ import type { MermaidSyntaxCheck } from "../../ai/mermaid-safety";
 import type { ProofreadRequest, ProofreadRun } from "../../core/steps/book-pipeline/proofread";
 import type { StepDefinition } from "../../core/step-runner";
 import { RunProgress } from "./run-progress";
-import { BOOK_POOL, BOOK_POST_POOL } from "./book-run-types";
 /** The run keeps this many gate-press trace lines (the newest). */
 const GATE_TRACE_MAX = 20;
 import { RunWrites } from "./run-writes";
-import { code, reasonOf, replacementMapOf, replacementsOf } from "./book-run-types";
+import { BOOK_POOL, BOOK_POST_POOL, code, reasonOf, replacementMapOf, replacementsOf } from "./book-run-types";
 import { RunProof } from "./run-proof";
 import { planSummaryKept, RunPlan } from "./run-plan";
 import { RunGlobal } from "./run-global";
@@ -439,12 +439,12 @@ export class BookPipelineRuns {
   private readonly globalStep: RunGlobal;
   private readonly reviewEdits: StructureUndo;
   private readonly planEditor: PlanEdit;
-  private readonly drives = new Map<string, Drive>();
+  private readonly drives = new PathMap<Drive>();
   /** Maps with a gate press waiting for the drive that reached the gate to end (a second press meanwhile is refused as busy). */
-  private readonly gateWaiting = new Set<string>();
+  private readonly gateWaiting = new PathSet();
   /** Trace lines of applied presses that ride on the drive's next state write (written alone when the drive ends first). */
-  private readonly pendingTrace = new Map<string, { runId: string; lines: string[] }>();
-  private readonly last = new Map<string, BookPipelineProgress>();
+  private readonly pendingTrace = new PathMap<{ runId: string; lines: string[] }>();
+  private readonly last = new PathMap<BookPipelineProgress>();
   /** The notes slot: one apply-notes job per map, exclusive with a drive (both directions are checked synchronously). */
   private readonly noteJobs: BookNoteJobs;
   private disposed = false;
@@ -948,7 +948,7 @@ export class BookPipelineRuns {
   }
 
   /** Chapter pages being rewritten one after the other (`rewriteChapterPages`); Stop sets `stop` so no further page starts. */
-  private readonly chapterRewrites = new Map<string, { stop: boolean }>();
+  private readonly chapterRewrites = new PathMap<{ stop: boolean }>();
 
   /**
    * "Rewrite chapter pages only": each given chapter page again (plan, write, chapter read-through, proofread; the usual backup), one after

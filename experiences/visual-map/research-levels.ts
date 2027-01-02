@@ -1,3 +1,4 @@
+import { movedPaths, PathMap } from "../../core/moved-paths";
 import { briefKey } from "./multi-research-request";
 import { askForPoints, pointsUnderTheirs, withCardPoints } from "../../core/card-points-reply";
 import type { ModelChoice } from "../../ai/model-resolution";
@@ -135,7 +136,7 @@ const OUTLINE_CALLS = 5;
  * The notes an unfinished 深摘要 (stopped, or with failed cards) has written, with the 字數上限 it used: the next press writes only
  * the others. Kept while Obsidian runs.
  */
-const STOPPED = new WeakMap<VisualAgentMapPlugin, Map<string, number>>();
+const STOPPED = new WeakMap<VisualAgentMapPlugin, PathMap<number>>();
 /** What the look-up of a tree found, until all its summaries are written. */
 const LOOKUPS = new WeakMap<object, KeptLookups<string>>();
 
@@ -239,7 +240,7 @@ export class ResearchLevels {
   private writing: ({ path: string; tabs: ReadonlyMap<string, PlainTab> } & PlainProgress) | null = null;
   private outlineRun: OutlineRunState | null = null;
   /** The notes whose summary is being written anew, each by its own call, with what stops it. */
-  private readonly rewriting = new Map<string, { controller: AbortController; clock: RunClock }>();
+  private readonly rewriting = new PathMap<{ controller: AbortController; clock: RunClock }>();
   rewriteOf(path: string): AbortController | undefined {
     return this.rewriting.get(path)?.controller;
   }
@@ -271,7 +272,7 @@ export class ResearchLevels {
   }
   private get stopped(): Map<string, number> {
     let notes = STOPPED.get(this.plugin);
-    if (!notes) STOPPED.set(this.plugin, (notes = new Map<string, number>()));
+    if (!notes) STOPPED.set(this.plugin, (notes = new PathMap<number>()));
     return notes;
   }
   private get session(): MapSession {
@@ -281,7 +282,7 @@ export class ResearchLevels {
     return this.host.plugin();
   }
   private openPlain(): PlainProgress | null {
-    return this.writing?.path === this.session.path ? this.writing : null;
+    return movedPaths.same(this.writing?.path, this.session.path) ? this.writing : null;
   }
   /** How far 全部改寫 of the open map is, for the progress line. */
   plainProgress(): { done: number; total: number } | null {
@@ -305,7 +306,7 @@ export class ResearchLevels {
     return !!this.rewriting.size && this.rewriting.has(map?.nodes.find(node => node.id === id)?.path ?? "");
   }
   private openOutline(): OutlineRunState | null {
-    return this.outlineRun?.path === this.session.path ? this.outlineRun : null;
+    return movedPaths.same(this.outlineRun?.path, this.session.path) ? this.outlineRun : null;
   }
   /** A card of the 深摘要 or 全部改寫 run whose group has not started. */
   isQueued(id: string): boolean {
@@ -361,7 +362,7 @@ export class ResearchLevels {
       map,
       path,
       signal: controller.signal,
-      live: () => !this.host.closed() && this.session.path === path && this.session.map?.id === map.id,
+      live: () => !this.host.closed() && movedPaths.same(this.session.path, path) && this.session.map?.id === map.id,
       picked: !!picked
     };
     try {
@@ -409,7 +410,8 @@ export class ResearchLevels {
     const map = this.session.map;
     if (!map || this.host.closed()) return { kind: "not_started" };
     const { path } = this.session;
-    const live = (): boolean => !this.host.closed() && this.session.path === path && this.session.map?.id === map.id;
+    const live = (): boolean =>
+      !this.host.closed() && movedPaths.same(this.session.path, path) && this.session.map?.id === map.id;
     // Stop: goes on, it is stopped on its cards through `key`.
     const { signal } = new AbortController();
     const outcome = await this.briefs(ids, { map, path, signal, live }, { ...own, key, requirements });
@@ -433,7 +435,8 @@ export class ResearchLevels {
     const { path } = node;
     if (this.host.cardRuns().holds(node, "write")) return void new Notice(t("ui.research_all_already_running"));
     const { model, reasoning } = this.host.runAvailability().runChoice();
-    const live = (): boolean => !this.host.closed() && this.session.path === mapPath && this.session.map?.id === map.id;
+    const live = (): boolean =>
+      !this.host.closed() && movedPaths.same(this.session.path, mapPath) && this.session.map?.id === map.id;
     // Stop: goes on, the summary is written to its note also when the map is closed.
     const controller = new AbortController();
     const { signal } = controller;

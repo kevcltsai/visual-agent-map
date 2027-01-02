@@ -1,3 +1,4 @@
+import { movedPaths, presentPath } from "../../core/moved-paths";
 import { clearHistoryElsewhere } from "./session/history-shelf";
 import { MERGE_DONE_NOTICE_MS } from "./merge-flow";
 import { backgroundResultNotice, lateUndoNotice, type BackgroundAction } from "../../ui/background-run";
@@ -185,7 +186,7 @@ export class NoteWriteRecord {
   /** A card of this map's book while it is being written: AI is locked on it for the user, so what is written is the book's. */
   private inRunningBook(path: string): boolean {
     const read = this.map && readBookPipeline(this.map);
-    const id = this.map?.nodes.find(node => node.path === path)?.id;
+    const id = this.map?.nodes.find(node => movedPaths.same(node.path, path))?.id;
     return read?.kind === "usable" && read.data.status === "running" && !!id && effectiveOrder(read.data).includes(id);
   }
   recordNoteWrite(
@@ -286,7 +287,7 @@ export class NoteWriteRecord {
     const vault = this.vault();
     return {
       readRaw: async path => {
-        const file = vault.getAbstractFileByPath(path);
+        const file = vault.getAbstractFileByPath(presentPath(vault, path));
         if (!(file instanceof TFile)) throw new Error(path);
         return vault.read(file);
       },

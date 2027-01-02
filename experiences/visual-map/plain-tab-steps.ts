@@ -1,5 +1,6 @@
 // What changes the stored tabs of a map: new settings and a deletion, each one undo step. A tab of a tree is one place; a tone of a
 // picture can be several (core/plain-language/picture-tabs.ts), which change together.
+import { movedPaths } from "../../core/moved-paths";
 import { t } from "../../i18n";
 import type { MapDocument, MapNode } from "../../map-model";
 import { Notice } from "obsidian";
@@ -182,7 +183,7 @@ export class PlainTabSteps {
     this.host.render();
     shown.gone();
     this.host.offerUndo(t("ui.plain_tab_deleted_0", name), async () => {
-      const here = this.host.session().path === path();
+      const here = movedPaths.same(this.host.session().path, path());
       if (here && targets.every(target => this.find(target))) return;
       const left = await bring();
       if (left.length) new Notice(leftOut(left));

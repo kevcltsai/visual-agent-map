@@ -1,3 +1,4 @@
+import { PathMap, PathSet } from "../../core/moved-paths";
 /** Who waits for whom among the topic runs: a run that reads other topics, and a topic whose pictures are written after it. */
 export class TopicWaits {
   constructor(
@@ -12,13 +13,13 @@ export class TopicWaits {
   /** Callers waiting in {@link whenIdle} and {@link whenUnread}; woken whenever a run or chart step ends. */
   private readonly sleepers = new Set<() => void>();
   /** The topics each waiting run still waits for. */
-  private readonly waitingFor = new Map<string, readonly string[]>();
+  private readonly waitingFor = new PathMap<readonly string[]>();
   /** The runs that went on before a topic they cite, because it waited for them. */
-  private readonly wentAhead = new Map<string, Set<string>>();
+  private readonly wentAhead = new PathMap<Set<string>>();
   /** Runs whose note is saved and proofread and that are still looking for pictures. */
-  private readonly pictureOnly = new Set<string>();
+  private readonly pictureOnly = new PathSet();
   /** Per such topic, the waiting runs that went on to read it: its pictures are written when they are over. */
-  private readonly readers = new Map<string, Set<string>>();
+  private readonly readers = new PathMap<Set<string>>();
 
   wake(): void {
     for (const wake of [...this.sleepers]) wake();

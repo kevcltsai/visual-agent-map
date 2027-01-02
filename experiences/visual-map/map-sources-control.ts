@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { logErrorNotice } from "../../ui/error-notice-log";
 import { Notice, setIcon, type App } from "obsidian";
 import { t } from "../../i18n";
@@ -382,7 +383,7 @@ export class MapSourcesControl {
     panel.style.left = `${left - tools.getBoundingClientRect().left - 1}px`;
   }
   private isCurrentMap(mapPath: string, epoch: number): boolean {
-    return !this.ports.closed() && this.ports.path() === mapPath && this.ports.epoch() === epoch;
+    return !this.ports.closed() && movedPaths.same(this.ports.path(), mapPath) && this.ports.epoch() === epoch;
   }
   /**
    * Adds sources (a whole drop in one write) or removes one through the view mutation queue. The list is re-read inside
@@ -516,7 +517,7 @@ export class MapSourcesControl {
     if (
       this.ports.closed() ||
       this.ports.epoch() !== epoch ||
-      this.ports.path() !== mapPath ||
+      !movedPaths.same(this.ports.path(), mapPath) ||
       this.ports.mapId() !== mapId
     )
       return "stale";
@@ -544,13 +545,13 @@ export class MapSourcesControl {
   }
   private removeExternalFolder(mapPath: string, source: ExternalSource): void {
     const mapId = this.ports.mapId();
-    if (!mapId || this.ports.closed() || this.ports.path() !== mapPath) return;
+    if (!mapId || this.ports.closed() || !movedPaths.same(this.ports.path(), mapPath)) return;
     const epoch = this.ports.epoch();
     void removeExternalSource(this.ports.app(), mapId, source).then(({ removed, sources }) => {
       if (
         this.ports.closed() ||
         this.ports.epoch() !== epoch ||
-        this.ports.path() !== mapPath ||
+        !movedPaths.same(this.ports.path(), mapPath) ||
         this.ports.mapId() !== mapId
       )
         return;

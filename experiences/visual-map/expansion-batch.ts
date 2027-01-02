@@ -1,3 +1,4 @@
+import { movedPaths, PathMap, PathSet } from "../../core/moved-paths";
 import type { MapNode } from "../../map-model";
 
 /** How many children of one batch hold a slot (are writing) at the same time (argument research allows up to 9). */
@@ -94,7 +95,7 @@ export class ShallowExpansionCoordinator {
     private readonly states: Map<string, ExpansionBatchState>
   ) {}
   /** Who waits for the end of a running batch, by key. */
-  private readonly waiting = new Map<string, (() => void)[]>();
+  private readonly waiting = new PathMap<(() => void)[]>();
 
   async start(
     parentPath: string,
@@ -136,10 +137,11 @@ export class ShallowExpansionCoordinator {
     void (async () => {
       let dispatchAccepted = false;
       let queue = [...children];
-      let waits = new Map<string, string[]>();
+      // By path, and a rename of the map in the middle changes the path of every card: what was put in before it is found after it.
+      let waits = new PathMap<string[]>();
       // Settles when a card's text is final, or it has ended for good (failed, skipped, never run); cards that wait for it hear it.
-      const release = new Map<string, () => void>();
-      const readyPromise = new Map<string, Promise<void>>();
+      const release = new PathMap<() => void>();
+      const readyPromise = new PathMap<Promise<void>>();
       for (const child of children)
         readyPromise.set(child.path, new Promise<void>(resolve => release.set(child.path, resolve)));
       const aborted = new Promise<void>(resolve =>
@@ -147,14 +149,14 @@ export class ShallowExpansionCoordinator {
           ? resolve()
           : controller.signal.addEventListener("abort", () => resolve(), { once: true })
       );
-      const runningPaths = new Set<string>();
-      const readyPaths = new Set<string>();
+      const runningPaths = new PathSet();
+      const readyPaths = new PathSet();
       const makeReady = (path: string): void => {
         readyPaths.add(path);
         release.get(path)?.();
       };
       // The cards still behind their gate (`extras.gate`).
-      const gates = new Map<string, Promise<void>>();
+      const gates = new PathMap<Promise<void>>();
       const updateCurrent = (): void => {
         state.runningPaths = [...runningPaths];
         state.currentPath = state.runningPaths[0];
@@ -209,7 +211,7 @@ export class ShallowExpansionCoordinator {
             continue;
           }
           const [child] = queue.splice(ready, 1);
-          state.queuedPaths = state.queuedPaths.filter(path => path !== child.path);
+          state.queuedPaths = state.queuedPaths.filter(path => !movedPaths.same(path, child.path));
           runningPaths.add(child.path);
           updateCurrent();
           let free: () => void = () => {};
@@ -243,7 +245,8 @@ export class ShallowExpansionCoordinator {
           if (extras?.after) {
             const sorted = runOrder(children, extras.after);
             queue = sorted.order;
-            waits = sorted.waits;
+            waits = new PathMap();
+            for (const [path, others] of sorted.waits) waits.set(path, others);
             state.queuedPaths = queue.map(child => child.path);
           }
           for (const child of queue) {
@@ -284,7 +287,7 @@ export class ShallowExpansionCoordinator {
   /** Whether a running batch is still waiting to start this note. */
   isQueued(path: string): boolean {
     for (const state of this.states.values())
-      if (state.status === "running" && state.queuedPaths.includes(path)) return true;
+      if (state.status === "running" && movedPaths.includes(state.queuedPaths, path)) return true;
     return false;
   }
   /** Whether any AI call or batch is on, for whatever card. */

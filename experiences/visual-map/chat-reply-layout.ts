@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { subtreeIds } from "../../core/subtree-ids";
 import { isAnnotatedImage, isTextItem, TEXT_AUTO_WIDTH_MAX, type CanvasItem, type ImageItem } from "./canvas-items";
 import { t } from "../../i18n";
@@ -136,9 +137,14 @@ export class ChatReplyLayout {
       batched && !arranged && (reply.stopped || reply.layoutDone || !!ringed || !!scope || local)
         ? run.created.slice(reply.laidOutCount)
         : [];
-    if ((rough.length || ringed) && !this.closed && this.path === anchor.path && this.map?.id === anchor.id) {
+    if (
+      (rough.length || ringed) &&
+      !this.closed &&
+      movedPaths.same(this.path, anchor.path) &&
+      this.map?.id === anchor.id
+    ) {
       await batch.tidy(reply, async () => {
-        if (this.closed || this.path !== anchor.path || this.map?.id !== anchor.id) return;
+        if (this.closed || !movedPaths.same(this.path, anchor.path) || this.map?.id !== anchor.id) return;
         this.host.flushChatRender();
         let folded = false;
         await this.host.mapChange(map => {
@@ -186,7 +192,7 @@ export class ChatReplyLayout {
     const covers = (map: MapDocument | null): boolean =>
       !!map &&
       !this.closed &&
-      this.path === anchor.path &&
+      movedPaths.same(this.path, anchor.path) &&
       map.id === anchor.id &&
       this.madeWhole(map, run.created) &&
       this.stepAside(map) > 0;

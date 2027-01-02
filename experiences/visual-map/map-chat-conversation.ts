@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import type { ChatView } from "./chat-view";
 import { isTimeoutError } from "../../core/abort";
 import { errorMessage } from "../../core/error-message";
@@ -44,7 +45,7 @@ import type {
   MapChatTurnHandle
 } from "./map-chat";
 import { newChatWork, type ChatChainRun, type ChatRoundWork, type MapChatChainRunner } from "./map-chat-chain-run";
-import { takenOffer } from "./chat-undone";
+import { offerMapName } from "./chat-name-offer";
 import { failureRecord, keptAfterFailure, keptAfterStop } from "./growing-kept";
 import { bookPlanDiff, bookStructureCard, bookThreadDiff } from "./book-plan-diff";
 import { planGhostRelations, planGhostSpecs, type PlanGhostRelation, type PlanGhostSpec } from "./chat-plan-preview";
@@ -222,7 +223,7 @@ export interface MapChatConversationPorts {
   bookProgressAnswer?(): string | null;
   send(again?: MapChatOrigin, restore?: string, retryOf?: ChatChainRun): Promise<void>;
 }
-type PlanBaseline = Pick<
+export type PlanBaseline = Pick<
   MapChatContext,
   | "mdHashes"
   | "topicHashes"
@@ -604,7 +605,7 @@ export class MapChatConversation {
     if (!chat || this.ports.closed() || token !== this.planToken || chat.isBusy || this.applying) return;
     // The map the plan was made for is not the one open any more: nothing is written.
     const map = this.ports.map();
-    if (!map || this.ports.path() !== anchor.path || map.id !== anchor.id) {
+    if (!map || !movedPaths.same(this.ports.path(), anchor.path) || map.id !== anchor.id) {
       this.planToken++;
       this.ports.clearPreview();
       this.ports.chain().interruptChain(run, "map_changed");
@@ -778,6 +779,8 @@ export class MapChatConversation {
     this.ports.relocate();
     let sent = false;
     let abandoned = false;
+    // A map that only got another name or folder is still this one.
+    const here = (): boolean => movedPaths.same(this.ports.path(), anchor.path);
     // Takes the turn back and puts the draft into the field again (a retry has no draft to put back). `reason`
     // is the Notice; closing the view or switching maps needs none, and then the panel has already dropped the turn.
     // `ends` is why the continuation (if one was running) ends with it.
@@ -792,6 +795,7 @@ export class MapChatConversation {
       if (!retracted) return;
       // A first message taken back leaves no conversation: the panel goes back to the opening screen, the draft in its field.
       this.ports.relocate();
+      if (ends === "map_changed" && !this.ports.closed() && !here()) reason ??= t("ui.map_chat_skip_map_changed");
       if (reason !== undefined && (!autoOrigin || ends === "failed")) this.ports.notice(reason);
     };
     // Stop while preparing is the user's own act: the send is taken back like any early end, without a Notice.
@@ -808,7 +812,7 @@ export class MapChatConversation {
       !this.applying &&
       this.ports.panel() === chat &&
       chat.hasTurn(turn) &&
-      this.ports.path() === anchor.path &&
+      here() &&
       this.ports.map()?.id === anchor.id;
     // The follow-ups of this turn. Rows that wait are told to the panel as the machine queues them (once each, the panel
     // ignores a state it already shows); a retry asks the question with the follow-ups that went in, and only those.
@@ -907,10 +911,7 @@ export class MapChatConversation {
           this.ports.registerTask(key, turnController);
           // A reply that arrives after Stop, closing the view or switching maps changes nothing.
           const alive = (): boolean =>
-            !this.ports.closed() &&
-            !turnController.signal.aborted &&
-            this.controller === turnController &&
-            this.ports.path() === anchor.path;
+            !this.ports.closed() && !turnController.signal.aborted && this.controller === turnController && here();
           // A plan still waiting for its yes belongs to the question before this one.
           this.supersedeChatPlan();
           // From here the request goes out: the bubble leaves "Preparing".
@@ -1202,7 +1203,8 @@ export class MapChatConversation {
               if (result.comparison) chat.attachComparison(result.comparison, anchor);
               if (result.upgrades) chat.attachUpgrades(result.upgrades, asked.held !== null);
               chat.setReplyBasis(turn, replyBasisOf(request.context.basis));
-              if (apart?.suggested) this.offerMapName(turn.assistant, apart.suggested, request.context, anchor.id);
+              if (apart?.suggested)
+                offerMapName(this.ports, turn.assistant, apart.suggested, request.context, anchor.id, newChatWork);
               this.showUnreadResearch(chat, turn, request.context);
               this.ports.markTurn(origin, request);
               if (record?.end("done", { reply: result.reply, lines: shown, rejected: result.rejected }))
@@ -1244,6 +1246,14 @@ export class MapChatConversation {
             if (this.controller === turnController) {
               this.releaseChatTask();
               this.setGrown(null);
+            }
+            // Another map stands here and nobody ended the turn: it says so, and the window is free again.
+            if (turn.assistant.streaming && !this.ports.closed() && chat.hasTurn(turn)) {
+              const said = t("ui.map_chat_skip_map_changed");
+              chat.fail(said, said);
+              record?.end("failed", { reason: "error", reply: said, lines: [], error: { text: said, technical: "" } });
+              this.returnSteers(steerState);
+              this.ports.chain().interruptChain(run, "map_changed");
             }
           }
         },
@@ -1348,7 +1358,9 @@ export class MapChatConversation {
     }
     const controller = this.controller;
     if (!controller) {
-      this.prepAbandon?.();
+      if (this.prepAbandon) this.prepAbandon();
+      // Nothing runs behind the busy window any more: Stop frees it all the same.
+      else if (this.ports.panel()?.isBusy) this.ports.panel()!.markStopped();
       this.ports.panel()?.focusInput();
       return;
     }
@@ -1379,7 +1391,7 @@ export class MapChatConversation {
     const map = this.ports.map();
     if (!grown?.cards.cards.length || grown.applying || !run || !map || map.nodes.length) return null;
     const { cards, request, anchor } = grown;
-    if (this.ports.path() !== anchor.path || map.id !== anchor.id) return null;
+    if (!movedPaths.same(this.ports.path(), anchor.path) || map.id !== anchor.id) return null;
     try {
       const reply = JSON.stringify({ reply: "-", actions: cards.actions, remaining: "", changeRequested: true });
       const result = mapChatStep.parse(reply, request);
@@ -1398,46 +1410,6 @@ export class MapChatConversation {
     } catch {
       return null;
     }
-  }
-  /** The AI's name for a map that was named by the user's own words: one button under the reply, its own undo step. */
-  private offerMapName(
-    message: MapChatMessage,
-    title: string,
-    baseline: PlanBaseline & Pick<MapChatContext, "basis" | "parents">,
-    mapId: string | undefined
-  ): void {
-    const replaces = this.ports.map()?.title;
-    const take = async (): Promise<void> => {
-      const chat = this.ports.panel();
-      if (!chat || !this.ports.map() || message.nameOffer !== offer || chat.isBusy || this.applying) return;
-      const anchor = { path: this.ports.path(), id: mapId };
-      const blocked = this.ports.applyBlock(anchor);
-      if (blocked !== null) {
-        this.ports.notice(blocked);
-        chat.setNameOffer(message, offer);
-        return;
-      }
-      this.applying = true;
-      let lines: MapChatLine[];
-      try {
-        lines = await this.ports.applyActions(
-          { reply: "", actions: [{ kind: "rename_map", title, replaces }], rejected: [], remaining: "" },
-          baseline,
-          () => !this.ports.closed(),
-          anchor,
-          { context: baseline, work: newChatWork(), continuation: false, chain: null, aside: true }
-        );
-      } catch (error) {
-        lines = [{ status: "failed", text: errorMessage(error) }];
-      } finally {
-        this.applying = false;
-      }
-      for (const line of lines) if (line.status !== "done") this.ports.notice(line.text);
-      if (!this.ports.closed()) chat.setNameOffer(message, takenOffer(offer, lines, this.ports.replyEntry()));
-      this.flushSteers(true);
-    };
-    const offer = { title, take: (): void => void take() };
-    this.ports.panel()?.setNameOffer(message, offer);
   }
   /** Makes the finished cards real, as one undo step. The unfinished card is dropped. */
   private async keepGrown(kept: MapChatResult, answer?: MapChatMessage): Promise<void> {

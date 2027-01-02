@@ -1,3 +1,5 @@
+import { movedMeanwhile } from "./moved-paths";
+
 /** The plugin-folder DataAdapter operations used for short-lived recovery snapshots. */
 export interface RecoveryAdapter {
   exists(path: string): Promise<boolean>;
@@ -60,13 +62,16 @@ export class VaultWriteRecovery {
 
   async process(write: RecoveryWrite): Promise<string> {
     // Another writer may change the file between our snapshot and Vault.process. Take a fresh snapshot and retry,
-    // so overlapping writers still apply on top of the latest content. Rename/delete and stop still refuse at once.
+    // so overlapping writers still apply on top of the latest content. A rename of the file
+    // itself, a delete and stop still refuse at once.
     for (let attempt = 1; ; attempt++) {
       const stale = { value: false };
+      const at = write.path();
       try {
         return await this.processOnce(write, stale);
       } catch (error) {
-        if (!stale.value) throw error;
+        // The map's folder got another name meanwhile: the same file, so the same write, where it is now.
+        if (!stale.value && !(await movedMeanwhile(error, at, () => write.path()))) throw error;
         if (attempt >= VaultWriteRecovery.MAX_ATTEMPTS) throw write.conflictError();
       }
     }

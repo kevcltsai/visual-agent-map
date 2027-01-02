@@ -3,6 +3,7 @@
  * charts, and the undo step of each. Whoever starts one (a batch, the chats, a picture book) hears the stages and gets one outcome.
  * It imports neither obsidian nor the view.
  */
+import { movedPaths, PathSet } from "../../core/moved-paths";
 import { asBeforePoints, askForPoints, summaryOfReply } from "../../core/card-points-reply";
 import { summaryLead } from "../../core/deep-summary";
 import { hasUncheckedPoints } from "../../core/unchecked-points";
@@ -265,7 +266,7 @@ export interface CardResearchHost {
 
 export class CardResearchRun {
   /** The runs whose answer is not written yet and would wait as a draft: words the user changes on the card do not end them. */
-  private readonly drafting = new Set<string>();
+  private readonly drafting = new PathSet();
   private readonly lookups = new KeptLookups<LookupResult>(undefined, found => !!found?.text.trim());
   constructor(private readonly host: CardResearchHost) {}
   private get ports(): TopicRunPorts {
@@ -713,7 +714,7 @@ export class CardResearchRun {
     if (owner === "unknown" && !options.sendAgain) options.notify?.(t("ui.summary_unsure_backed_up_0", 1));
     // Read later for the share of a map's cards that went this deep.
     if (!options.pipeline && options.map) {
-      const card = options.map.nodes.find(node => node.path === path)?.id ?? "-";
+      const card = options.map.nodes.find(node => movedPaths.same(node.path, path))?.id ?? "-";
       this.ports.log?.(
         `research-level map=${options.map.id} level=${context.researchDepth === "fast" ? 3 : 4} card=${card} cards=${options.map.nodes.length}`
       );

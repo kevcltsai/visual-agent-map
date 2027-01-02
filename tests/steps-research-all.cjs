@@ -386,9 +386,9 @@ test('wiring (R2-3, M-c): a planned parent of research all is written in the car
   assert.match(multi, /planUserText,\s*outputLanguage,/);
   assert.match(module, / settleUnran\([^)]*\): void \{\s*for \(const other of session\.prerequisitesOf\(id\)\) if \(!session\.outcomeOf\(other\)\) session\.settle\(other, "skipped"\)/);
 });
-test('wiring (M-d): the plan of a multi-selection batch starts with a comparison with the map the batch began on', () => {
+test('wiring (M-d): the plan of a multi-selection batch starts with a comparison with the map the batch began on, under the name it has now', () => {
   const view = fs.readFileSync(path.join(__dirname, '..', 'experiences/visual-map/multi-research.ts'), 'utf8');
-  assert.match(view, /prepare: async \(planSignal: AbortSignal\): Promise<void> => \{[^]{0,400}this\.session\.path !== batchMap\.path \|\| this\.session\.map\?\.id !== batchMap\.id\)\s*throw[^;]*;\s*this\.planningBatches\.add\(key\);/);
+  assert.match(view, /prepare: async \(planSignal: AbortSignal\): Promise<void> => \{[^]{0,460}!movedPaths\.same\(this\.session\.path, batchMap\.path\) \|\|\s*this\.session\.map\?\.id !== batchMap\.id\s*\)\s*throw[^;]*;\s*this\.planningBatches\.add\(key\);/);
 });
 
 // Two flows (tree kinds P3): the pure parts.

@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import type { ChatTurns } from "./chat-turns";
 import { bookIdOfTree, openBook } from "../../core/book-pipeline/books";
 import { bookRootOf, bookTreeRoots, bookScopeNodes, bookTreeNodes, planBookTree } from "../../core/book-tree";
@@ -271,7 +272,7 @@ export class BookStart {
           this.app,
           sourceTreeRows(this.map!, trees, id => this.notes.get(id)?.title ?? ""),
           rootId => {
-            if (!this.closed && this.path === path)
+            if (!this.closed && movedPaths.same(this.path, path))
               void this.startBookPipelineFromUi({ ...options, ...onPick(rootId) });
           }
         )
@@ -494,7 +495,7 @@ export class BookStart {
   /** The picture-book author step: one card's single-card research (rewrite, no charts), mapped to the runner's outcomes. */
   async runBookAuthor(input: AuthorInput): Promise<AuthorOutcome> {
     const node = this.map?.nodes.find(item => item.id === input.nodeId);
-    if (!node || node.path !== input.path) return { outcome: "failed", reason: "missing" };
+    if (!node || !movedPaths.same(node.path, input.path)) return { outcome: "failed", reason: "missing" };
     let outcome: ResearchOutcome | undefined;
     const choices: TaskOptions = {
       rewrite: true,

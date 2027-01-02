@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { randomUUID } from "node:crypto";
 import { type App } from "obsidian";
 import { errorMessage } from "../../core/error-message";
@@ -71,7 +72,9 @@ export class ChatImageWrites {
   private mapOf(block: MapChatImages): MapDocument | null {
     const { session } = this.host,
       map = session.map;
-    return !this.host.closed() && map && session.path === block.mapPath && map.id === block.mapId ? map : null;
+    return !this.host.closed() && map && movedPaths.same(session.path, block.mapPath) && map.id === block.mapId
+      ? map
+      : null;
   }
   private pictureLimits(model: string) {
     return this.host.plugin.aiCalls.capabilitiesFor(model).imageInput;

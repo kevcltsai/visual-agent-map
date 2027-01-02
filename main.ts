@@ -1,3 +1,4 @@
+import { followMoves, movedPaths, PathMap, PathSet, presentPath } from "./core/moved-paths";
 import { openMapTab } from "./experiences/visual-map/map-tab";
 import { clearHistoryElsewhere } from "./experiences/visual-map/session/history-shelf";
 import { justDoneOf } from "./experiences/visual-map/just-done";
@@ -290,8 +291,8 @@ export default class VisualAgentMapPlugin extends Plugin {
   /** Settles once startup adoption of crash-orphaned card notes is done; a chat batch waits for it before staging cards. */
   orphansAdopted: Promise<void> = Promise.resolve();
   /** The topics with a run in flight; {@link topicRuns} reads this same Set. */
-  readonly running = new Set<string>();
-  readonly quickExpandPending = new Set<string>();
+  readonly running = new PathSet();
+  readonly quickExpandPending = new PathSet();
   readonly aiCalls = new AiCalls({
     runtimeFor: model => this.aiRuntime.runtimeFor(model),
     exchanges: () => (this.settings.aiExchangeLoggingEnabled ? this.exchanges : null),
@@ -350,7 +351,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       for (const view of this.views()) view.reloadAfterAiRun();
     }
   });
-  readonly expansionBatches = new Map<string, ExpansionBatchState>();
+  readonly expansionBatches = new PathMap<ExpansionBatchState>();
   readonly expansionCoordinator = new ShallowExpansionCoordinator(this.activeTasks, this.expansionBatches);
   /**
    * Picture-book pipeline runner, keyed by map path. Entries: {@link startBookPipeline} and friends (the screen and the
@@ -358,7 +359,7 @@ export default class VisualAgentMapPlugin extends Plugin {
    */
   /** The write coordinator of the chapter notes: the callouts, the reader's notes and (T6) the rewrite all go through it. */
   private readonly bookNoteWriter = createNoteWriter({
-    openViews: path => wholeNoteViews(this.repo.cards, path, this.openMarkdownViews(path)),
+    openViews: path => wholeNoteViews(this.repo.cards, presentPath(this.app.vault, path), this.openMarkdownViews(path)),
     canWrite: content => !isLegacyAiCard(content, frontmatter(content)),
     rawGuarded: (path, transform, options) => this.repo.updateNoteRawGuarded(path, transform, options),
     rerender: path =>
@@ -372,9 +373,9 @@ export default class VisualAgentMapPlugin extends Plugin {
             data: () => view.getViewData(),
             rerender: () => view.previewMode.rerender(true)
           })),
-        path,
+        presentPath(this.app.vault, path),
         async () => {
-          const file = this.app.vault.getAbstractFileByPath(path);
+          const file = this.app.vault.getAbstractFileByPath(presentPath(this.app.vault, path));
           if (!(file instanceof TFile)) throw new Error("missing");
           return this.app.vault.read(file);
         },
@@ -602,7 +603,7 @@ export default class VisualAgentMapPlugin extends Plugin {
   readonly researchCovers = new ResearchCovers({
     ...this.commons,
     repository: () => this.repo,
-    readRaw: path => this.app.vault.adapter.read(path),
+    readRaw: path => this.app.vault.adapter.read(presentPath(this.app.vault, path)),
     mutate: work => this.mutate(work),
     wanted: () => this.settings.webResearch !== false && this.settings.mapChatFindImages,
     busy: path => this.topicRuns.noteRuns.holds(path, "followUp"),
@@ -668,7 +669,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     ...this.commons,
     setCoverLink: (content, link) => withCover(content, link),
     author: async input => {
-      const view = this.views().find(item => item.mapPath === input.mapPath);
+      const view = this.views().find(item => movedPaths.same(item.mapPath, input.mapPath));
       if (view) return view.runBookAuthor(input);
       // No view of this map (it was switched away or closed): not a failure; the run ends for this map.
       void this.bookPipelineRuns.stop(input.mapPath).catch(() => undefined);
@@ -686,11 +687,11 @@ export default class VisualAgentMapPlugin extends Plugin {
       ),
     lockedSkipped: titles => void new Notice(lockedSkippedNotice(titles)),
     notes: {
-      readText: path => readWholeNote(this.app, path, this.openMarkdownViews(path)[0]),
+      readText: path => readWholeNote(this.app, presentPath(this.app.vault, path), this.openMarkdownViews(path)[0]),
       write: (path, transform) => this.bookNoteWriter(path, transform),
       keepWords: (...write) => this.repo.userWords.inEdit(...write)
     },
-    blocked: path => this.views().some(view => view.mapPath === path && view.bookPipelineBlocked()),
+    blocked: path => this.views().some(view => movedPaths.same(view.mapPath, path) && view.bookPipelineBlocked()),
     config: () => bookRunConfig(this),
     modelLabel: model => this.modelLabel(model),
     now: () => new Date().toISOString(),
@@ -722,7 +723,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     const views: MarkdownView[] = [];
     for (const leaf of this.app.workspace.getLeavesOfType("markdown"))
       if (leaf.view instanceof MarkdownView) views.push(leaf.view);
-    return editorViewsOf(path, views);
+    return editorViewsOf(presentPath(this.app.vault, path), views);
   }
   /** Proposals to improve a map that card researches made, keyed by map id; kept for the proposal list. */
   pendingTreeProposals: Map<string, TreeProposal[]> = new Map();
@@ -923,7 +924,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       .catch(error => errorNotice(error));
   }
   /** One view of a map: what it starts runs once, also when the map is open in two tabs. */
-  private viewOn = (path: string) => this.views().find(view => view.mapPath === path);
+  private viewOn = (path: string) => this.views().find(view => movedPaths.same(view.mapPath, path));
   views(): VisualAgentMapView[] {
     return this.app.workspace
       .getLeavesOfType(VIEW_TYPE)
@@ -1024,6 +1025,7 @@ export default class VisualAgentMapPlugin extends Plugin {
     setMapChatAutoMaxCalls(this.settings.maxAutoCalls);
     setUiLanguage(this.settings.language);
     setErrorNoticeLog(error => void this.recordFailure(t("error.notice_failed"), error));
+    followMoves(this);
     await finishModelMigration(this, saved, hasLegacyChatModel(saved));
     this.applyReadingScale();
     registerInternalMarkerPresentation(this);
@@ -1228,9 +1230,8 @@ export default class VisualAgentMapPlugin extends Plugin {
           async (id, to) => (await this.outlineSourceView?.topicMove.outlineMove(id, to)) ?? null
         )
     );
-    this.ribbonIcon = this.addRibbonIcon("brain-circuit", t("ui.open_map"), () => {
-      void this.activateView().catch(error => errorNotice(error));
-    });
+    const openMap = () => void this.activateView().catch(errorNotice);
+    this.ribbonIcon = this.addRibbonIcon("brain-circuit", t("ui.open_map"), openMap);
     // Opens or closes the map's AI chat and leaves the keyboard in its message field. No default hotkey: the user picks one in
     // Obsidian's hotkey settings, so it can never collide with a built-in one.
     this.localizedCommands.push({
@@ -1245,7 +1246,7 @@ export default class VisualAgentMapPlugin extends Plugin {
       }),
       key: "ui.map_chat_toggle_command"
     });
-    this.addLocalizedCommand("open-map", "ui.command_open_map", () => void this.activateView().catch(errorNotice));
+    this.addLocalizedCommand("open-map", "ui.command_open_map", openMap);
     this.localizedCommands.push(...this.ownData.commands());
     this.addLocalizedCommand("import-outline", "ui.command_import_outline", () =>
       this.onCurrentMap(view => view.outlineImport.openOutlineImport())
@@ -1305,9 +1306,8 @@ export default class VisualAgentMapPlugin extends Plugin {
     if (this.settings.parentConclusions)
       this.addLocalizedCommand("parent-conclusions", "ui.command_parent_conclusions", whole(false));
     this.addLocalizedCommand("share-map", "ui.command_share_map", () => void this.openShare());
-    this.addLocalizedCommand("open-topic-outline", "ui.command_open_topic_outline", () => {
-      void this.activateOutline().catch(error => errorNotice(error));
-    });
+    const outline = () => void this.activateOutline().catch(errorNotice);
+    this.addLocalizedCommand("open-topic-outline", "ui.command_open_topic_outline", outline);
     this.addLocalizedCommand("maintenance", "ui.command_maintenance", () => openMaintenance(this));
     this.settingTab = new VisualAgentMapSettingTab(this.app, this);
     this.addSettingTab(this.settingTab);

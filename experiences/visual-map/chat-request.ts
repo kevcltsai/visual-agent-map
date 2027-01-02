@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { hasUncheckedPoints } from "../../core/unchecked-points";
 import { withoutEarlierText } from "../../core/earlier-text";
 import type { ChatView } from "./chat-view";
@@ -371,7 +372,7 @@ export class ChatRequest {
     const conversation = this.chatTurn.chatConversation;
     const current = (): boolean =>
       !this.closed &&
-      this.path === mapPath &&
+      movedPaths.same(this.path, mapPath) &&
       this.map?.id === mapId &&
       this.chatTurn.chatConversation === conversation;
     this.chatTurn.chatTurnCalls = 0;

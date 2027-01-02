@@ -2711,7 +2711,7 @@ test('length block owner length: a late answer of a replaced read or a dropped c
   g.reads[2].resolve(g.card());
   await g.settle();
   assert.equal(g.view.bookStructurePanel.bookOwnerLength, null, 'a map that was closed while reading keeps nothing');
-  assert.match(view_ts, /if \(this\.path !== path\) \{[^}]*this\.bookStructurePanel\.dropBookOwnerLength\(\)/, 'opening another map drops it');
+  assert.match(view_ts, /if \(!movedPaths\.same\(this\.path, path\)\) \{[^}]*this\.bookStructurePanel\.dropBookOwnerLength\(\)/, 'opening another map drops it');
   assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'experiences', 'visual-map', 'map-sync.ts'), 'utf8'), /this\.session\.close\(\);[^}]*this\.bookStructurePanel\.dropBookOwnerLength\(\)/, 'a deleted map drops it');
 });
 

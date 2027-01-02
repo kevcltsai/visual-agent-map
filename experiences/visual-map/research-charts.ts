@@ -1,3 +1,4 @@
+import { movedPaths, PathMap } from "../../core/moved-paths";
 import type { AiResult, ReasoningLevel, TaskContext } from "../../ai/types";
 import { canonicalDetail } from "../../ai/result-utils";
 import { guardInlineHtmlLinks } from "../../ai/markdown-blocks";
@@ -107,9 +108,9 @@ export interface ResearchChartsHost {
 export class ResearchCharts {
   constructor(private readonly host: ResearchChartsHost) {}
   /** Background chart steps (running and queued), keyed by note path: one per path, at most {@link CHART_JOB_LIMIT} run at a time. */
-  private readonly charts = new Map<string, AbortController>();
+  private readonly charts = new PathMap<AbortController>();
   /** The progress entry each background chart job owns (the research run's own entry ends when the note is written). */
-  private readonly chartProgressIds = new Map<string, string>();
+  private readonly chartProgressIds = new PathMap<string>();
   private chartProgressSeq = 0;
   /** Jobs waiting for a free slot, first in first out. */
   private readonly chartQueue: Array<{ controller: AbortController; start: () => void }> = [];
@@ -121,7 +122,7 @@ export class ResearchCharts {
   /** Aborts the background chart step of one note (a new run on that note replaces it), or of every note. */
   abortCharts(path?: string): void {
     for (const [key, controller] of [...this.charts])
-      if (path === undefined || key === path) {
+      if (path === undefined || movedPaths.same(key, path)) {
         controller.abort();
         this.charts.delete(key);
         this.host.wakeIdleWaiters();

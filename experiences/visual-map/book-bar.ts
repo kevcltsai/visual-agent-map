@@ -256,7 +256,7 @@ export class BookBar {
       this.bookBarFocus = "map-go";
     }
     // A card left open while the book stopped being fixable (or a round started) does not come back by itself later.
-    if (this.bookFixAgainAsking === path && !state.fixAgain) this.bookFixAgainAsking = null;
+    if (movedPaths.same(this.bookFixAgainAsking, path) && !state.fixAgain) this.bookFixAgainAsking = null;
     const left = state.mustItems?.filter(item => !item.skipped);
     if (this.bookSkipped && !movedPaths.same(this.bookSkipped.path, path)) this.bookSkipped = null;
     if (!movedPaths.same(this.bookUnfolded.path, path)) this.bookUnfolded = { path, open: false, top: 0 };
@@ -302,12 +302,12 @@ export class BookBar {
         }
       },
       fixAgain: {
-        asking: this.bookFixAgainAsking === path,
+        asking: movedPaths.same(this.bookFixAgainAsking, path),
         ask: () => this.askBookFixAgain(path, true),
         cancel: () => this.askBookFixAgain(path, false),
         confirm: () => {
           // A second press on the same card (before the repaint takes it away) starts nothing.
-          if (this.bookFixAgainAsking !== path) return;
+          if (!movedPaths.same(this.bookFixAgainAsking, path)) return;
           this.bookFixAgainAsking = null;
           this.bookSkipped = null;
           void this.bookEntry(() => this.plugin.fixBookAgain(path));

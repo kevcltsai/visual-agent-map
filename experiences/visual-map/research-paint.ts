@@ -143,12 +143,11 @@ export class ResearchPaint {
     if (!this.plugin.researchProgress.get(path)) this.researchStageClock.hush(path);
     if (this.closed || !this.map || !this.mapCanvas.stageEl) return;
     if (path.startsWith(TASK_PROGRESS_PREFIX)) {
-      const kind =
-        path === this.noteRecord.taskProgressKey("integration")
-          ? "integration"
-          : path === this.noteRecord.taskProgressKey("merge")
-            ? "merge"
-            : null;
+      const kind = movedPaths.same(path, this.noteRecord.taskProgressKey("integration"))
+        ? "integration"
+        : movedPaths.same(path, this.noteRecord.taskProgressKey("merge"))
+          ? "merge"
+          : null;
       if (!kind) return;
       this.researchStageClock.paintTaskPreview(path);
       // The labels end in punctuation ("Merging:", "…") that the "{0}: {1}" announcement would double.

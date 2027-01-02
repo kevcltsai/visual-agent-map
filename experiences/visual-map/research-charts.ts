@@ -1,4 +1,4 @@
-import { PathMap } from "../../core/moved-paths";
+import { movedPaths, PathMap } from "../../core/moved-paths";
 import type { AiResult, ReasoningLevel, TaskContext } from "../../ai/types";
 import { canonicalDetail } from "../../ai/result-utils";
 import { guardInlineHtmlLinks } from "../../ai/markdown-blocks";
@@ -122,7 +122,7 @@ export class ResearchCharts {
   /** Aborts the background chart step of one note (a new run on that note replaces it), or of every note. */
   abortCharts(path?: string): void {
     for (const [key, controller] of [...this.charts])
-      if (path === undefined || key === path) {
+      if (path === undefined || movedPaths.same(key, path)) {
         controller.abort();
         this.charts.delete(key);
         this.host.wakeIdleWaiters();

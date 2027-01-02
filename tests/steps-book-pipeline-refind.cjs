@@ -119,13 +119,18 @@ test('refind: an unfinished book searches with the picture model it started with
   assert.deepEqual(r.stat.searches.map(request => request.model), ['m4']);
 });
 
-test('refind: the map gets another name while the AI searches: the chapter still gets the picture, at its new place only', () => S.withMoves(async () => {
-  let r; r = await rig({ runsOf: () => S.load('experiences/visual-map/book-pipeline-run.ts').BookPipelineRuns, again: async () => {
-    await S.renameMapFolder({ app: r.app, repo: r.repo, view: { path: r.mapPath, mapSync: { relocate() {}, renamed() {} } }, mutate: work => work() }, 'Agent Workspace/Topics/Renamed book');
-    return found({ 1: [cand(3)] });
-  } });
-  assert.equal((await r.refind()).kind, 'replaced');
-  assert.ok(r.contents.get(`Agent Workspace/Topics/Renamed book/${r.path.split('/').slice(-2).join('/')}`).includes(`![Work 3](${URL3})`)); assert.equal(r.contents.has(r.path), false);
+test('renamed while AI works, u9 finding another picture of a chapter: it still gets it, at its new place only; when another book stands there, not', () => S.withMoves(async () => {
+  for (const how of ['renamed', 'another book', 'another note']) {
+    let r; r = await rig({ runsOf: () => S.load('experiences/visual-map/book-pipeline-run.ts').BookPipelineRuns, again: async () => {
+      if (how === 'renamed') await S.renameMapFolder({ app: r.app, repo: r.repo, view: { path: r.mapPath, mapSync: { relocate() {}, renamed() {} } }, mutate: work => work() }, 'Agent Workspace/Topics/Renamed book');
+      else await r.repo.updateMap(r.mapPath, d => { if (how === 'another book') d.bookPipeline.runId = 'another'; else d.nodes.find(n => n.id === r.nodes[0].id).path = 'Elsewhere/N.md'; });
+      return found({ 1: [cand(3)] });
+    } });
+    const job = r.refind();
+    if (how !== 'renamed') { await assert.rejects(job, error => error.code === 'stale', how); assert.equal([...r.contents.values()].join('\n').includes(URL3), false, how); continue; }
+    assert.equal((await job).kind, 'replaced');
+    assert.ok(r.contents.get(`Agent Workspace/Topics/Renamed book/${r.path.split('/').slice(-2).join('/')}`).includes(`![Work 3](${URL3})`)); assert.equal(r.contents.has(r.path), false);
+  }
 }));
 
 test('refind: swaps only the picture block, its Sources entry, its slot record item and the body fingerprint; spends budget; backs up first', async () => {

@@ -2162,13 +2162,17 @@ const refusal = code => error => error instanceof BookPipelineRunError && error.
 /** The map's folder gets another name while the AI works on a chapter (the program and the repository of a test share what moved inside `withMoves`). */
 const renameBook = r => S.renameMapFolder({ app: r.app, repo: r.repo, view: { path: r.mapPath, mapSync: { relocate() {}, renamed() {} } }, mutate: work => work() }, 'Agent Workspace/Topics/Renamed book');
 
-test('apply notes: the map gets another name while the AI rewrites: the chapter still gets it, at its new place only', () => S.withMoves(async () => {
-  const r = await notesRig({ runsOf: () => S.load('experiences/visual-map/book-pipeline-run.ts').BookPipelineRuns, notes: async request => { await renameBook(r); return reply(request); } });
-  const was = r.nodes[1].path;
-  const result = await r.runs.applyNotes(r.mapPath, r.nodes[1].id);
-  assert.equal(result.applied, 1);
-  const now = `Agent Workspace/Topics/Renamed book/${was.split('/').slice(-2).join('/')}`;
-  assert.match(r.contents.get(now), /Alpha BETA2 gamma\./); assert.equal(r.contents.has(was), false);
+test('renamed while AI works, u9 applying the notes of a chapter: it is still rewritten, at its new place only; when another book stands there, not', () => S.withMoves(async () => {
+  for (const how of ['renamed', 'another book', 'another note']) {
+    let r; r = await notesRig({ runsOf: () => S.load('experiences/visual-map/book-pipeline-run.ts').BookPipelineRuns, notes: async request => {
+      if (how === 'renamed') await renameBook(r); else await r.repo.updateMap(r.mapPath, d => { if (how === 'another book') d.bookPipeline.runId = 'another'; else d.nodes.find(n => n.id === r.nodes[1].id).path = 'Elsewhere/N.md'; });
+      return reply(request);
+    } });
+    const was = r.nodes[1].path, job = r.runs.applyNotes(r.mapPath, r.nodes[1].id);
+    if (how !== 'renamed') { await assert.rejects(job, error => error.code === 'stale', how); assert.doesNotMatch([...r.contents.values()].join('\n'), /BETA2/, how); continue; }
+    assert.equal((await job).applied, 1);
+    assert.match(r.contents.get(`Agent Workspace/Topics/Renamed book/${was.split('/').slice(-2).join('/')}`), /Alpha BETA2 gamma\./); assert.equal(r.contents.has(was), false);
+  }
 }));
 
 test('apply notes: an unfinished book keeps the models it started with when the choice in the chat box changed since', async () => {

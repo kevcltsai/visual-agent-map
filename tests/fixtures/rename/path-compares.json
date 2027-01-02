@@ -634,6 +634,11 @@
    "why": "Obsidian just told of this file, and the map's own paths are read at the same moment."
   },
   {
+   "file": "map-tab.ts",
+   "line": "if (!view || (fresh && view.targetPath() !== path)) {",
+   "why": "Whether the tab that was just opened is on the map that was asked for."
+  },
+  {
    "file": "map-transaction.ts",
    "line": "for (const item of edits) if (item.mapPath === mapPath) item.edit(after, resolve, attachment, madeCard);",
    "why": "Both are the path the step was given."
@@ -652,6 +657,16 @@
    "file": "map-transaction.ts",
    "line": "if (moves.some(move => move.path === note.path && move.kind !== \"rename\"))",
    "why": "Files of one write that is queued: a rename by the program waits for it, one by the user is looked up by presentPath."
+  },
+  {
+   "file": "map-transaction.ts",
+   "line": "const renamed = ops.find(op => op.kind === \"rename\" && op.original === path);",
+   "why": "Two entries of one undo step; its files are looked up by presentPath."
+  },
+  {
+   "file": "map-transaction.ts",
+   "line": "const op = ops.find(item => item.original === path);",
+   "why": "Two entries of one undo step; its files are looked up by presentPath."
   },
   {
    "file": "node-details-sidebar.ts",

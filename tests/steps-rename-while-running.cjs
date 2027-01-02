@@ -14,6 +14,8 @@ const MAP_PATH = String.raw`(?:(?:this\.|[\w$]+(?:\(\))?[?!]?\.)*(?:(?:session|a
 const COMPARES = new RegExp(String.raw`\b(?:run|ask|batch|job|task|block|item|entry|anchor|last)[?!]?\.path\s*[!=]==\s*(?:path|mapPath)\b|${MAP_PATH}\s*[!=]==|[!=]==\s*${MAP_PATH}`);
 /** The same for the note of a card (`card.path === path`), and for anything else that has a path. */
 const COMPARES_CARD = /(?<!typeof [\w$.]*)\.path\s*[!=]==|[!=]==\s*[\w$]+(?:\.[\w$]+)*\.path\b(?!\s*\()/;
+/** And for a variable: `this.asking === path`. */
+const COMPARES_NAME = /(?<!typeof [\w$.]*)[!=]==\s*(?:path|[\w$]+Path)\b(?!\s*[.?(\[])|(?<!typeof [\w$.]*)\b(?:path|[\w$]+Path)\s*[!=]==(?!\s*(?:null|undefined|""))/;
 const sources = folder => fs.readdirSync(path.join(root, folder), { withFileTypes: true }).flatMap(item => item.isDirectory() ? sources(`${folder}/${item.name}`) : /\.ts$/.test(item.name) && !/generated/.test(item.name) ? [`${folder}/${item.name}`] : []);
 
 test('renamed while AI works, u4 every place that compares the path of a map or a card is on the list, with its reason', () => {
@@ -22,7 +24,7 @@ test('renamed while AI works, u4 every place that compares the path of a map or 
   for (const file of sources(FOLDER)) {
     const text = fs.readFileSync(path.join(root, file), 'utf8'), name = file.slice(FOLDER.length + 1);
     if (/\b(?:movedPaths|PathMap|PathSet|presentPath|atPresentPath)\b/.test(text)) follows.add(name);
-    for (const line of text.split('\n').map(line => line.trim())) if (!/^(?:\*|\/\/)/.test(line) && (COMPARES.test(line) || COMPARES_CARD.test(line))) found.push(`${name}: ${line}`);
+    for (const line of text.split('\n').map(line => line.trim())) if (!/^(?:\*|\/\/)/.test(line) && (COMPARES.test(line) || COMPARES_CARD.test(line) || COMPARES_NAME.test(line))) found.push(`${name}: ${line}`);
   }
   const listed = list.left.map(item => `${item.file}: ${item.line}`);
   assert.deepEqual(found.filter(item => !listed.includes(item)), [], 'compares the path of a map or a card and is not on the list: use movedPaths.same (core/moved-paths.ts), or add it to tests/fixtures/rename/path-compares.json with the reason why a renamed map must count as another one');
@@ -60,10 +62,11 @@ test('renamed while AI works, u6 a second 全部研究 of the same map is refuse
   void notices;
 }));
 
-test('renamed after AI work: the cards that failed can still be tried again in the renamed map', () => withMoves(async () => {
+test('renamed while AI works, u9 cards that failed: they can still be tried again in the renamed map, and on another map none is', () => withMoves(async () => {
   const h = await researchAll(async title => { if (title === 'Kid1') throw new Error('broken reply'); });
   await ends(h.view.researchAll.startResearchAll(), '全部研究'); await until(() => !running(h));
   const failed = () => [...h.view.plugin.expansionBatches.values()].flatMap(batch => h.view.researchStatus.retryableFailures(batch)).map(node => h.view.notes.get(node.id)?.title);
   assert.deepEqual(failed(), ['Kid1']);
   await rename(h); assert.deepEqual(failed(), ['Kid1'], 'after the rename');
+  const { nodes } = h.view.map; h.view.map.nodes = nodes.map(node => ({ ...node, path: node.path.replace(RENAMED, 'Agent Workspace/Topics/map-z') })); assert.deepEqual(failed(), [], 'another map');
 }));

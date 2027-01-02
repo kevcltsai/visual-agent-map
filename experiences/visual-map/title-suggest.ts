@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { type App } from "obsidian";
 import { StructureReviewControl } from "./structure-review-control";
 import { RunAvailability } from "./run-availability";
@@ -95,7 +96,7 @@ export class TitleSuggest {
         running: false,
         review: { label: t("ui.title_suggestions_view_0", waiting), open: () => this.openTitleSuggestions() },
         onDismiss: () => {
-          if (this.closed || this.session.path !== path) return;
+          if (this.closed || !movedPaths.same(this.session.path, path)) return;
           closeHints(this.plugin, waitingKeys);
           this.render();
         }

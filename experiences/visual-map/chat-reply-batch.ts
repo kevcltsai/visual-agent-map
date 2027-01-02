@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { type NewCard, type Transaction } from "./map-transaction";
 import { type ChatOutcome, type ChatRun, chatFailureReason } from "./chat-action-writer";
 import { type TranslationKey } from "../../i18n";
@@ -226,7 +227,7 @@ export class ChatReplyBatch {
     };
     // Another map is open now (or the view is gone): the staged cards belong to the one the reply began on, and the open map
     // is not touched, so the whole batch fails.
-    if (!this.map || this.closed || this.path !== batch.path || this.map.id !== batch.mapId) {
+    if (!this.map || this.closed || !movedPaths.same(this.path, batch.path) || this.map.id !== batch.mapId) {
       forget();
       throw new Error("changed-target");
     }

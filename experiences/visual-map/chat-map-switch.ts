@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import type { ChatView } from "./chat-view";
 import { PLACEHOLDER_MAP_NAMES, isPlaceholderMapTitle, uniqueDefaultName } from "../../core/default-names";
 import { mapChoiceParts, matchMapTitle } from "../../core/map-chat-plan";
@@ -185,7 +186,7 @@ export class ChatMapSwitch {
       });
       return skipped("ui.map_chat_skip_map_choose");
     }
-    if (match.map.mapPath !== this.host.session.path && this.host.runningWorkBesideTurn()) {
+    if (!movedPaths.same(match.map.mapPath, this.host.session.path) && this.host.runningWorkBesideTurn()) {
       if (!same()) return skipped("ui.map_chat_skip_map_changed");
       return this.openInNewTab(match.map);
     }
@@ -213,7 +214,7 @@ export class ChatMapSwitch {
     this.host.setApplying(true);
     try {
       // While other AI work runs on this map the picked map opens in a new tab and the conversation stays here.
-      const newTab = topic.mapPath !== this.host.session.path && this.host.runningWorkBesideTurn();
+      const newTab = !movedPaths.same(topic.mapPath, this.host.session.path) && this.host.runningWorkBesideTurn();
       let opened = "";
       if (newTab) opened = (await this.host.plugin.openMapInNewTab(topic.mapPath)) ? topic.mapPath : "";
       else
@@ -252,7 +253,7 @@ export class ChatMapSwitch {
       // map transaction, so waiting for it cannot deadlock. A move that fails leaves the file where it was (the writer reports it).
       if (
         !this.host.closed() &&
-        this.host.session.path === mapPath &&
+        movedPaths.same(this.host.session.path, mapPath) &&
         this.host.session.map &&
         records &&
         this.host.plugin.settings.mapChatRecords === true
@@ -260,12 +261,14 @@ export class ChatMapSwitch {
         await records.moveTo(this.host.recordTarget());
     } finally {
       this.carryOver = false;
-      if (!this.host.closed() && this.host.session.path === mapPath && this.host.session.map) {
+      if (!this.host.closed() && movedPaths.same(this.host.session.path, mapPath) && this.host.session.map) {
         anchor.path = mapPath;
         anchor.id = this.host.session.map.id;
         this.mapId = this.host.session.map.id;
       }
     }
-    return !this.host.closed() && this.host.session.path === mapPath && this.host.session.map ? mapPath : "";
+    return !this.host.closed() && movedPaths.same(this.host.session.path, mapPath) && this.host.session.map
+      ? mapPath
+      : "";
   }
 }

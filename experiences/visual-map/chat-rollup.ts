@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { MAP_CHAT_NEW_PREFIX, type MapChatAction } from "../../core/steps/map-chat/step";
 import type { ReferenceGroup } from "../../ai/reference-materials";
 import type { MapChatFinalQuestion } from "../../core/map-chat-context";
@@ -189,7 +190,8 @@ export class ChatRollup {
       id,
       signal,
       referenceGroups,
-      () => !this.host.closed() && this.host.session.path === mapPath && this.host.session.map?.id === mapId
+      () =>
+        !this.host.closed() && movedPaths.same(this.host.session.path, mapPath) && this.host.session.map?.id === mapId
     );
   }
   /** The map's final-question cards as the map chat sees them (see MapChatContextInput.finalQuestions). */

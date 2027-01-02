@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { subtreeStats } from "./subtree-plan";
 import type { ChatView } from "./chat-view";
 import { Notice } from "obsidian";
@@ -164,7 +165,7 @@ export class ChatCombine {
         : outcome;
     }
     const synthesisState = this.plugin.topicRuns.synthesis.syntheses(this.host.owner());
-    const waiting = synthesisState.selection?.mapPath === this.path ? synthesisState.selection : null;
+    const waiting = movedPaths.same(synthesisState.selection?.mapPath, this.path) ? synthesisState.selection : null;
     if (synthesisState.selectionStarting || (waiting && waiting.state !== "failed" && waiting.state !== "cancelled"))
       return skipped("ui.map_chat_skip_synthesis_busy");
     const names = nodes.map(node => this.notes.get(node.id)?.title ?? node.path);

@@ -1,9 +1,10 @@
+import { PathMap } from "../../core/moved-paths";
 import { failureReason, type NotePatch } from "../../repository";
 import type { RunRepository } from "./topic-run-ports";
 
 /** Why a topic's last run failed, where its note could not be written (read-only, held by another program): the card reads it here. */
 export class RunFailures {
-  private readonly unwritten = new Map<string, string>();
+  private readonly unwritten = new PathMap<string>();
 
   of(path: string): string | undefined {
     return this.unwritten.get(path);

@@ -1,4 +1,5 @@
 import { TFile, type App, type TFolder } from "obsidian";
+import { movedMeanwhile } from "./moved-paths";
 import { isVaultItem, type CardStore } from "./card-store";
 import type { VaultWriteRecovery } from "./vault-write-recovery";
 
@@ -41,6 +42,17 @@ export interface WriteRules {
   cards?: CardStore;
 }
 
+/** A file whose folder is moved while it is being read (a card that was just made, in a map that gets another name) is read where it is now. */
+async function readWhereItIs(file: TFile, read: () => Promise<string>): Promise<string> {
+  const at = file.path;
+  try {
+    return await read();
+  } catch (error) {
+    if (await movedMeanwhile(error, at, () => file.path)) return read();
+    throw error;
+  }
+}
+
 /** A view of `target` whose write methods throw once `disposed()` is true; reads and everything else pass through. */
 export function guardWrites<T extends object>(
   target: T,
@@ -54,10 +66,12 @@ export function guardWrites<T extends object>(
       const value = Reflect.get(object, property, object) as unknown;
       if (typeof property !== "string" || typeof value !== "function") return value;
       const call = value as (this: object, ...args: unknown[]) => unknown;
-      if (cards?.active && (property === "read" || property === "cachedRead"))
+      if (property === "read" || property === "cachedRead")
         return (file: unknown): unknown => {
-          const raw = (): Promise<string> => Reflect.apply(call, object, [file]) as Promise<string>;
-          return file instanceof TFile && file.extension === "md" ? cards.read(file, raw) : raw();
+          const once = (): Promise<string> => Reflect.apply(call, object, [file]) as Promise<string>;
+          if (!(file instanceof TFile)) return once();
+          const raw = (): Promise<string> => readWhereItIs(file, once);
+          return cards?.active && file.extension === "md" ? cards.read(file, raw) : raw();
         };
       return writes.has(property)
         ? (...args: unknown[]) => {

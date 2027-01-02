@@ -1,9 +1,9 @@
+import { movedPaths, PathMap, movedMeanwhile, presentPath } from "./core/moved-paths";
 import { isLegacyAiCard, withLegacyRegionHeld } from "./core/legacy-ai-card";
 import { managedNodeIds } from "./core/ai-lock";
 import { aiPatchAsText } from "./core/ai-patch-text";
 import { cardWordsIn, inertNote, writtenByAi, type NewNoteInitial, type NoteWriteOptions } from "./core/note-write";
 export type { NewNoteInitial };
-import { sourceRevision } from "./ai/reference-materials";
 import { parentPath, baseName, isCopyOfNote } from "./core/repository-paths";
 import { bareNote } from "./core/bare-note";
 import { PendingNotes } from "./core/pending-notes";
@@ -121,6 +121,7 @@ import {
   type TranslationKey
 } from "./i18n";
 import { type KnowledgeRefIO } from "./experiences/visual-map/knowledge-refs";
+import { knowledgeRefIO } from "./core/knowledge-ref-io";
 import { MapDocument, MapNode, serializeMap, parseMap } from "./map-model";
 import { normalizeReasoningLevel } from "./ai/task-policy";
 import { standardTemplate } from "./ai/detail-templates";
@@ -169,7 +170,6 @@ import {
   type MapSource
 } from "./experiences/visual-map/map-sources";
 import { startExternalSources } from "./experiences/visual-map/external-sources";
-import { linkedCardFacts } from "./core/card-trust";
 import { upgradeLegacyAimText } from "./core/legacy-names";
 import { isNoteBackupPath } from "./core/blocks/block-files";
 import { readTags, tagNamesOf, writeTags, type TagWriter } from "./core/note-tags";
@@ -324,7 +324,7 @@ export class Repository {
   /** The Map.md transforms of viewport writes: one started before unload still lands after dispose (that call only). */
   private readonly viewportChanges = new WeakSet<object>();
   /** Per Map.md path: the node coordinates of the last text this plugin wrote there (memory only; see {@link coordinatesChangedOutside}). */
-  private readonly writtenCoordinates = new Map<string, string>();
+  private readonly writtenCoordinates = new PathMap<string>();
 
   /** What the maps that keep their own data note down about their cards; every read and write of a note goes through it. */
   readonly cards: CardStore;
@@ -466,13 +466,18 @@ export class Repository {
     return translate(this.settings.language, key);
   }
 
+  /** Where the file is now that stood at `path` when the caller wrote the path down (its map was renamed since). */
+  private at(path: string): string {
+    return this.pendingNotes.has(path) ? path : presentPath(this.app.vault, path);
+  }
   file(path: string): TFile {
-    const file = this.app.vault.getAbstractFileByPath(path);
+    const file = this.app.vault.getAbstractFileByPath(this.at(path));
     if (!(file instanceof TFile)) throw new Error(`${this.message("error.file_not_found")}: ${path}`);
     return file;
   }
 
   hasNote(path: string): boolean {
+    path = this.at(path);
     return this.app.vault.getAbstractFileByPath(path) instanceof TFile || this.pendingNotes.has(path);
   }
 
@@ -577,7 +582,7 @@ export class Repository {
   }
 
   topicRoot(mapPath: string): string {
-    return parentPath(mapPath);
+    return parentPath(this.at(mapPath));
   }
   topicFolder(mapPath: string, collection: TopicCollection): string {
     return `${this.topicRoot(mapPath)}/${collection}`;
@@ -590,7 +595,9 @@ export class Repository {
 
   /** Reuse the hydrate's path index only for the map it was built from. */
   private nodeAtPath(path: string, map?: MapDocument, ctx?: NoteReadContext): MapNode | undefined {
-    return map && ctx?.map === map ? ctx.nodesByPath.get(path) : map?.nodes.find(item => item.path === path);
+    return map && ctx?.map === map
+      ? ctx.nodesByPath.get(path)
+      : map?.nodes.find(item => movedPaths.same(item.path, path));
   }
 
   /** True when `path` is a card note an old argument map owns (found through the map in its topic folder); an unreadable map names nothing. */
@@ -615,6 +622,7 @@ export class Repository {
   lockedAbove = (path: string): Promise<boolean> => cardLockedAbove(this.app, map => this.readMap(map), path);
 
   async readNote(path: string, map?: MapDocument, ctx?: NoteReadContext): Promise<Note> {
+    path = this.at(path);
     const held = this.pendingNotes.text(path);
     if (held !== undefined) return this.parseNote(path, held, map, ctx);
     const file = this.file(path),
@@ -628,6 +636,7 @@ export class Repository {
     map?: MapDocument,
     ctx?: NoteReadContext
   ): Promise<{ note: Note; content: string }> {
+    path = this.at(path);
     const file = this.file(path);
     const content = ctx ? await readOnce(ctx, path, () => this.app.vault.read(file)) : await this.app.vault.read(file);
     return { note: await this.parseNote(path, content, map, ctx), content };
@@ -749,6 +758,7 @@ export class Repository {
       finalize?: (content: string) => string | null;
     } = {}
   ): Promise<"written" | "discarded"> {
+    path = this.at(path);
     const { expectedContent, authorize, finalize, rejectAiCard, rejectAiLock, ...writeOptions } = options;
     if (rejectAiCard) writeOptions.words = "unsure";
     if (rejectAiCard || rejectAiLock) writeOptions.byAi = true;
@@ -794,6 +804,7 @@ export class Repository {
     /** `byAi`: what it changes is written by an AI or the program, also where the lock does not matter (`rejectAiCard` says so too). */
     options: { expectedContent?: string; authorize?: () => boolean; rejectAiCard?: boolean; byAi?: boolean } = {}
   ): Promise<"written" | "discarded"> {
+    path = this.at(path);
     const { expectedContent, authorize, rejectAiCard, byAi } = options;
     const above = !!(rejectAiCard || byAi) && (await this.lockedAbove(path));
     let outcome: "written" | "discarded" = "written";
@@ -1181,14 +1192,16 @@ export class Repository {
   ): Promise<TFile> {
     const failed = new Set<string>();
     for (let attempt = 1; ; attempt++) {
-      const path = this.unique(folder, title, failed);
-      const text = typeof content === "function" ? content(path) : content;
+      const path = this.unique(this.at(folder), title, failed),
+        text = typeof content === "function" ? content(path) : content;
       onCreate?.(path, text);
       try {
         return await this.app.vault.create(path, text);
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        if (attempt >= 5 || !/already exists/i.test(message)) throw error;
+        const again =
+          /already exists/i.test(String(error)) ||
+          (await movedMeanwhile(error, parentPath(path), () => this.at(folder)));
+        if (attempt >= 5 || !again) throw error;
         failed.add(path);
       }
     }
@@ -1263,38 +1276,9 @@ export class Repository {
     return parseMap(await this.app.vault.read(this.file(path)));
   }
 
-  /**
-   * The vault as the knowledge-reference resolver reads it (P4.3): only maps that carry the marker, each read fresh, a
-   * failure reported as null. Nothing here writes.
-   */
+  /** The vault as the knowledge-reference resolver reads it (P4.3). */
   knowledgeRefIO(): KnowledgeRefIO {
-    return {
-      mapPaths: async () => (await this.mapFiles()).map(file => file.path),
-      readMap: async path => {
-        try {
-          return await this.readMap(path);
-        } catch {
-          return null;
-        }
-      },
-      noteFrontmatter: async path => {
-        const file = this.app.vault.getAbstractFileByPath(path);
-        if (!(file instanceof TFile)) return null;
-        const cached = this.app.metadataCache.getFileCache(file)?.frontmatter;
-        return cached ?? frontmatter(await this.app.vault.cachedRead(file));
-      },
-      readNote: async path => {
-        try {
-          const { note, content } = await this.readNoteSnapshot(path);
-          return {
-            ...linkedCardFacts(note),
-            revision: sourceRevision(content)
-          };
-        } catch {
-          return null;
-        }
-      }
-    };
+    return knowledgeRefIO(this);
   }
 
   /** Map.md read once: the map plus its sources (what hydrate and synchronize need). */

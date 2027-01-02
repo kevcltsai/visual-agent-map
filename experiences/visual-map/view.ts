@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { tellWhatStops, worksOnlyHere } from "./closed-with-work";
 import { followChecks, NoteCheckHere } from "./note-check-view";
 import { MapQueue } from "./map-queue";
@@ -1737,7 +1738,7 @@ export class VisualAgentMapView extends ItemView {
     const isCurrent = () =>
       !this.closed && this.mapQueue.viewEpoch === viewEpoch && this.mapQueue.mapOpenEpoch === openEpoch;
     if (!isCurrent()) return;
-    if (path !== this.path) {
+    if (!movedPaths.same(path, this.path)) {
       this.treeProofMenu.treePicker?.pop.close();
       // Another map on this screen ends the old map's picture-book run, as closing the view does.
       if (this.path) void this.plugin.bookPipelineRuns?.stop(this.path);
@@ -1753,20 +1754,20 @@ export class VisualAgentMapView extends ItemView {
       await this.mapCamera.flushPendingViewport();
       if (!isCurrent()) return;
     }
-    if (path !== this.path) {
+    if (!movedPaths.same(path, this.path)) {
       this.mapCamera.cameraWhenShown = null;
       this.mapSourcesControl.mapSourcesOpen = false;
     }
     let map = await this.plugin.repo.readMap(path);
     if (!isCurrent()) return;
     // Another map, or the first one this window shows: its cards are drawn before the notes are read (a slow disk is slow per note).
-    const progressive = map.nodes.length > 0 && (this.path !== path || this.paintCount === 0);
+    const progressive = map.nodes.length > 0 && (!movedPaths.same(this.path, path) || this.paintCount === 0);
     const copied = this.noteLoading.refreshCopyLock(path, isCurrent);
     await (progressive ? undefined : copied); // Told by all maps of the vault: the cards of a map drawn early are shown before.
     if (!isCurrent()) return;
-    if (this.path !== path) this.plugin.closeStaleDetails();
-    if (this.path !== path) this.mapQueue.dropMapBackground();
-    if (this.path !== path) {
+    if (!movedPaths.same(this.path, path)) this.plugin.closeStaleDetails();
+    if (!movedPaths.same(this.path, path)) this.mapQueue.dropMapBackground();
+    if (!movedPaths.same(this.path, path)) {
       this.mergeFlow.dropFailedMergeDraft();
       this.chapterReview.drop();
       this.bookStructurePanel.dropBookOwnerLength();
@@ -2486,10 +2487,7 @@ export class VisualAgentMapView extends ItemView {
         this.mapQueue.followedFrom = null;
       },
       // One branch shown alone and 逐層看 are view-only: Map.md keeps the camera from before them.
-      savedForm: map => {
-        const kept = this.branchFocusView.keptViewport;
-        return kept ? { ...map, viewport: { ...kept } } : map;
-      },
+      savedForm: map => ({ ...map, viewport: { ...(this.branchFocusView.keptViewport ?? map.viewport) } }),
       dropOpenMap: () => {
         this.mapQueue.dropMapBackground();
         this.session.close();
@@ -3126,7 +3124,7 @@ export class VisualAgentMapView extends ItemView {
     this.hoverPreview.hoverCard = null;
   }
   hasPath(path: string): boolean {
-    return !!this.map?.nodes.some(item => item.path === path);
+    return !!this.map?.nodes.some(item => movedPaths.same(item.path, path));
   }
   /**
    * Brings an outline topic into view: selects its card and centers it. Never writes collapse or the map file.
@@ -3134,7 +3132,7 @@ export class VisualAgentMapView extends ItemView {
    * A card inside a collapsed branch is shown by the same view-only temporary expand a search hit uses (P1.6).
    */
   async revealPath(path: string): Promise<boolean> {
-    const node = this.map?.nodes.find(item => item.path === path);
+    const node = this.map?.nodes.find(item => movedPaths.same(item.path, path));
     if (!this.map || !node) return false;
     if (!this.levels.holds(node.id))
       this.mapFind.openForSearch(collapsedAncestors(this.treeProof.plain.folded(this.map.nodes), node.id));
@@ -3537,7 +3535,7 @@ export class VisualAgentMapView extends ItemView {
         const sources = panel.createDiv("vam-reference-sources");
         sources.createEl("strong", { text: t("ui.source_topics") });
         for (const path of sourcePaths) {
-          const sourceNode = this.map?.nodes.find(item => item.path === path),
+          const sourceNode = this.map?.nodes.find(item => movedPaths.same(item.path, path)),
             sourceNote = sourceNode ? this.notes.get(sourceNode.id) : null;
           const file = this.app.vault.getAbstractFileByPath(path);
           this.uiParts.button(
@@ -3955,7 +3953,7 @@ export class VisualAgentMapView extends ItemView {
    * the map is read-only here: presented, or its notes still loading. Read when the card is drawn and again just before the write.
    */
   private chatPlanBlock(anchor: { path: string; id: string | undefined }): string | null {
-    if (this.closed || !this.map || this.path !== anchor.path || this.map.id !== anchor.id)
+    if (this.closed || !this.map || !movedPaths.same(this.path, anchor.path) || this.map.id !== anchor.id)
       return t("ui.map_chat_plan_blocked_stale");
     if (this.presentationSession.presentation) return t("ui.map_chat_plan_blocked_presenting");
     if (this.noteLoading.notesLoading()) return t("ui.map_chat_plan_blocked_loading");

@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
 import { researchStepOf, type ResearchProgress } from "./research-progress";
@@ -52,7 +53,7 @@ export class ResearchStageClock {
   }
   /** Speaks a stage (or the slow notice) once, when it changes. The streaming preview never goes through here. */
   announceResearchStage(path: string): void {
-    const node = this.session.map?.nodes.find(item => item.path === path);
+    const node = this.session.map?.nodes.find(item => movedPaths.same(item.path, path));
     this.announceStage(path, (node && this.session.notes.get(node.id)?.title) ?? path);
   }
   /** The work of `key` has ended. The announcer keeps its text, so 「waiting for the model」 would still be read there. */

@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { test, integrationTest, root, load, core, plain, DEFAULT_SETTINGS, fixture, withExpansionCoordinator, until, deferred, obsidian, researchSeam, oldManualModel } = require('../support.cjs');
+const { test, integrationTest, root, load, core, withMoves, renameMapFolder, plain, DEFAULT_SETTINGS, fixture, withExpansionCoordinator, until, deferred, obsidian, researchSeam, oldManualModel } = require('../support.cjs');
 /** A research batch that never ends while the test looks. */
 const openBatch = () => new Promise(() => {});
 const dom = require('../support-dom.cjs');
@@ -12703,3 +12703,78 @@ test('card wording: the chat prompt tells the AI that old words (議題, 主題,
   assert.match(zh, /用語對照：畫面上一格叫「卡片」/); assert.match(en, /one box of the map is called a "card"/);
   assert.equal(/議題/.test(zh.replace(/用語對照：[^\n]*\n/, '')), false, 'outside the wording note the zh prompt says 卡片, not 議題');
 });
+
+// ---- The map gets another name while AI works on it (core/moved-paths.ts) -----------------------------------------------
+const RENAMED = 'Agent Workspace/Topics/map-renamed';
+const renameFolder = (h, to = RENAMED) => renameMapFolder({ ...h, mutate: h.plugin.mutate }, to);
+const savedAt = async (h, root = RENAMED) => { const { nodes } = await h.repo.readMap(`${root}/Map.md`); for (const node of nodes) assert.ok(node.path.startsWith(`${root}/`) && h.contents.has(node.path), `${node.path} is where the map is now`); return Promise.all(nodes.map(node => titleOf(h, node))); };
+const nothingLeft = h => eq([...h.files.keys()].filter(at => at.startsWith('Agent Workspace/Topics/map-a')), []);
+
+integrationTest('renamed while AI works, u1 in the preparing step: the message goes out once, its card is in the renamed map and the chat is free again', () => withMoves(async () => {
+  const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open(); h.view.chatTurns.state.chatAutoApply = true;
+  h.control.reply = async () => ({ reply: 'Here.', actions: [addRoot('n', 'Naps')], rejected: [], changeRequested: true });
+  const gate = deferred(), request = h.view.chatTurns.request, build = request.buildChatRequest.bind(request); request.buildChatRequest = async (...args) => { const made = await build(...args); await gate.promise; return made; };
+  h.type('add naps'); const sending = h.view.chatTurns.control.sendMapChat(); await tick(); assert.equal(chat.stage.kind, 'preparing');
+  await renameFolder(h); gate.resolve(); await sending; await withTimeout(until(() => !chat.isBusy && h.view.map.nodes.length === 5));
+  assert.equal(h.control.requests.length, 1, 'asked once'); assert.ok((await savedAt(h)).includes('Naps')); nothingLeft(h); eq(h.notices, []);
+}));
+
+integrationTest('renamed while AI works: a card\'s note the reply edits and a file it makes, both named by their old place, end up in the renamed map', () => withMoves(async () => {
+  const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open(); h.view.chatTurns.state.chatAutoApply = true;
+  const old = h.node('b').path; h.contents.set(old, `${h.contents.get(old)}\nA day has hours.\n`); const line = 'A day has hours.'; chat.addFile(old);
+  h.control.reply = async () => { await renameFolder(h); return { reply: 'Here.', actions: [{ kind: 'edit_md_file', path: old, find: line, replace: `${line} and sleep` }, { kind: 'create_md_file', path: 'Agent Workspace/Topics/map-a/Notes/List.md', content: 'One.' }], rejected: [], changeRequested: true }; };
+  h.type('edit it'); await h.view.chatTurns.control.sendMapChat(); await withTimeout(until(() => !chat.isBusy));
+  assert.ok(h.contents.get(h.node('b').path).includes(`${line} and sleep`), visibleText(chat.el)); assert.match(h.contents.get(`${RENAMED}/Notes/List.md`) ?? '', /One\./, visibleText(chat.el)); nothingLeft(h);
+}));
+
+integrationTest('renamed while AI works, u2 a turn that is void for any reason: the chat is free, says why and writes nothing', () => withMoves(async () => {
+  // `id`: the map under the chat is another one; `both`: and it stands at another path, as when another map is opened.
+  for (const how of ['id', 'both']) for (const when of ['answered', 'failed', 'applying']) {
+    const h = await harness(); await h.view.mapWrite.hydrate(); const chat = h.open(); h.view.chatTurns.state.chatAutoApply = true;
+    const gate = deferred(); const before = new Map(h.contents); const other = () => { h.view.map.id = 'another-map'; if (how === 'both') h.view.path = 'Agent Workspace/Topics/map-z/Map.md'; };
+    h.control.reply = async () => { await gate.promise; if (when === 'failed') throw new Error('model broke'); return { reply: 'Here.', actions: [addRoot('n', 'Naps')], rejected: [], changeRequested: true }; };
+    h.type('add naps'); const sending = h.view.chatTurns.control.sendMapChat(); await requestOut(chat);
+    if (when === 'applying') { const mutate = h.plugin.mutate.bind(h.plugin); h.plugin.mutate = work => mutate(async () => { other(); await work(); }); } else other();
+    gate.resolve(); await withTimeout((async () => { await sending; await until(() => !chat.isBusy); })());
+    assert.equal(h.view.chatTurns.conversation.applying, false, when); assert.match(visibleText(chat.el), when === 'failed' ? /the map was changed or closed|model broke/ : /the map was changed or closed/, `${how} ${when}: says why: ${visibleText(chat.el)}`);
+    eq([...h.contents].filter(([at, text]) => at.startsWith('Agent Workspace/') && before.get(at) !== text).map(([at]) => at), [], `${when}: nothing written`);
+  }
+}));
+
+integrationTest('renamed while AI works, u3 during a picture search: the picture of a card, of the canvas and a cover are placed in the renamed map; on another map none is', () => withMoves(async () => {
+  for (const same of [true, false]) {
+    const change = h => (same ? renameFolder(h) : void (h.view.map = { ...h.view.map, id: 'map-other' }));
+    { // A picture for a card.
+      const { h } = await imageHarness(); const gate = deferred(); h.control.search = async () => { await gate.promise; return imageItems(2); };
+      await apply(h, [findAct(h, 'a')]); const block = lastImages(h); await withTimeout(until(() => h.control.searches.length === 1)); await change(h); gate.resolve(); await withTimeout(until(() => block.state !== 'searching'));
+      assert.equal(block.state, same ? 'ready' : 'failed'); assert.equal((await h.note('a')).detail.includes('https://img.example/0.jpg'), same, 'the card\'s picture'); if (same) { nothingLeft(h); assert.ok(noteFile(h, 'a').startsWith(RENAMED)); }
+    }
+    { // A picture for the canvas.
+      const { h } = await imageHarness(); const gate = deferred(); let loading = false; h.control.search = async () => imageItems(1);
+      h.view.chatTurns.imageFinder.download = async () => { loading = true; await gate.promise; return pngBytes(); };
+      Object.assign(h.view.chatTurns.imageFinder.ports, { lookAtCanvasImage: async () => ({ fits: true }), canvasPreflight: () => null });
+      await apply(h, [{ kind: 'place_image', direction: 'a red barn' }]); const block = lastImages(h); await withTimeout(until(() => loading)); await change(h); gate.resolve(); await withTimeout(until(() => block.state !== 'searching'));
+      const at = same ? `${RENAMED}/Map.md` : MAP; assert.equal(((await h.repo.readMap(at)).canvasItems ?? []).length, same ? 1 : 0, `the canvas picture: ${block.state} ${block.reason ?? ''}`);
+    }
+    { // A cover.
+      const h = await coverHarness(); const gate = deferred(), ask = h.sources.commons; h.sources.commons = async phrase => { await gate.promise; return ask(phrase); };
+      await apply(h, [coverAct(h, { nodeIds: [h.ids.a] })]); await withTimeout(until(() => h.said.asks.length > 0)); await change(h); gate.resolve(); await coversDone(h);
+      assert.equal(/topic-cover: /.test(h.text('a')), same, 'the cover'); if (same) assert.equal(lastCovers(h).placed, 1);
+    }
+  }
+}));
+
+integrationTest('renamed while AI works, u7 while a new map grows: Stop keeps the finished cards, in the renamed map, and not the unfinished one', () => withMoves(async () => {
+  const g = await growingMap(); const { h } = g;
+  g.show(FIRST_CARDS, { parentId: 'new:b', title: 'Har' }); await renameFolder(h); h.view.chatTurns.conversation.stopMapChat();
+  await withTimeout(until(() => h.view.map.nodes.length === 4 && !h.view.chatTurns.conversation.applying)); g.gate.resolve({ reply: 'late', actions: [addRoot('z', 'Late')], rejected: [] }); await g.sent;
+  eq((await savedAt(h)).sort(), ['Beans', 'Coffee', 'Roast', 'Water']); nothingLeft(h); assert.equal(h.view.chat.isBusy, false);
+}));
+
+integrationTest('renamed while AI works, u8 while a new map grows: the whole reply then makes every card, in the renamed map', () => withMoves(async () => {
+  const g = await growingMap(); const { h } = g; const all = [...FIRST_CARDS, ['c', 'Heat', 'new:r']];
+  g.show(FIRST_CARDS, { parentId: 'new:r', title: 'He' }); await renameFolder(h); g.show(all, null);
+  g.gate.resolve({ reply: 'Here is the map.', actions: grow(all, null).actions, rejected: [], changeRequested: true });
+  await withTimeout((async () => { await g.sent; await until(() => !h.view.chat.isBusy && h.view.map.nodes.length === 5); })());
+  eq((await savedAt(h)).sort(), ['Beans', 'Coffee', 'Heat', 'Roast', 'Water']); nothingLeft(h);
+}));

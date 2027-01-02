@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { TFile, type App } from "obsidian";
 import type { MapChatAction } from "../../core/steps/map-chat/step";
 import { MAP_CHAT_NEW_PREFIX } from "../../core/steps/map-chat/step";
@@ -33,6 +34,9 @@ export interface ChatWriteGateHost {
   writebackHooks(): { backupNote?: (path: string, content: string) => Promise<{ ok: boolean }> };
 }
 
+/** What a data source is known by, whatever its map folder is called by now. */
+const sourceKey = (path: string): string => movedPaths.key(normalizeVaultPath(path) ?? path).toLowerCase();
+
 /**
  * The two checks around one write of a chat reply: the map's data sources stay read-only for the whole action, and an
  * auto-apply chain copies a file to the backups folder before it writes it for the first time.
@@ -57,11 +61,9 @@ export class ChatWriteGate {
     if (chatTouchesTab(action, run, this.host.session().map?.nodes ?? [])) return skipped("ui.map_chat_skip_plain_tab");
     // The map's data sources are read-only for the whole action: every note or Map.md write of it checks this guard (noteChange
     // and each map transaction step call session.assertWritable), so an action added later is covered without a check of its own.
-    const sources = new Set(
-      (baseline.mapSourcePaths ?? []).map(path => (normalizeVaultPath(path) ?? path).toLowerCase())
-    );
+    const sources = new Set((baseline.mapSourcePaths ?? []).map(sourceKey));
     const unguard = this.host.session().addWriteGuard(path => {
-      if (sources.has((normalizeVaultPath(path) ?? path).toLowerCase())) throw new MapSourceWriteError();
+      if (sources.has(sourceKey(path))) throw new MapSourceWriteError();
     });
     try {
       return await this.host.writer.write(action, baseline, same, run);

@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { Menu, Notice, TFile, type App } from "obsidian";
 import { integrityFp, integrityFpRaw, mayRewriteRaw } from "../../core/book-pipeline/body-integrity";
 import { bookScopeRoot } from "../../core/book-tree";
@@ -189,7 +190,7 @@ export class BookChapterRewrite {
   /** The bar's pieces for this feature: the question (or the running line). An ask of another map is dropped. */
   pagesBar(path: string): Pick<BookBarActions, "pagesAsk" | "pagesRun"> {
     const run = this.pagesRun;
-    if (run && run.path === path)
+    if (run && movedPaths.same(run.path, path))
       return {
         pagesRun: {
           text: t("ui.book_pages_progress", run.index - 1, run.total),
@@ -198,7 +199,7 @@ export class BookChapterRewrite {
       };
     const ask = this.pagesAsk;
     if (!ask) return {};
-    if (ask.path !== path) {
+    if (!movedPaths.same(ask.path, path)) {
       this.pagesAsk = null;
       return {};
     }
@@ -372,7 +373,7 @@ export class BookChapterRewrite {
     const ask = this.rerunAsk;
     if (!ask) return undefined;
     const note = this.host.session.notes.get(ask.nodeId);
-    if (ask.path !== path || (note && integrityFp(note.detail) !== ask.fp)) {
+    if (!movedPaths.same(ask.path, path) || (note && integrityFp(note.detail) !== ask.fp)) {
       this.rerunAsk = null;
       return undefined;
     }

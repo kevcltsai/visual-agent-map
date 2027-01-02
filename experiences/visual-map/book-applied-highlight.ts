@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { StateEffect, StateField, type Extension, type Range } from "@codemirror/state";
 import { Decoration, EditorView, type DecorationSet } from "@codemirror/view";
 
@@ -52,7 +53,7 @@ export class AppliedHighlights {
   show(path: string, ranges: readonly { from: number; to: number }[]): void {
     this.release();
     if (!ranges.length) return;
-    const targets = new Set(this.ports.targets().filter(target => target.path() === path));
+    const targets = new Set(this.ports.targets().filter(target => movedPaths.same(target.path(), path)));
     if (!targets.size) return;
     for (const target of targets) target.set(ranges);
     this.shown = { path, targets, timer: this.ports.setTimer(() => this.release(), HIGHLIGHT_MS) };
@@ -66,7 +67,7 @@ export class AppliedHighlights {
     for (const target of [...shown.targets]) {
       const now = live.get(target.key);
       if (!now) shown.targets.delete(target);
-      else if (now.path() !== shown.path) {
+      else if (!movedPaths.same(now.path(), shown.path)) {
         now.set(null);
         shown.targets.delete(target);
       }
@@ -104,7 +105,7 @@ export class ReadingMarks {
   /** True when the section of `path` whose source is `section` is one of the marked paragraphs. */
   wears(path: string, section: string): boolean {
     const marks = this.marks;
-    return !!marks && marks.path === path && marks.texts.has(normalSection(section));
+    return !!marks && movedPaths.same(marks.path, path) && marks.texts.has(normalSection(section));
   }
 }
 
@@ -118,7 +119,7 @@ export interface RenderableView {
 export function rerenderReadingViews(views: readonly RenderableView[], path: string): number {
   let count = 0;
   for (const view of views)
-    if (view.path === path && view.reading) {
+    if (movedPaths.same(view.path, path) && view.reading) {
       view.rerender();
       count++;
     }
@@ -159,7 +160,7 @@ export class ReadingHighlight {
     if (!shown) return;
     this.ports.clearTimer(shown.timer);
     for (const view of this.ports.views())
-      if (view.path === shown.path) {
+      if (movedPaths.same(view.path, shown.path)) {
         if (view.reading) view.rerender();
         else view.unmark();
       }

@@ -1,3 +1,4 @@
+import { PathMap } from "../../core/moved-paths";
 import { contentHash } from "../../core/content-hash";
 
 /** What was found on the web a day ago is looked for again. */
@@ -10,7 +11,7 @@ const KEPT_CARDS = 200;
  * used-up quota) is tried again from there, not from the start. Only in memory, and only for the same question.
  */
 export class KeptLookups<T> {
-  private readonly kept = new Map<string, { asked: string; found: T; at: number }>();
+  private readonly kept = new PathMap<{ asked: string; found: T; at: number }>();
   constructor(
     private readonly now: () => number = Date.now,
     private readonly worth: (found: T) => boolean = Boolean

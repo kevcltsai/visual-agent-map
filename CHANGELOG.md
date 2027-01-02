@@ -17,6 +17,8 @@
 - A mind map or book saved as a web page keeps only the styles that stay inside the page. Links and the pictures of your notes work as before. Save a page again to get this.
 - What AI writes is now saved the same way everywhere, as text: cards, points, titles, books, changes from the AI chat and from notes on a text. Code you wrote in a note yourself stays as it is. In a file or a note that is not a card, a change from AI that would reach into such code is not made, and VAM says so.
 - Notes with unusual lines, such as many stars, quote marks or numbered links in a row, open, save and can be read by AI as fast as other notes. A hidden comment at the start of a card's text ends where it ends in Obsidian, so words behind it are no longer left out on the map.
+- Giving a map another name, or moving its folder, while AI works no longer loses the result. Replies, research, summaries, pictures and plans go on and land in the renamed map; Stop works, and the chat is free again when a reply ends. A plan you opened before the rename can still be applied, and undo takes it back.
+- The map name AI suggests can now be taken while AI is still working.
 
 ## [0.41.1] - 2026-12-30
 

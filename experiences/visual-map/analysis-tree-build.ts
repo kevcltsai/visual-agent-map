@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { subtreeIds } from "../../core/subtree-ids";
 import { TopicSelection } from "./topic-selection";
 import { t, type ContentLanguage } from "../../i18n";
@@ -141,7 +142,7 @@ export class AnalysisTreeBuild {
       if (!snapshot)
         return { ok: true, scopeInvalid: false, changed: [], missing: [], added: [], permissionChanged: [] };
       const map = this.map;
-      if (!map || !session() || this.path !== sourceMapPath)
+      if (!map || !session() || !movedPaths.same(this.path, sourceMapPath))
         return { ok: false, scopeInvalid: true, changed: [], missing: [], added: [], permissionChanged: [] };
       return recheckReadSet(readerFor(map), map, snapshot);
     };
@@ -178,7 +179,7 @@ export class AnalysisTreeBuild {
           return result;
         },
         open: async (path, focusNodeId) => {
-          if (focusNodeId && path === this.path) return this.focusAnalysisRoot(focusNodeId);
+          if (focusNodeId && movedPaths.same(path, this.path)) return this.focusAnalysisRoot(focusNodeId);
           if (!(await this.host.openInNewTab(path))) throw new Error(t("ui.analysis_review_open_failed"));
         },
         notify: message => void new Notice(message)

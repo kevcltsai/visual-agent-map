@@ -3,6 +3,7 @@
  * multi-research batch, then each parent bottom-up with the existing integrate step, each tree's root last), the per-map run
  * fence and the menu entries. Pure: the view hands in ports. No view, no I/O.
  */
+import { PathMap } from "../../core/moved-paths";
 import { basisIds, orderByBasis, supportOf, type BasisLink } from "./question-plan";
 import { bottomUpOrder, knowledgeCards, unresearchedLeaves, type PlanNode } from "./subtree-plan";
 
@@ -121,7 +122,7 @@ export function researchAllMenu(running: boolean): ResearchAllMenuEntry[] {
 
 /** One run per key (research-all:<map path>), each with its own AbortController. */
 export class ResearchAllRuns {
-  private readonly runs = new Map<string, AbortController>();
+  private readonly runs = new PathMap<AbortController>();
   get anyRunning(): boolean {
     return this.runs.size > 0;
   }

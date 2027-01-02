@@ -3,6 +3,7 @@
  * back, tell the undo step, end the other windows' histories) and says in one word what happened; a feature only says what is written.
  * It sits on the repository and below every feature: it imports neither obsidian nor a view.
  */
+import { movedPaths } from "../../core/moved-paths";
 import { aiWriteGate, type AiWriteGateInput } from "../../core/ai-write-gate";
 import type { DetailTemplate } from "../../ai/detail-templates";
 import { composeWriteback, type WritebackMode, type WritebackRecord } from "../../ai/note-writeback";
@@ -143,7 +144,10 @@ export interface AiNoteWriterHost {
  * with `stopLast` the stop comes after both.
  */
 export function aiWriteRefusal(facts: AiWriteGateInput, stopLast = false): "stopped" | "locked" | "edited" | undefined {
-  const blocked = aiWriteGate(facts);
+  const { version } = facts;
+  // The links into a map's folder are written anew when the map gets another name: that is no change of the card.
+  const same = !!version && movedPaths.sameText(version.read, version.now);
+  const blocked = aiWriteGate(same ? { ...facts, version: undefined } : facts);
   const stopped = blocked.includes("owner_changed");
   if (stopped && (!stopLast || blocked.length === 1)) return "stopped";
   if (blocked.includes("ai_locked")) return "locked";
@@ -211,9 +215,10 @@ export class AiNoteWriter {
     // Checked once more on the bytes being replaced: what the user typed since the read above is never overwritten.
     let textRefused = false;
     const { finalize } = job;
+    const stands = movedPaths.sameText(expected ?? "", snapshot.content ?? "");
     const outcome = await repo.updateNoteGuarded(path, made.patch, {
       ...made.options,
-      expectedContent: expected ?? snapshot.content,
+      expectedContent: (stands ? undefined : expected) ?? snapshot.content,
       rejectAiCard: true,
       authorize: current => !job.stopped() && !job.busy?.() && (job.allows?.(current) ?? true),
       ...(finalize
@@ -282,7 +287,7 @@ async function composeRewrite(
   if (signal.aborted) return stopped;
   try {
     // The file must still be as the run left it before a backup is made; otherwise the result is outdated.
-    if ((await hooks.readRaw(path)) !== raw.started)
+    if (!movedPaths.sameText(await hooks.readRaw(path), raw.started))
       return {
         ok: false,
         answer: "edited",
@@ -294,7 +299,7 @@ async function composeRewrite(
     const composed = compose({ ...base, now: new Date() });
     if (!composed.ok) return failed;
     // The stale fence has shown the topic's content is unchanged; the file itself must also be as the run left it.
-    if ((await hooks.readRaw(path)) !== raw.started) return failed;
+    if (!movedPaths.sameText(await hooks.readRaw(path), raw.started)) return failed;
     if (signal.aborted) return stopped;
     return composed;
   } catch {

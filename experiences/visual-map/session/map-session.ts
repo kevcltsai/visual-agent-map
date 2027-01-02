@@ -1,3 +1,4 @@
+import { movedPaths } from "../../../core/moved-paths";
 import { clone, type MapDocument } from "../../../map-model";
 import { History, type OnBookSave } from "../../../map-history";
 import type { Note, Repository } from "../../../repository";
@@ -103,7 +104,8 @@ export class MapSession {
     const staging = this.staging,
       map = this.map;
     if (!staging?.on || !map) return false;
-    if (staging.base && (this.path !== staging.path || map.id !== staging.mapId)) throw new Error("changed-target");
+    if (staging.base && (!movedPaths.same(this.path, staging.path) || map.id !== staging.mapId))
+      throw new Error("changed-target");
     const snapshot = clone(map);
     if (!staging.base) {
       staging.base = snapshot;

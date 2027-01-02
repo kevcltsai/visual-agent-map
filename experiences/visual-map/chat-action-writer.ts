@@ -1,5 +1,6 @@
 import { summaryRegion } from "../../core/repository-note-body";
 import { summaryWhoseTagsStay, aiWroteSummary } from "../../core/detail-ai-hash";
+import { movedPaths, presentPath } from "../../core/moved-paths";
 import { keepsTheirPoints } from "../../core/card-points-reply";
 import { cardText, cardVault, editedCard, settledCard } from "../../core/card-vault";
 import { clip as clipLine } from "../../core/clip";
@@ -403,6 +404,9 @@ export class ChatActionWriter {
     run: ChatRun
   ): Promise<ChatOutcome> {
     const hashes = baseline.mdHashes;
+    // The map may have got another name since the message went out: what was sent then, and what may only be read, is looked up where it is now.
+    for (const [path, hash] of Object.entries(hashes)) hashes[presentPath(this.app.vault, path)] ??= hash;
+    const readOnlyPaths = baseline.mapSourcePaths?.map(path => presentPath(this.app.vault, path));
     // The picture addresses the program gave this turn; a baseline without any gives none (every web picture is written as text).
     const given = baseline.givenMedia ?? new Set<string>();
     // The shared AI write gate, owner part: the reply still writes to the map it was asked on.
@@ -424,7 +428,7 @@ export class ChatActionWriter {
         path: node.path,
         newContent: "",
         knownHashes: hashes,
-        readOnlyPaths: baseline.mapSourcePaths,
+        readOnlyPaths,
         configDir
       });
       return !verdict.ok && verdict.code === "map_source" ? guardSkipped(verdict.code) : null;
@@ -712,7 +716,7 @@ export class ChatActionWriter {
           path,
           newContent: "",
           knownHashes: hashes,
-          readOnlyPaths: baseline.mapSourcePaths,
+          readOnlyPaths,
           configDir
         });
         if (!early.ok) return guardSkipped(early.code);
@@ -779,7 +783,7 @@ export class ChatActionWriter {
           newContent: next,
           parseFrontmatter: frontmatter,
           knownHashes: hashes,
-          readOnlyPaths: baseline.mapSourcePaths,
+          readOnlyPaths,
           configDir
         });
         if (!verdict.ok) return guardSkipped(verdict.code, true);
@@ -789,7 +793,7 @@ export class ChatActionWriter {
           kept: found => (kept = found)
         });
         next = settledCard(this.app, source.file.path, next, source.text);
-        const card = this.map?.nodes.find(item => item.path === editKey);
+        const card = this.map?.nodes.find(item => movedPaths.same(item.path, editKey));
         const edited = async (): Promise<ChatOutcome> => {
           const drawn = storedNote(action.replace, next.slice(at, next.length - tail), next);
           if (!card || !kept) return { status: "done", ...drawn };
@@ -863,7 +867,7 @@ export class ChatActionWriter {
           newContent: content,
           parseFrontmatter: frontmatter,
           exists,
-          readOnlyPaths: baseline.mapSourcePaths,
+          readOnlyPaths,
           configDir
         });
         // An existing file inside the map folder is not created again (the model sees this text next round): a file this chat
@@ -1143,7 +1147,8 @@ export class ChatActionWriter {
     /** Why this write is stale or cannot move the anchor now; null = it can. */
     const refusal = (current: AnnotatedImageItem): TranslationKey | null => {
       // The picture file was replaced since the suggestion: the position was meant for another picture.
-      if (action.imageRef !== undefined && current.path !== action.imageRef) return "ui.map_chat_skip_image_gone";
+      if (action.imageRef !== undefined && !movedPaths.same(current.path, action.imageRef))
+        return "ui.map_chat_skip_image_gone";
       const anchor = current.anchors.find(entry => entry.id === action.anchorId);
       // Only a 2D position can be moved; never answer "done" without moving.
       return anchor && isImage2dAnchor(anchor) ? null : "ui.map_chat_skip_anchor_gone";
@@ -1336,7 +1341,7 @@ export class ChatActionWriter {
       case "edit_md_file": {
         const key = normalizeVaultPath(action.path);
         if (!key) return null;
-        const node = this.map?.nodes.find(item => item.path === key);
+        const node = this.map?.nodes.find(item => movedPaths.same(item.path, key));
         if (node) return check("write", [node.id]);
         // A note that is not a card of this map: its own frontmatter decides.
         const file = this.ports.fileOf(key);
@@ -1426,7 +1431,8 @@ export class ChatActionWriter {
   /** Writes `text` to the file, through its open editor when there is one, so the editor and the file stay one. */
   private async chatWriteFile(path: string, expected: string, text: string): Promise<void> {
     const source = await this.ports.readChatFile(path);
-    if (!source || source.text !== expected || source.file.path !== path) throw this.ports.chatUndoRefusal();
+    if (!source || source.text !== expected || !movedPaths.same(source.file.path, path))
+      throw this.ports.chatUndoRefusal();
     if (source.editor) {
       // No await between the live editor comparison and replacement.
       if (cardText(this.app, path, source.editor.getValue()) !== expected) throw this.ports.chatUndoRefusal();
@@ -1434,7 +1440,7 @@ export class ChatActionWriter {
     } else {
       await cardVault(this.app).process(source.file, current => {
         // Vault.process may wait behind another writer. Compare the actual preimage.
-        if (source.file.path !== path || current !== expected) throw this.ports.chatUndoRefusal();
+        if (!movedPaths.same(source.file.path, path) || current !== expected) throw this.ports.chatUndoRefusal();
         return text;
       });
     }

@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { openNoteVersion } from "./old-version-open";
 import { withoutBookTrees } from "../../core/book-tree";
 import { cardSummary } from "../../core/deep-summary";
@@ -142,12 +143,11 @@ export class ResearchPaint {
     if (!this.plugin.researchProgress.get(path)) this.researchStageClock.hush(path);
     if (this.closed || !this.map || !this.mapCanvas.stageEl) return;
     if (path.startsWith(TASK_PROGRESS_PREFIX)) {
-      const kind =
-        path === this.noteRecord.taskProgressKey("integration")
-          ? "integration"
-          : path === this.noteRecord.taskProgressKey("merge")
-            ? "merge"
-            : null;
+      const kind = movedPaths.same(path, this.noteRecord.taskProgressKey("integration"))
+        ? "integration"
+        : movedPaths.same(path, this.noteRecord.taskProgressKey("merge"))
+          ? "merge"
+          : null;
       if (!kind) return;
       this.researchStageClock.paintTaskPreview(path);
       // The labels end in punctuation ("Merging:", "…") that the "{0}: {1}" announcement would double.
@@ -162,7 +162,7 @@ export class ResearchPaint {
         this.scheduleResearchRender();
       return;
     }
-    const shown = this.map.nodes.find(node => node.path === path);
+    const shown = this.map.nodes.find(node => movedPaths.same(node.path, path));
     if (!shown) return;
     this.hoverPreview.paintHoverResearch();
     const card = this.mapCanvas.cardEls?.get(shown.id);
@@ -192,7 +192,7 @@ export class ResearchPaint {
     const flags = (value: string): string => value.split("|").slice(2).join("|");
     const stageOf = (value: string): string => value.split("|")[0];
     if (flags(drawn) !== flags(sig) || stageOf(drawn) === "charts" || stageOf(sig) === "charts") return false;
-    const node = this.map?.nodes.find(item => item.path === path);
+    const node = this.map?.nodes.find(item => movedPaths.same(item.path, path));
     const card = node && this.mapCanvas.cardEls?.get(node.id);
     if (!node || !card) return true; // not drawn (collapsed): nothing to repaint
     const stageEl = card.querySelector<HTMLElement>(".vam-research-stage");
@@ -248,7 +248,7 @@ export class ResearchPaint {
   }
   /** Adds, refreshes or removes a card's source list in place as its research reports searches and pages. */
   private paintCardSources(path: string): void {
-    const node = this.map?.nodes.find(item => item.path === path);
+    const node = this.map?.nodes.find(item => movedPaths.same(item.path, path));
     const card = node && this.mapCanvas.cardEls.get(node.id);
     if (!node || !card) return;
     const progress = this.plugin.researchProgress?.get(path);
@@ -270,7 +270,7 @@ export class ResearchPaint {
     this.cardFit.fitKindShape(card, this.cardContext.topicKindOf(node.id));
   }
   private paintCardPreview(path: string): void {
-    const node = this.map?.nodes.find(item => item.path === path);
+    const node = this.map?.nodes.find(item => movedPaths.same(item.path, path));
     const card = node && this.mapCanvas.cardEls.get(node.id);
     if (!node || !card) return;
     const title = card.querySelector<HTMLElement>(".vam-card-title");

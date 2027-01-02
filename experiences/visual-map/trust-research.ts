@@ -1,3 +1,4 @@
+import { PathMap } from "../../core/moved-paths";
 import { Modal, Notice, type App } from "obsidian";
 import type { ReferenceGroup } from "../../ai/reference-materials";
 import { withoutBookTrees } from "../../core/book-tree";
@@ -477,7 +478,7 @@ export class TrustResearch {
    * what to do. A run that compared none only takes its cards off that list: they are written anew.
    */
   async keepRun(path: string, topics: readonly ChatWorkTopic[], paths: ReadonlyMap<string, string>): Promise<void> {
-    const kept = LEFT.get(this.plugin) ?? new Map<string, TrustShortfall[]>();
+    const kept = LEFT.get(this.plugin) ?? new PathMap<TrustShortfall[]>();
     const compared = topics.flatMap(({ proof, ...topic }) => (proof ? [{ ...topic, proof }] : []));
     const left: TrustShortfall[] = compared.length
       ? []

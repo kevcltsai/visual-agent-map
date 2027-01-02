@@ -3,6 +3,7 @@
  * (`note-version-clear.ts`). They live in a folder Obsidian does not show (`core/note-backup-files.ts`), so they never stand among the
  * user's own notes in search and link suggestions. Everything here goes through the file adapter: the vault does not know these files.
  */
+import { presentPath } from "../../core/moved-paths";
 import { TFile, TFolder, type App, type DataAdapter } from "obsidian";
 import { backupNote, type BackupResult } from "../../ai/note-writeback";
 import {
@@ -114,7 +115,7 @@ export class NoteBackups {
   /** The name of the folder of this card's versions, or null when the file is no card. */
   private folderOf(path: string): string | null {
     const { vault, metadataCache } = this.plugin.app;
-    const note = vault.getAbstractFileByPath(path);
+    const note = vault.getAbstractFileByPath(presentPath(vault, path));
     const front = note instanceof TFile ? metadataCache.getFileCache(note)?.frontmatter : undefined;
     const topic: unknown = front?.["topic-id"] ?? front?.["agent-map-id"];
     const node: unknown = front?.["node-id"];

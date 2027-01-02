@@ -3,6 +3,7 @@
  * It imports neither obsidian nor the view; everything it needs from the plugin comes through lazy ports, because the
  * plugin replaces some of those objects after construction.
  */
+import { movedPaths, PathMap } from "../../core/moved-paths";
 import { type WritebackHooks } from "./research-write";
 import type {
   RunProgress,
@@ -218,8 +219,8 @@ export class TopicRuns {
   get running(): Set<string> {
     return this.ports.running();
   }
-  private readonly controllers = new Map<string, AbortController>();
-  private readonly kinds = new Map<string, TopicRunKind>();
+  private readonly controllers = new PathMap<AbortController>();
+  private readonly kinds = new PathMap<TopicRunKind>();
   readonly failures = new RunFailures();
   /** What the plugin runs on each note, for whoever asks whether it may be written, moved or run. */
   readonly noteRuns: NoteRuns = new NoteRuns({
@@ -588,7 +589,7 @@ export class TopicRuns {
       return;
     }
     // A waiting task of another map is never overwritten.
-    if (existing && (existing.mapPath !== input.mapPath || existing.mapId !== input.mapId)) {
+    if (existing && (!movedPaths.same(existing.mapPath, input.mapPath) || existing.mapId !== input.mapId)) {
       failed(t("ui.the_topic_changed_the_synthesis_draft_was_not_saved"));
       return;
     }

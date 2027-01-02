@@ -1,3 +1,4 @@
+import { movedPaths } from "./moved-paths";
 import { subtreeIds } from "./subtree-ids";
 import { contentHash } from "./content-hash";
 
@@ -234,7 +235,11 @@ export async function recheckReadSet(
     }
     const settled = await settle(reader, node, access);
     if ("reason" in settled) result.missing.push(entry.nodeId);
-    else if (settled.revision !== entry.revision || node.path !== entry.path || node.parentId !== entry.parentId)
+    else if (
+      settled.revision !== entry.revision ||
+      !movedPaths.same(node.path, entry.path) ||
+      node.parentId !== entry.parentId
+    )
       result.changed.push(entry.nodeId);
   }
   result.ok =

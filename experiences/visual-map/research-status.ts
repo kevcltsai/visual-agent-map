@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { type ReferenceGroup } from "../../ai/reference-materials";
 import { cardDepth } from "../../core/card-depth";
 import { researchBatchCalls } from "../../core/research-calls";
@@ -143,7 +144,7 @@ export class ResearchStatus {
     const drafts = justDoneOf(this.plugin).draftsOn(this.map.id, this.map.nodes);
     return batch.failedPaths
       .filter((_, at) => drafts.size === 0 || !keptAsDraft(batch.failures[at]))
-      .map(path => this.map!.nodes.find(node => node.path === path))
+      .map(path => this.map!.nodes.find(node => movedPaths.same(node.path, path)))
       .filter((node): node is MapNode => !!node);
   }
   /**
@@ -192,7 +193,7 @@ export class ResearchStatus {
     const failed = retryBatchKey
       ? []
       : (this.plugin.expansionBatches.get(this.runAvailability.multiResearchKey())?.failedPaths ?? []);
-    const sameBatch = retryBatchKey !== undefined || nodes.every(node => failed.includes(node.path));
+    const sameBatch = retryBatchKey !== undefined || nodes.every(node => movedPaths.includes(failed, node.path));
     let referenceGroups = kept?.referenceGroups;
     let sourcesRead = false;
     if (!kept) {
@@ -224,7 +225,8 @@ export class ResearchStatus {
   /** The 快速研究 every one of these cards failed in last; the button on one card names none. */
   private quickBatchOf(nodes: readonly MapNode[]): string | undefined {
     const found = [...this.plugin.expansionBatches].filter(
-      ([key, batch]) => nodes.every(node => batch.failedPaths.includes(node.path)) && this.wasQuickBatch(key, nodes)
+      ([key, batch]) =>
+        nodes.every(node => movedPaths.includes(batch.failedPaths, node.path)) && this.wasQuickBatch(key, nodes)
     );
     return found.at(-1)?.[0];
   }

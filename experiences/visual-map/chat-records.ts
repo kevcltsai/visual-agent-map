@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import type { ChatView } from "./chat-view";
 import { justDoneOf } from "./just-done";
 import { errorMessage } from "../../core/error-message";
@@ -310,7 +311,7 @@ export class ChatRecords {
       chat.hasMessages ||
       chat.isBusy ||
       this.host.applying() ||
-      this.path !== mapPath ||
+      !movedPaths.same(this.path, mapPath) ||
       this.map?.id !== map.id
     )
       return;

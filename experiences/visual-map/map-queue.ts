@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import type VisualAgentMapPlugin from "../../main";
 import { type CardRuns } from "./card-runs";
 import { type ChatHighlight } from "./chat-highlight";
@@ -65,7 +66,7 @@ export class MapQueue {
   captureMapSession(): () => boolean {
     const path = this.path,
       epoch = this.mapOpenEpoch;
-    return () => !this.closed && this.path === path && this.mapOpenEpoch === epoch && !!this.map;
+    return () => !this.closed && movedPaths.same(this.path, path) && this.mapOpenEpoch === epoch && !!this.map;
   }
   /** A queued gesture must still belong to the map where the user made it when it reaches the mutation queue. */
   enqueueMapSession(work: () => Promise<void>, isCurrent = this.captureMapSession()): void {
@@ -94,7 +95,10 @@ export class MapQueue {
     const viewEpoch = this.viewEpoch;
     const mapOpenEpoch = this.mapOpenEpoch;
     return () =>
-      !this.closed && this.path === path && this.viewEpoch === viewEpoch && this.mapOpenEpoch === mapOpenEpoch;
+      !this.closed &&
+      movedPaths.same(this.path, path) &&
+      this.viewEpoch === viewEpoch &&
+      this.mapOpenEpoch === mapOpenEpoch;
   }
 
   /** Logical background session; a reload of the same map does not replace it. */

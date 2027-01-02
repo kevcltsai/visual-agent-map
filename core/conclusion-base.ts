@@ -64,7 +64,9 @@ const QUOTE_MAX = SUMMARY_LIMIT;
 /** Text a log line can quote and two texts can be compared by: no picture, link, source marker, tag or code is left to act in the note. */
 const plain = (text: string): string =>
   text
-    .replace(/!\[[^\]]*\]\([^)]*\)|!\[\[[^\]]*\]\]|\[S\d+\]|\[\^[^\]]+\]|<\/?[a-z!][^>]*>/gi, "")
+    // The zero-width space a saved tag has behind its `<` is no difference: the reply names the same tag without it.
+    .replace(/<\u200b/g, "<")
+    .replace(/!\[[^\]]*\]\([^)]*\)|!\[\[[^\]]*\]\]|\[S\d+\]|\[\^[^\]]+\]|<!--[\s\S]*?-->|<\/?[a-z][^>]*>/gi, "")
     .replace(
       /(?<!\[)(?:\[\[(?:[^\]|]*\|)?([^\]]*)\]\]|\[([^\]]*)\]\([^)]*\))/g,
       (_all, wiki?: string, link?: string) => wiki ?? link ?? ""

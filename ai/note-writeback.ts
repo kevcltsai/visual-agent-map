@@ -12,7 +12,7 @@ import { bareCalloutLines, titleBareCallouts } from "./callout-titles";
 import { translate, type NoteLanguage } from "../i18n";
 import { headingsFollowText } from "../i18n/section-names";
 import { fencedLines, normalizeDetailHeadings } from "./markdown-blocks";
-import { neutralizeAiMarkdown } from "./markdown-neutralize";
+import { neutralizeAiMarkdown, summaryAsText } from "./markdown-neutralize";
 import { withoutSourceIdentity } from "./result-utils";
 import { sectionLookup, standardTemplate, type DetailTemplate } from "./detail-templates";
 import { isResearchNotesHeading, updateLogKeys } from "./section-aliases";
@@ -196,11 +196,18 @@ function lastContentLine(view: Scan, from: number, to: number): number {
 // Update-log lines
 
 const summaryLine = (now: Date, summary: string): string =>
-  `${formatDate(now)}\u3000${Array.from(summary.replace(/\s+/g, " ").trim()).slice(0, LOG_LINE_SUMMARY_LIMIT).join("")}`;
+  `${formatDate(now)}\u3000${summaryAsText(Array.from(summary.replace(/\s+/g, " ").trim()).slice(0, LOG_LINE_SUMMARY_LIMIT).join(""))}`;
 
 /** A log line with what became of the old conclusion behind it; all on the one line of the run. */
 const withChanges = (line: string, { changes, language }: WritebackInput): string =>
-  changes ? translate(language, "note.log_joined_0_1", line.replace(/(?<![。.；;\s])[。.；;\s]+$/, ""), changes) : line;
+  changes
+    ? translate(
+        language,
+        "note.log_joined_0_1",
+        line.replace(/(?<![。.；;\s])[。.；;\s]+$/, ""),
+        summaryAsText(changes)
+      )
+    : line;
 
 /** The list marker the old log lines use ("- " and the like); empty when the last old line has none (or there is no old line). */
 function logMarker(oldLines: string[]): string {

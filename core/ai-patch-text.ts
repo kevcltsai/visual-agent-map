@@ -1,3 +1,4 @@
+import { summaryAsText } from "../ai/markdown-neutralize";
 import { programStamp } from "./book-pipeline/body-integrity";
 import { detailAiHash, summaryTextHash } from "./detail-ai-hash";
 import { inertCode } from "./inert-code";
@@ -27,8 +28,12 @@ export function aiPatchAsText(patch: NotePatch, words: () => CardWords, stood = 
 
   if (patch.title !== undefined && inertCode(patch.title) !== patch.title && patch.title !== (card ??= words()).title)
     next.title = sanitizeModelTitle(patch.title);
+  /** The summary and its copies also keep no tag that would hide words ({@link summaryAsText}). */
+  const short = (text: string, before: (card: CardWords) => string): string =>
+    summaryAsText(text) === text ? text : summaryAsText(text, before((card ??= words())));
+
   if (patch.summary !== undefined)
-    next.summary = plain(patch.summary, now => old(now.summary, ...made.map(note => note.summary)));
+    next.summary = short(patch.summary, now => old(now.summary, ...made.map(note => note.summary)));
   if (patch.detail !== undefined)
     next.detail = plain(patch.detail, now => old(now.detail, ...made.flatMap(note => [note.summary, note.detail])));
   // A chapter's fingerprint is of its text.
@@ -36,15 +41,15 @@ export function aiPatchAsText(patch: NotePatch, words: () => CardWords, stood = 
   for (const key of ["prompt", "rules", "newFindings"] as const)
     if (patch[key] !== undefined) next[key] = plain(patch[key], now => old(now[key]));
   for (const key of ["preview", "previewSection"] as const)
-    if (patch[key] !== undefined) next[key] = plain(patch[key], now => old(now.preview));
+    if (patch[key] !== undefined) next[key] = short(patch[key], now => old(now.preview));
   if (patch.autoPreview !== undefined)
-    next.autoPreview = plain(patch.autoPreview, now =>
+    next.autoPreview = short(patch.autoPreview, now =>
       old(now.preview, now.summary, ...made.map(note => note.summary))
     );
   if (patch.visualReferences !== undefined)
-    next.visualReferences = plain(patch.visualReferences, now => old(now.detail));
+    next.visualReferences = short(patch.visualReferences, now => old(now.detail));
   if (patch.previewEdits)
-    next.previewEdits = patch.previewEdits.map(edit => ({ old: edit.old, new: plain(edit.new, () => old(edit.old)) }));
+    next.previewEdits = patch.previewEdits.map(edit => ({ old: edit.old, new: short(edit.new, () => old(edit.old)) }));
   if (patch.titleSuggestion)
     next.titleSuggestion = {
       ...patch.titleSuggestion,

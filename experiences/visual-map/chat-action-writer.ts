@@ -43,7 +43,7 @@ import { ringMembers } from "./image-ring";
 import { imageRoots } from "./image-root";
 import { type Note, type NotePatch, topicAppearanceValues, type TopicAppearanceChange } from "../../repository";
 import { blockedParts, intakeAiMarkdown, intakeAiMarkdownChecked } from "../../ai/markdown-intake";
-import { guardEditedRange, guardGivenMedia } from "../../ai/markdown-neutralize";
+import { guardEditedRange, guardGivenMedia, summaryAsText } from "../../ai/markdown-neutralize";
 import { inertCode } from "../../core/inert-code";
 import { plainPath } from "../../core/repository-names";
 import { sanitizeModelTitle } from "../../core/title-safety";
@@ -457,7 +457,7 @@ export class ChatActionWriter {
         if (run.deferRebuild) (run.ownershipDirty ??= new Set()).add(this.map.id);
         // The type is written when the note is created, like "+ Topic" of that type (the parser dropped it on an AIM map).
         // Its leaning and strength go in the same creation (initial values), not a write after it.
-        const summary = action.summary === undefined ? undefined : asText(action.summary, given);
+        const summary = action.summary === undefined ? undefined : summaryAsText(asText(action.summary, given));
         const question = action.question === undefined ? undefined : asText(action.question, given);
         await this.ports.addNode(
           parent,
@@ -600,7 +600,9 @@ export class ChatActionWriter {
         run.notes?.add(node.id);
         // A picture the card shows already stays when the model writes the whole text again.
         const stored =
-          action.kind === "update_summary" ? asText(summary, given, now?.summary) : asText(detail, given, now?.detail);
+          action.kind === "update_summary"
+            ? summaryAsText(asText(summary, given, now?.summary), now?.summary)
+            : asText(detail, given, now?.detail);
         let kept: KeptOfUser | undefined;
         const written = await this.ports.noteChange(
           node,
@@ -610,7 +612,7 @@ export class ChatActionWriter {
               ? {
                   summary: stored,
                   // The same words again are still whoever's they were.
-                  ...(summary === now?.summary ? {} : { aiDetail: "result" as const, userSaid: said }),
+                  ...(stored === now?.summary ? {} : { aiDetail: "result" as const, userSaid: said }),
                   // Points the chat writes for a card with a text are points of that text: nothing else has to write them, no page of a book says them again.
                   ...(now &&
                   !keepsTheirPoints(now, stored) &&

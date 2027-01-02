@@ -79,24 +79,40 @@ test('a book\'s record: what the AI said becomes text, the user\'s words and the
   assert.equal(inertRecord(quiet), quiet);
 });
 
+/**
+ * Whether the long text takes at most 40 times the work of the short one (and 20 ms), so clearly not its square. Counted is the
+ * processor time of this process, not the clock: other tests run beside it. What is beside the point (the engine warming up,
+ * another program on the same core) only ever adds, so the least of several rounds counts, and only what is too much in every
+ * round is too much.
+ */
+const grows = (short, long) => {
+  const work = run => { const from = process.cpuUsage(); run(); const { user, system } = process.cpuUsage(from); return (user + system) / 1000; };
+  const began = Date.now();
+  let small = Infinity, large = Infinity;
+  for (let round = 0; round < 3 || (round < 12 && Date.now() - began < 20_000); round++) {
+    small = Math.min(small, work(short)); large = Math.min(large, work(long));
+    if (large < 40 * small + 20) return { ok: true };
+  }
+  return { ok: false, said: `${small.toFixed(1)} ms, then ${large.toFixed(1)} ms` };
+};
+
 test('a text ten times as long takes about ten times as long, not a hundred', () => {
   const makers = {
     queries: n => '`= a '.repeat(n / 5), templates: n => '<%'.repeat(n / 2), tags: n => '<code>='.repeat(n / 7),
     blocks: n => '```dataviewjs\n'.repeat(n / 14), runs: n => '` '.repeat(n / 2) + '=', spaces: n => '`' + ' '.repeat(n), mixed: n => '`= `` '.repeat(n / 6)
   };
-  const best = text => Math.min(...[1, 2, 3].map(() => { const from = performance.now(); inertCode(text, text.slice(5)); return performance.now() - from; }));
   for (const [name, make] of Object.entries(makers)) {
-    const small = best(make(20_000)), large = best(make(200_000));
-    assert.ok(large < 40 * small + 20, `${name}: ${small.toFixed(1)} ms, then ${large.toFixed(1)} ms`);
+    const [short, long] = [20_000, 200_000].map(make);
+    const { ok, said } = grows(() => inertCode(short, short.slice(5)), () => inertCode(long, long.slice(5)));
+    assert.ok(ok, `${name}: ${said}`);
   }
 });
 
 test('a line of many list marks or quote signs is read as fast as a short one', () => {
-  const time = text => { const from = performance.now(); inertCode(text); return performance.now() - from; };
   for (const mark of ['*  ', '-\t ', '1.  ', '> ', '> -  ']) {
-    time(`<%\n${mark.repeat(8)}x`);
-    const short = time(`<%\n${mark.repeat(8)}x`), long = time(`<%\n${mark.repeat(27)}x`);
-    assert.ok(long < 40 * short + 20, `${JSON.stringify(mark)}: ${short.toFixed(2)} ms, then ${long.toFixed(1)} ms`);
+    const [short, long] = [8, 27].map(times => `<%\n${mark.repeat(times)}x`);
+    const { ok, said } = grows(() => inertCode(short), () => inertCode(long));
+    assert.ok(ok, `${JSON.stringify(mark)}: ${said}`);
     assert.ok(inertCode(`<%\n${mark.repeat(300)}x`).endsWith('x'));
   }
 });

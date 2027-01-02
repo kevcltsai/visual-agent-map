@@ -82,16 +82,16 @@ test('a book\'s record: what the AI said becomes text, the user\'s words and the
 /**
  * Whether the long text takes at most 40 times the work of the short one (and 20 ms), so clearly not its square. Counted is the
  * processor time of this process, not the clock: other tests run beside it. What is beside the point (the engine warming up,
- * another program on the same core) only ever adds, so the least of several rounds counts, and only what is too much in every
- * round is too much.
+ * clearing memory, another program on the same core) only ever adds, so the least of the rounds counts: at least three before a
+ * text passes, since a first short one that is read slowly would let too much through, and up to twelve before it fails.
  */
 const grows = (short, long) => {
   const work = run => { const from = process.cpuUsage(); run(); const { user, system } = process.cpuUsage(from); return (user + system) / 1000; };
   const began = Date.now();
   let small = Infinity, large = Infinity;
-  for (let round = 0; round < 3 || (round < 12 && Date.now() - began < 20_000); round++) {
+  for (let round = 1; round <= 3 || (round <= 12 && Date.now() - began < 20_000); round++) {
     small = Math.min(small, work(short)); large = Math.min(large, work(long));
-    if (large < 40 * small + 20) return { ok: true };
+    if (round >= 3 && large < 40 * small + 20) return { ok: true };
   }
   return { ok: false, said: `${small.toFixed(1)} ms, then ${large.toFixed(1)} ms` };
 };

@@ -1,6 +1,6 @@
 import { summaryAsText } from "../ai/markdown-neutralize";
 import { programStamp } from "./book-pipeline/body-integrity";
-import { detailAiHash, summaryTextHash } from "./detail-ai-hash";
+import { detailAiHash, summaryTextHash, summaryWhoseTagsStay } from "./detail-ai-hash";
 import { inertCode } from "./inert-code";
 import { pointsFromMark } from "./points-from";
 import type { NotePatch } from "./repository-note-types";
@@ -10,7 +10,11 @@ import { sanitizeModelTitle } from "./title-safety";
 export type CardWords = Pick<
   NotePatch,
   "title" | "summary" | "detail" | "prompt" | "rules" | "preview" | "newFindings"
->;
+> & {
+  /** The summary and the preview whose tags an AI's new ones keep: never ones the AI wrote itself. */
+  keptSummary?: string;
+  keptPreview?: string;
+};
 
 /**
  * An AI's patch of a card with nothing in it that a plugin would run. Every AI write of a card comes past here before anything is
@@ -33,7 +37,7 @@ export function aiPatchAsText(patch: NotePatch, words: () => CardWords, stood = 
     summaryAsText(text) === text ? text : summaryAsText(text, before((card ??= words())));
 
   if (patch.summary !== undefined)
-    next.summary = short(patch.summary, now => old(now.summary, ...made.map(note => note.summary)));
+    next.summary = short(patch.summary, now => old(now.keptSummary, ...made.map(summaryWhoseTagsStay)));
   if (patch.detail !== undefined)
     next.detail = plain(patch.detail, now => old(now.detail, ...made.flatMap(note => [note.summary, note.detail])));
   // A chapter's fingerprint is of its text.
@@ -41,15 +45,18 @@ export function aiPatchAsText(patch: NotePatch, words: () => CardWords, stood = 
   for (const key of ["prompt", "rules", "newFindings"] as const)
     if (patch[key] !== undefined) next[key] = plain(patch[key], now => old(now[key]));
   for (const key of ["preview", "previewSection"] as const)
-    if (patch[key] !== undefined) next[key] = short(patch[key], now => old(now.preview));
+    if (patch[key] !== undefined) next[key] = short(patch[key], now => old(now.keptPreview));
   if (patch.autoPreview !== undefined)
     next.autoPreview = short(patch.autoPreview, now =>
-      old(now.preview, now.summary, ...made.map(note => note.summary))
+      old(now.keptPreview, now.keptSummary, ...made.map(summaryWhoseTagsStay))
     );
   if (patch.visualReferences !== undefined)
     next.visualReferences = short(patch.visualReferences, now => old(now.detail));
   if (patch.previewEdits)
-    next.previewEdits = patch.previewEdits.map(edit => ({ old: edit.old, new: short(edit.new, () => old(edit.old)) }));
+    next.previewEdits = patch.previewEdits.map(edit => ({
+      old: edit.old,
+      new: short(edit.new, now => old(now.keptPreview && edit.old))
+    }));
   if (patch.titleSuggestion)
     next.titleSuggestion = {
       ...patch.titleSuggestion,

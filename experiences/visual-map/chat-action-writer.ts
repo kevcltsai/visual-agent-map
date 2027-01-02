@@ -1,3 +1,5 @@
+import { summaryLinesAsText } from "../../core/repository-note-body";
+import { summaryWhoseTagsStay } from "../../core/detail-ai-hash";
 import { keepsTheirPoints } from "../../core/card-points-reply";
 import { cardText, cardVault, editedCard, settledCard } from "../../core/card-vault";
 import { clip as clipLine } from "../../core/clip";
@@ -601,7 +603,7 @@ export class ChatActionWriter {
         // A picture the card shows already stays when the model writes the whole text again.
         const stored =
           action.kind === "update_summary"
-            ? summaryAsText(asText(summary, given, now?.summary), now?.summary)
+            ? summaryAsText(asText(summary, given, now?.summary), summaryWhoseTagsStay(now))
             : asText(detail, given, now?.detail);
         let kept: KeptOfUser | undefined;
         const written = await this.ports.noteChange(
@@ -742,6 +744,7 @@ export class ChatActionWriter {
         let next = guardEditedRange(taken, at, Math.max(at, taken.length - tail), given, source.text);
         // An edit the guard would have to change outside its own text (a picture, tag or definition that reaches into it) is not made.
         if (next === null) return skipped("ui.map_chat_skip_edit_reaches_outside");
+        next = summaryLinesAsText(next, source.text);
         // Only the mermaid blocks the edit adds are judged (allow-list, then parser); what the note already had stays as it is.
         const added = addedMermaidBlocks(source.text, next);
         if (added.some(block => block.unsafe)) return skipped("ui.map_chat_skip_unsafe_mermaid");

@@ -114,3 +114,63 @@ test('a saved tag and the same tag in a new reply are the same words', () => {
   const saved = summaryAsText(said), base = conclusionBase(saved);
   assert.deepEqual(JSON.parse(JSON.stringify(summaryChanges(base, { statements: new Map(), detail: [] }, { now: said, reply: said, detail: '' }))), []);
 });
+
+// A card broken before: its summary was the AI's, so a new one that names the same tag is no reason to keep it live.
+test('a summary that was already broken does not keep its tag when the AI writes it again', async () => {
+  const { repo, contents } = support.fixture('en'), { path: at } = await support.topicNote(repo, 'Old');
+  const { summaryTextHash } = load('core/detail-ai-hash.ts');
+  await repo.updateNote(at, { summary: 'Load with <script>.' });
+  contents.set(at, contents.get(at).replace(/^summary-text-hash:.*\n/m, '').replace(/^---\n/, `---\nsummary-text-hash: ${summaryTextHash('Load with <script>.')}\n`));
+  await repo.updateNote(at, { summary: 'Pages load with <script> first.', aiDetail: 'rewrite', detail: '### Key insights\n\nA.' });
+  for (const line of summaryLines(contents.get(at))) assert.doesNotMatch(line, LIVE);
+  // A fold hides what follows it as well.
+  assert.equal(summaryAsText('Use <details> to fold.'), `Use <${Z}details> to fold.`);
+  // The user's own tag stays, also in an AI's new words around it.
+  await repo.updateNote(at, { summary: 'My <iframe> note.' });
+  await repo.updateNote(at, { summary: 'My <iframe> note, checked.', aiDetail: 'follow-up' });
+  assert.equal((await repo.readNote(at)).summary, 'My <iframe> note, checked.');
+});
+
+test('a tag an AI names stays a word: an edit of the note file in the chat, and a rewrite of selected words', async () => {
+  const { summaryLinesAsText } = load('core/repository-note-body.ts');
+  const old = '# A\n\n## Current Summary\n\nOld <div> line.\n\n> [!info]- Preview\n> p\n\n## Detail\n\ntext <video>\n';
+  const next = old.replace('> p', `> ${SAID}`);
+  const done = summaryLinesAsText(next, old);
+  assert.ok(done.includes('Old <div> line.') && done.includes('text <video>'));
+  for (const line of summaryLines(done)) assert.doesNotMatch(line, LIVE);
+  assert.equal(summaryLinesAsText(old, old), old);
+});
+
+test('a tag an AI names stays a word: selected words of a summary an AI rewrites', () => {
+  const { makeAnnotation, batchTargets, planBatch, applyChanges } = load('experiences/markdown-context/annotations/model.ts');
+  const doc = '# A\n\n## Current Summary\n\nShort line.\n\n## Detail\n\nBody.\n';
+  const at = doc.indexOf('Short line.');
+  const note = makeAnnotation(doc, at, at + 'Short line.'.length, 'name the tag', 'a1', 1);
+  const targets = batchTargets(doc, [note]);
+  const out = planBatch(doc, targets, [{ target: targets[0].id, status: 'ok', replacement: SAID }], () => ({ from: targets[0].from, to: targets[0].to }), undefined, new Set(['<script>', '<iframe>']));
+  const next = applyChanges(doc, out.changes);
+  assert.ok(next.includes('zq'), JSON.stringify(out));
+  for (const line of summaryLines(next)) assert.doesNotMatch(line, LIVE);
+});
+
+test('a tag an AI names stays a word: the chat edits the summary in the note file', async () => {
+  const { turnWorld, SLEEP, applyReply, topicBaseline } = require('./support-chat-turns.cjs');
+  const h = await turnWorld(SLEEP), { path: at } = h.node('a');
+  await h.repo.updateNote(at, { summary: 'Rest is short.' });
+  await h.write.hydrate();
+  const [line] = await applyReply(h, [{ kind: 'edit_md_file', path: at, find: '## Current Summary\n\nRest is short.', replace: '## Current Summary\n\n' + SAID }], { [at]: load('core/map-chat-context.ts').contentHash(await h.app.vault.read(h.app.vault.getAbstractFileByPath(at))) }, undefined, topicBaseline(h), { message: 'Say <script> and <iframe> there.' });
+  assert.equal(line.status, 'done', JSON.stringify(line));
+  const text = await h.app.vault.read(h.app.vault.getAbstractFileByPath(at));
+  assert.ok(text.includes('zq'), text);
+  for (const said of summaryLines(text)) assert.doesNotMatch(said, LIVE, said);
+});
+
+// Entries with no driver, and where their words are tried instead. The first group saves a card through `aiPatchAsText`, which
+// the test of the note on disk drives; a new entry without a driver has to be named here.
+test('every place an AI writes is tried above or named here', () => {
+  const byCardWrite = ['research-summary', 'research-preview', 'points', 'parents', 'expand', 'integrate', 'merge-new', 'combine', 'chat-edit', 'chat-card', 'question-tree', 'chat-map'];
+  const own = ['chat-file-edit', 'annotation'];
+  // These write no summary: a card's body, its title, and a file that is no card.
+  const noSummary = ['research-detail', 'title-apply', 'chat-new-file'];
+  assert.deepEqual(list.entries.map(row => row.id).filter(id => !drivers[id] && ![...byCardWrite, ...own, ...noSummary].includes(id)), []);
+});

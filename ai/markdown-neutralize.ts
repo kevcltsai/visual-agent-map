@@ -190,6 +190,7 @@ const ACTIVE_NAME = new RegExp(ACTIVE_HTML.source, "i");
 /** The `<` of every tag start: a letter, `/`, `!` or `?` follows. */
 const TAG_START = /<(?=[A-Za-z/!?])/g;
 const NOTHING_GIVEN: ReadonlySet<string> = new Set();
+const FOLD_TAG = /<\/?(?:details|summary)(?=[\s/>])[^<>]*>?/iy;
 
 function matchAt(pattern: RegExp, text: string, at: number): RegExpExecArray | null {
   pattern.lastIndex = at;
@@ -226,6 +227,9 @@ function keepsTag(text: string, at: number, given: ReadonlySet<string>, old: str
 function hidesText(text: string, at: number, old: string | undefined): boolean {
   // The program's own section markers are cut out of every field where it is saved.
   if (/^<!--\s*visual-agent-map:/.test(text.slice(at, at + 60))) return false;
+  // A fold hides what follows it too, so it is no formatting tag here.
+  const fold = matchAt(FOLD_TAG, text, at);
+  if (fold) return !old?.includes(fold[0]);
   const close = matchAt(BARE_CLOSE, text, at);
   if (!close) return !keepsTag(text, at, NOTHING_GIVEN, old);
   const name = close[1].toLowerCase();
@@ -235,7 +239,8 @@ function hidesText(text: string, at: number, old: string | undefined): boolean {
 /**
  * A summary an AI wrote, and every copy of it (the preview, the update log's line), as plain text: a tag of a web page that it
  * names (`<script>`, `<iframe>`, `<!--`) would hide the words behind it when Obsidian shows the note, so its `<` gets a
- * zero-width space behind it and reads as it was written. Bare formatting tags, links and what stands in `old` stay. Code a
+ * zero-width space behind it and reads as it was written. Bare formatting tags, links and what stands in `old` stay. `old`
+ * never holds what an AI wrote there before: that is no reason to keep a tag. Code a
  * plugin would run is made text too ({@link inertCode}). Idempotent.
  */
 export function summaryAsText(text: string, old?: string): string {

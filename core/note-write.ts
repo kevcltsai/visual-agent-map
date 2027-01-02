@@ -3,14 +3,22 @@ import type { NoteLanguage } from "../i18n";
 import type { HypothesisLeaning, HypothesisStrength, TopicKind } from "../note-values";
 import type { CardWords } from "./ai-patch-text";
 import { programStampRaw } from "./book-pipeline/body-integrity";
-import type { newSummaryFields } from "./detail-ai-hash";
+import { readSummaryHashes, summaryWhoseTagsStay, type newSummaryFields } from "./detail-ai-hash";
 import { inertCode } from "./inert-code";
 import { readableNote } from "./moved-footnotes";
+import { readResearchMarks } from "./research-marks";
 import type { TagWriter } from "./note-tags";
 import type { WordsOptions } from "./note-user-words";
 import { frontmatter } from "./repository-frontmatter";
-import { decodeCalloutSections, noteTitle, previewSection, section } from "./repository-note-body";
-import type { NotePatch } from "./repository-note-types";
+import {
+  decodeCalloutSections,
+  noteTitle,
+  PREVIEW_MANUAL,
+  previewSection,
+  readPreviewAutoHash,
+  section
+} from "./repository-note-body";
+import type { Note, NotePatch } from "./repository-note-types";
 import { baseName } from "./repository-paths";
 
 /** What a new card's note starts with (see `Repository.createNote`). */
@@ -64,13 +72,26 @@ export const writtenByAi = (patch: NotePatch, options: NoteWriteOptions): boolea
 /** The texts of the note `content`, each as a field of a patch holds it; `detail` is read by the caller. */
 export function cardWordsIn(path: string, content: string, detail: string): CardWords {
   const body = decodeCalloutSections(readableNote(content));
+  const fm = frontmatter(content);
+  const title = noteTitle(content, fm, baseName(path).replace(/\.md$/, ""));
+  const summary = section(body, "Current Summary");
+  const preview = previewSection(body);
+  const own = summaryWhoseTagsStay({
+    ...readSummaryHashes(fm),
+    ...readResearchMarks(fm),
+    status: fm.status as Note["status"],
+    title,
+    summary
+  });
   return {
-    title: noteTitle(content, frontmatter(content), baseName(path).replace(/\.md$/, "")),
-    summary: section(body, "Current Summary"),
+    ...(own === undefined ? {} : { keptSummary: own }),
+    ...(readPreviewAutoHash(fm["preview-auto-hash"]) === PREVIEW_MANUAL ? { keptPreview: preview } : {}),
+    title,
+    summary,
     detail,
     prompt: section(body, "Prompt"),
     rules: section(body, "Rules"),
-    preview: previewSection(body),
+    preview,
     newFindings: section(body, "Working Findings")
   };
 }

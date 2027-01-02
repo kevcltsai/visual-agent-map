@@ -1,4 +1,5 @@
-import { guardEditedRange } from "../../../ai/markdown-neutralize";
+import { guardEditedRange, summaryAsText } from "../../../ai/markdown-neutralize";
+import { summaryRegion } from "../../../core/repository-note-body";
 import { applyChanges as withChanges, codeChanges, inertCode } from "../../../core/inert-code";
 import { cleanSearchTerms } from "../../../core/book-pipeline/image-slots";
 import { extractJsonObject } from "../../../core/steps/task/parse";
@@ -393,7 +394,12 @@ function written(
  * words beside it. What can only be changed in the user's own text is left to the guard below, which drops that edit.
  */
 function plainCode(doc: string, changes: readonly BatchOutcome["changes"][number][]): void {
-  for (const change of changes) change.insert = inertCode(change.insert, doc.slice(change.from, change.to));
+  const summary = summaryRegion(doc);
+  for (const change of changes) {
+    change.insert = inertCode(change.insert, doc.slice(change.from, change.to));
+    // Rewritten words of a card's summary or preview: a tag in them would hide what follows it.
+    if (summary && change.from >= summary.from && change.to <= summary.to) change.insert = summaryAsText(change.insert);
+  }
   changes.forEach((change, index) => {
     const { next, spans } = written(doc, changes);
     const { from, to } = spans[index];

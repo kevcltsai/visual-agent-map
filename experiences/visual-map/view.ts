@@ -2551,6 +2551,7 @@ export class VisualAgentMapView extends ItemView {
     top.empty();
     this.paintTop(top);
     this.paintRuns(top);
+    this.runStack.painted();
     this.branchFocusView.renderBranchFocusBar(top);
     if (this.bookBar.applyBookBarFocus()) this.mapCanvas.focusNodeId = null;
   }
@@ -2582,7 +2583,7 @@ export class VisualAgentMapView extends ItemView {
       );
   }
   private readonly runStack = new RunStack(runDetails(() => this.plugin));
-  /** The AI work under the header, one line in all (run-stack.ts). Focus mode hides the header and keeps this, with its Stop. */
+  /** The AI work under the header, one line in all (run-stack.ts). `runStack.painted` follows once the map stands under it. */
   private paintRuns(top: HTMLElement): void {
     const stack = this.runStack.mount(top, this.path);
     this.bookBar.renderBookPipelineBar(stack);

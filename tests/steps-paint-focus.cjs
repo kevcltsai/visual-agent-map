@@ -164,6 +164,12 @@ test('the lines of the AI work are put back as they were (how far they were scro
   h.view.render();
   h.view.render();
   assert.deepEqual(under, [true, true]);
+  // On a big or slow map a step of a run draws only the header again (step-paint.ts): the lines are new there too.
+  h.view.stepPaint.topEl = h.contentEl.add('div');
+  const before = h.view.paintCount;
+  h.view.redrawHeader();
+  assert.equal(h.view.paintCount, before, 'the map itself was not drawn again');
+  assert.deepEqual(under, [true, true, true]);
 });
 
 test('P1 C2: a focused leaf card is focused again as the NEW element (same data-node-id), restoringFocus true only during that focus', async () => {

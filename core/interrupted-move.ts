@@ -10,6 +10,8 @@ interface Ports {
   app: {
     vault: {
       getAbstractFileByPath(path: string): unknown;
+      getFiles(): TFile[];
+      getMarkdownFiles(): TFile[];
       cachedRead(file: TFile): Promise<string>;
       process(file: TFile, change: (text: string) => string): Promise<string>;
     };
@@ -40,18 +42,24 @@ async function leftBehind(repo: Ports, mapPath: string, nodes: { id: string; pat
   return null;
 }
 
-/** The links to cards that the rename had not yet rewritten, in the notes of the cards: a map that keeps its card data derives none. */
-async function relink(repo: Ports, old: string, moves: ReadonlyMap<string, string>): Promise<void> {
-  const resolve = (link: string): string | undefined => {
-    const path = link.endsWith(".md") ? link : `${link}.md`;
-    return moves.has(path) ? path : undefined;
-  };
-  for (const path of moves.values()) {
-    const file = repo.file(path);
+/**
+ * The full-path links into the moved folder that the rename had not yet rewritten, in every note of the vault: to cards, to
+ * the map and to its pictures, from this map or from elsewhere. Every note is read, which only this repair does.
+ */
+async function relink(repo: Ports, old: string, root: string): Promise<void> {
+  const moves = new Map(
+    repo.app.vault
+      .getFiles()
+      .filter(file => file.path.startsWith(`${root}/`))
+      .map(file => [`${old}${file.path.slice(root.length)}`, file.path])
+  );
+  const resolve = (link: string): string | undefined =>
+    moves.has(link) ? link : moves.has(`${link}.md`) ? `${link}.md` : undefined;
+  for (const file of repo.app.vault.getMarkdownFiles()) {
     if (!(await repo.app.vault.cachedRead(file)).includes(`${old}/`)) continue;
     await repo.app.vault.process(file, text => {
       const { head, body } = splitFrontmatter(text);
-      return head + rewriteLinkTargets(body, resolve, moves, path).text;
+      return head + rewriteLinkTargets(body, resolve, moves).text;
     });
   }
 }
@@ -66,12 +74,13 @@ export async function finishInterruptedMoves(repo: Ports, log: (error: unknown) 
         const next = path.startsWith(`${old}/`) ? `${root}${path.slice(old.length)}` : path;
         return repo.app.vault.getAbstractFileByPath(next) ? next : path;
       };
+      // Before the map is told: closed again in here, the next start still finds the map behind and finishes.
+      await relink(repo, old, root);
       await repo.updateMap(file.path, current => void rebaseMapNotePaths(current, rebase));
       const pairs = map.nodes.flatMap(node =>
         rebase(node.path) === node.path ? [] : [[node.path, rebase(node.path)]]
       );
       await repo.replaceSourcePaths(pairs as [string, string][]);
-      await relink(repo, old, new Map(pairs as [string, string][]));
       await repo.rebuildDerivedData({ roots: [root] });
     } catch (error) {
       log(error);

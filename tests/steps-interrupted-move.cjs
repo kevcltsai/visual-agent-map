@@ -66,3 +66,18 @@ test('the same for a map that keeps the card data: nothing of a card is lost', a
   assert.ok(s.contents.get(map.nodes[1].path).includes(`[[${next}/Notes/`), 'a link the user wrote follows');
   assert.ok(!s.contents.get(map.nodes[1].path).includes(`${s.root}/`));
 });
+
+test('links from elsewhere and to the map follow too, and a repair cut off is finished by the next start', async () => {
+  const s = await setup(), next = s.root.replace(/圖$/, '新名');
+  const note = (await s.repo.readMap(s.path)).nodes[0].path.replace(/\.md$/, '');
+  await s.app.vault.create('自己的筆記.md', `看 [[${note}]] 和 [[${s.root}/Map|那張圖]]。\n\n\`\`\`\n[[${note}]]\n\`\`\`\n`);
+  await s.app.vault.rename(s.app.vault.getAbstractFileByPath(s.root), next);
+  const update = s.repo.updateMap.bind(s.repo);
+  s.repo.updateMap = async () => { throw new Error('closed again'); };
+  await relinkAtStartup(s.repo, () => {}, { backupBookNote: async () => {} });
+  s.repo.updateMap = update;
+  await start(s.repo);
+  const own = s.contents.get('自己的筆記.md');
+  assert.ok(own.includes(`[[${note.replace(s.root, next)}]] 和 [[${next}/Map|那張圖]]`), own);
+  assert.ok(own.includes(`\`\`\`\n[[${note}]]\n\`\`\``), 'code stays as written');
+});

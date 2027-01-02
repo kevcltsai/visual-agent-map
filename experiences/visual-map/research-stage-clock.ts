@@ -242,6 +242,8 @@ export class ResearchStageClock {
     if (!element) return;
     const text = this.plugin.researchProgress?.get(key)?.preview?.summary;
     element.hidden = !text;
+    // With nothing to open, the line has no key for it.
+    element.closest(".vam-run")?.toggleClass("has-details", !!text);
     if (!text) {
       if (element.hasClass("is-preview")) {
         element.removeClass("is-preview");

@@ -30,6 +30,8 @@ import { workLineOf } from "./book-work-line";
 import { bookEtaText, bookFootText, CELL_KEY, cellText, renderTrack, stoppedText } from "./book-foot";
 import { bookProgressAnswerText, bookSayText } from "./book-say";
 import { makeButton } from "./book-bar-button";
+import { runBox, runToggle } from "./run-box";
+import { bookRank, lineKeys, renderNow, renderTitle } from "./book-line";
 import { renderStructureEdit } from "./book-structure-edit-view";
 import { renderOneStop, type OneStopActions } from "./book-one-stop";
 import {
@@ -711,12 +713,20 @@ export function bookTitleText(state: BookBarState): string {
 /** The top progress bar. `parent` is the map's toolbar; the caller decides it is a book-pipeline map. */
 export function renderBookBar(parent: HTMLElement, state: BookBarState, actions: BookBarActions): HTMLElement {
   const { total } = state;
-  const bar = parent.createDiv("vam-book-bar");
+  const running =
+    state.mode === "planning" ||
+    state.mode === "writing" ||
+    !!state.again ||
+    !!state.rerun ||
+    state.updating !== undefined;
+  const bar = runBox(parent, "book", bookRank(state, running));
+  bar.addClass("vam-book-bar", "has-details");
   bar.dataset.mode = state.mode;
   bar.setAttr("role", "group");
   bar.setAttr("aria-label", t("ui.book_bar_label"));
-  const top = bar.createDiv("vam-book-bar-top");
-  top.createEl("b", { cls: "vam-book-bar-title", text: bookTitleText(state) });
+  const top = bar.createDiv("vam-book-bar-top vam-run-row");
+  top.createSpan({ cls: "vam-run-dot", attr: { "aria-hidden": "true" } });
+  renderTitle(top, state, bookTitleText(state));
   // A stopped run keeps its one sentence (the budget pause says all of it in the title); every other state is told by the stage list below.
   if (state.mode === "stopped")
     top.createSpan({
@@ -725,12 +735,25 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
         ? t("ui.book_failed_at_0_1", t(PHASE_KEY[state.phase]), bookFailureText(state.failure))
         : stoppedText(state.model, settledCount(state), total, !!state.structure)
     });
+  const trialCount = state.model.trial.length;
+  const oneStop = state.mode === "gate1" && !state.planReview && trialCount ? actions.oneStop : undefined;
+  // The line says where the book is, once; the part under it says the rest (run-stack.ts).
+  if (running) renderNow(top, state, actions);
   const buttons = top.createDiv("vam-book-bar-actions");
+  const track = state.mode !== "done" && !oneStop;
+  if (track) renderTrack(bar, state.model);
+  // What was just pressed and wants an answer stands under the line, also while the details are closed.
+  const asks = bar.createDiv("vam-run-ask");
+  const details = bar.createDiv("vam-run-details");
+  if (state.book && bookTitleText(state).includes(state.book))
+    details.createDiv({ cls: "vam-book-bar-full-name", text: state.book });
+  const more = details.createDiv("vam-book-bar-actions vam-book-bar-more");
   if (state.mode === "changed" && state.mapChange) {
-    top.createSpan({
+    const changed = top.createSpan({
       cls: "vam-book-bar-counts vam-book-map-changed",
       text: t("ui.book_map_changed_0_1", state.mapChange.added, state.mapChange.missing)
     });
+    top.insertBefore(changed, buttons);
     buttons.setAttr("role", "group");
     buttons.setAttr("aria-label", t("ui.book_map_changed_0_1", state.mapChange.added, state.mapChange.missing));
     if (actions.mapChanged) {
@@ -740,10 +763,9 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
     makeButton(buttons, t("ui.book_stop"), "vam-book-stop", actions.stop);
   }
   if ((state.mode === "gate1" || state.mode === "done") && state.mapChange)
-    top.createSpan({ cls: "vam-book-bar-counts vam-book-map-changed", text: mapChangeText(state.mapChange) });
+    details.createSpan({ cls: "vam-book-bar-counts vam-book-map-changed", text: mapChangeText(state.mapChange) });
   // The plan review: try a few cards first, or write them all (one sentence below says how to change the plan). Without a trial
   // (an older run) there is one way on.
-  const trialCount = state.model.trial.length;
   if (state.mode === "gate1" && state.planReview) {
     if (actions.startTrial && trialCount) {
       makeButton(buttons, t("ui.book_bar_trial_go_0", trialCount), "mod-cta vam-book-trial", actions.startTrial);
@@ -751,7 +773,6 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
     } else makeButton(buttons, t("ui.book_bar_plan_go"), "mod-cta vam-book-confirm", actions.confirmGate1);
   }
   // The trial's review: OK writes the other cards, or the run goes back to the plan review.
-  const oneStop = state.mode === "gate1" && !state.planReview && trialCount ? actions.oneStop : undefined;
   if (state.mode === "gate1" && !state.planReview && trialCount && !oneStop) {
     makeButton(buttons, t("ui.book_bar_trial_ok"), "mod-cta vam-book-confirm", actions.confirmGate1);
     if (actions.backToPlan)
@@ -761,12 +782,12 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
     // With problems left the title says how many, and the list under it which: nothing more is counted here.
     if (state.again || (state.ai.open === 0 && !state.ai.unchecked && state.updating === undefined))
       drawDoneCounts(
-        top,
+        details,
         { again: state.again, ai: state.ai, chapters: state.structure?.chapters ?? total },
         actions.hints
       );
     if (state.readMinutes && !state.again)
-      top.createSpan({
+      details.createSpan({
         cls: "vam-book-bar-counts vam-book-done-minutes",
         text: t("ui.book_bar_read_time_0", state.readMinutes)
       });
@@ -850,7 +871,7 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
     const title = state.book
       ? t(done ? "ui.book_remove_title_0" : "ui.book_abandon_title_0", state.book)
       : t(done ? "ui.book_remove_title" : "ui.book_abandon_title");
-    const card = bar.createDiv("vam-book-abandon-card");
+    const card = asks.createDiv("vam-book-abandon-card");
     card.setAttr("role", "group");
     card.setAttr("aria-label", title);
     card.createEl("b", { text: title });
@@ -872,7 +893,7 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
       );
   }
   if (actions.fixAgain?.asking && !actions.abandon?.asking && state.fixAgain && !state.again)
-    renderFixAgainCard(bar, state.fixAgain, actions.fixAgain);
+    renderFixAgainCard(asks, state.fixAgain, actions.fixAgain);
   if (state.mode === "done") {
     const rowActions: MustListActions = {
       openChapter: actions.openChapter,
@@ -882,17 +903,17 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
       unfold: actions.unfoldItems
     };
     const rows = mustRows(state.mustItems, rowActions);
-    if (rows.length || rowActions.skip?.all?.length) renderMustList(bar, rows, rowActions, state.mustHint);
+    if (rows.length || rowActions.skip?.all?.length) renderMustList(details, rows, rowActions, state.mustHint);
   }
-  if (oneStop) renderOneStop(bar, oneStop, actions, state.structureEdit);
+  if (oneStop) renderOneStop(details, oneStop, actions, state.structureEdit, buttons);
   if (state.mode === "gate1" && state.planReview)
-    bar.createDiv("vam-book-plan-hint").createEl("b", { text: t("ui.book_bar_plan_hint") });
-  if (state.mode === "gate1" && state.planReview && state.length) renderLengthBlock(bar, state.length, actions);
+    details.createDiv("vam-book-plan-hint").createEl("b", { text: t("ui.book_bar_plan_hint") });
+  if (state.mode === "gate1" && state.planReview && state.length) renderLengthBlock(details, state.length, actions);
   if (state.mode === "gate1" && state.planReview && state.structureEdit)
-    renderStructureEdit(bar, state.structureEdit, actions);
+    renderStructureEdit(details, state.structureEdit, actions);
   if ((state.mode === "writing" || state.mode === "done" || state.mode === "stopped") && actions.rerunAsk)
     renderAsk(
-      bar,
+      asks,
       "vam-book-rerun-ask",
       t("ui.book_rerun_overwrite_ask"),
       t("ui.book_rerun_overwrite_go"),
@@ -900,7 +921,7 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
     );
   if (actions.pagesAsk) {
     const ask = actions.pagesAsk;
-    const card = bar.createDiv("vam-book-abandon-card vam-book-pages-ask");
+    const card = asks.createDiv("vam-book-abandon-card vam-book-pages-ask");
     card.setAttr("role", "group");
     card.setAttr("aria-label", ask.text);
     card.createEl("p", { text: ask.text });
@@ -918,7 +939,7 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
     });
   }
   if (actions.pagesRun) {
-    const run = bar.createDiv("vam-book-abandon-card vam-book-pages-run");
+    const run = asks.createDiv("vam-book-abandon-card vam-book-pages-run");
     run.setAttr("role", "status");
     run.createEl("p", { text: actions.pagesRun.text });
     makeButton(
@@ -934,15 +955,21 @@ export function renderBookBar(parent: HTMLElement, state: BookBarState, actions:
   const settled = !oneStop && (state.mode !== "done" || all || state.model.say.code === "updating");
   if (settled) {
     // Nothing in work on any card (the closing moments of an update): full cells would read as finished.
-    if (state.updating === undefined || state.model.stages.some(cell => cell.state === "run")) renderStages(bar, state);
-    renderSay(bar, state, actions);
+    if (state.updating === undefined || state.model.stages.some(cell => cell.state === "run"))
+      renderStages(details, state);
+    renderSay(details, state);
   }
   if (state.gateWaiting)
-    bar.createDiv("vam-book-now vam-book-gate-waiting").createSpan({
+    asks.createDiv("vam-book-now vam-book-gate-waiting").createSpan({
       cls: "vam-book-now-text",
       text: t("ui.book_gate_waiting")
     });
-  if (state.mode !== "done" && !oneStop) renderTrack(bar, state.model, actions.trackEta);
+  // The line keeps the way on, and Stop while something runs; every other key stands with the details.
+  const keep = running ? [".vam-book-stop"] : lineKeys(state, !!oneStop);
+  for (const key of Array.from(buttons.children))
+    if (!keep.some(selector => key.matches(selector))) more.appendChild(key);
+  if (!more.childElementCount) more.remove();
+  runToggle(buttons, oneStop ? "ui.run_chapters" : "ui.run_details");
   return bar;
 }
 
@@ -964,22 +991,20 @@ function renderStages(bar: HTMLElement, state: BookBarState): void {
 }
 
 /** The explanation line under the stage row (a stopped, budget or changed bar keeps its own sentence instead). */
-function renderSay(bar: HTMLElement, state: BookBarState, actions: BookBarActions): void {
+function renderSay(bar: HTMLElement, state: BookBarState): void {
   if (state.mode === "stopped" || state.mode === "budget" || state.mode === "changed" || state.again) return;
   // While a card is written or proofread the main line names it by its chapter (the stage row stays above it).
   const words = state.workLine ? { main: state.workLine.at, sub: state.workLine.done } : bookSayText(state.model);
   const say = bar.createDiv("vam-book-say");
   say.dataset.code = state.model.say.code;
   if (state.model.say.act) say.addClass("is-act");
-  const main = say.createSpan({ cls: "vam-book-say-main", text: words.main });
+  // The numbers of the plan stand in the stage row just above: its sentence is for screen readers only.
+  const main = say.createSpan({
+    cls: `vam-book-say-main${state.model.say.code === "plan" ? " vam-sr-only" : ""}`,
+    text: words.main
+  });
   // Which chapter is in work, for screen readers (the lights show it on the cards).
   if (state.mode === "planning" || state.mode === "writing") main.setAttr("aria-description", bookProgressText(state));
-  const job = state.model.say.job;
-  if (job && actions.trackClock) {
-    const clock = say.createSpan({ cls: "vam-book-say-clock" });
-    clock.setAttr("aria-hidden", "true");
-    actions.trackClock(clock, job.startedAt);
-  }
   if (state.mode === "writing")
     say.createSpan({ cls: "vam-book-ai-counts", text: t("ui.book_bar_ai_0_1", state.ai.fixing, state.ai.open) });
   if (words.sub) say.createDiv({ cls: "vam-book-say-sub", text: words.sub });

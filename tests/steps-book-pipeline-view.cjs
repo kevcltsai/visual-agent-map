@@ -62,7 +62,8 @@ const draw = (data, prog, stageOf = noStage, withRestart = false) => {
   const bar = ui.renderBookBar(parent, state, c.actions);
   return { parent, bar, state, ...c };
 };
-const buttonsOf = bar => dom.findAll(bar, i => i.tag === 'button');
+// What the book itself offers; the key that opens the details (run-stack.ts) is not one of them.
+const buttonsOf = bar => dom.findAll(bar, i => i.tag === 'button' && !dom.hasCls(i, 'vam-run-toggle'));
 const track = bar => dom.find(bar, i => i.attrs.role === 'progressbar');
 /** Each book card's three lights, in map order: "plan:on write:run proof:off". */
 const cardLights = stage => dom.findAll(stage, i => (i.cls ?? '').split(/\s+/).includes('vam-book-lights'))
@@ -536,7 +537,7 @@ test('view: the bar draws for a book map from getBookPipelineProgress and its bu
   const toolbar = dom.element('div');
   h.view.bookBar.renderBookPipelineBar(toolbar);
   const bar = toolbar.children[0];
-  assert.equal(bar.cls, 'vam-book-bar');
+  assert.ok(dom.hasCls(bar, 'vam-book-bar') && dom.hasCls(bar, 'vam-run'));
   const confirm = buttonsOf(bar).find(b => b.text === '方向對，開始寫');
   confirm.click();
   await dom.tick();
@@ -589,8 +590,8 @@ test('toolbar button is a primary button beside the map actions and the command 
 test('styles: the bar wraps full width inside the toolbar, buttons are focus-visible, colors are theme variables, no !important', () => {
   // Up to the tree-changes section appended after it (its yellow and purple tags are fixed colours of their own).
   const book = css.slice(css.indexOf('/* Picture-book pipeline (03b)'), css.indexOf('/* Tree changes:'));
-  assert.match(book, /\.vam-book-bar \{[^}]*flex: 1 1 100%/);
-  assert.match(book, /\.vam-book-bar-top \{[^}]*flex-wrap: wrap/);
+  assert.match(css, /\.vam-run-row \{[^}]*flex-wrap: wrap/);
+  assert.match(css, /\.vam-workspace \{[^}]*min-height: 50%/, 'the map keeps half of the pane');
   assert.match(book, /\.vam-book-bar button:focus-visible/);
   assert.match(book, /\.vam-book-button:focus-visible/);
   assert.ok(!/!important/.test(book));
@@ -1083,16 +1084,15 @@ test('bar: the sentence names the chapter being written out of the total (never 
   lang('zh-TW');
 });
 
-test('bar: no percentage in words; the remaining time sits under the track and only when the runner gave one (it gives none below five finished cards)', () => {
+test('bar: no percentage in words; the remaining time stands on the line and only when the runner gave one (it gives none below five finished cards)', () => {
   lang('zh-TW');
   const cur = [{ nodeId: 'a', step: 'write', startedAt: 1 }];
   const draw2 = over => { const parent = dom.element('div'); ui.renderBookBar(parent, ui.bookBarState(bookData(), progress({ current: cur, ...over }), noStage), calls().actions); return parent; };
   assert.equal(dom.find(draw2({}), i => i.cls.includes('vam-book-bar-eta')), undefined);
   assert.equal(dom.find(draw2({ etaSeconds: 130 }), i => i.cls.includes('vam-book-bar-eta')).text, '約剩 2 分鐘');
-  const foot = bar => dom.find(bar, i => i.cls === 'vam-book-foot')?.children.map(c => c.cls);
-  assert.deepEqual(foot(draw2({})), undefined, 'no time yet: nothing under the track');
-  assert.deepEqual(foot(draw2({ etaSeconds: 130 })), ['vam-book-bar-eta']);
-  assert.deepEqual(foot(draw2({ etaSeconds: 130, active: false })), undefined, 'nothing drives the run: no time left');
+  const line = bar => dom.find(bar, i => dom.hasCls(i, 'vam-run-row')).children.some(c => dom.hasCls(c, 'vam-book-bar-eta'));
+  assert.deepEqual([line(draw2({})), line(draw2({ etaSeconds: 130 }))], [false, true]);
+  assert.equal(line(draw2({ etaSeconds: 130, active: false })), false, 'nothing drives the run: no time left');
 });
 
 test('bar: a saved v1 map is only read: the data is not changed, and after a reload the progress comes from the cards\' stages', () => {
@@ -2431,7 +2431,7 @@ test('consistency: a whole-book job (the chief editor, the whole-book proofread)
     const bar = barOf(h);
     const say = dom.find(bar, i => (i.cls ?? '').startsWith('vam-book-say') && i.dataset?.code);
     assert.equal(say.dataset.code, code, phase);
-    const clock = dom.find(say, i => i.cls === 'vam-book-say-clock');
+    const clock = dom.find(dom.find(bar, i => dom.hasCls(i, 'vam-run-row')), i => i.cls === 'vam-book-say-clock');
     assert.match(clock.text, /1:1\d/, `${code}: the clock runs from the job's start`);
     assert.ok(h.view.researchStageClock.researchElapsed.has(clock), 'the one-second tick owns it');
     assert.equal(dom.findAll(cards, i => /is-run$/.test(i.cls ?? '')).length, 0, `${code}: no card blinks for a whole-book job`);
@@ -3308,7 +3308,7 @@ test('two book trees: the bar and the question to give up name the book; the ope
   const h = await twoBookTrees(ids => bookData({ status: 'stopped', runId: 'one', order: [ids.root, ids.c] }));
   const drawn = () => { const bar = dom.element('div'); h.view.bookBar.renderBookPipelineBar(bar); return bar; };
   const title = h.view.notes.get(h.ids.root).title;
-  assert.ok(texts(drawn()).some(text => text.startsWith(`圖文書〈${title}〉：`)), texts(drawn()).join('|'));
+  assert.match(texts(dom.find(drawn(), i => dom.hasCls(i, 'vam-book-bar-title'))).join(''), new RegExp(`^圖文書〈${title}〉：`));
   dom.findAll(drawn(), i => i.tag === 'button' && i.text === '放棄這本')[0].click();
   assert.ok(texts(drawn()).includes(`放棄圖文書〈${title}〉？`), texts(drawn()).join('|'));
   h.view.map.activeBookId = h.ids.a;

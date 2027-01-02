@@ -61,8 +61,7 @@
 .vam-toolbar-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 2px; max-width: 100%; margin-left: auto; }
 .vam-toolbar-actions .vam-share-button { margin-left: 4px; white-space: nowrap; }
 /* Focus mode: only the map (and a running book's bar, which keeps its Stop) stays; one button leads back. */
-.is-focus-mode .vam-toolbar > :not(.vam-book-bar), .is-focus-mode .vam-canvas-controls, .is-focus-mode .vam-map-chat-toggle { display: none; }
-.is-focus-mode .vam-toolbar.is-focus-empty { display: none; }
+.is-focus-mode .vam-toolbar, .is-focus-mode .vam-canvas-controls, .is-focus-mode .vam-map-chat-toggle { display: none; }
 .vam-exit-focus { position: absolute; z-index: 5; top: 12px; right: 12px; border: 1px solid var(--background-modifier-border); background: var(--background-primary); box-shadow: var(--shadow-s); }
 .vam-branch-focus { position: absolute; z-index: 5; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; max-width: calc(100% - 24px); padding: 4px 10px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); box-shadow: var(--shadow-s); font-size: var(--font-ui-small); }
 .vam-branch-focus-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -137,7 +136,7 @@
 .vam-canvas { --vam-legend-end: 84px; }
 /* The first-use gesture hint stands between the 圖例 button and the zoom bar, below the cards. */
 .vam-view .vam-canvas-overlay > .vam-canvas-hint { left: calc(var(--vam-legend-end) + 12px); max-width: calc(100% - 376px - var(--vam-legend-end)); }
-.vam-workspace { display: flex; flex: 1; min-height: 0; min-width: 0; position: relative; }
+.vam-workspace { display: flex; flex: 1 0 50%; min-height: 50%; min-width: 0; position: relative; }
 .vam-viewport { position: relative; flex: 1; min-width: 0; overflow: hidden; cursor: grab; touch-action: none; background-color: var(--background-secondary); background-image: radial-gradient(var(--background-modifier-border) 1px, transparent 1px); background-size: 24px 24px; }
 .vam-viewport.is-panning { cursor: grabbing; }
 .vam-viewport.is-selecting { cursor: crosshair; }
@@ -147,7 +146,7 @@
 .vam-node.is-marquee-remove { outline: 2px dashed var(--text-error); outline-offset: 3px; opacity: 0.6; }
 .vam-node.is-cut { outline: 2px dashed var(--text-muted); outline-offset: 3px; opacity: 0.7; }
 .vam-stage { position: absolute; left: 0; top: 0; width: 1px; height: 1px; transform-origin: 0 0; }
-.vam-step-top { flex: none; display: flex; flex-direction: column; }
+.vam-step-top { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
 /* Not inherited: else the browser styles every card of the map again whenever the legend opens or closes. What uses it asks for it. */
 @property --vam-legend-room { syntax: "<length>"; inherits: false; initial-value: 0px; }
 .vam-edges { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
@@ -316,26 +315,58 @@ path[data-parent-line] { stroke: color-mix(in srgb, var(--interactive-accent) 35
 .vam-topic-modal .vam-topic-tree button.vam-topic-tree-row:disabled { background: transparent; color: var(--text-faint); opacity: 1; }
 .vam-topic-modal .vam-topic-tree button.vam-topic-tree-row.is-selected { background: color-mix(in srgb, var(--interactive-accent) 80%, black); color: var(--text-on-accent); }
 .vam-aim-answer-snapshot { margin: 8px 0 0; padding: 6px 8px; border-left: 2px solid var(--interactive-accent); color: var(--text-muted); font-size: var(--font-ui-smaller); }
-.vam-aim-statusbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; min-height: 42px; padding: 8px 14px; border-bottom: 1px solid var(--background-modifier-border); border-left: 4px solid var(--interactive-accent); background: var(--background-secondary); }
+/* The AI work under the header (run-stack.ts): one line; what is more opens under it and scrolls there. The map keeps half of the pane (.vam-workspace). */
+.vam-run-stack { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; overflow: hidden; }
+.vam-run-stack:empty, .vam-run.is-behind, .vam-run-ask:empty { display: none; }
+.vam-run { position: relative; display: flex; flex-direction: column; flex: 0 1 auto; min-width: 0; min-height: 0; border-bottom: 1px solid var(--background-modifier-border); background: var(--background-secondary); }
+.vam-run-row { display: flex; align-items: center; flex-wrap: wrap; flex: none; gap: 4px var(--vam-space-3, 12px); min-width: 0; min-height: 40px; padding: 4px 12px; background: var(--background-secondary); font-size: var(--font-ui-small); font-variant-numeric: tabular-nums; }
+.vam-run-row > button, .vam-run-row .vam-book-bar-actions > button, .vam-run-others > button { flex: none; height: 28px; }
+.vam-run-row > button:not(.vam-run-toggle) { margin-left: auto; }
+.vam-run-row > button ~ button, .vam-run-row > .vam-book-bar-actions ~ button { margin-left: 0; }
+.vam-run-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--text-muted); }
+.vam-run:is([data-rank="book"], [data-rank="runs"]) > .vam-run-row > .vam-run-dot { background: var(--interactive-accent); animation: vam-run-beat 1.6s ease-in-out infinite; }
+.vam-run[data-rank="waits"] > .vam-run-row > .vam-run-dot { background: color-mix(in srgb, var(--color-orange) 80%, var(--text-normal)); }
+/* Smaller and back, not paler: it can be seen at every moment. */
+@keyframes vam-run-beat { 50% { transform: scale(0.6); } }
+.vam-run-stack button.mod-cta { background: color-mix(in srgb, var(--interactive-accent) 80%, black); color: var(--text-on-accent); }
+.vam-run-stack button.mod-warning { background: color-mix(in srgb, var(--color-red) 72%, black); color: var(--text-on-accent); }
+.vam-run-stack button.mod-cta:hover { background: color-mix(in srgb, var(--interactive-accent) 70%, black); }
+.vam-run-work { flex: 1 1 0; min-width: 8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vam-run-row > .vam-run-count { flex: none; }
+.vam-view button:is(.vam-run-toggle, .vam-run-more) { padding: 0 6px; border: 0; background: transparent; box-shadow: none; color: var(--text-normal); }
+.vam-view button:is(.vam-run-toggle, .vam-run-more):hover { background: var(--background-modifier-hover); }
+.vam-view button:is(.vam-run-toggle, .vam-run-more):focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: -2px; }
+button:is(.vam-run-toggle, .vam-run-more)::after { content: "▾"; margin-inline-start: 4px; }
+button:is(.vam-run-toggle, .vam-run-more)[aria-expanded="true"]::after { content: "▴"; }
+.vam-run:not(.has-details) > .vam-run-row > .vam-run-toggle { display: none; }
+.vam-run-others { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.vam-run-waiting { padding: 0 7px; border-radius: 999px; background: color-mix(in srgb, var(--color-orange) 22%, transparent); color: var(--text-normal); }
+.vam-run-waiting::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-end: 5px; border-radius: 50%; background: color-mix(in srgb, var(--color-orange) 80%, var(--text-normal)); }
+.vam-run-ask { flex: 0 1 auto; min-height: 0; padding: 0 12px 8px; overflow-y: auto; }
+/* The question and its keys share the first line and stay there; the explanation scrolls below them when there is little room. */
+.vam-run-ask > .vam-book-abandon-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; margin: 0; padding: 0 10px 6px; gap: 2px 12px; }
+.vam-run-ask > .vam-book-abandon-card > * { grid-column: 1 / -1; }
+.vam-run-ask > .vam-book-abandon-card > :first-child { grid-column: 1; grid-row: 1; }
+.vam-run-ask .vam-book-abandon-actions { grid-column: 2; grid-row: 1; max-width: 220px; justify-content: flex-end; }
+.vam-run-ask > .vam-book-abandon-card > :is(:first-child, .vam-book-abandon-actions) { position: sticky; top: 0; align-self: start; padding-top: 6px; background: inherit; }
+@container (min-width: 600px) { .vam-run-ask > .vam-book-abandon-card > * { grid-column: 1; } .vam-run-ask > .vam-book-abandon-card > .vam-book-abandon-actions.vam-book-abandon-actions { grid-column: 2; grid-row: 1 / span 4; align-self: center; max-width: none; } }
+/* What was asked comes before what was open: the details give their room first. */
+.vam-run-details { display: none; flex: 0 1000 auto; gap: 6px; min-width: 0; min-height: 0; padding: 4px 12px 8px; overflow-y: auto; }
+.vam-run-stack.is-details-open .vam-run-details { display: grid; align-content: start; }
+/* The others stand inside the box of the first line (run-stack.ts): all of it scrolls as one, and that line stays. */
+.vam-run-list { display: none; }
+.vam-run-stack.is-list-open { overflow-y: auto; }
+.vam-run-stack.is-list-open .vam-run { display: flex; flex: none; }
+.vam-run-stack.is-list-open .vam-run-list { display: flex; flex-direction: column; flex: none; border-top: 1px solid var(--background-modifier-border); }
+.vam-run-stack.is-list-open .vam-run-list > .vam-run:last-child { border-bottom: 0; }
+.vam-run-stack.is-list-open > .vam-run > .vam-run-row { position: sticky; top: 0; z-index: 1; }
+.vam-run-stack.is-list-open :is(.vam-run-details, .vam-run-ask) { flex: none; overflow: visible; }
+.vam-run-time { white-space: nowrap; }
 .vam-aim-status-title { font-size: var(--font-ui-small); font-weight: 800; letter-spacing: .02em; }
 .vam-aim-status-value { font-size: var(--font-ui-small); font-weight: 650; }
-.vam-aim-statusbar.is-active { background: var(--background-modifier-hover); }
 .vam-run-progress { font-size: var(--font-ui-small); font-variant-numeric: tabular-nums; }
-/* The integration bar (choose a direction, running, stopped) has the same bar look as the other status bars: it was a bare line of unstyled text. */
-.vam-integration-progress { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; min-height: 42px; padding: 8px 14px; border-bottom: 1px solid var(--background-modifier-border); border-left: 4px solid var(--interactive-accent); background: var(--background-secondary); font-size: var(--font-ui-small); }
 /* A narrow pane: the header keeps title, data sources, undo and ⋯ (the rest is at the top of ⋯); a running bar keeps one line and its Stop. */
 .vam-view.is-header-narrow .vam-header-wide { display: none; }
-.vam-view.is-header-narrow .vam-aim-statusbar, .vam-view.is-header-narrow .vam-integration-progress { flex-wrap: nowrap; gap: var(--vam-space-2); min-width: 0; padding: var(--vam-space-2) var(--vam-space-3); }
-.vam-view.is-header-narrow .vam-aim-statusbar > span, .vam-view.is-header-narrow .vam-integration-progress > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* How far a run is must be read whole: it goes on a line of its own under the title and Stop. */
-.vam-view.is-header-narrow .vam-aim-statusbar.has-run-progress { flex-wrap: wrap; }
-.vam-view.is-header-narrow .vam-aim-statusbar.has-run-progress > .vam-aim-status-title { flex: 1 1 0; }
-.vam-view.is-header-narrow .vam-aim-statusbar.has-run-progress > .vam-aim-status-value:empty { display: none; }
-.vam-view.is-header-narrow .vam-aim-statusbar > .vam-run-progress { order: 1; flex: 1 0 100%; white-space: normal; }
-.vam-view.is-header-narrow .vam-aim-statusbar.has-clock { flex-wrap: wrap; }
-.vam-view.is-header-narrow .vam-aim-statusbar.has-clock > .vam-aim-status-title { flex: 1 1 0; }
-.vam-view.is-header-narrow .vam-aim-statusbar.has-clock > .vam-aim-status-value { order: 1; flex: 1 0 100%; white-space: normal; }
-.vam-view.is-header-narrow .vam-aim-statusbar > button, .vam-view.is-header-narrow .vam-integration-progress > button { flex: none; }
 .vam-aim-start { display: flex; width: 100%; justify-content: center; margin-top: 12px; min-height: 36px; }
 .vam-node[data-aim-kind="conclusion"] { isolation: isolate; border: 0; background: transparent; box-shadow: none; }
 .vam-conclusion-background { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.08)); }
@@ -2050,7 +2081,7 @@ a.vam-link-scope.footnote-backref ~ a.footnote-backref { display: none; }
 .vam-view .vam-stage[data-presenting] .vam-node-tools { display: none; }
 .vam-view .vam-stage[data-presenting] .vam-card-resize, .vam-view .vam-stage[data-presenting] .vam-card-resize-y, .vam-view .vam-stage[data-presenting] .vam-card-resize-corner { display: none; }
 /* A presentation shows the map only: Esc or the bar's button brings the header, the chat and the canvas controls back. */
-.vam-view[data-presenting] .vam-toolbar, .vam-view[data-presenting] .vam-map-chat, .vam-view[data-presenting] .vam-map-chat-toggle, .vam-view[data-presenting] .vam-canvas-controls, .vam-view[data-presenting] .vam-canvas-hint { display: none; }
+.vam-view[data-presenting] .vam-toolbar, .vam-view[data-presenting] .vam-run-stack, .vam-view[data-presenting] .vam-map-chat, .vam-view[data-presenting] .vam-map-chat-toggle, .vam-view[data-presenting] .vam-canvas-controls, .vam-view[data-presenting] .vam-canvas-hint { display: none; }
 .vam-view .vam-presentation-bar { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; max-width: calc(100% - 24px); padding: 4px 6px 4px 12px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary); box-shadow: var(--shadow-s); z-index: 3; }
 .vam-view .vam-presentation-count { color: var(--text-normal); font-size: var(--font-ui-small); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .vam-view .vam-presentation-exit:focus-visible { outline: 2px solid var(--interactive-accent); outline-offset: 1px; }
@@ -2246,22 +2277,24 @@ a.vam-link-scope.footnote-backref ~ a.footnote-backref { display: none; }
 /* Picture-book pipeline (03b): toolbar button, top progress bar, card labels. Theme variables only; every state also has a word. */
 .vam-toolbar-actions .vam-book-button { margin-right: 6px; white-space: nowrap; }
 .vam-book-button:focus-visible, .vam-book-bar button:focus-visible { outline: 2px solid var(--vam-accent, var(--interactive-accent)); outline-offset: 2px; }
-.vam-book-bar { flex: 1 1 100%; order: 99; display: grid; gap: 6px; min-width: 0; padding: var(--vam-space-2, 8px) var(--vam-space-3, 12px); border: 1px solid var(--vam-border, var(--background-modifier-border)); border-radius: var(--radius-m); background: var(--background-secondary); }
-.vam-book-bar-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--vam-space-3, 12px); min-width: 0; font-size: var(--font-ui-small); }
 .vam-book-bar-title { font-weight: 650; }
+.vam-book-bar-title.is-named { display: inline-flex; max-width: 100%; min-width: 0; white-space: pre; }
+.vam-book-bar-title.is-named > span { flex: none; }
+.vam-book-bar-title.is-named > .vam-book-bar-name { flex: 0 1 auto; min-width: 2em; max-width: 24em; overflow: hidden; text-overflow: ellipsis; }
+.vam-book-bar-full-name { font-weight: 650; overflow-wrap: anywhere; }
 .vam-book-bar-counts { flex: 1 1 160px; min-width: 0; color: var(--vam-muted, var(--text-muted)); font-variant-numeric: tabular-nums; }
 .vam-book-bar-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
 .vam-book-bar[data-mode="budget"] .vam-book-bar-counts { color: color-mix(in srgb, var(--vam-warning, var(--color-orange)) 75%, var(--vam-text, var(--text-normal))); font-weight: 600; }
-.vam-book-track { display: flex; height: 8px; overflow: hidden; border-radius: 4px; background: var(--vam-border, var(--background-modifier-border)); }
+.vam-book-track { display: flex; flex: none; height: 3px; overflow: hidden; background: var(--vam-border, var(--background-modifier-border)); }
 .vam-book-seg { display: block; height: 100%; }
 .vam-book-seg.is-checked, .vam-book-legend-item.is-checked::before { background: var(--color-green); }
 .vam-book-seg.is-written, .vam-book-legend-item.is-written::before { background: var(--color-cyan); }
 .vam-book-seg.is-planned, .vam-book-legend-item.is-planned::before { background: var(--color-blue); }
 .vam-book-seg.is-needs-review, .vam-book-legend-item.is-needs-review::before { background: var(--vam-warning, var(--color-orange)); }
 .vam-book-seg.is-checked { background: var(--vam-accent, var(--interactive-accent)); }
-.vam-book-bar[data-mode="stopped"] .vam-book-seg, .vam-book-bar[data-mode="budget"] .vam-book-seg { background: var(--text-faint); }
+.vam-book-bar[data-mode="stopped"] .vam-book-seg, .vam-book-bar[data-mode="budget"] .vam-book-seg { background: var(--text-muted); }
 .vam-book-now-at { color: var(--vam-muted, var(--text-muted)); }
-.vam-book-bar button.vam-book-stop { border: 1px solid var(--vam-border, var(--background-modifier-border)); background: transparent; box-shadow: none; color: var(--vam-muted, var(--text-muted)); }
+.vam-book-bar button.vam-book-stop { border: 1px solid var(--vam-border, var(--background-modifier-border)); background: transparent; box-shadow: none; color: var(--vam-text, var(--text-normal)); }
 .vam-book-bar button.vam-book-stop:hover { color: var(--vam-text, var(--text-normal)); background: var(--background-modifier-hover); }
 .vam-book-bar button.vam-book-settings-view { border: 1px solid var(--vam-border, var(--background-modifier-border)); background: transparent; box-shadow: none; color: var(--vam-muted, var(--text-muted)); }
 .vam-book-bar button.vam-book-settings-view:hover { color: var(--vam-text, var(--text-normal)); background: var(--background-modifier-hover); }
@@ -2666,26 +2699,28 @@ a.vam-link-scope.footnote-backref ~ a.footnote-backref { display: none; }
 .vam-book-stage[data-state="run"], .vam-book-stage[data-state="on"] { color: var(--text-normal); }
 .vam-book-stage[data-state="run"] { background: color-mix(in srgb, var(--interactive-accent) 16%, transparent); }
 .vam-book-stage[data-state="wait"], .vam-book-stage[data-state="warn"] { color: var(--text-normal); background: color-mix(in srgb, var(--color-orange) 22%, transparent); }
-.vam-book-stage-arrow { color: var(--text-faint); }
+.vam-book-stage-arrow { color: var(--text-muted); }
 .vam-book-stage-dot, .vam-book-light-dot { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--text-muted); display: inline-block; flex: none; }
 .vam-book-stage.is-plan, .vam-book-light.is-plan, .vam-book-seg.is-plan { --vam-book-light: var(--color-blue); }
 .vam-book-stage.is-trial, .vam-book-stage.is-write, .vam-book-light.is-write, .vam-book-seg.is-write { --vam-book-light: var(--color-purple); }
 .vam-book-stage.is-proof, .vam-book-light.is-proof, .vam-book-seg.is-proof { --vam-book-light: var(--color-green); }
 /* A passed gate lights like a done step (accent); orange is only for a gate waiting for the owner (the wait/warn rules below). */
 .vam-book-stage.is-confirm, .vam-book-stage.is-review { --vam-book-light: var(--interactive-accent); }
-.vam-book-seg.is-plan, .vam-book-seg.is-write, .vam-book-seg.is-proof { background: var(--vam-book-light); }
+.vam-book-seg.is-plan, .vam-book-seg.is-write, .vam-book-seg.is-proof { background: color-mix(in srgb, var(--vam-book-light) 60%, var(--text-normal)); }
 .vam-book-stage[data-state="on"] .vam-book-stage-dot, .vam-book-light.is-on .vam-book-light-dot { background: var(--vam-book-light); border-color: var(--vam-book-light); }
 .vam-book-stage[data-state="run"] .vam-book-stage-dot, .vam-book-light.is-run .vam-book-light-dot { border-color: var(--vam-book-light); background: color-mix(in srgb, var(--vam-book-light) 55%, transparent); animation: vam-book-blink 1.6s ease-in-out infinite; }
-.vam-book-stage[data-state="wait"] .vam-book-stage-dot, .vam-book-stage[data-state="warn"] .vam-book-stage-dot, .vam-book-light.is-warn .vam-book-light-dot { background: var(--color-orange); border-color: var(--color-orange); }
+.vam-book-stage:is([data-state="on"], [data-state="run"]) .vam-book-stage-dot { border-color: color-mix(in srgb, var(--vam-book-light) 60%, var(--text-normal)); background: color-mix(in srgb, var(--vam-book-light) 60%, var(--text-normal)); }
+.vam-book-stage[data-state="run"] .vam-book-stage-dot { animation-name: vam-run-beat; }
+.vam-book-light.is-warn .vam-book-light-dot { background: var(--color-orange); border-color: var(--color-orange); }
+.vam-book-stage:is([data-state="wait"], [data-state="warn"]) .vam-book-stage-dot { border-color: color-mix(in srgb, var(--color-orange) 60%, var(--text-normal)); background: color-mix(in srgb, var(--color-orange) 60%, var(--text-normal)); }
 .vam-book-light { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--text-muted); }
 .vam-book-light-clock { color: var(--vam-book-light); font-variant-numeric: tabular-nums; }
 .vam-book-say { font-size: var(--font-ui-small); margin: var(--vam-space-1, 4px) 0; overflow-wrap: anywhere; }
 .vam-book-say-clock { margin-left: 6px; font-variant-numeric: tabular-nums; color: var(--text-muted); }
 .vam-book-say .vam-book-ai-counts { margin-left: 8px; color: var(--text-muted); }
 .vam-book-say-sub { color: var(--text-muted); }
-.vam-book-foot { display: flex; justify-content: space-between; gap: 8px; font-size: var(--font-ui-smaller); color: var(--text-muted); margin-top: 4px; }
 @keyframes vam-book-blink { 50% { opacity: 0.35; } }
-@media (prefers-reduced-motion: reduce) { .vam-book-stage[data-state="run"] .vam-book-stage-dot, .vam-book-light.is-run .vam-book-light-dot { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .vam-run:is([data-rank="book"], [data-rank="runs"]) > .vam-run-row > .vam-run-dot, .vam-book-stage[data-state="run"] .vam-book-stage-dot, .vam-book-light.is-run .vam-book-light-dot { animation: none; } }
 .vam-book-start-source-check { display: grid; gap: 4px; margin-bottom: 10px; }
 .vam-book-start-source-option { display: flex; gap: 6px; align-items: flex-start; font-size: var(--font-ui-small); }
 .vam-book-start-source-option input { margin-top: 3px; }
@@ -3280,7 +3315,7 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 /* The one stop of a book: what it is about, its chapters, and three ways on. */
 .vam-book-one { display: grid; gap: var(--vam-space-2, 8px); min-width: 0; font-size: var(--font-ui-small); }
 .vam-book-one-about { font-size: var(--font-ui-medium); overflow-wrap: anywhere; }
-.vam-book-one-list { display: grid; gap: 2px; max-height: 38vh; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.vam-book-one-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .vam-book-one-row { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 30px; margin: 0; padding: 0; }
 .vam-book-bar button.vam-book-one-strike { height: 28px; min-height: 0; }
 .vam-book-one-place { flex: 0 0 2.4em; color: var(--vam-muted, var(--text-muted)); font-variant-numeric: tabular-nums; }
@@ -3289,7 +3324,6 @@ body:not(.show-view-header) .vam-book-reader-corner { display: block; }
 .vam-book-one-ready { background: color-mix(in srgb, var(--interactive-accent) 14%, transparent); color: var(--vam-text, var(--text-normal)); }
 .vam-book-one-added { border: 1px solid currentColor; color: var(--vam-muted, var(--text-muted)); }
 .vam-book-one-row.is-struck .vam-book-one-title { text-decoration: line-through; color: var(--vam-muted, var(--text-muted)); }
-.vam-book-one-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .vam-book-start-from { display: flex; align-items: baseline; gap: 8px; }
 .vam-book-one-what { min-width: 0; }
 .vam-book-one-why { color: var(--vam-muted, var(--text-muted)); font-size: var(--font-ui-smaller); }

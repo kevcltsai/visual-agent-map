@@ -154,6 +154,7 @@ import { bookLanguage } from "../../core/book-pipeline/model";
 import { BookChapterReview } from "./book-chapter-review";
 import { BookChapterRewrite } from "./book-chapter-rewrite";
 import { withNoteFile } from "./map-copy/map-copies";
+import { runDetails, RunStack } from "./run-stack";
 import { errorNotice, stylePickerFor, type StylePicker } from "./note-style-picker";
 import { targetIs } from "../../ui/preview-utils";
 import { hypothesisTagText } from "./hypothesis-label";
@@ -2549,7 +2550,7 @@ export class VisualAgentMapView extends ItemView {
     this.mapSourcesControl?.detach();
     top.empty();
     this.paintTop(top);
-    this.backgroundBars.renderBackgroundBars(top);
+    this.paintRuns(top);
     this.branchFocusView.renderBranchFocusBar(top);
     if (this.bookBar.applyBookBarFocus()) this.mapCanvas.focusNodeId = null;
   }
@@ -2569,9 +2570,6 @@ export class VisualAgentMapView extends ItemView {
       this.researchPaint.renderResearchProgress(toolbar, this.treeProof.levels.plainProgress());
     const headerActions = toolbar.createDiv("vam-toolbar-actions");
     if (this.map) this.headerBar.renderHeaderActions(headerActions);
-    this.bookBar.renderBookPipelineBar(toolbar);
-    // Focus mode hides the header; a running book's bar (with its Stop) is the one thing it keeps.
-    toolbar.toggleClass("is-focus-empty", this.branchFocusView.focusMode && !toolbar.querySelector(".vam-book-bar"));
     if (!this.map && (this.history.canUndo || this.history.canRedo)) {
       undoWithoutMap(toolbar, this.uiParts, this.history, forward =>
         this.mapQueue.enqueue(() => this.historyTravel.travel(forward))
@@ -2582,17 +2580,15 @@ export class VisualAgentMapView extends ItemView {
       this.uiParts.button(toolbar, t("ui.restore_deleted_map"), () =>
         this.mapQueue.enqueue(() => this.mapFile.restoreFromUi())
       );
-    synthesisLine(top, {
-      view: this,
-      path: this.path,
-      plugin: this.plugin,
-      parts: this.uiParts,
-      runs: this.cardRuns,
-      dialog: this.synthesisDialog,
-      clock: this.researchStageClock,
-      record: this.noteRecord,
-      selection: this.selectionSynthesis
-    });
+  }
+  private readonly runStack = new RunStack(runDetails(() => this.plugin));
+  /** The AI work under the header, one line in all (run-stack.ts). Focus mode hides the header and keeps this, with its Stop. */
+  private paintRuns(top: HTMLElement): void {
+    const stack = this.runStack.mount(top, this.path);
+    this.bookBar.renderBookPipelineBar(stack);
+    synthesisLine(stack, this, this.noteRecord, this.selectionSynthesis);
+    this.backgroundBars.renderBackgroundBars(stack);
+    this.runStack.painted();
   }
   private paint(): void {
     // A hidden tab paints like any other (outline, title, canvas), so its other consumers stay live; its measures are 0, so it paints again when shown.
@@ -2697,7 +2693,7 @@ export class VisualAgentMapView extends ItemView {
         );
       return;
     }
-    this.backgroundBars.renderBackgroundBars(top);
+    this.paintRuns(top);
     // An empty map has nothing to select: leave topic selection (undo can empty a map while the bar is open).
     if (!this.map.nodes.length) this.selection.exitMultiSelect("emptyMap");
     this.branchFocusView.renderBranchFocusBar(top);

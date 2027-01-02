@@ -90,7 +90,7 @@ test('a run that only a notice tells of: its words follow the count, its time st
   let stopped = 0;
   const notice = runningNotice('Tea: Checking', { label: 'Stop', open: () => stopped++ }, line => showRunTime(line, clock));
   const [{ containerEl, timeout }] = shown;
-  const words = () => dom.find(containerEl, item => item.cls?.includes('vam-background-notice-text')).children.map(item => item.text);
+  const words = () => dom.find(containerEl, item => item.cls?.includes('vam-background-notice-text')).children.map(item => dom.texts(item).join(''));
   assert.equal(timeout, 0, 'it does not go by itself');
   assert.deepEqual(words(), ['Tea: Checking', ' · 0:00']);
   notice.say('Tea: Checking, 1 of 4');

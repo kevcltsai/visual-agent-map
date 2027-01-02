@@ -163,6 +163,8 @@ export interface Settings {
   deletedMaps: string[];
   /** The marks the user has closed the map legend on (LEGEND_MARKS); 0: never closed, so it still opens by itself. */
   legendSeen: number;
+  /** The details under the line of an AI run are open (the user's last choice, for every map). */
+  runDetailsOpen: boolean;
   /** How maps are looked at: one level at a time, or every card with its summary. The way used last counts for every map. */
   mapView: "levels" | "all";
   /** How an open card and the whole map look while reading: one page from top to bottom, or the look before 2026-12-24. */
@@ -244,6 +246,7 @@ export const DEFAULT_SETTINGS: Settings = {
   firstTasks: "off",
   deletedMaps: [],
   legendSeen: 0,
+  runDetailsOpen: false,
   mapView: "levels",
   readingLook: "page",
   beginnerGuide: normalizeBeginnerGuide(undefined)

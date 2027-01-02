@@ -2,6 +2,7 @@
 // writes to one: the bar says so and offers only "Give up", which drops the map's v2 `bookPipeline` key and moves the sidecar
 // into the map's Archive folder. No note body, frontmatter or callout is touched.
 import { t } from "../../i18n";
+import { runBox } from "./run-box";
 import type { MapDocument } from "../../map-model";
 import { isV2Pipeline, v2BookSidecarPath } from "../../core/book-pipeline/model";
 
@@ -41,11 +42,13 @@ export async function giveUpV2Book(ports: BookV2GiveUpPorts, mapPath: string): P
 
 /** The bar a v2 book gets instead of the book bar: one sentence and "Give up". */
 export function renderBookV2Bar(parent: HTMLElement, giveUp: () => void): HTMLElement {
-  const bar = parent.createDiv("vam-book-bar");
+  const bar = runBox(parent, "book", "rests");
+  bar.addClass("vam-book-bar");
   bar.dataset.mode = "v2";
   bar.setAttr("role", "group");
   bar.setAttr("aria-label", t("ui.book_bar_label"));
-  const top = bar.createDiv("vam-book-bar-top");
+  const top = bar.createDiv("vam-book-bar-top vam-run-row");
+  top.createSpan({ cls: "vam-run-dot", attr: { "aria-hidden": "true" } });
   top.createSpan({ cls: "vam-book-bar-counts", text: t("ui.book_v2_notice") });
   const button = top.createDiv("vam-book-bar-actions").createEl("button", {
     cls: "vam-book-v2-give-up",

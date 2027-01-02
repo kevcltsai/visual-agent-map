@@ -50,7 +50,7 @@ test('a card of the user\'s that the plan left out: struck through with its reas
   const undone = [];
   const bar = dom.element('div');
   const item = (id, kind) => ({ id, kind, text: id, reason: '', dependents: [] });
-  renderOneStop(bar, { view, read() {}, strike() {} }, { confirmGate1() {}, undoStructure: ids => undone.push(...ids), structureFold: { expanded: false, toggle() {} } }, { items: [item('o1', 'remove'), item('o2', 'rename')], active: 2 });
+  renderOneStop(bar, { view, read() {}, strike() {} }, { confirmGate1() {}, undoStructure: ids => undone.push(...ids), structureFold: { expanded: false, toggle() {} } }, { items: [item('o1', 'remove'), item('o2', 'rename')], active: 2 }, bar);
   assert.ok(dom.texts(bar).includes('和其他幾張接不起來'));
   assert.ok(dom.texts(bar).includes('其他調整 1 處'), dom.texts(bar).join('|'));
   dom.findAll(bar, i => i.tag === 'button' && i.text === '復原')[0].click();
@@ -79,7 +79,7 @@ test('the panel: three buttons, ✕ becomes 復原 with the row struck out', () 
   const draw = data => {
     const bar = dom.element('div');
     renderOneStop(bar, { view: oneStopView(data, structure, card), read: id => calls.push(['read', id]), strike: (op, on) => calls.push(['strike', op, on]) },
-      { confirmGate1: () => calls.push(['go']), backToPlan: () => calls.push(['change']) }, undefined);
+      { confirmGate1: () => calls.push(['go']), backToPlan: () => calls.push(['change']) }, undefined, bar);
     return bar;
   };
   const buttons = bar => dom.findAll(bar, i => i.tag === 'button');

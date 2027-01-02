@@ -54,7 +54,7 @@ let globalWin = {};
 const chain = () => new Proxy(function () {}, { get: (_t, key) => (key === 'then' ? undefined : chain()), apply: () => chain() });
 
 async function harness() {
-  globalWin = { createFragment: dom.createFragment, CSS: { escape: v => v }, createSvg: tag => new El(new Doc(), tag), makeDiv: cls => new El(new Doc(), 'div', typeof cls === 'string' ? { cls } : cls) };
+  globalWin = { ResizeObserver: class { observe() {} disconnect() {} }, createFragment: dom.createFragment, CSS: { escape: v => v }, createSvg: tag => new El(new Doc(), tag), makeDiv: cls => new El(new Doc(), 'div', typeof cls === 'string' ? { cls } : cls) };
   const { repo, app } = fixture('en');
   const settings = { ...DEFAULT_SETTINGS, language: 'en', cliModel: 'gpt-6-luna' };
   repo.settings = settings; app.scope = { appScope: true };

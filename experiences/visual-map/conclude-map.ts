@@ -5,6 +5,7 @@ import { mapChatLanguageSources, outputLanguageForMap } from "../../core/content
 import { errorMessage } from "../../core/error-message";
 import { logErrorNotice } from "../../ui/error-notice-log";
 import { renderBackgroundStatus } from "../../ui/background-run";
+import { runBox } from "./run-box";
 import type { MapNode } from "../../map-model";
 import { plainNotice, providerReason, rawErrorText } from "../../ai/plain-error";
 import { readBookPipeline } from "../../core/book-pipeline/model";
@@ -198,7 +199,7 @@ export class ConcludeMap {
     this.clock = clock;
     const bar = (writer: ParentConclusions | QuickPoints, title: string): void => {
       if (!writer.busy) return;
-      renderBackgroundStatus(parent, {
+      renderBackgroundStatus(runBox(parent, writer === this.points ? "points" : "parents", "runs"), {
         title,
         value: "",
         running: true,
@@ -220,7 +221,8 @@ export class ConcludeMap {
   private failed(error: unknown): void {
     this.host.plugin().logs.appendLog("error", `Cards of a new map: ${errorMessage(error)}`);
   }
-  private readonly wholeRunning = new Set<object>();
+  /** What runs for the whole map, with the number of cards its start named. */
+  private readonly wholeRunning = new Map<object, number>();
   /** The user asked for one of the two on a map that was there before. */
   asked(points: boolean): void {
     void (points ? this.wholeMapPoints() : this.wholeMap()).catch(errorNotice);
@@ -294,17 +296,19 @@ export class ConcludeMap {
     scope: PointsScope = "new",
     only?: ReadonlySet<string>
   ): Promise<void> {
+    // Pressed again while it runs: the number on its line, also once few or none are left to ask. The step after a new map only reads
+    // the new cards, so that one is waited for instead.
+    const asked = this.wholeRunning.get(writer);
+    if (asked !== undefined) return void new Notice(say.started(writer.progress?.total || asked));
     if (!count) {
       this.finished(label);
       return void new Notice(say.none);
     }
-    // Pressed again while it runs. The step after a new map only reads the new cards, so that one is waited for instead.
-    if (this.wholeRunning.has(writer)) return void new Notice(say.started(count));
     const model = this.host.runAvailability().runChoice();
     await this.host.plugin().confirmAiUsage(model.model, async () => {
       new Notice(say.started(count));
       const same = this.host.captureSession();
-      this.wholeRunning.add(writer);
+      this.wholeRunning.set(writer, count);
       try {
         const { written, cleared, error, stopped }: ConcludeResult = await writer.run(
           { model, label: t(label), ...(only ? { only } : {}) },

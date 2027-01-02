@@ -201,7 +201,7 @@ test('bar: a map change shows the changed mode with the counts, three real butto
   const bar = dom.element('div');
   bundle.renderBookBar(bar, state, { stop: () => calls.push('stop'), resume() {}, addBudget() {}, confirmGate1() {}, mapChanged: { replan: () => calls.push('replan'), keep: () => calls.push('keep') } });
   assert.equal(one(bar, 'vam-book-map-changed').text, '心智圖變了：多 1 章、少 1 章');
-  const buttons = dom.findAll(bar, i => i.tag === 'button');
+  const buttons = dom.findAll(bar, i => i.tag === 'button' && !dom.hasCls(i, 'vam-run-toggle'));
   assert.equal(buttons.length, 3);
   assert.ok(one(bar, 'vam-book-map-replan') && one(bar, 'vam-book-map-keep') && one(bar, 'vam-book-stop'));
   assert.equal(JSON.stringify(dom.findAll(bar, () => true).map(i => [i.text, i.attrs ?? {}])).includes('node-secret'), false, 'no id in text or attributes');
@@ -546,7 +546,7 @@ test('P8c bar: the plan review has two buttons (go and stop) and one hint line; 
   bundle.renderBookBar(bar, state, { stop() {}, resume() {}, addBudget() {}, confirmGate1: () => calls.push('go') });
   assert.equal(bundle.bookTitleText(state), '圖文書：全書企劃好了，看方向對不對');
   const buttons = dom.findAll(bar, i => i.tag === 'button').map(i => i.text);
-  assert.deepEqual(buttons, ['方向對，開始寫', '停止']);
+  assert.deepEqual(buttons, ['方向對，開始寫', '停止', '細節']);
   one(bar, 'vam-book-confirm').click();
   assert.deepEqual(calls, ['go']);
   for (const cls of ['vam-book-open-plan', 'vam-book-back-to-plan']) assert.equal(one(bar, cls), undefined, cls + ' is gone');

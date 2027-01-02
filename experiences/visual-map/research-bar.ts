@@ -98,18 +98,20 @@ export class ResearchBar {
     setIcon(button.createSpan("vam-run-all-icon"), running ? "square" : "flask-conical");
     // The word always stays: in a narrow pane the header drops secondary things instead (styles.css, the container rules).
     button.createSpan({ cls: "vam-research-all-label", text: label });
-    button.setAttr("aria-label", label);
-    button.setAttr("title", label);
+    // A press stops it: the word stands last, after the time and "may be stuck", which would read as stopped behind it.
+    const ends = proofing ? `\u3000${t("ui.book_stop")}` : "";
+    for (const name of ["title", "aria-label"]) button.setAttr(name, label + ends);
     if (running) button.addClass("is-running");
     // Where the header is narrow these have their Stop nowhere else.
     if (proofing || (running && this.host.treeProof().levels.outlineProgress())) button.addClass("is-only-stop");
     if (proofing)
       this.host.owner().researchStageClock.showRun(button, proof?.clock, quiet => {
-        const whole = quiet ? t("ui.aim_stage_with_elapsed_0_1", label, quiet) : label;
+        const whole = (quiet ? t("ui.aim_stage_with_elapsed_0_1", label, quiet) : label) + ends;
         // Obsidian's own tooltip shows the aria-label.
         if (button.getAttribute("aria-label") !== whole)
           for (const name of ["title", "aria-label"]) button.setAttr(name, whole);
       });
+    if (proofing) button.createSpan({ cls: "vam-research-all-stop", text: t("ui.book_stop") });
     button.disabled = fixing;
     // The arrow beside it opens the research levels and switches, and 全部校對 (with the number of cards the user changed) where it applies.
     const more = this.host

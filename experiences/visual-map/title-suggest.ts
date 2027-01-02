@@ -4,6 +4,7 @@ import { StructureReviewControl } from "./structure-review-control";
 import { RunAvailability } from "./run-availability";
 import { CardRuns } from "./card-runs";
 import { renderBackgroundStatus } from "../../ui/background-run";
+import { runBox } from "./run-box";
 import { t } from "../../i18n";
 import { ResearchAllRuns } from "./research-all";
 import { titleProblemText } from "../../ui/modals/title-check";
@@ -90,7 +91,7 @@ export class TitleSuggest {
       !this.researchAllRuns.isRunning(this.runAvailability.researchAllKey())
     ) {
       const path = this.session.path;
-      renderBackgroundStatus(parent, {
+      renderBackgroundStatus(runBox(parent, "titles", "rests"), {
         title: t("ui.title_suggestions"),
         value: t("ui.title_suggestions_mismatch_0", waiting),
         running: false,

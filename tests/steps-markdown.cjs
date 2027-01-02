@@ -135,7 +135,7 @@ test('translate image ring: styles are written only when the image moved, and a 
   const frames = [], timers = [];
   const { ImageTranslateAction } = load('experiences/markdown-context/image-translate-action.ts', { obsidian: { Component, MarkdownView: class {}, Notice: class {}, setIcon() {} } }, { window: { requestAnimationFrame: fn => frames.push(fn), cancelAnimationFrame() {}, setTimeout: (fn, ms) => { if (ms === 250) timers.push(fn); }, clearTimeout() {} } });
   let writes = 0, queries = 0;
-  const shown = [], part = options => { if (options.text) shown.push(options.text); return { createSpan: part, createDiv: part }; };
+  const shown = [], part = options => { if (options?.text) shown.push(options.text); return { createSpan: part, createDiv: part, setText: text => shown.push(text) }; };
   const halo = { setAttribute() {}, createDiv: part, toggleClass() {}, remove() {}, style: new Proxy({}, { set() { writes++; return true; } }) };
   const rect = { left: 1, top: 2, right: 11, bottom: 12, width: 10, height: 10 };
   const image = { isConnected: true, getAttribute: () => 'egg.png', getBoundingClientRect: () => rect, closest: () => null };

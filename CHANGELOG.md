@@ -19,6 +19,9 @@
 - Notes with unusual lines, such as many stars, quote marks or numbered links in a row, open, save and can be read by AI as fast as other notes. A hidden comment at the start of a card's text ends where it ends in Obsidian, so words behind it are no longer left out on the map.
 - Giving a map another name, or moving its folder, while AI works no longer loses the result. Replies, research, summaries, pictures and plans go on and land in the renamed map; Stop works, and the chat is free again when a reply ends. A plan you opened before the rename can still be applied, and undo takes it back.
 - The map name AI suggests can now be taken while AI is still working.
+- AI work no longer pushes the mind map out of the way. Whatever is running, or waiting for you, now has one line under the header with what it is doing, its count and its buttons. "Details ▾" opens the rest, such as the stages and the chapters, and VAM remembers whether you keep it open. With several at once, what waits for you comes first and "2 more ▾" shows the others, each with its own Stop. The map always keeps at least half of the pane.
+- When a picture book waits for you, "Read chapter 1", "Keep writing" and "I want to change it" stay on the line; the chapters open under "Chapters ▾". "Help" and "Report a problem" no longer cover them, and messages that stay begin below the line.
+- Pressing "Add key points to every card" or the conclusions of the upper cards again while they run now says the same total as their line.
 
 ## [0.41.1] - 2026-12-30
 

@@ -108,12 +108,7 @@ function clearOfHeader(notice: Notice): Notice {
   if (!el || !column) return notice;
   el.addClass("vam-long-notice");
   if (column.hasClass("vam-notices-under-header")) return notice;
-  const at = column.getBoundingClientRect();
-  const header = Array.from(el.ownerDocument.querySelectorAll<HTMLElement>(".vam-view .vam-toolbar"))
-    .map(item => item.getBoundingClientRect())
-    .find(item => item.height > 0 && item.top < at.bottom && item.bottom > at.top && item.right > at.left);
-  if (!header) return notice;
-  column.style.setProperty("--vam-notice-top", `${Math.ceil(header.bottom)}px`);
+  if (!placeUnderHeader(column)) return notice;
   column.addClass("vam-notices-under-header");
   const observer = new MutationObserver(() => {
     if (column.querySelector(".vam-long-notice")) return;
@@ -122,6 +117,25 @@ function clearOfHeader(notice: Notice): Notice {
   });
   observer.observe(column, { childList: true });
   return notice;
+}
+/** Where the notices that stay begin: under the header and the lines of the AI work. False when neither is beside them. */
+function placeUnderHeader(column: HTMLElement): boolean {
+  const at = column.getBoundingClientRect();
+  const header = Array.from(column.ownerDocument.querySelectorAll<HTMLElement>(".vam-view .vam-toolbar")).find(item => {
+    const box = item.getBoundingClientRect();
+    return box.height > 0 && box.top < at.bottom && box.left < at.right && box.right > at.left;
+  });
+  if (!header) return false;
+  // The lines of the AI work stand under the header of the same map, with keys of their own.
+  const runs = header.closest(".vam-view")?.querySelector(".vam-run-stack");
+  const bottom = Math.max(header.getBoundingClientRect().bottom, runs?.getBoundingClientRect().bottom ?? 0);
+  column.style.setProperty("--vam-notice-top", `${Math.ceil(bottom)}px`);
+  return true;
+}
+/** The lines under the header grew or shrank: the notices that are there move with them. */
+export function keepNoticesClear(doc: Document): void {
+  for (const column of Array.from(doc.querySelectorAll<HTMLElement>(".vam-notices-under-header")))
+    placeUnderHeader(column);
 }
 
 /** A Notice the user must not miss (an upgrade, a reply in another language): it stays until it is clicked away. */
@@ -147,8 +161,11 @@ export interface BackgroundStatus {
 
 /** The in-view status bar (same markup as the multi-research bar): progress, Stop while running, then Review and ×. */
 export function renderBackgroundStatus(parent: HTMLElement, status: BackgroundStatus): HTMLElement {
-  const bar = parent.createDiv(`vam-aim-statusbar vam-background-statusbar${status.running ? " is-active" : ""}`);
+  const bar = parent.createDiv(
+    `vam-aim-statusbar vam-background-statusbar vam-run-row${status.running ? " is-active" : ""}`
+  );
   bar.setAttr("aria-live", "polite");
+  bar.createSpan({ cls: "vam-run-dot", attr: { "aria-hidden": "true" } });
   bar.createSpan({ cls: "vam-aim-status-title", text: status.title });
   bar.createSpan({
     cls: `vam-aim-status-value ${status.running ? "vam-status-running" : ""}`.trim(),

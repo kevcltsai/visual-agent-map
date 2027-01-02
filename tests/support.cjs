@@ -34,6 +34,8 @@ let figuresOn = false;
 const withFigures = async run => { figuresOn = true; try { return await run(); } finally { figuresOn = false; } };
 /** A rename is followed by the program it happens in (core/moved-paths.ts); inside `withMoves` the repository and the view, two programs here, share what moved. */
 let movesShared = false;
+/** `scripts/fixed.mjs` plays these tests on the program from before the file was there. */
+const followsMoves = () => movesShared && fs.existsSync(path.join(root, 'core/moved-paths.ts'));
 const withMoves = async run => { movesShared = true; delete process.vamMovedPaths; try { return await run(); } finally { movesShared = false; delete process.vamMovedPaths; } };
 const sharedMoves = code => (movesShared ? code.replace(/\b(movedPaths) = new MovedPaths\(\);/, '$1 = process.vamMovedPaths ??= new MovedPaths();') : code);
 /** The folder of the view's map gets another name from outside, as the plugin answers it (main.ts): the view follows at once, the paths of the cards in the next write. */
@@ -166,8 +168,8 @@ function researchSeam(view) {
 function withExpansionCoordinator(plugin) {
   const { ShallowExpansionCoordinator } = load('experiences/visual-map/expansion-batch.ts');
   // As in the real plugin (main.ts): these are found under the path the map had and the one it has now.
-  if (movesShared) { const { PathMap, PathSet } = load('core/moved-paths.ts'); plugin.expansionBatches = new PathMap(); plugin.quickExpandPending = new PathSet(); plugin.running = new PathSet(); }
-  plugin.activeTasks ??= new Map(); if (!movesShared) plugin.expansionBatches = new Map(); plugin.quickExpandPending ??= new Set();
+  if (followsMoves()) { const { PathMap, PathSet } = load('core/moved-paths.ts'); plugin.expansionBatches = new PathMap(); plugin.quickExpandPending = new PathSet(); plugin.running = new PathSet(); }
+  plugin.activeTasks ??= new Map(); if (!followsMoves()) plugin.expansionBatches = new Map(); plugin.quickExpandPending ??= new Set();
   // Background chart jobs belong to the real plugin; the view-level doubles only need the calls to exist.
   plugin.abortChartJobs ??= () => {}; plugin.addChartsAfterWrite ??= () => {};
   plugin.expansionCoordinator = new ShallowExpansionCoordinator(plugin.activeTasks, plugin.expansionBatches);

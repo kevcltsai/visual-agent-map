@@ -6,7 +6,7 @@ import { amountsIn } from "./evidence-tokens";
 import { deepSummaryOf, sentenceWithList } from "./deep-summary";
 import { withoutEarlierText } from "./earlier-text";
 import { isPlaceholder } from "./note-placeholder";
-import { isBookCardFrontmatter, summaryRegion } from "./repository-note-body";
+import { isBookCardFrontmatter } from "./repository-note-body";
 import type { Note, NotePatch } from "./repository-note-types";
 import { withoutMarkersIn } from "./research-plan-region";
 
@@ -169,11 +169,3 @@ export const plannedUpdateMode = (
   planned: boolean,
   note: DetailState
 ): UpdateMode | undefined => (planned && (mode ?? "merge") === "merge" && !isPureAiDetail(note) ? "top" : mode);
-
-/** Whether the summary in a note's text is still word for word what the AI wrote there. */
-export function aiWroteSummary(content: string): boolean {
-  const region = summaryRegion(content);
-  if (!region) return false;
-  const summary = content.slice(region.from, region.to).split(/^> \[!/m)[0];
-  return /^summary-text-hash:[ \t]*["']?(v1:[0-9a-f]+)/m.exec(content)?.[1] === summaryTextHash(summary);
-}

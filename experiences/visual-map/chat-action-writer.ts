@@ -1,5 +1,6 @@
-import { summaryRegion } from "../../core/repository-note-body";
-import { summaryWhoseTagsStay, aiWroteSummary } from "../../core/detail-ai-hash";
+import { aiWordsIn } from "../../core/note-write";
+import { oldWordsKept, summaryRegion } from "../../core/repository-note-body";
+import { summaryWhoseTagsStay } from "../../core/detail-ai-hash";
 import { movedPaths, presentPath } from "../../core/moved-paths";
 import { keepsTheirPoints } from "../../core/card-points-reply";
 import { cardText, cardVault, editedCard, settledCard } from "../../core/card-vault";
@@ -736,7 +737,8 @@ export class ChatActionWriter {
         const region = summaryRegion(source.text),
           found = source.text.indexOf(action.find);
         if (region && found >= 0 && found < region.to && found + action.find.length > region.from) {
-          replace = summaryAsText(replace, aiWroteSummary(source.text) ? undefined : action.find);
+          const aiWords = aiWordsIn(path, source.text);
+          replace = summaryAsText(replace, oldWordsKept(source.text, found, found + action.find.length, aiWords));
         }
         const raw = applyMdEdit(source.text, action.find, replace);
         if (raw === null) return skipped("ui.map_chat_skip_find_failed");

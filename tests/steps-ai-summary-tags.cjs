@@ -143,6 +143,38 @@ test('a tag an AI names stays a word: selected words of a summary an AI rewrites
   for (const line of summaryLines(next)) assert.doesNotMatch(line, LIVE);
 });
 
+test('the user\'s tag in words an annotation rewrites stays a tag, the AI\'s new one does not', () => {
+  const { makeAnnotation, batchTargets, planBatch, applyChanges } = load('experiences/markdown-context/annotations/model.ts');
+  const doc = '# A\n\n## Current Summary\n\nMy <iframe> map.\n\n## Detail\n\nBody.\n';
+  const at = doc.indexOf('My <iframe> map.');
+  const note = makeAnnotation(doc, at, at + 'My <iframe> map.'.length, 'say more', 'a1', 1);
+  const targets = batchTargets(doc, [note]);
+  const out = planBatch(doc, targets, [{ target: targets[0].id, status: 'ok', replacement: 'My <iframe> map and a <script> tail.' }], () => ({ from: targets[0].from, to: targets[0].to }), undefined, new Set(['<script>', '<iframe>']));
+  const next = applyChanges(doc, out.changes);
+  assert.ok(next.includes(`My <iframe> map and a <${Z}script> tail.`), next);
+});
+
+test('an annotation on a summary the AI wrote does not keep its tag, and keeps the one in the user\'s preview', () => {
+  const { makeAnnotation, batchTargets, planBatch, applyChanges } = load('experiences/markdown-context/annotations/model.ts');
+  const doc = '# A\n\n## Current Summary\n\nA page <iframe> map.\n\n> [!info]- Preview\n> See <iframe> there.\n\n## Detail\n\nBody.\n';
+  const rewrite = (old, said, aiWords) => {
+    const at = doc.indexOf(old);
+    const targets = batchTargets(doc, [makeAnnotation(doc, at, at + old.length, 'say more', 'a1', 1)]);
+    const out = planBatch(doc, targets, [{ target: targets[0].id, status: 'ok', replacement: said }], () => ({ from: targets[0].from, to: targets[0].to }), undefined, new Set(['<iframe>']), aiWords);
+    return applyChanges(doc, out.changes);
+  };
+  const theirs = { summary: 'A page <iframe> map.' };
+  assert.ok(rewrite('A page <iframe> map.', 'A page <iframe> map, saved.', theirs).includes(`A page <${Z}iframe> map, saved.`));
+  assert.ok(rewrite('See <iframe> there.', 'See <iframe> over there.', theirs).includes('See <iframe> over there.'));
+});
+
+test('the chat edits the user\'s preview beside a summary the AI wrote: its tag stays', () => {
+  const { oldWordsKept } = load('core/repository-note-body.ts');
+  const doc = '## Current Summary\n\nAI <script> words.\n\n> [!info]- Preview\n> My <iframe> tpyo.\n\n## Detail\n';
+  const kept = oldWordsKept(doc, doc.indexOf('AI <'), doc.indexOf('## Detail'), { summary: 'AI <script> words.' });
+  assert.ok(kept.includes('<iframe>') && !kept.includes('<script>'), kept);
+});
+
 test('a tag an AI names stays a word: the chat edits the summary in the note file', async () => {
   const { turnWorld, SLEEP, applyReply, topicBaseline } = require('./support-chat-turns.cjs');
   const h = await turnWorld(SLEEP), { path: at } = h.node('a');
@@ -168,8 +200,11 @@ test('every place an AI writes is tried above or named here', () => {
 test('an edit of part of a line leaves the user\'s tag in the rest of it', async () => {
   const { turnWorld, SLEEP, applyReply, topicBaseline } = require('./support-chat-turns.cjs');
   const h = await turnWorld(SLEEP), { path: at } = h.node('a');
-  await h.repo.updateNote(at, { summary: 'My <iframe> map has a tpyo.' });
+  await h.repo.updateNote(at, { summary: 'Rest is short.' });
   await h.write.hydrate();
+  // The user types over the summary in the note file.
+  const note = h.app.vault.getAbstractFileByPath(at);
+  await h.app.vault.process(note, text => text.replace('## Current Summary\n\nRest is short.', '## Current Summary\n\nMy <iframe> map has a tpyo.'));
   const read = () => h.app.vault.read(h.app.vault.getAbstractFileByPath(at));
   const { contentHash } = load('core/map-chat-context.ts');
   const [line] = await applyReply(h, [{ kind: 'edit_md_file', path: at, find: '## Current Summary\n\nMy <iframe> map has a tpyo.', replace: '## Current Summary\n\nMy <iframe> map has a typo <script> tail.' }], { [at]: contentHash(await read()) }, undefined, topicBaseline(h), { message: 'Fix it.' });

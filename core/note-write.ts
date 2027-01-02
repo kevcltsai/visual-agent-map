@@ -16,7 +16,8 @@ import {
   isAutoPreview,
   previewSection,
   readPreviewAutoHash,
-  section
+  section,
+  type AiWords
 } from "./repository-note-body";
 import type { Note, NotePatch } from "./repository-note-types";
 import { baseName } from "./repository-paths";
@@ -94,5 +95,13 @@ export function cardWordsIn(path: string, content: string, detail: string): Card
     rules: section(body, "Rules"),
     preview,
     newFindings: section(body, "Working Findings")
+  };
+}
+/** The summary and preview of a note that are still as the AI wrote them. */
+export function aiWordsIn(path: string, content: string): AiWords {
+  const words = cardWordsIn(path, content, "");
+  return {
+    ...(words.keptSummary === undefined ? { summary: words.summary } : {}),
+    ...(words.keptPreview === undefined ? { preview: words.preview } : {})
   };
 }

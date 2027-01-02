@@ -2,7 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load } = require('./support.cjs');
-const { inertCode, inertChange, inertRecord } = load('core/inert-code.ts');
+const { applyChanges, inertCode, inertChange, inertRecord } = load('core/inert-code.ts');
 const { guardEditedRange } = load('ai/markdown-neutralize.ts');
 const { safeName, plainPath } = load('core/repository-names.ts');
 const { sanitizeModelTitle } = load('core/title-safety.ts');
@@ -103,9 +103,26 @@ test('a text ten times as long takes about ten times as long, not a hundred', ()
   };
   for (const [name, make] of Object.entries(makers)) {
     const [short, long] = [20_000, 200_000].map(make);
-    const { ok, said } = grows(() => inertCode(short, short.slice(5)), () => inertCode(long, long.slice(5)));
-    assert.ok(ok, `${name}: ${said}`);
+    for (const [when, old] of [['a text before it', text => text.slice(5)], ['nothing before it', () => '']]) {
+      const { ok, said } = grows(() => inertCode(short, old(short)), () => inertCode(long, old(long)));
+      assert.ok(ok, `${name}, ${when}: ${said}`);
+    }
   }
+});
+
+test('a mark that nothing closes is the same as before only when all that follows is the same', () => {
+  const rest = '<%'.repeat(600), text = `<% ${rest}aa`;
+  assert.equal(inertCode(text, text), text);
+  const other = `<% ${rest}ba`;
+  assert.equal(inertCode(text, other), inertCode(text));
+  // Only the first mark differs: all that stand behind it were there.
+  assert.equal(inertCode(text, `x${text.slice(1)}`), `<\u200b${text.slice(1)}`);
+});
+
+test('changes that start together or reach into each other are made as if one after the other, from the end', () => {
+  const put = (start, end, text) => ({ start, end, text, from: start, to: end });
+  assert.equal(applyChanges('abcdef', [put(1, 1, 'X'), put(1, 1, 'Y'), put(4, 5, '')]), 'aYXbcdf');
+  assert.equal(applyChanges('abcdef', [put(1, 4, 'X'), put(3, 3, 'YZ')]), 'aXZdef');
 });
 
 test('a line of many list marks or quote signs is read as fast as a short one', () => {

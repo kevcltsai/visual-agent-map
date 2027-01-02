@@ -112,6 +112,9 @@ function running(text: string): Piece[] {
   const gap = finder(text, /\n[ \t>]*\n/g);
   const codeTag = finder(text, /<\/code>/gi);
   const templateEnd = finder(text, /%>/g);
+  // One for each walk through the text: a finder only goes down.
+  const queryLine = finder(text, /\n/g);
+  const templateLine = finder(text, /\n/g);
   const fences = new Map<string, ReturnType<typeof finder>>();
   /** Code that opens with `run` closes behind the next run of that length in its paragraph, else with its line. */
   const spanEnd = (at: number, run: string): number => {
@@ -122,7 +125,7 @@ function running(text: string): Piece[] {
       if (to - from === run.length) return to;
       from = text.indexOf(run, to);
     }
-    return Math.min(limit, lineEndAt(text, at));
+    return Math.min(limit, queryLine(at)?.at ?? text.length);
   };
   /** A block ends behind its closing line, else with the text. */
   const blockEnd = (at: number, fence: string): number => {
@@ -143,7 +146,7 @@ function running(text: string): Piece[] {
       if (!run) continue;
     }
     const at = match.index + match[0].length;
-    const to = run ? spanEnd(at, run) : (codeTag(at)?.end ?? lineEndAt(text, at));
+    const to = run ? spanEnd(at, run) : (codeTag(at)?.end ?? queryLine(at)?.at ?? text.length);
     const low = match.index + match[0].trimEnd().replace(/(?<![\s>])[\s>]+$/, match[1] ? "" : ">").length;
     const sure = !run || (opening ??= openRuns(text)).has(from);
     found.push({ start: at, end: at, text: SPACE, from, to, low, high: text.indexOf("=", at), sure });
@@ -157,17 +160,44 @@ function running(text: string): Piece[] {
   }
   for (const match of text.matchAll(TEMPLATE)) {
     const from = match.index;
-    const to = templateEnd(from)?.end ?? lineEndAt(text, from);
+    const to = templateEnd(from)?.end ?? templateLine(from)?.at ?? text.length;
     found.push({ start: from + 1, end: from + 1, text: SPACE, from, to, low: from + 1, high: from + 1, sure: true });
   }
   return found.sort((left, right) => left.start - right.start);
 }
 
-/** How often each running piece stands in `text`. */
-function piecesIn(text: string, all: readonly Piece[]): Map<string, number> {
+const BLOCK = 64;
+
+/**
+ * Short names for pieces, the same for two pieces exactly when they are the same words. A mark that nothing closes runs to the
+ * end of its line or text, so thousands of pieces can share one long end: it is read once, in blocks counted from the end.
+ */
+function pieceNames(): (text: string) => (item: Piece) => string {
+  const numbers = new Map<string, number>();
+  return text => {
+    // For every place where pieces end, the number of their last block, of their last two, and so on.
+    const ends = new Map<number, number[]>();
+    return ({ from, to }) => {
+      const blocks = ends.get(to) ?? [0];
+      ends.set(to, blocks);
+      const whole = Math.floor((to - from) / BLOCK);
+      for (let count = blocks.length; count <= whole; count++) {
+        const start = to - count * BLOCK;
+        const block = `${blocks[count - 1]}:${text.slice(start, start + BLOCK)}`;
+        const number = numbers.get(block) ?? numbers.size + 1;
+        numbers.set(block, number);
+        blocks.push(number);
+      }
+      return `${blocks[whole]}:${text.slice(from, to - whole * BLOCK)}`;
+    };
+  };
+}
+
+/** How often each running piece stands in a text, by its name. */
+function piecesIn(all: readonly Piece[], nameOf: (item: Piece) => string): Map<string, number> {
   const count = new Map<string, number>();
   for (const item of all) {
-    const piece = text.slice(item.from, item.to);
+    const piece = nameOf(item);
     count.set(piece, (count.get(piece) ?? 0) + 1);
   }
   return count;
@@ -185,23 +215,25 @@ export function codeChanges(text: string, old = "", range?: { from: number; to: 
   const found = running(text);
   if (!found.length) return [];
   const before = running(old);
-  const had = piecesIn(old, before);
+  const names = pieceNames();
+  const nameOf = names(text);
+  const nameInOld = names(old);
+  const had = piecesIn(before, nameInOld);
   const kept = (item: Piece): boolean => {
-    const piece = text.slice(item.from, item.to);
+    const piece = nameOf(item);
     const left = had.get(piece) ?? 0;
     if (left) had.set(piece, left - 1);
     return left > 0;
   };
   if (!range) return found.filter(item => !kept(item));
   const ran = piecesIn(
-    old,
-    before.filter(item => item.sure)
+    before.filter(item => item.sure),
+    nameInOld
   );
   const out: TextChange[] = [];
   const touches = (item: Piece): boolean => item.from <= range.to && item.to >= range.from;
   // The user's own pieces away from the edit are counted first: a copy the edit adds is one more, wherever it stands.
-  for (const item of found)
-    if (!touches(item) && !kept(item) && item.sure && !ran.has(text.slice(item.from, item.to))) out.push(item);
+  for (const item of found) if (!touches(item) && !kept(item) && item.sure && !ran.has(nameOf(item))) out.push(item);
   for (const item of found) {
     if (!touches(item) || kept(item)) continue;
     if (item.start >= range.from && item.end <= range.to) {
@@ -217,10 +249,19 @@ export function codeChanges(text: string, old = "", range?: { from: number; to: 
 
 /** `text` with these changes made. */
 export function applyChanges(text: string, changes: readonly TextChange[]): string {
-  let out = text;
-  for (const change of [...changes].sort((a, b) => b.start - a.start))
-    out = out.slice(0, change.start) + change.text + out.slice(change.end);
-  return out;
+  // Put together once, from the end: a copy of the whole text for each change takes seconds when there are thousands.
+  let done: string[] = [];
+  let at = text.length;
+  for (const change of [...changes].sort((a, b) => b.start - a.start)) {
+    // A change that reaches into the one behind it takes away what that one put there.
+    const behind = change.end > at ? done.reverse().join("") : "";
+    if (change.end > at) done = [behind.slice(change.end - at)];
+    else done.push(text.slice(change.end, at));
+    done.push(change.text);
+    at = change.start;
+  }
+  done.push(text.slice(0, at));
+  return done.reverse().join("");
 }
 
 /**

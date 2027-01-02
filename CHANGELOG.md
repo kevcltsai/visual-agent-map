@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- A very long text from AI (more than about 100,000 characters) that has thousands of marks in it no longer stops the screen for seconds when it is saved. What is saved is the same as before.
 - Finding a cover for one or two cards now asks Wikimedia Commons and searches the web at the same time, and takes the first picture that can be used. When Commons is busy it no longer waits for minutes before it looks elsewhere. It uses more tokens: the web search now always starts.
 - Finding covers for many cards no longer looks as if it had stopped: the line says how many cards were searched, what is going on and how long ago something last came back. After two quiet minutes it says that it may be stuck, and when it ends early it says why.
 - Finding covers for many cards no longer waits a minute each time Commons is busy; it searches the web meanwhile, at most 20 times in a run. If Commons stays busy after that, it stops, and one press looks for the rest. It also stops when pictures cannot be downloaded, instead of trying every card.

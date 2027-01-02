@@ -71,7 +71,7 @@ test('renamed while AI works, u9 cards that failed: they can still be tried agai
   const { nodes } = h.view.map; h.view.map.nodes = nodes.map(node => ({ ...node, path: node.path.replace(RENAMED, 'Agent Workspace/Topics/map-z') })); assert.deepEqual(failed(), [], 'another map');
 }));
 
-test('renamed while AI works, u11 a card is read just as its folder moves: it is read where it is now; a file that is gone still fails', () => withMoves(async () => {
+test('renamed while AI works, u11 a card that was just made is read back just as its folder moves: it is read where it is now; a card that is gone fails soon', () => withMoves(async () => {
   const { app, repo, contents } = fixture('en'), mapPath = await repo.createMap('Old'), root = mapPath.replace(/\/Map\.md$/, ''), to = root.replace(/Old$/, 'New');
   const { read } = app.vault, missing = () => Object.assign(new Error('ENOENT: no such file or directory'), { code: 'ENOENT' });
   for (const told of ['before', 'after']) { // Obsidian tells of a move a moment after the files moved, so the read fails first or last.
@@ -88,4 +88,30 @@ test('renamed while AI works, u11 a card is read just as its folder moves: it is
   }
   app.vault.read = async () => { throw missing(); };
   await assert.rejects(repo.app.vault.read(app.vault.getAbstractFileByPath(mapPath)), /ENOENT/); app.vault.read = read;
+  const own = process.env.VAM_TEST_OWN_DATA;
+  try {
+    for (const store of ['', '1']) for (const moved of ['before', 'after', 'deleted', 'deleted, another map moves']) {
+      if (store) process.env.VAM_TEST_OWN_DATA = store; else delete process.env.VAM_TEST_OWN_DATA;
+      const { app, repo, contents } = fixture('en'), mapPath = await repo.createMap('Old'), other = await repo.createMap('Other'), root = mapPath.replace(/\/Map\.md$/, ''), to = root.replace(/Old$/, 'New'), what = `${store ? 'own data, ' : ''}${moved}`;
+      const doc = await repo.readMap(mapPath), card = await repo.createNote('Cost', 'm', doc, mapPath, 'workspace', { summary: 'The cost.', detail: 'Rent is 12 a day.' });
+      const gone = moved.startsWith('deleted'), { read } = app.vault;
+      let first = true;
+      app.vault.read = async (...args) => {
+        if (!args[0].path.endsWith('/Notes/Cost.md') || !(first || gone)) return read(...args);
+        const again = !first; first = false;
+        const tell = async (from = root, next = to) => { await app.vault.rename(app.vault.getAbstractFileByPath(from), next); process.vamMovedPaths?.moved(from, next); };
+        if (moved === 'before') await tell(); else if (moved === 'after') setImmediate(tell);
+        if (gone && !again) await app.vault.delete(args[0]);
+        if (gone && !again && moved !== 'deleted') { const at = other.replace(/\/Map\.md$/, ''); await tell(at, `${at} 2`); }
+        throw missing();
+      };
+      if (gone) { // Told before 80 waits of 25 ms (2 seconds) are over, counted beside it: the same clock, however busy the machine is.
+        const late = async () => { for (let round = 0; round < 80; round++) await new Promise(done => setTimeout(done, 25)); return 'late'; };
+        assert.equal(await Promise.race([repo.readNote(card.path).then(() => 'read', () => 'told'), late()]), 'told', what); continue;
+      }
+      const back = await repo.readNote(card.path), made = [back.mapId, back.title, back.summary, back.detail];
+      assert.deepEqual(made, [doc.id, 'Cost', 'The cost.', 'Rent is 12 a day.'], what);
+      assert.deepEqual([...contents.keys()].filter(at => at.includes('Cost')), [card.path.replace(root, to)], `${what}: one note, at the new place`);
+    }
+  } finally { if (own === undefined) delete process.env.VAM_TEST_OWN_DATA; else process.env.VAM_TEST_OWN_DATA = own; }
 }));

@@ -60,3 +60,14 @@ test('moved: each way a name can come back', () => {
   const twice = after(['A', 'B'], ['A/Map.md', 'B/Map.md']); assert.equal(twice.steps.length, 1, 'told by the folder and by its file');
   const third = after(['A', 'B'], [null, 'A'], ['A', 'C'], [null, 'A']); assert.equal(third.same('A/n.md', 'C/n.md'), false, 'a third map under that name');
 });
+
+test('processRead: a whole new text made before the rename is saved with the new addresses; over an edit of the user nothing is followed', async () => {
+  const { processRead, movedPaths } = load('core/moved-paths.ts'); movedPaths.moved('Maps/Old (1)', 'Maps/New');
+  const was = 'Rent is 12, [[Maps/Old (1)/Notes/A|a]] [b](Maps/Old%20(1)/Notes/B.md) [[C]]', now = 'Rent is 12, [[Maps/New/Notes/A|a]] [b](Maps/New/Notes/B.md) [[C]]', change = text => text.replace('12', '15 (not Maps/Old (1)/Notes/A)');
+  const over = async (stands, make = change) => { let out; await processRead({ process: async (_file, run) => (out = run(stands)) }, {}, was, make); return out; };
+  assert.equal(await over(now), change(now), 'the links follow, the words of the AI stay');
+  assert.equal(await over(was), change(was), 'nothing was rewritten yet');
+  assert.equal(await over(now, text => text), now, 'a change that writes nothing leaves the new addresses');
+  const given = []; await over(now.replace('12', '13'), text => { given.push(text); return text; }); assert.deepEqual(given, [now.replace('12', '13')], 'an edit is shown to the check as it is');
+  movedPaths.forget();
+});

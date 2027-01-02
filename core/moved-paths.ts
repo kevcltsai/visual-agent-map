@@ -1,4 +1,4 @@
-import type { Plugin, Vault } from "obsidian";
+import type { Plugin, TFile, Vault } from "obsidian";
 
 // Where a file is now that the AI work on it began under another path. Renaming a map moves its folder, and with it every card
 // note: work that started before remembers the old paths and would otherwise lose its result, its Stop button and its progress.
@@ -94,6 +94,22 @@ export class MovedPaths {
       )
     );
   }
+  /**
+   * For a new text that was made from `read` while the links in it got their new addresses (it is `now` in the vault): gives that
+   * text the same new addresses. Null when `now` differs in anything else, so it is not what the text was made from.
+   */
+  followed(read: string, now: string): ((made: string) => string) | null {
+    if (!this.sameText(read, now)) return null;
+    const [old, moved] = [read, now].map(text => text.replace(STAMP, "$1").split(LINK_ADDRESS));
+    const addresses = new Map(
+      old.flatMap((part, at) => (at % 2 === 1 && part !== moved[at] ? [[part, moved[at]]] : []))
+    );
+    return made =>
+      made
+        .split(LINK_ADDRESS)
+        .map((part, at) => (at % 2 === 1 ? (addresses.get(part) ?? part) : part))
+        .join("");
+  }
   private sameAddress(one: string, other: string, whole: boolean): boolean {
     const [a, b] = [plainAddress(one), plainAddress(other)];
     if (this.same(a, b)) return true;
@@ -157,6 +173,23 @@ export function followMoves(plugin: Pick<Plugin, "app" | "registerEvent">): void
 /** Where the file is now that stood at `path` when the caller wrote the path down; `path` itself while something stands there. */
 export const presentPath = (vault: Pick<Vault, "getAbstractFileByPath">, path: string): string =>
   vault.getAbstractFileByPath(path) ? path : movedPaths.now(path);
+
+/**
+ * Changes the text of a note the caller read as `read`. Where only a move changed it since (the addresses of its links), the change is
+ * still made from what was read, and what comes out gets the new addresses too: neither the AI's text nor the links are lost.
+ */
+export const processRead = (
+  vault: Pick<Vault, "process">,
+  file: TFile,
+  read: string | undefined,
+  change: (content: string) => string
+): Promise<string> =>
+  vault.process(file, content => {
+    const follow = read === undefined || read === content ? null : movedPaths.followed(read, content);
+    if (!follow) return change(content);
+    const made = change(read!);
+    return made === read ? content : follow(made);
+  });
 
 const MOVE_WAIT_MS = 25;
 /**

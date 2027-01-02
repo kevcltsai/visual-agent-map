@@ -1,4 +1,4 @@
-import { movedPaths, PathMap, movedMeanwhile, presentPath } from "./core/moved-paths";
+import { movedMeanwhile, movedPaths, PathMap, presentPath, processRead } from "./core/moved-paths";
 import { isLegacyAiCard, withLegacyRegionHeld } from "./core/legacy-ai-card";
 import { managedNodeIds } from "./core/ai-lock";
 import { aiPatchAsText } from "./core/ai-patch-text";
@@ -764,7 +764,7 @@ export class Repository {
     if (rejectAiCard || rejectAiLock) writeOptions.byAi = true;
     const above = !!(rejectAiCard || rejectAiLock) && (await this.lockedAbove(path));
     let outcome: "written" | "discarded" = "written";
-    await this.app.vault.process(this.file(path), content => {
+    await processRead(this.app.vault, this.file(path), expectedContent, content => {
       const locked = () => above || readAiLocked(frontmatter(content));
       if (
         rejectAiCard || rejectAiLock
@@ -808,7 +808,7 @@ export class Repository {
     const { expectedContent, authorize, rejectAiCard, byAi } = options;
     const above = !!(rejectAiCard || byAi) && (await this.lockedAbove(path));
     let outcome: "written" | "discarded" = "written";
-    await this.app.vault.process(this.file(path), content => {
+    await processRead(this.app.vault, this.file(path), expectedContent, content => {
       const locked = () => above || readAiLocked(frontmatter(content));
       if (
         rejectAiCard

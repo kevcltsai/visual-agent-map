@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { resolveKnowledgeRefs, visibleKnowledgeRefs, type KnowledgeRef, type RefResolution } from "./knowledge-refs";
 import { backgroundResultNotice } from "../../ui/background-run";
 import { t, translateNote, type ContentLanguage } from "../../i18n";
@@ -87,7 +88,7 @@ export class SelectionSynthesisRun {
       return;
     }
     const selection = this.plugin.topicRuns.synthesis.syntheses(this.host.owner()).selection;
-    const task = selection && selection.mapPath === this.path ? selection : null;
+    const task = selection && movedPaths.same(selection.mapPath, this.path) ? selection : null;
     if (task?.state === "running") {
       new Notice(t("ui.ai_running_ai"));
       return;
@@ -208,7 +209,7 @@ export class SelectionSynthesisRun {
         };
         return draftContext;
       },
-      mapChanged: (mapPath, id) => this.path !== mapPath || this.map?.id !== id,
+      mapChanged: (mapPath, id) => !movedPaths.same(this.path, mapPath) || this.map?.id !== id,
       offerDirections: waiting =>
         backgroundResultNotice(t("ui.background_synthesis_directions_ready"), {
           label: t("ui.choose_synthesis_direction"),

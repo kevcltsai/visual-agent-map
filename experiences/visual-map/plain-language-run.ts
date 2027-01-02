@@ -1,3 +1,4 @@
+import { PathMap } from "../../core/moved-paths";
 import { Notice, TFile } from "obsidian";
 import { t } from "../../i18n";
 import type VisualAgentMapPlugin from "../../main";
@@ -188,7 +189,7 @@ export class PlainLanguageRun {
   }
   private get unfinished(): Map<string, string> {
     let cards = UNFINISHED.get(this.plugin);
-    if (!cards) UNFINISHED.set(this.plugin, (cards = new Map<string, string>()));
+    if (!cards) UNFINISHED.set(this.plugin, (cards = new PathMap<string>()));
     return cards;
   }
   private owedKey(id: string, map: MapDocument, tab: PlainTab): string {

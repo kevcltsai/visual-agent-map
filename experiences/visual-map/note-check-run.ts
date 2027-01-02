@@ -1,3 +1,4 @@
+import { PathMap } from "../../core/moved-paths";
 import type { ModelChoice } from "../../ai/model-resolution";
 import { untilAborted } from "../../core/abort";
 import { trustLevel } from "../../core/card-trust";
@@ -163,8 +164,8 @@ const proseOf = (note: Pick<Note, "summary" | "detail">): string => unsourcedHas
 
 /** The checks of the user's cards against the web: they run on the plugin, so closing a map does not stop one. */
 export class NoteChecks {
-  private readonly checks = new Map<string, NoteCheck>();
-  private readonly controllers = new Map<string, AbortController>();
+  private readonly checks = new PathMap<NoteCheck>();
+  private readonly controllers = new PathMap<AbortController>();
   /** The texts a check or its buttons left, by their hash: only those may carry what the check found. */
   private readonly known = new WeakMap<NoteCheck, Set<string>>();
   /** Tells the items of one run from those of another in the same result. */

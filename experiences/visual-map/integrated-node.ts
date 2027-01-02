@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { clearOfTexts } from "../../map-layout-text";
 import { noteLanguageOf, outputStructure, t, type ContentLanguage } from "../../i18n";
 import { Notice } from "obsidian";
@@ -92,7 +93,7 @@ export class IntegratedNode {
       this.plugin.topicRuns.synthesis.syntheses(this.host.owner()).selection !== task ||
       this.closed ||
       task.controller.signal.aborted ||
-      this.path !== task.mapPath ||
+      !movedPaths.same(this.path, task.mapPath) ||
       this.map.id !== task.mapId ||
       task.state !== "applying"
     )

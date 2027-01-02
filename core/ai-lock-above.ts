@@ -1,4 +1,5 @@
 import { App, TFile } from "obsidian";
+import { movedPaths } from "./moved-paths";
 import type { MapDocument } from "../map-model";
 import { readAiLocked } from "../note-values";
 import { cardVault } from "./card-vault";
@@ -25,7 +26,7 @@ export async function cardLockedAbove(
     const byId = new Map(map.nodes.map(node => [node.id, node]));
     const managed = managedNodeIds(map);
     const seen = new Set<string>();
-    let up = byId.get(map.nodes.find(node => node.path === path)?.parentId ?? "");
+    let up = byId.get(map.nodes.find(node => movedPaths.same(node.path, path))?.parentId ?? "");
     for (; up && !seen.has(up.id); up = byId.get(up.parentId ?? "")) {
       seen.add(up.id);
       if (managed.has(up.id)) return true;

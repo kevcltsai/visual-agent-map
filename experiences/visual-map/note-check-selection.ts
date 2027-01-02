@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { MarkdownView, type Plugin, type TFile } from "obsidian";
 import type { CheckPick } from "../../core/note-check-pick";
 import { t } from "../../i18n";
@@ -153,7 +154,7 @@ export class CheckSelection {
   }
   private cardOf(path: string): { view: VisualAgentMapView; id: string } | undefined {
     for (const view of this.plugin.views()) {
-      const node = view.closed ? undefined : view.map?.nodes.find((item: MapNode) => item.path === path);
+      const node = view.closed ? undefined : view.map?.nodes.find((item: MapNode) => movedPaths.same(item.path, path));
       if (node) return { view, id: node.id };
     }
     return undefined;

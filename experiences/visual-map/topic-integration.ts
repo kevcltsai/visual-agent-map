@@ -1,3 +1,4 @@
+import { movedPaths, PathMap } from "../../core/moved-paths";
 import { askForPoints } from "../../core/card-points-reply";
 import { withoutEarlierText } from "../../core/earlier-text";
 import { userWordsOf } from "../../core/user-words-write";
@@ -134,12 +135,12 @@ export class TopicIntegration {
    * The division-of-labour text of the card an integration is about to write, by note path: set just before the run and dropped
    * after it. It is not part of the task options, which are kept for a retry (a brief of one run must not outlive it).
    */
-  private readonly planBriefs = new Map<string, string>();
-  private readonly planUserTexts = new Map<string, string>();
+  private readonly planBriefs = new PathMap<string>();
+  private readonly planUserTexts = new PathMap<string>();
   /** What a planned parent's integration is fenced to while it runs (kept per card like the brief, dropped when it ends). */
-  private readonly integrationScopes = new Map<string, IntegrationScope>();
+  private readonly integrationScopes = new PathMap<IntegrationScope>();
   /** How a running integration's charts are started when the run it belongs to decides that (kept per card like the brief). */
-  private readonly chartSteps = new Map<string, ChartSteps>();
+  private readonly chartSteps = new PathMap<ChartSteps>();
   constructor(private readonly host: TopicIntegrationHost) {}
   private get plugin(): VisualAgentMapPlugin {
     return this.host.plugin();
@@ -358,7 +359,7 @@ export class TopicIntegration {
     let message: string | undefined;
     if (extra.scope) {
       const { map, fullPaths } = extra.scope;
-      if (this.closed || this.path !== map.path || this.map?.id !== map.id)
+      if (this.closed || !movedPaths.same(this.path, map.path) || this.map?.id !== map.id)
         return { outcome: "failed", message: t("ui.research_plan_map_changed") };
       // Re-read now: the children may all have failed, and a card that never had research has nothing to integrate.
       const children = this.host.cards().basisNodes(node.id);
@@ -370,7 +371,7 @@ export class TopicIntegration {
         !notes.some((note, index) => childContribution(note, fullPaths.has(children[index].path)) !== "none")
       )
         return { outcome: "failed", message: t("ui.research_plan_no_child_content") };
-      if (this.closed || this.path !== map.path || this.map?.id !== map.id)
+      if (this.closed || !movedPaths.same(this.path, map.path) || this.map?.id !== map.id)
         return { outcome: "failed", message: t("ui.research_plan_map_changed") };
       this.integrationScopes.set(node.path, extra.scope);
     }
@@ -455,7 +456,7 @@ export class TopicIntegration {
       .sort()
       .join("|");
     const scope = this.integrationScopes.get(node.path);
-    if (scope && (this.path !== scope.map.path || map.id !== scope.map.id)) {
+    if (scope && (!movedPaths.same(this.path, scope.map.path) || map.id !== scope.map.id)) {
       failed?.(t("ui.research_plan_map_changed"));
       return;
     }
@@ -563,7 +564,7 @@ export class TopicIntegration {
           viewChanged: () =>
             options?.signal?.aborted === true ||
             this.closed ||
-            this.path !== mapPath ||
+            !movedPaths.same(this.path, mapPath) ||
             this.map?.id !== mapId ||
             childIds() !== startIds,
           sourcesChanged: async () => documentsSnapshot((await readSources()).documents) !== sourceSnapshot

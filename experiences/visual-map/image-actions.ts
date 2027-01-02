@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import type VisualAgentMapPlugin from "../../main";
 import { t } from "../../i18n";
 import { uniqueDefaultName } from "../../core/default-names";
@@ -102,7 +103,7 @@ export class ImageActions {
     if (plan.kind === "create") {
       const image = findAnnotatedImage(map.canvasItems ?? [], imageId);
       const model = this.host.plugin().currentModelChoice().model;
-      if (!image || !this.map || this.path !== mapPath || this.map.id !== mapId) return;
+      if (!image || !this.map || !movedPaths.same(this.path, mapPath) || this.map.id !== mapId) return;
       const title =
         sanitizeGeneratedTitle(imageRootTitle(image.note, map.title)).trim() ||
         uniqueDefaultName(
@@ -160,7 +161,8 @@ export class ImageActions {
       this.host.focusInlineName();
     }
     // An existing parent became the root: its parts were laid out again and may stand outside the view.
-    if (plan.kind === "adopt" && this.map?.id === mapId && this.path === mapPath) this.showImageRing(imageId);
+    if (plan.kind === "adopt" && this.map?.id === mapId && movedPaths.same(this.path, mapPath))
+      this.showImageRing(imageId);
   }
   /** Brings a picture, its root bar and its parts into view, with the same framing a reply's ring gets (`fitCards`); the view stays where it is when all of them are already visible. */
   private showImageRing(imageId: string): void {

@@ -1,3 +1,4 @@
+import { presentPath } from "../../core/moved-paths";
 import { clearHistoryElsewhere } from "./session/history-shelf";
 import { MERGE_DONE_NOTICE_MS } from "./merge-flow";
 import { backgroundResultNotice, lateUndoNotice, type BackgroundAction } from "../../ui/background-run";
@@ -286,7 +287,7 @@ export class NoteWriteRecord {
     const vault = this.vault();
     return {
       readRaw: async path => {
-        const file = vault.getAbstractFileByPath(path);
+        const file = vault.getAbstractFileByPath(presentPath(vault, path));
         if (!(file instanceof TFile)) throw new Error(path);
         return vault.read(file);
       },

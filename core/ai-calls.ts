@@ -1,3 +1,4 @@
+import { PathMap } from "./moved-paths";
 import { randomUUID } from "node:crypto";
 import type { AiExchangeLog, AiMilestones } from "../ai-exchange-log";
 import { t } from "../i18n";
@@ -122,7 +123,7 @@ export class AiCalls {
   readonly activeTasks: Map<string, AbortController>;
 
   constructor(private readonly options: AiCallsOptions) {
-    this.activeTasks = options.activeTasks ?? new Map<string, AbortController>();
+    this.activeTasks = options.activeTasks ?? new PathMap<AbortController>();
   }
 
   /** True when no AI work of the plugin is running. */

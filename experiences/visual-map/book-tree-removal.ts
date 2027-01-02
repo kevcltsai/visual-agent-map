@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { bookScopeNodes, bookScopeRoot } from "../../core/book-tree";
 import { closeBook } from "../../core/book-pipeline/books";
 import { readBookPipeline } from "../../core/book-pipeline/model";
@@ -55,7 +56,7 @@ export function bookTreeRemoval(
 export async function removeBookTree(host: BookTreeRemovalHost, mapPath: string, runId: string): Promise<boolean> {
   const session = host.session();
   const open = session.map;
-  if (!open || session.path !== mapPath || !bookTreeRemoval(open)) return false;
+  if (!open || !movedPaths.same(session.path, mapPath) || !bookTreeRemoval(open)) return false;
   const repo = host.plugin().repo;
   const parkFolder = repo.topicFolder(mapPath, "Unassigned");
   // The cards as saved now: the notes to park are named before the map edit runs.

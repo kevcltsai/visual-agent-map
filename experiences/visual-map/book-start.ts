@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import type { ChatTurns } from "./chat-turns";
 import { bookIdOfTree, openBook } from "../../core/book-pipeline/books";
 import { bookRootOf, bookTreeRoots, bookScopeNodes, bookTreeNodes, planBookTree } from "../../core/book-tree";
@@ -271,7 +272,7 @@ export class BookStart {
           this.app,
           sourceTreeRows(this.map!, trees, id => this.notes.get(id)?.title ?? ""),
           rootId => {
-            if (!this.closed && this.path === path)
+            if (!this.closed && movedPaths.same(this.path, path))
               void this.startBookPipelineFromUi({ ...options, ...onPick(rootId) });
           }
         )

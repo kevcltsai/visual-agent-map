@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { plainNotice } from "../../ai/plain-error";
 import type { TopicRunHandle, TopicRunKind, TopicRunPorts } from "./topic-run-ports";
 import { TopicSyntheses, type SelectionSynthesisTask } from "./topic-synthesis";
@@ -129,7 +130,8 @@ export class SelectionSynthesis {
     const { sources, options, direction, failed, accepted, observer, errorSink } = input;
     const state = this.host.syntheses(owner);
     this.host.watchSelection(owner, input.changed);
-    const existing = state.selection && state.selection.mapPath === input.mapPath ? state.selection : null;
+    const existing =
+      state.selection && movedPaths.same(state.selection.mapPath, input.mapPath) ? state.selection : null;
     const step = direction === null ? "directions" : "draft";
     if (existing?.state === "running" || state.selectionStarting) {
       failed(t("ui.ai_running_ai"));

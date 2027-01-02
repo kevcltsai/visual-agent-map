@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import type { KeptOfUser } from "../../core/user-words-write";
 import { type SummaryItem } from "./canvas-items";
 import { type CrossMapPaste } from "./cross-map-paste";
@@ -260,7 +261,7 @@ export class MapWrite {
     const map = await repo.readMap(path);
     change(map);
     await repo.saveMap(path, map, { preserveViewport: true });
-    if (path === this.path) this.adoptSavedMap(map);
+    if (movedPaths.same(path, this.path)) this.adoptSavedMap(map);
   }
   private late: { map: MapDocument; start: MapDocument; now: MapDocument; done: boolean } | null = null;
   /**
@@ -313,7 +314,7 @@ export class MapWrite {
       movePlaces(map, from, to);
       this.moveBatchPlaces(was, map);
       await repo.saveMap(mapPath, map, { preserveViewport: true });
-      if (mapPath === this.path) this.adoptSavedMap(map);
+      if (movedPaths.same(mapPath, this.path)) this.adoptSavedMap(map);
     };
     for (const move of instead) this.history.unfollow(move.step);
     const step = {
@@ -424,7 +425,8 @@ export class MapWrite {
           after = clone(map);
         })
         .commit({ deferRebuild: true, authorize });
-      if (authorize && (this.closed || this.path !== mapPath || this.map?.id !== opened.id)) return { before, after };
+      if (authorize && (this.closed || !movedPaths.same(this.path, mapPath) || this.map?.id !== opened.id))
+        return { before, after };
       this.history.push(entry);
       if (left.length) this.host.crossMapPaste().sayLeft(left);
       // Commit is asynchronous: the user may have panned meanwhile, so only a viewport the change itself set is applied.
@@ -463,11 +465,11 @@ export class MapWrite {
       refreshNotes: (paths, scoped) => this.plugin.rebuildDerivedData(paths, scoped),
       guardPath: path => this.session.assertWritable(path),
       onApplied: (mapPath, map) => {
-        if (mapPath === this.path) this.adoptSavedMap(map);
+        if (movedPaths.same(mapPath, this.path)) this.adoptSavedMap(map);
       },
-      keptViewport: mapPath => (mapPath === this.path ? this.keptViewport : null),
+      keptViewport: mapPath => (movedPaths.same(mapPath, this.path) ? this.keptViewport : null),
       checkConflict: async mapPath => {
-        if (mapPath !== this.path) return;
+        if (!movedPaths.same(mapPath, this.path)) return;
         if (await this.resolveMapConflict()) await this.persist();
       }
     });
@@ -652,7 +654,7 @@ export class MapWrite {
         repo: plugin.repo,
         mapPath,
         adopt: saved => {
-          if (mapPath === this.path) this.adoptSavedMap(saved);
+          if (movedPaths.same(mapPath, this.path)) this.adoptSavedMap(saved);
         },
         busy: path =>
           topicRuns.isRunning(path) ||

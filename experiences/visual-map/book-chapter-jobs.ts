@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import type { App } from "obsidian";
 import type { Repository } from "../../repository";
 import {
@@ -156,7 +157,7 @@ export class BookChapterJobs {
   /** The chapter's map and card: the map it was last seen in when that still has it, else the first map that does. */
   private async findChapter(path: string): Promise<{ mapPath: string; nodeId: string }> {
     const idIn = (map: MapDocument): string | undefined => {
-      const node = map.nodes.find(item => item.path === path);
+      const node = map.nodes.find(item => movedPaths.same(item.path, path));
       const read = readBookPipeline(map);
       return node && read.kind === "usable" && effectiveOrder(read.data).includes(node.id) ? node.id : undefined;
     };

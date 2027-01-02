@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { type App, TFile } from "obsidian";
 import { abortableSleep } from "../../core/abort";
 import type { CoverCandidate, CoverCard, CoverPlaced } from "../../core/cover-hunt";
@@ -138,7 +139,8 @@ export class ChatCoverWrites {
   }
   private nodeOf(step: CoverStep, id: string): MapNode | null {
     const { session } = this.host;
-    if (this.host.closed() || session.path !== step.mapPath || session.map?.id !== step.mapId) return null;
+    if (this.host.closed() || !movedPaths.same(session.path, step.mapPath) || session.map?.id !== step.mapId)
+      return null;
     return session.map?.nodes.find(node => node.id === id) ?? null;
   }
   private async write(

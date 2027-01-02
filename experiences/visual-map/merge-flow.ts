@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { sayCited } from "./cited-notice";
 import { webBasisOf } from "../../core/card-trust";
 import type { DetailTemplate } from "../../ai/detail-templates";
@@ -284,11 +285,13 @@ export class MergeFlow {
       return (
         !this.closed &&
         !!this.map &&
-        this.path === snapshot.path &&
+        movedPaths.same(this.path, snapshot.path) &&
         this.map.id === snapshot.mapId &&
         check.ok &&
         check.targetId === (snapshot.targetId ?? null) &&
-        check.sources.every(node => snapshot.sources.find(source => source.id === node.id)?.path === node.path)
+        check.sources.every(node =>
+          movedPaths.same(snapshot.sources.find(source => source.id === node.id)?.path, node.path)
+        )
       );
     };
     const fresh = await this.host.freshNotes();
@@ -492,7 +495,7 @@ export class MergeFlow {
   }
   /** Retry of a failed merge: the user's press only; it starts the merge again through the usage notice, as the dialog does. */
   retryFailedMerge(task: MergeTask, back: Element | null | undefined): void {
-    if (this.closed || this.mergeDrafts.failedDraft !== task || this.path !== task.mapPath) {
+    if (this.closed || this.mergeDrafts.failedDraft !== task || !movedPaths.same(this.path, task.mapPath)) {
       new Notice(t("ui.merge_draft_gone"));
       return;
     }
@@ -648,7 +651,7 @@ export class MergeFlow {
     const stale = (): never => {
       throw new Error(t("ui.merge_draft_stale"));
     };
-    if (this.closed || !this.map || this.path !== snapshot.path || this.map.id !== snapshot.mapId) {
+    if (this.closed || !this.map || !movedPaths.same(this.path, snapshot.path) || this.map.id !== snapshot.mapId) {
       if (content) stale();
       return;
     }
@@ -665,7 +668,9 @@ export class MergeFlow {
     }
     if (
       (snapshot.targetId ?? null) !== check.targetId ||
-      check.sources.some(node => snapshot.sources.find(source => source.id === node.id)?.path !== node.path)
+      check.sources.some(
+        node => !movedPaths.same(snapshot.sources.find(source => source.id === node.id)?.path, node.path)
+      )
     ) {
       if (content) stale();
       new Notice(t("ui.merge_missing_note"));

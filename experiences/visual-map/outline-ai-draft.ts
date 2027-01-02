@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { RunClock } from "./cards-progress";
 import { showRunTime } from "./run-line";
 import { backgroundResultNotice, renderBackgroundStatus } from "../../ui/background-run";
@@ -186,7 +187,7 @@ export class OutlineAiDraft {
   /** Says that the outline is ready. The message names its map and goes when another tab comes to the front; the status bar of the map keeps the outline. */
   private announce(task: OutlineDraftTask): void {
     const { workspace } = this.host.plugin.app,
-      leaf = this.host.plugin.views().find(view => view.path === task.mapPath)?.leaf;
+      leaf = this.host.plugin.views().find(view => movedPaths.same(view.path, task.mapPath))?.leaf;
     task.notice = backgroundResultNotice(t("ui.outline_ai_ready_0", this.host.session.map?.title ?? ""), {
       label: t("ui.background_review"),
       open: () => {
@@ -202,7 +203,12 @@ export class OutlineAiDraft {
   }
   /** Reopens the import window from a finished, failed or stopped AI outline; the waiting task is consumed. */
   private reopenOutlineDraft(task: OutlineDraftTask): void {
-    if (this.task !== task || task.mapPath !== this.host.session.path || task.state === "running" || this.host.closed())
+    if (
+      this.task !== task ||
+      !movedPaths.same(task.mapPath, this.host.session.path) ||
+      task.state === "running" ||
+      this.host.closed()
+    )
       return;
     this.task = null;
     task.notice?.hide();
@@ -282,7 +288,7 @@ export class OutlineAiDraft {
   /** The status bar of the AI outline generation on the open map. */
   renderBar(parent: HTMLElement): void {
     const draft = this.task;
-    if (!draft || draft.mapPath !== this.host.session.path) return;
+    if (!draft || !movedPaths.same(draft.mapPath, this.host.session.path)) return;
     const running = draft.state === "running";
     const bar = renderBackgroundStatus(parent, {
       title: t("ui.outline_ai_generate"),
@@ -295,7 +301,8 @@ export class OutlineAiDraft {
       ...(running
         ? {
             onStop: () => {
-              if (this.host.closed() || this.task !== draft || draft.mapPath !== this.host.session.path) return;
+              if (this.host.closed() || this.task !== draft || !movedPaths.same(draft.mapPath, this.host.session.path))
+                return;
               if (draft.state !== "running") return;
               draft.state = "stopped";
               draft.controller.abort();
@@ -304,7 +311,8 @@ export class OutlineAiDraft {
           }
         : { review: { label: t("ui.background_review"), open: () => this.reopenOutlineDraft(draft) } }),
       onDismiss: () => {
-        if (this.host.closed() || this.task !== draft || draft.mapPath !== this.host.session.path) return;
+        if (this.host.closed() || this.task !== draft || !movedPaths.same(draft.mapPath, this.host.session.path))
+          return;
         this.task = null;
         draft.notice?.hide();
         this.host.render();

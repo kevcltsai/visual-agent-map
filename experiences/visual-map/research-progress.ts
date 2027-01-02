@@ -1,4 +1,5 @@
 // Plugin-level progress store for in-flight research, keyed by note path. No DOM; views subscribe and re-read via get().
+import { PathMap } from "../../core/moved-paths";
 import type { ResearchSource } from "../../ai/research-observer";
 import { webUrlKey } from "../../core/web-sources";
 import { checksAfterWriting, type TaskContext } from "../../ai/types";
@@ -104,14 +105,14 @@ const realClock: ResearchProgressClock = {
 };
 
 export class ResearchProgressStore {
-  private entries = new Map<string, ResearchProgress>();
+  private entries = new PathMap<ResearchProgress>();
   private listeners = new Set<(path: string) => void>();
-  private lastNotified = new Map<string, number>();
-  private pending = new Map<string, { handle: unknown }>();
+  private lastNotified = new PathMap<number>();
+  private pending = new PathMap<{ handle: unknown }>();
   /** The pages behind each entry's `pages`. */
   private opened = new WeakMap<ResearchProgress, Set<string>>();
   /** Each path's latest research: its plan and when it began. Its proofread and picture entries (which begin anew) count on with both, the steps and the seconds. */
-  private plans = new Map<string, { list: readonly ResearchStep[]; startedAt: number }>();
+  private plans = new PathMap<{ list: readonly ResearchStep[]; startedAt: number }>();
   constructor(private clock: ResearchProgressClock = realClock) {}
 
   /** `steps`: a research's plan (it starts a new count), or the step a later entry of the same research is on. */

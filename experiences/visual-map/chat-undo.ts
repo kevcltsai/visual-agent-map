@@ -14,6 +14,7 @@ import type { MapSession } from "./session/map-session";
 import type { ChatTurnState } from "./chat-turn-state";
 import type { ChatPicture } from "./chat-picture";
 import type { ChatRequest } from "./chat-request";
+import { movedPaths } from "../../core/moved-paths";
 import { cardVault } from "../../core/card-vault";
 
 /**
@@ -258,10 +259,10 @@ export class ChatUndo {
     if (ownsReply) this.chatTurn.chatReplyStep = undefined;
     if (wrote) {
       try {
-        if (!this.closed && this.path === anchorPath) {
+        if (!this.closed && movedPaths.same(this.path, anchorPath)) {
           const step = await this.pushChatReplyEntry(
             entries,
-            anchorPath,
+            this.path,
             run.notes ?? new Set(),
             run.files ?? new Set(),
             run.parked ?? new Set(),

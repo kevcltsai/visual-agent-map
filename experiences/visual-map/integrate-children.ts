@@ -1,3 +1,4 @@
+import { PathSet } from "../../core/moved-paths";
 import { withoutEarlierText } from "../../core/earlier-text";
 import { summaryOfReply } from "../../core/card-points-reply";
 import { summaryLead } from "../../core/deep-summary";
@@ -107,7 +108,7 @@ const writeMode = (wanted: UpdateMode, note: Note, hooks: WritebackHooks): Write
 /** Rewrites a topic from its subtopics and writes the draft the reader accepts. */
 export class IntegrateChildren {
   /** The runs whose answer would wait as a draft: words the user changes on the card do not end them. */
-  private readonly drafting = new Set<string>();
+  private readonly drafting = new PathSet();
   constructor(private readonly host: IntegrateChildrenHost) {}
 
   keepsAnswer(path: string): boolean {

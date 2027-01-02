@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import type { App } from "obsidian";
 import type { Repository } from "../../repository";
 import { BookPipelineRuns, type PipelineCard } from "./book-pipeline-run";
@@ -64,7 +65,7 @@ export class BookCleanup {
       const holders = (await this.host.readableMaps()).filter(({ map }) => map.nodes.some(node => node.path === path));
       const live = holders.find(({ map }) => {
         const read = readBookPipeline(map);
-        const node = map.nodes.find(item => item.path === path);
+        const node = map.nodes.find(item => movedPaths.same(item.path, path));
         return read.kind === "usable" && !!node && effectiveOrder(read.data).includes(node.id);
       });
       mapPath = (live ?? holders[0])?.file.path;

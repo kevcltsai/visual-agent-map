@@ -3,6 +3,7 @@
  * picture". One job per map, exclusive with a drive; each backs the note up first, spends through the map's budget, re-checks after the
  * model calls and writes once through the note port. Same rules as the run: after dispose nothing is written.
  */
+import { PathMap } from "../../core/moved-paths";
 import { bookKindOf } from "../../core/book-pipeline/book-kind";
 import { keepRunModels } from "../../core/book-pipeline/run-models";
 import { isBudgetExhausted } from "../../core/admission";
@@ -104,7 +105,7 @@ export type RefindResult =
     };
 
 export class BookNoteJobs {
-  private readonly notesJobs = new Map<string, AbortController>();
+  private readonly notesJobs = new PathMap<AbortController>();
   private disposed = false;
 
   constructor(

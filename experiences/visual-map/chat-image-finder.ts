@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import type { ChatView } from "./chat-view";
 import type { ModelChoice } from "../../ai/model-resolution";
 import type { ReasoningLevel } from "../../ai/types";
@@ -437,7 +438,7 @@ export class ChatImageFinder {
         !here.closed &&
         !controller.signal.aborted &&
         here.chat === chat &&
-        here.path === block.mapPath &&
+        movedPaths.same(here.path, block.mapPath) &&
         here.mapId === block.mapId
       );
     };
@@ -581,7 +582,7 @@ export class ChatImageFinder {
       this.generation === generation &&
       !here.closed &&
       here.chat === chat &&
-      here.path === anchor.path &&
+      movedPaths.same(here.path, anchor.path) &&
       here.mapId === anchor.id
     );
   }
@@ -631,7 +632,7 @@ export class ChatImageFinder {
     const ports = this.ports;
     const sameMap = (): boolean => {
       const here = ports.where();
-      return here.path === block.mapPath && here.mapId === block.mapId;
+      return movedPaths.same(here.path, block.mapPath) && here.mapId === block.mapId;
     };
     /** Still the place the search was started for: written only then. */
     const current = (): boolean =>

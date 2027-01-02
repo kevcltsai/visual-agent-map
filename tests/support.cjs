@@ -32,12 +32,25 @@ const sharedStores = code => (process.env.VAM_TEST_OWN_DATA ? code.replace(/^(\s
 /** Pictures that can be tried out are off in this version (core/live-figure-files.ts); their own tests run them switched on. */
 let figuresOn = false;
 const withFigures = async run => { figuresOn = true; try { return await run(); } finally { figuresOn = false; } };
+/** A rename is followed by the program it happens in (core/moved-paths.ts); inside `withMoves` the repository and the view, two programs here, share what moved. */
+let movesShared = false;
+const withMoves = async run => { movesShared = true; delete process.vamMovedPaths; try { return await run(); } finally { movesShared = false; delete process.vamMovedPaths; } };
+const sharedMoves = code => (movesShared ? code.replace(/\b(movedPaths) = new MovedPaths\(\);/, '$1 = process.vamMovedPaths ??= new MovedPaths();') : code);
+/** The folder of the view's map gets another name from outside, as the plugin answers it (main.ts): the view follows at once, the paths of the cards in the next write. */
+async function renameMapFolder({ app, repo, view, mutate }, to) {
+  const from = view.path.replace(/\/Map\.md$/, '');
+  const pairs = app.vault.getMarkdownFiles().map(file => file.path).filter(at => at.startsWith(`${from}/`)).map(at => [at, to + at.slice(from.length)]);
+  await app.vault.rename(app.vault.getAbstractFileByPath(from), to); process.vamMovedPaths?.moved(from, to);
+  view.mapSync.relocate(new Map([[`${from}/Map.md`, `${to}/Map.md`]]));
+  const moved = new Map(pairs);
+  return mutate(async () => { await repo.updateMap(`${to}/Map.md`, map => { for (const node of map.nodes) node.path = moved.get(node.path) ?? node.path; }); view.mapSync.renamed(pairs, true); });
+}
 const switched = code => (figuresOn ? code.replace(/\b(LIVE_FIGURES) = false;/, '$1 = true;') : code);
 function load(entry, overrides = {}, windowValues = {}, buildOptions = {}) {
   if (overrides.obsidian && !overrides.obsidian.Component) overrides = { ...overrides, obsidian: { ...overrides.obsidian, Component: class {} } };
   if (overrides.obsidian && !overrides.obsidian.addIcon) overrides = { ...overrides, obsidian: { ...overrides.obsidian, addIcon() {} } };
   if (overrides.obsidian && !overrides.obsidian.MarkdownRenderChild) overrides = { ...overrides, obsidian: { ...overrides.obsidian, MarkdownRenderChild: class {} } };
-  const code = switched(sharedStores(buildSync({ entryPoints: [path.join(root, entry)], external: ['obsidian', 'node:*'], ...buildOptions }).outputFiles[0].text));
+  const code = sharedMoves(switched(sharedStores(buildSync({ entryPoints: [path.join(root, entry)], external: ['obsidian', 'node:*'], ...buildOptions }).outputFiles[0].text)));
   const module = { exports: {} };
   vm.runInNewContext(code, { get activeWindow() { return windowValues.activeWindow; }, get activeDocument() { return windowValues.activeDocument ?? windowValues.document; }, module, exports: module.exports, require: name => overrides[name] || require(name), console, TextDecoder, TextEncoder, btoa, Blob, URL, Event, crypto: require('node:crypto').webcrypto, performance: require('node:perf_hooks').performance, process, AbortController, navigator: windowValues.navigator, CSS: windowValues.CSS, Node: windowValues.Node, document: windowValues.document, createSvg: windowValues.createSvg, createEl: windowValues.createEl, createDiv: windowValues.createDiv, createSpan: windowValues.createSpan, Option: class { constructor(text, value) { this.tag = 'option'; this.text = text; this.value = value; this.cls = ''; this.children = []; this.attrs = {}; } }, HTMLInputElement: class {}, HTMLTextAreaElement: class {}, HTMLSelectElement: class {}, window: { setTimeout: patient, clearTimeout, ...windowValues } });
   // The view reaches the running set, stop registry and pending suggestions only through plugin.topicRuns (04c): a plugin double gets a TopicRuns over its own fields.
@@ -152,7 +165,9 @@ function researchSeam(view) {
 }
 function withExpansionCoordinator(plugin) {
   const { ShallowExpansionCoordinator } = load('experiences/visual-map/expansion-batch.ts');
-  plugin.activeTasks ??= new Map(); plugin.expansionBatches = new Map(); plugin.quickExpandPending ??= new Set();
+  // As in the real plugin (main.ts): these are found under the path the map had and the one it has now.
+  if (movesShared) { const { PathMap, PathSet } = load('core/moved-paths.ts'); plugin.expansionBatches = new PathMap(); plugin.quickExpandPending = new PathSet(); plugin.running = new PathSet(); }
+  plugin.activeTasks ??= new Map(); if (!movesShared) plugin.expansionBatches = new Map(); plugin.quickExpandPending ??= new Set();
   // Background chart jobs belong to the real plugin; the view-level doubles only need the calls to exist.
   plugin.abortChartJobs ??= () => {}; plugin.addChartsAfterWrite ??= () => {};
   plugin.expansionCoordinator = new ShallowExpansionCoordinator(plugin.activeTasks, plugin.expansionBatches);
@@ -189,8 +204,9 @@ const obsidian = { Platform: { isMacOS: false }, setIcon: (parent, name) => { pa
 };
 // Preserve shared module identity without evaluating unused product modules for basic helpers.
 let repository;
-const repositoryModule = () => (repository = loadCached('repository.ts', repository, { obsidian }));
+const repositoryModule = () => movesShared ? load('repository.ts', { obsidian }) : (repository = loadCached('repository.ts', repository, { obsidian }));
 function fixture(language = 'zh-TW', options = {}) {
+  if (movesShared) delete process.vamMovedPaths; // another vault: nothing moved in it yet
   const { Repository, DEFAULT_SETTINGS } = repositoryModule();
   const files = new Map(), contents = new Map(), trashed = [], mapWords = guardMapWords(contents);
   const attach = item => { const folderPath = item.path.split('/').slice(0, -1).join('/'); item.parent = files.get(folderPath) || null; // Obsidian's vault tree hides dot-files and dot-folders; the adapter (disk) listing below still reports them.
@@ -292,4 +308,4 @@ async function createIntegratedNode(view, title, sources, goal, options, flow) {
   );
   if (failure !== undefined) throw failure;
 }
-module.exports = { withFigures, createIntegratedNode, loadHidden, startResearch, runCard, researchSeam, attachTopicRuns, i18nSource, languageIds, test, integrationTest, root, load, get core() { return core = loadCached('map-model.ts', core); }, get layout() { return layout = loadCached('map-layout.ts', layout); }, get logging() { return logging = loadCached('log-manager.ts', logging); }, node, map, plain, tree, withExpansionCoordinator, TFolder, TFile, obsidian, get Repository() { return repositoryModule().Repository; }, get DEFAULT_SETTINGS() { return repositoryModule().DEFAULT_SETTINGS; }, get normalizeReasoningLevel() { return repositoryModule().normalizeReasoningLevel; }, fixture, topicNote, oldManualModel, deferred, until };
+module.exports = { withFigures, withMoves, renameMapFolder, createIntegratedNode, loadHidden, startResearch, runCard, researchSeam, attachTopicRuns, i18nSource, languageIds, test, integrationTest, root, load, get core() { return core = loadCached('map-model.ts', core); }, get layout() { return layout = loadCached('map-layout.ts', layout); }, get logging() { return logging = loadCached('log-manager.ts', logging); }, node, map, plain, tree, withExpansionCoordinator, TFolder, TFile, obsidian, get Repository() { return repositoryModule().Repository; }, get DEFAULT_SETTINGS() { return repositoryModule().DEFAULT_SETTINGS; }, get normalizeReasoningLevel() { return repositoryModule().normalizeReasoningLevel; }, fixture, topicNote, oldManualModel, deferred, until };

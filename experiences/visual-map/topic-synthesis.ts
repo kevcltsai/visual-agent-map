@@ -1,3 +1,4 @@
+import { PathMap } from "../../core/moved-paths";
 import type { Suggestion } from "../../ai/types";
 import type { ModelChoice } from "../../ai/model-resolution";
 import type { MapNode } from "../../map-model";
@@ -59,7 +60,7 @@ export class TopicSyntheses {
   syntheses(owner: object): SynthesisState {
     let state = this.synthesisStates.get(owner);
     if (!state) {
-      state = { selection: null, selectionStarting: false, topics: new Map() };
+      state = { selection: null, selectionStarting: false, topics: new PathMap() };
       this.synthesisStates.set(owner, state);
     }
     return state;

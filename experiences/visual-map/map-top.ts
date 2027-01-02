@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { setIcon } from "obsidian";
 import { sanitizeGeneratedTitle } from "../../core/title-safety";
 import { t } from "../../i18n";
@@ -73,14 +74,18 @@ export function synthesisLine(top: HTMLElement, at: SynthesisLineParts): void {
   const { view, path, plugin, parts, runs, dialog, clock, record, selection } = at;
   const startingSelection = runs.startingTasks.get(dialog.selectionTaskKey());
   const selectionTask = plugin.topicRuns.synthesis.syntheses(view).selection;
-  if (startingSelection && !(selectionTask?.mapPath === path && selectionTask.state === "running")) {
+  if (startingSelection && !(movedPaths.same(selectionTask?.mapPath, path) && selectionTask?.state === "running")) {
     // The dialog hid itself and the run has not produced its task yet: the bar still shows it and offers Stop.
     const state = top.createDiv("vam-integration-progress");
     state.setAttr("aria-live", "polite");
     state.createSpan({ text: t("ui.integration_running") });
     parts.button(state, t("ui.stop_research"), () => runs.startingTasks.get(dialog.selectionTaskKey())?.abort());
   }
-  if (selectionTask && selectionTask.mapPath === path && !(startingSelection && selectionTask.state !== "running")) {
+  if (
+    selectionTask &&
+    movedPaths.same(selectionTask.mapPath, path) &&
+    !(startingSelection && selectionTask.state !== "running")
+  ) {
     const task = selectionTask,
       state = top.createDiv("vam-integration-progress");
     state.setAttr("aria-live", "polite");

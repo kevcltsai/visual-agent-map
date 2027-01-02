@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { type ReferenceGroup } from "../../ai/reference-materials";
 import { cardDepth } from "../../core/card-depth";
 import { researchBatchCalls } from "../../core/research-calls";
@@ -224,7 +225,8 @@ export class ResearchStatus {
   /** The 快速研究 every one of these cards failed in last; the button on one card names none. */
   private quickBatchOf(nodes: readonly MapNode[]): string | undefined {
     const found = [...this.plugin.expansionBatches].filter(
-      ([key, batch]) => nodes.every(node => batch.failedPaths.includes(node.path)) && this.wasQuickBatch(key, nodes)
+      ([key, batch]) =>
+        nodes.every(node => movedPaths.includes(batch.failedPaths, node.path)) && this.wasQuickBatch(key, nodes)
     );
     return found.at(-1)?.[0];
   }

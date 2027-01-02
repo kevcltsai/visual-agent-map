@@ -7,6 +7,7 @@ import { sameApartFromStamps } from "./cross-map-history";
 import type { NewNoteInitial, NoteWriteGuard, Repository, TopicState } from "../../repository";
 import type { ModelSource } from "../../core/repository-note-types";
 import type { TFile } from "obsidian";
+import { presentPath } from "../../core/moved-paths";
 import { findWikilinks, linkPathOf } from "../../core/link-rewrite";
 import {
   attachmentPath,
@@ -228,7 +229,7 @@ interface Journal {
   /** Files this step stored (created or reused); the created ones are trashed last when the step fails. */
   attachments?: AttachmentRecord[];
   /** Card notes this step made (`createNote`), with the text they were made with; trashed last when the step fails. */
-  cards?: Array<{ path: string; file: TFile; text: string }>;
+  cards?: Array<{ file: TFile; text: string }>;
   /** The maps this step edits: a made note one of them lists stays. */
   mapPaths?: string[];
 }
@@ -325,6 +326,11 @@ interface NoteStep {
   restore: string;
   apply: (repo: Repository) => Promise<void>;
 }
+/** `path` in the folder it names, wherever that folder is now: its map can be renamed while a step (or its undo) is under way. */
+const live = (repo: Pick<Repository, "app">, path: string): string => {
+  const cut = path.lastIndexOf("/");
+  return cut < 0 ? path : presentPath(repo.app.vault, path.slice(0, cut)) + path.slice(cut);
+};
 const readText = (repo: Pick<Repository, "app" | "file">, path: string): Promise<string> =>
   repo.app.vault.read(repo.file(path));
 const writeText = async (repo: Pick<Repository, "app" | "file">, path: string, text: string): Promise<void> => {
@@ -492,7 +498,7 @@ class NoteWriteJournal {
     for (const entry of [...this.entries.values()].reverse()) {
       if (!entry.changed) continue;
       try {
-        if (this.repo.app.vault.getAbstractFileByPath(entry.path) !== entry.file) throw noteConflict();
+        if (this.repo.app.vault.getAbstractFileByPath(live(this.repo, entry.path)) !== entry.file) throw noteConflict();
         await this.scoped.app.vault.process(entry.file, current => {
           if (sameText(current, entry.before)) return current;
           if (entry.conflict || !this.stands(entry, current)) throw noteConflict();
@@ -549,7 +555,7 @@ export function begin(deps: TransactionDeps): Transaction {
     return found.path;
   };
   let committed = false;
-  const exists = (path: string): boolean => !!repo.app.vault.getAbstractFileByPath(path);
+  const exists = (path: string): boolean => !!repo.app.vault.getAbstractFileByPath(live(repo, path));
   const requireMapSnapshot = (current: MapDocument, expected: MapDocument): void => {
     if (written(current) !== written(expected)) throw tagged(new Error(t("error.map_transaction_stale")), "stale");
   };
@@ -581,7 +587,7 @@ export function begin(deps: TransactionDeps): Transaction {
           const entry = { ...step, moved: false, lifecycleSet: false };
           journal.files.push(entry);
           try {
-            await s.moveExact(step.from, step.to);
+            await s.moveExact(step.from, live(repo, step.to));
           } catch (problem) {
             // The move relocates first and rewrites links after; a throw in between leaves the file at `to` (known empty before).
             if (!exists(step.from) && exists(step.to)) entry.moved = true;
@@ -613,13 +619,15 @@ export function begin(deps: TransactionDeps): Transaction {
   }
 
   /** A note this step made is its own to take back only while nothing else has come to use it. */
-  async function trashable(item: { path: string; file: TFile; text: string }, mapPaths: string[]): Promise<boolean> {
-    if (repo.app.vault.getAbstractFileByPath(item.path) !== item.file) return false;
-    if (!stillSays(repo, item.path, await repo.app.vault.read(item.file), item.text) || isLinked(repo.app, item.path))
+  async function trashable(item: { file: TFile; text: string }, mapPaths: string[]): Promise<boolean> {
+    // By the file, not by the path it was made at: its folder may have another name since.
+    const { file } = item;
+    if (repo.app.vault.getAbstractFileByPath(file.path) !== file) return false;
+    if (!stillSays(repo, file.path, await repo.app.vault.read(file), item.text) || isLinked(repo.app, file.path))
       return false;
     for (const mapPath of mapPaths) {
       try {
-        if ((await repo.readMap(mapPath)).nodes.some(node => node.path === item.path)) return false;
+        if ((await repo.readMap(mapPath)).nodes.some(node => node.path === file.path)) return false;
       } catch {
         return false;
       }
@@ -631,7 +639,7 @@ export function begin(deps: TransactionDeps): Transaction {
   function touchedNotes(journal: Journal): TouchedNotes {
     const maps = journal.maps.flatMap(item => [...item.restore.nodes, ...item.after.nodes].map(node => node.path));
     const files = journal.files.flatMap(step => [step.from, step.to]);
-    const made = (journal.cards ?? []).map(card => card.path);
+    const made = (journal.cards ?? []).map(card => card.file.path);
     return {
       roots: [...new Set(journal.maps.map(item => repo.topicRoot(item.mapPath)))],
       paths: [...new Set([...maps, ...files, ...made])]
@@ -672,7 +680,7 @@ export function begin(deps: TransactionDeps): Transaction {
       if (step.moved) {
         at = step.to;
         try {
-          await s.moveExact(step.to, step.from);
+          await s.moveExact(step.to, live(repo, step.from));
           at = step.from;
         } catch (problem) {
           problems.push(problem);
@@ -758,7 +766,7 @@ export function begin(deps: TransactionDeps): Transaction {
       const taken = new Set<string>();
       for (const op of ops) {
         if (op.kind !== "create") continue;
-        if (!op.target) op.target = repo.unique(op.folder, baseNameOf(op.original), taken);
+        if (!op.target) op.target = repo.unique(live(repo, op.folder), baseNameOf(op.original), taken);
         taken.add(op.target);
       }
     };
@@ -1029,6 +1037,7 @@ export function begin(deps: TransactionDeps): Transaction {
           }
           await place(owner);
           // A made note joins `ops` as a create (undo parks it, redo puts it back) and the journal as soon as it exists.
+          const made: { node: MapNode; file: TFile; op: FileOp }[] = [];
           for (const item of cards) {
             // What the file was written with (not read back): an edit that lands right after it is a change to keep.
             let written: string | undefined;
@@ -1044,7 +1053,7 @@ export function begin(deps: TransactionDeps): Transaction {
               }
             );
             const file = s.file(node.path);
-            journal.cards!.push({ path: node.path, file, text: written ?? (await s.app.vault.read(file)) });
+            journal.cards!.push({ file, text: written ?? (await s.app.vault.read(file)) });
             madeCards.push({ key: item.key, node });
             // Only its lifecycle fields are used: a map holding just this card settles its model at once (no read of every map).
             const note = await s.readNote(node.path, { ...(item.map as MapDocument), nodes: [node] });
@@ -1058,6 +1067,7 @@ export function begin(deps: TransactionDeps): Transaction {
             };
             ops.push(op);
             started.set(node.path, op);
+            made.push({ node, file, op });
           }
           for (const note of noteRecords) await note.write(note.path, attachment, s);
           for (const op of ops) {
@@ -1073,7 +1083,7 @@ export function begin(deps: TransactionDeps): Transaction {
             };
             journal.files.push(entry);
             try {
-              op.target = await s.moveUnique(op.original, op.folder);
+              op.target = await s.moveUnique(op.original, live(repo, op.folder));
             } catch (problem) {
               // The new path is unknown (not guessed), so a file that already left its origin is a rollback problem.
               if (!exists(op.original)) entry.lost = true;
@@ -1088,8 +1098,9 @@ export function begin(deps: TransactionDeps): Transaction {
           for (const op of [...ops]) {
             const title = wanted.get(op);
             if (title === undefined) continue;
-            const to = repo.exactFreePath(op.original.slice(0, op.original.lastIndexOf("/")), title);
-            if (!to || to === op.original) {
+            const from = live(repo, op.original);
+            const to = repo.exactFreePath(from.slice(0, from.lastIndexOf("/")), title);
+            if (!to || to === from) {
               if (op.kind === "rename") ops.splice(ops.indexOf(op), 1);
               continue;
             }
@@ -1107,6 +1118,8 @@ export function begin(deps: TransactionDeps): Transaction {
             else op.target = to;
           }
           for (const note of noteRecords) await note.settle?.(noteAt(ops, note.path, "undo"), s);
+          // The map's folder can have been renamed since the first of them was made: the map gets where they are now.
+          for (const { node, file, op } of made) node.path = op.original = file.path;
           const resolve = (originalPath: string): string => {
             const found = started.get(originalPath);
             if (!found) throw new Error(`Not a moved note: ${originalPath}`);
@@ -1117,12 +1130,12 @@ export function begin(deps: TransactionDeps): Transaction {
           for (const mapPath of mapPaths) {
             const before = befores.get(mapPath)!;
             const after = clone(before);
-            const made: MadeCard = key => {
+            const madeCard: MadeCard = key => {
               const found = madeCards.find(card => card.key === key);
               if (!found) throw new Error(`Not a card of this step: ${key}`);
               return found.node;
             };
-            for (const item of edits) if (item.mapPath === mapPath) item.edit(after, resolve, attachment, made);
+            for (const item of edits) if (item.mapPath === mapPath) item.edit(after, resolve, attachment, madeCard);
             settleBooks(after, before);
             const kept = deps.keptViewport?.(mapPath);
             if (kept) after.viewport = { ...kept };

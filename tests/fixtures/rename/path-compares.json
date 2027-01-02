@@ -1,0 +1,565 @@
+{
+ "about": "Every place in experiences/visual-map that compares the path of a map. Renaming a map changes its path and not the map, so work that began before asks core/moved-paths.ts (`changed`); the others say why a plain comparison is right there.",
+ "changed": [
+  {
+   "file": "ai-note-write.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "analysis-tree-build.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "book-bar.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "book-chapter-jobs.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "book-chapter-rewrite.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "book-cleanup.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "book-note-jobs.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "book-pipeline-run.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "book-start.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "book-tree-removal.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "card-research.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "card-run-face.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "card-runs.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "chat-combine.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "chat-cover-writes.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "chat-image-finder.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "chat-image-writes.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "chat-map-switch.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "chat-records.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "chat-reply-batch.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "chat-reply-layout.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "chat-reply-loop.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "chat-request.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "chat-rollup.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "chat-undo.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "chat-write-gate.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "conclude-map.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "expansion-batch.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "image-actions.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "integrate-children.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "integrated-node.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "kept-lookups.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "map-chat-chain-run.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "map-chat-conversation.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "map-queue.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "map-sources-control.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "map-top.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "map-transaction.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "map-write.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "merge-drafts.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "merge-flow.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "multi-research.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "note-backup.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "note-check-run.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "note-check-selection.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "note-write-record.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "outline-ai-draft.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "outline-import-control.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "plain-language-run.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "plain-tab-steps.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "research-all-control.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "research-all.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "research-charts.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "research-levels.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "research-paint.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "research-progress.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "research-stage-clock.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "research-status.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "run-failures.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "selection-synthesis-run.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "selection-synthesis.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "session/map-session.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "title-suggest.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "topic-chat-request.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "topic-integration.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "topic-run.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "topic-synthesis.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "topic-waits.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "tree-alignment.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "tree-proof-control.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "trust-research.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  },
+  {
+   "file": "view.ts",
+   "why": "Compares with what was noted before, so it follows a rename."
+  }
+ ],
+ "left": [
+  {
+   "file": "attachment-store.ts",
+   "line": "pending.some(item => item.path === path && item.owner !== owner);",
+   "why": "Files being placed in this very step, not the map."
+  },
+  {
+   "file": "book-applied-highlight.ts",
+   "line": "if (view.path === path && view.reading) {",
+   "why": "Which open editor shows the note: both paths are read at the same moment."
+  },
+  {
+   "file": "book-applied-highlight.ts",
+   "line": "if (view.path === shown.path) {",
+   "why": "Which open editor shows the note: both paths are read at the same moment."
+  },
+  {
+   "file": "book-pipeline-callouts.ts",
+   "line": "const open = views.filter(view => view.path === path && view.reading);",
+   "why": "Which open editor shows the note: both paths are read at the same moment."
+  },
+  {
+   "file": "book-pipeline-run.ts",
+   "line": "return mapPath === null ? this.drives.size > 0 : this.drives.has(mapPath);",
+   "why": "null asks for any map; the map itself is looked up in a PathMap."
+  },
+  {
+   "file": "book-reader-open.ts",
+   "line": "(leaf.getViewState().state as { map?: unknown } | undefined)?.map === mapPath;",
+   "why": "Which open reader shows the map, asked and answered at the same moment."
+  },
+  {
+   "file": "book-reader-view.ts",
+   "line": "if (path === this.mapPath) {",
+   "why": "The reader takes the new path itself when the file is renamed."
+  },
+  {
+   "file": "book-reader-view.ts",
+   "line": "if (path === this.mapPath) void this.mapChanged();",
+   "why": "The reader takes the new path itself when the file is renamed."
+  },
+  {
+   "file": "book-reader-view.ts",
+   "line": "if (old === this.mapPath) {",
+   "why": "The reader takes the new path itself when the file is renamed."
+  },
+  {
+   "file": "branch-split/branch-split.ts",
+   "line": "if (this.host.session().path === path) await this.split(card.id);",
+   "why": "A step of the user without AI; the write queue holds a rename back until it is done."
+  },
+  {
+   "file": "branch-split/branch-split.ts",
+   "line": "if (this.host.session().path === path) this.host.mapWrite().adoptSavedMap(await repo.readMap(path));",
+   "why": "A step of the user without AI; the write queue holds a rename back until it is done."
+  },
+  {
+   "file": "branch-split/branch-split.ts",
+   "line": "if (files(folder).every(file => file.path === mapPath)) await app.fileManager.trashFile(folder);",
+   "why": "A step of the user without AI; the write queue holds a rename back until it is done."
+  },
+  {
+   "file": "canvas-hold.ts",
+   "line": "return !!origin && (!this.map || this.map.id !== origin.id || this.path !== origin.path);",
+   "why": "A drag in hand: it is let go when the map changes under it, no AI result is in it."
+  },
+  {
+   "file": "card-marks.ts",
+   "line": "return record?.mode === \"cut\" && record.sourceMapPath === this.path ? new Set(record.nodeIds) : new Set();",
+   "why": "Cards cut to the clipboard, no AI work."
+  },
+  {
+   "file": "chat-chips.ts",
+   "line": "? other.kind === \"file\" && other.path === chip.path",
+   "why": "Two chips of files, not the map."
+  },
+  {
+   "file": "chat-chips.ts",
+   "line": ": other.kind === \"snippet\" && other.text === chip.text && other.path === chip.path);",
+   "why": "Two chips of files, not the map."
+  },
+  {
+   "file": "cited-notice.ts",
+   "line": "const text = file.path === from.path ? \"\" : await app.vault.cachedRead(file).catch(() => \"\");",
+   "why": "A file against itself, read at the same moment."
+  },
+  {
+   "file": "cross-map-paste.ts",
+   "line": "const source = record && record.sourceMapPath === this.path && record.sourceMapId === map.id ? record : null;",
+   "why": "Cut and paste by the user, no AI work."
+  },
+  {
+   "file": "cross-map-paste.ts",
+   "line": "if (record?.mode === \"cut\" && !source && record.sourceMapPath !== this.path) {",
+   "why": "Cut and paste by the user, no AI work."
+  },
+  {
+   "file": "cross-map-paste.ts",
+   "line": "record?.mode === \"copy\" && !source && record.sourceMapPath !== this.path",
+   "why": "Cut and paste by the user, no AI work."
+  },
+  {
+   "file": "cross-map-paste.ts",
+   "line": "if (view === this.host.self() || view.path !== from) continue;",
+   "why": "Cut and paste by the user, no AI work."
+  },
+  {
+   "file": "cross-map-paste.ts",
+   "line": "if (mapPath === sourcePath) await verify();",
+   "why": "Cut and paste by the user, no AI work."
+  },
+  {
+   "file": "cross-map-paste.ts",
+   "line": "if (view.path === mapPath && (await view.mapWrite.resolveMapConflict())) await view.mapWrite.persist();",
+   "why": "Cut and paste by the user, no AI work."
+  },
+  {
+   "file": "external-sources.ts",
+   "line": "const others = known.filter(item => item.path !== path);",
+   "why": "Folders outside the vault, which no rename of a map touches."
+  },
+  {
+   "file": "external-sources.ts",
+   "line": "const was = known.find(item => item.path === path);",
+   "why": "Folders outside the vault, which no rename of a map touches."
+  },
+  {
+   "file": "external-sources.ts",
+   "line": "rememberedSources(app).filter(item => item.path !== path)",
+   "why": "Folders outside the vault, which no rename of a map touches."
+  },
+  {
+   "file": "knowledge-ref-layer.ts",
+   "line": "item => (item.ok ? item.mapPath === path || item.notePath === path : path !== this.path && this.isMapPath(path))",
+   "why": "A path asked about now against the open map now."
+  },
+  {
+   "file": "levels/level-view.ts",
+   "line": "const node = this.active ? this.map?.nodes.find(item => item.path === path) : undefined;",
+   "why": "The note that just changed against the cards now."
+  },
+  {
+   "file": "locate-card.ts",
+   "line": "return !view.closed && view.path === mapPath ? view : null;",
+   "why": "Which open view shows the map, asked and answered at the same moment."
+  },
+  {
+   "file": "map-camera.ts",
+   "line": "if (this.path !== path) return;",
+   "why": "The camera only; the next move of it is saved at the new path."
+  },
+  {
+   "file": "map-camera.ts",
+   "line": "if (this.toolbarClearedFor === this.path) {",
+   "why": "The camera only; the next move of it is saved at the new path."
+  },
+  {
+   "file": "map-disk-sync.ts",
+   "line": "if (this.mapQueue.followedFrom !== this.path) this.history.clear();",
+   "why": "Decides about the undo steps after a rename: it must see the difference."
+  },
+  {
+   "file": "map-files.ts",
+   "line": "const open = path === this.path ? undefined : this.plugin.findMapLeaf(path);",
+   "why": "The user opens another map."
+  },
+  {
+   "file": "map-files.ts",
+   "line": "else if (path !== this.path && this.hasRunningWork())",
+   "why": "The user opens another map."
+  },
+  {
+   "file": "map-files.ts",
+   "line": "if (path !== this.path && this.hasRunningWork()) later = path;",
+   "why": "The user opens another map."
+  },
+  {
+   "file": "map-sync.ts",
+   "line": "if (this.closed || (file.path !== this.path && !this.map?.nodes.some(node => node.path === file.path))) return;",
+   "why": "The place that follows a rename: it must see the difference."
+  },
+  {
+   "file": "map-sync.ts",
+   "line": "const isCurrent = () => !this.closed && this.path === path && this.mapQueue.mapOpenEpoch === epoch;",
+   "why": "The place that follows a rename: it must see the difference."
+  },
+  {
+   "file": "map-sync.ts",
+   "line": "if (next && next !== this.path) {",
+   "why": "The place that follows a rename: it must see the difference."
+  },
+  {
+   "file": "map-sync.ts",
+   "line": "if (this.path !== oldPath || newPath === oldPath) return;",
+   "why": "The place that follows a rename: it must see the difference."
+  },
+  {
+   "file": "map-sync.ts",
+   "line": "if (file.path === this.path) {",
+   "why": "The place that follows a rename: it must see the difference."
+  },
+  {
+   "file": "map-transaction.ts",
+   "line": "for (const item of edits) if (item.mapPath === mapPath) item.edit(after, resolve, attachment, madeCard);",
+   "why": "Both are the path the step was given."
+  },
+  {
+   "file": "note-loading.ts",
+   "line": "if (this.copyLocked && this.host.session().path === path) new Notice(t(\"ui.map_folder_copy_read_only\"));",
+   "why": "A notice for the user after opening, no AI work."
+  },
+  {
+   "file": "note-removal.ts",
+   "line": "if (!map || this.host.session().path !== path) return;",
+   "why": "A step of the user without AI."
+  },
+  {
+   "file": "old-version-view.ts",
+   "line": "if (this.path !== asked) return;",
+   "why": "The old text of a note on the screen, no AI work."
+  },
+  {
+   "file": "old-version-view.ts",
+   "line": "if (this.path !== path) return;",
+   "why": "The old text of a note on the screen, no AI work."
+  },
+  {
+   "file": "own-data-control.ts",
+   "line": "for (const view of plugin.views()) if (view.mapPath === path) view.historyTravel.clearUndoHistory();",
+   "why": "Every open view of the map at this moment."
+  },
+  {
+   "file": "own-data-control.ts",
+   "line": "plugin.views().some(view => view.mapPath === path && view.aiWorking())",
+   "why": "Every open view of the map at this moment."
+  },
+  {
+   "file": "parent-links-control.ts",
+   "line": "for (const view of plugin.views()) if (view.mapPath === path) view.historyTravel.clearUndoHistory();",
+   "why": "Every open view of the map at this moment."
+  },
+  {
+   "file": "session/map-notes-trash.ts",
+   "line": "const others = readable.filter(({ file }) => file.path !== mapPath).map(item => item.map);",
+   "why": "The list of maps and the map to delete are read at the same moment."
+  },
+  {
+   "file": "session/map-notes-trash.ts",
+   "line": "if (file.path === mapPath) continue;",
+   "why": "The list of maps and the map to delete are read at the same moment."
+  },
+  {
+   "file": "session/map-session.ts",
+   "line": "if (path !== this.path) this.shelf?.().put(this);",
+   "why": "The place that changes the path: it must see the difference."
+  },
+  {
+   "file": "view.ts",
+   "line": "if (typeof state.file === \"string\" && state.file !== this.path && this.path && this.hasRunningWork()) {",
+   "why": "The user opens another map, or Obsidian restores one."
+  },
+  {
+   "file": "view.ts",
+   "line": "} else if (typeof state.file === \"string\" && state.file !== this.path) {",
+   "why": "The user opens another map, or Obsidian restores one."
+  },
+  {
+   "file": "view.ts",
+   "line": "if (this.path !== next) {",
+   "why": "The user opens another map, or Obsidian restores one."
+  }
+ ]
+}

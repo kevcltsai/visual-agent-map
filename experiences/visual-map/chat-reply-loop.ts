@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import {
   skipped,
   type ChatOutcome,
@@ -134,6 +135,21 @@ export class ChatReplyLoop {
   private get closed(): boolean {
     return this.host.closed();
   }
+  /** The replies being applied now, and whether each is an aside (the map's name taken on its own, a plan of its own). */
+  private readonly atWork = new Map<Promise<unknown>, boolean>();
+  /**
+   * {@link applyReply}, one after the other where an aside is involved: two at once would share the staged cards and the undo step. The
+   * name the AI suggested can be taken while the reply to the next message is being applied.
+   */
+  applyMapChatActions(...args: Parameters<ChatReplyLoop["applyReply"]>): Promise<MapChatLine[]> {
+    const aside = !!args[4]?.aside;
+    const before = [...this.atWork].flatMap(([work, other]) => (aside || other ? [work.catch(() => undefined)] : []));
+    const work = before.length ? Promise.all(before).then(() => this.applyReply(...args)) : this.applyReply(...args);
+    this.atWork.set(work, aside);
+    const done = (): void => void this.atWork.delete(work);
+    work.then(done, done);
+    return work;
+  }
   /**
    * Applies what a chat reply asked for, once, in order. Every write is its own `plugin.mutate` (the queue cannot be
    * re-entered, and the task a run action starts uses it too), checked again for staleness inside it and, for Markdown
@@ -148,7 +164,7 @@ export class ChatReplyLoop {
    * caller's liveness check follow the conversation to the new map. A reply that adds five cards or more is followed by one
    * automatic layout and a move of the view to the new cards.
    */
-  async applyMapChatActions(
+  private async applyReply(
     result: Pick<MapChatResult, "actions" | "rejected"> & {
       /** The user's message; an integration in the reply takes it as its direction. */
       message?: string;
@@ -171,7 +187,8 @@ export class ChatReplyLoop {
     // A topic chat's turn leaves the side panel's conversation (its record, its undo step, its selection) alone.
     const record = scope || options.aside ? null : this.chatTurn.chatLastRecord;
     const verdicts = scope ? judgeTopicScope(result.actions, this.map?.nodes ?? [], scope.rootId) : null;
-    const same = (): boolean => !this.closed && alive() && this.path === anchor.path && this.map?.id === anchor.id;
+    const same = (): boolean =>
+      !this.closed && alive() && movedPaths.same(this.path, anchor.path) && this.map?.id === anchor.id;
     /** Why the rest is skipped: the user stopped it, or the map is not the one the reply was about. */
     const lost = (): ChatOutcome =>
       skipped(!this.closed && !alive() ? "ui.map_chat_skip_stopped" : "ui.map_chat_skip_map_changed");

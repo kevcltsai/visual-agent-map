@@ -1,3 +1,4 @@
+import { movedPaths } from "./core/moved-paths";
 import type { Repository } from "./repository";
 import { t } from "./i18n";
 import { mapPool } from "./core/map-pool";
@@ -386,7 +387,7 @@ export class History<
   noteWrites(entry: T, paths: Iterable<string>): void {
     const files = new Set(paths);
     wrote.set(entry, files);
-    for (const { path, wrote } of this.watchers) if (files.has(path)) wrote(entry);
+    for (const { path, wrote } of this.watchers) if (files.has(path) || files.has(movedPaths.now(path))) wrote(entry);
   }
   private readonly watchers = new Set<{ path: string; wrote: (entry: T) => void }>();
   /** Hears each step that writes this file, until the returned function is called. */

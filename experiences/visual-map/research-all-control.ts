@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import { type MultiResearch, type ResearchBatch, type ResearchBatchResult } from "./multi-research";
 import { briefKey, onceRequest, type OnceWords } from "./multi-research-request";
 import { type ResearchStatus } from "./research-status";
@@ -140,7 +141,7 @@ export class ResearchAllControl {
       .flatMap(key => this.plugin.expansionBatches?.get(key) ?? [])
       .filter(batch => batch.status === "running");
     const succeeded = batches.reduce((sum, batch) => sum + batch.succeeded, 0);
-    const run = this.inWork?.path === this.session.path ? this.inWork : null;
+    const run = movedPaths.same(this.inWork?.path, this.session.path) ? this.inWork : null;
     const total = run ? run.wanted.size : batches.reduce((sum, batch) => sum + batch.total, 0);
     return total ? { done: Math.min(total, (run?.written.size ?? 0) + succeeded), total } : null;
   }
@@ -197,7 +198,8 @@ export class ResearchAllControl {
   ): Promise<boolean> {
     const mapPath = this.session.path;
     const languageSource = this.cardContext.batchLanguageSource();
-    const live = (): boolean => !this.closed && this.session.path === mapPath && this.session.map?.id === mapId;
+    const live = (): boolean =>
+      !this.closed && movedPaths.same(this.session.path, mapPath) && this.session.map?.id === mapId;
     // The research switches of this whole run: a change while it runs applies from the next one.
     const settled = this.runAvailability.modeOptions();
     // So are its model and level: every batch, plan and integration of the run uses these.

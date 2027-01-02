@@ -1,3 +1,4 @@
+import { movedPaths, PathMap } from "../../core/moved-paths";
 import type { DetailTemplate } from "../../ai/detail-templates";
 import type { ModelChoice } from "../../ai/model-resolution";
 import type { ReferenceGroup } from "../../ai/reference-materials";
@@ -95,7 +96,7 @@ export interface MergeDraftPorts {
 /** The AI merges of one view: the task per map, who still owns a card, and Stop. Writing stays in the view. */
 export class MergeDrafts {
   /** AI merges that hid their dialog, keyed by map path (one per map). */
-  readonly tasks = new Map<string, MergeTask>();
+  readonly tasks = new PathMap<MergeTask>();
   /**
    * The last merge whose content check failed, kept in memory only (never written) for Retry and View draft. Dropped when
    * the view closes, the map is switched, or the same cards are merged again.
@@ -106,7 +107,9 @@ export class MergeDrafts {
   isMerging(nodeId: string, except?: MergeTask): boolean {
     return [...(this.tasks?.values() ?? [])].some(
       merge =>
-        merge !== except && merge.mapPath === this.ports.path() && merge.sources.some(source => source.id === nodeId)
+        merge !== except &&
+        movedPaths.same(merge.mapPath, this.ports.path()) &&
+        merge.sources.some(source => source.id === nodeId)
     );
   }
   has(mapPath: string): boolean {
@@ -149,7 +152,7 @@ export class MergeDrafts {
         .map(source => source.id)
         .sort()
         .join("\n");
-    if (failed && failed.mapPath === task.mapPath && ids(failed) === ids(task)) this.dropFailed();
+    if (failed && movedPaths.same(failed.mapPath, task.mapPath) && ids(failed) === ids(task)) this.dropFailed();
     this.tasks.set(task.mapPath, task);
     previous?.controller.abort();
     try {

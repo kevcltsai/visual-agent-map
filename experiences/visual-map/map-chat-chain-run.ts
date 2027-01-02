@@ -1,3 +1,4 @@
+import { movedPaths } from "../../core/moved-paths";
 import type { ChatView } from "./chat-view";
 import {
   mapChatAutoMaxCalls,
@@ -804,7 +805,7 @@ export class MapChatChainRunner {
     if (
       this.ports.closed() ||
       !chat ||
-      this.ports.path() !== run.anchor.path ||
+      !movedPaths.same(this.ports.path(), run.anchor.path) ||
       this.ports.map()?.id !== run.anchor.id ||
       (run.turn !== null && !chat.hasTurn(run.turn))
     ) {
@@ -898,7 +899,7 @@ export class MapChatChainRunner {
       run.state.phase === "waiting" &&
       !signal.aborted &&
       !this.ports.closed() &&
-      this.ports.path() === run.anchor.path &&
+      movedPaths.same(this.ports.path(), run.anchor.path) &&
       this.ports.map()?.id === run.anchor.id;
     let callLimit = false;
     const runCards = async (): Promise<void> => {

@@ -596,7 +596,7 @@ for (const map of CROWDED) {
     const want = await opened(map, 1);
     assert.ok(want.moved > 0 && want.spaces.length > 3, 'control: at 100% there is something to move');
     assert.ok(want.spaces.every(space => Math.abs(space - map.gap) < 0.01), `control: each pair stands apart: ${want.spaces}`);
-    for (const saved of [0.4, 0.575]) {
+    for (const saved of [0.3, 0.5]) {
       const got = await opened(map, saved, 1);
       assert.equal(got.heldAtFirst, map.n, 'it was drawn in the overview first, with its cards held');
       assert.deepEqual(got.spaces, want.spaces, `saved at ${saved}: no pair stays as it was`);

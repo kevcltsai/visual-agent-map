@@ -2588,7 +2588,6 @@ export class VisualAgentMapView extends ItemView {
     this.bookBar.renderBookPipelineBar(stack);
     synthesisLine(stack, this, this.noteRecord, this.selectionSynthesis);
     this.backgroundBars.renderBackgroundBars(stack);
-    this.runStack.painted();
   }
   private paint(): void {
     // A hidden tab paints like any other (outline, title, canvas), so its other consumers stay live; its measures are 0, so it paints again when shown.
@@ -2702,6 +2701,7 @@ export class VisualAgentMapView extends ItemView {
     else this.headerBar.renderMapTools(tools);
     const workspace = this.contentEl.createDiv("vam-workspace");
     // The workspace is a row: the chat window (put in first by mountMapChat) and the canvas.
+    this.runStack.painted();
     const canvas = this.canvasChrome.startClear(workspace.createDiv("vam-canvas"));
     this.mapCanvas.viewportEl = this.levels.mark(canvas.createDiv("vam-viewport"));
     if (this.selection.state.multiSelectMode) this.mapCanvas.viewportEl.addClass("is-selecting");

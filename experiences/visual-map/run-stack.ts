@@ -194,8 +194,8 @@ export class RunStack {
     else this.focus = null;
   }
   /**
-   * After a repaint. A new stack does not hear the pointer leave the old one, so a moment later it looks for itself whether the line is
-   * still in use.
+   * After a repaint, once the map stands under the stack: before that nothing in it has to scroll, and where it was scrolled to is lost.
+   * A new stack does not hear the pointer leave the old one, so a moment later it looks for itself whether the line is still in use.
    */
   painted(): void {
     this.settle();

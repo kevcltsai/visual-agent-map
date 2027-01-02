@@ -158,6 +158,14 @@ test('P1 C1: paint runs its phases in this order (holds, empty, rebuild, restore
   ]);
 });
 
+test('the lines of the AI work are put back as they were (how far they were scrolled) only once the map stands under them', async () => {
+  const h = await harness(), { runStack } = h.view, painted = runStack.painted.bind(runStack), under = [];
+  runStack.painted = () => { under.push(h.contentEl.children.some(item => item.classes.has('vam-workspace'))); painted(); };
+  h.view.render();
+  h.view.render();
+  assert.deepEqual(under, [true, true]);
+});
+
 test('P1 C2: a focused leaf card is focused again as the NEW element (same data-node-id), restoringFocus true only during that focus', async () => {
   const h = await harness();
   h.view.render();

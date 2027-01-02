@@ -4,7 +4,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { root, withMoves, renameMapFolder, until } = require('./support.cjs');
+const { root, withMoves, renameMapFolder, fixture, until } = require('./support.cjs');
 const { raHarness, goodPlan, notices } = require('./support-research-plan.cjs');
 
 const RENAMED = 'Agent Workspace/Topics/map-renamed';
@@ -69,4 +69,23 @@ test('renamed while AI works, u9 cards that failed: they can still be tried agai
   assert.deepEqual(failed(), ['Kid1']);
   await rename(h); assert.deepEqual(failed(), ['Kid1'], 'after the rename');
   const { nodes } = h.view.map; h.view.map.nodes = nodes.map(node => ({ ...node, path: node.path.replace(RENAMED, 'Agent Workspace/Topics/map-z') })); assert.deepEqual(failed(), [], 'another map');
+}));
+
+test('renamed while AI works, u11 a card is read just as its folder moves: it is read where it is now; a file that is gone still fails', () => withMoves(async () => {
+  const { app, repo, contents } = fixture('en'), mapPath = await repo.createMap('Old'), root = mapPath.replace(/\/Map\.md$/, ''), to = root.replace(/Old$/, 'New');
+  const { read } = app.vault, missing = () => Object.assign(new Error('ENOENT: no such file or directory'), { code: 'ENOENT' });
+  for (const told of ['before', 'after']) { // Obsidian tells of a move a moment after the files moved, so the read fails first or last.
+    const [from, next] = told === 'before' ? [root, to] : [to, root], file = app.vault.getAbstractFileByPath(`${from}/Map.md`);
+    let first = true;
+    app.vault.read = async (...args) => {
+      if (!first) return read(...args);
+      first = false;
+      const tell = async () => { await app.vault.rename(app.vault.getAbstractFileByPath(from), next); process.vamMovedPaths.moved(from, next); };
+      if (told === 'before') await tell(); else setImmediate(tell);
+      throw missing();
+    };
+    assert.equal(await repo.app.vault.read(file), contents.get(`${next}/Map.md`), told);
+  }
+  app.vault.read = async () => { throw missing(); };
+  await assert.rejects(repo.app.vault.read(app.vault.getAbstractFileByPath(mapPath)), /ENOENT/); app.vault.read = read;
 }));

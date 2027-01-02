@@ -17,15 +17,14 @@ interface KnowledgeRefReads {
  * failure reported as null. Nothing here writes.
  */
 export function knowledgeRefIO(repo: KnowledgeRefReads) {
-  const { app } = repo;
   return {
     mapPaths: async () => (await repo.mapFiles()).map(file => file.path),
     readMap: (path: string) => repo.readMap(path).catch(() => null),
     noteFrontmatter: async (path: string) => {
-      const file = app.vault.getAbstractFileByPath(path);
+      const file = repo.app.vault.getAbstractFileByPath(path);
       if (!(file instanceof TFile)) return null;
-      const cached = app.metadataCache.getFileCache(file)?.frontmatter;
-      return cached ?? frontmatter(await app.vault.cachedRead(file));
+      const cached = repo.app.metadataCache.getFileCache(file)?.frontmatter;
+      return cached ?? frontmatter(await repo.app.vault.cachedRead(file));
     },
     readNote: async (path: string) => {
       try {
